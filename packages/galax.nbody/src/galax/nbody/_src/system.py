@@ -193,7 +193,16 @@ class System(eqx.Module):
 
 
 def _strip(x: Any, unit: Any) -> Array:
-    return jnp.asarray(u.ustrip(AllowValue, unit, x), dtype=float)
+    """Strip ``unit``.
+
+    A float keeps its dtype, except that half precision becomes float32 (it
+    overflows the force kernels and fails in diffrax); an integer becomes the
+    default float.
+    """
+    x = jnp.asarray(u.ustrip(AllowValue, unit, x))
+    if not jnp.issubdtype(x.dtype, jnp.inexact):
+        return x.astype(float)  # type: ignore[no-any-return]
+    return x.astype(jnp.float32) if x.dtype.itemsize < 4 else x  # type: ignore[no-any-return]
 
 
 @System.from_.dispatch

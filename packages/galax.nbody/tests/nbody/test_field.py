@@ -2,6 +2,7 @@
 
 import dataclasses
 
+import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -10,7 +11,9 @@ import pytest
 
 import unxt as u
 
+import galax.fields as gf
 import galax.nbody as gn
+import galax.orbits as go
 import galax.potential as gp
 
 # What `eqx.error_if` raises: `EquinoxRuntimeError` when equinox can rewrite
@@ -559,3 +562,35 @@ def test_nan_massive_particle_poisons_every_row() -> None:
     )
     q = jnp.asarray([[jnp.nan, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 5.0, 0.0]])
     assert bool(jnp.all(jnp.isnan(field.acceleration(0.0, q))))
+
+
+@pytest.mark.parametrize("mass_dtype", [jnp.float32, jnp.float64])
+@pytest.mark.parametrize("solver", [None, gf.Leapfrog(), dfx.SemiImplicitEuler()])
+def test_float32_state_stays_float32(solver: object, mass_dtype: object) -> None:
+    """A float32 state integrates in float32, also with float64 masses."""
+    f32 = jnp.float32
+    q = u.Q(jnp.asarray([[-1, 0, 0], [1, 0, 0]], dtype=f32), "AU") / 2
+    p = u.Q(jnp.asarray([[0, -1, 0], [0, 1, 0]], dtype=f32), "km/s") * 25
+    field = gn.NBodyField(
+        masses=u.Q(jnp.asarray([1, 1], dtype=mass_dtype), "Msun"),
+        eps=u.Q(1e-4, "AU"),
+        external_potential=gp.NullPotential(units="solarsystem"),
+    )
+    kw = {} if solver is None else {"stepsize_controller": dfx.ConstantStepSize()}
+    s = go.OrbitSolver() if solver is None else go.OrbitSolver(solver, **kw)
+    dt0 = None if solver is None else 0.01
+    soln = s.solve(field, (q, p), u.Q(f32(0), "yr"), u.Q(f32(1), "yr"), dt0=dt0)
+    assert soln.ys[0].dtype == f32
+    assert soln.ys[1].dtype == f32
+
+
+@pytest.mark.parametrize("dtype", [jnp.float16, jnp.bfloat16])
+def test_half_precision_becomes_float32(dtype: object) -> None:
+    """Half-precision masses and softening are stored as float32."""
+    field = gn.NBodyField(
+        masses=u.Q(jnp.asarray([1, 1], dtype=dtype), "Msun"),
+        eps=u.Q(jnp.asarray([1e-4, 1e-4], dtype=dtype), "AU"),
+        external_potential=gp.NullPotential(units="solarsystem"),
+    )
+    assert field.masses.dtype == jnp.float32
+    assert field.softening.dtype == jnp.float32

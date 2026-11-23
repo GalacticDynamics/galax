@@ -38,7 +38,7 @@ class NullPotential(AbstractSinglePotential):
     >>> q = u.Q([1, 0, 0], "kpc")
     >>> t = u.Q(0, "Gyr")
     >>> pot.potential(q, t)
-    Q(0, 'kpc2 / Myr2')
+    Q(0., 'kpc2 / Myr2')
 
     """
 

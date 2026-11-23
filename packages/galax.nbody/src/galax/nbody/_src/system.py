@@ -14,6 +14,7 @@ import unxt as u
 from unxt.quantity import AllowValue
 
 from .checks import input_oks
+from galax.potential.utils import asfloat
 
 AnyReal = Real[Array, "..."] | Real[u.AbstractQuantity, "..."] | float
 _KINDS: Final = ("massive", "tracer")
@@ -193,7 +194,8 @@ class System(eqx.Module):
 
 
 def _strip(x: Any, unit: Any) -> Array:
-    return jnp.asarray(u.ustrip(AllowValue, unit, x), dtype=float)
+    """Strip ``unit``, and follow the precision of the input (see `asfloat`)."""
+    return asfloat(u.ustrip(AllowValue, unit, x))  # type: ignore[no-any-return]
 
 
 @System.from_.dispatch

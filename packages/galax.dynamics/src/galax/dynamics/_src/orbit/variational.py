@@ -252,6 +252,7 @@ def compute_variational(
     batch = x0.shape[:-1]
     t0 = jnp.broadcast_to(t0, batch).reshape(-1)
     x0, v0 = x0.reshape(-1, 3), v0.reshape(-1, 3)
+    dws = dws.astype(x0.dtype)  # the tangent basis has the state's dtype
 
     def single(t0: Any, x0: Any, v0: Any) -> Any:
         y0 = ((x0, dws[:3]), (v0, dws[3:]))

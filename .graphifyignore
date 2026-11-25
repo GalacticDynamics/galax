@@ -1,0 +1,28 @@
+# What graphify indexes: the library source, and nothing else -- packages/*/src.
+# Committed, and read by both `extract` and `update`, so a fresh clone (which is
+# what CI and the weekly drift job are) rebuilds the same graph as a working
+# checkout. The `--code-only` scope lives in an untracked cache and would not
+# survive the trip.
+#
+# An allowlist rather than a list of exclusions, so a new top-level folder, a new
+# test tree or a new config file is out by default and cannot grow the committed
+# graph. Without it the survey graph was 11.6 MB; this scope is about 5.3 MB, and
+# tests alone were more than half of the difference.
+
+# Everything at the repository root, and everything inside a distribution that is
+# not its src/ tree: tests/, pyproject.toml, README, LICENSE and so on.
+/*
+!/packages/
+/packages/*/*
+!/packages/*/src/
+
+# Guard: non-code files that would otherwise be indexed if one ever lands inside a
+# src/ tree. Config and prose give mapping keys and headings, not structure.
+*.yml
+*.yaml
+*.toml
+*.md
+*.rst
+*.txt
+*.svg
+*.png

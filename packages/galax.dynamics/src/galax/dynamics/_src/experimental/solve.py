@@ -190,17 +190,24 @@ def progenitor_states(
     forward saving every grid point. A fixed-step solver steps back and forth
     on the grid, so the states at the release times are the integrator's own;
     a grid over zero time gives ``w_today`` at every point. An adaptive one
-    saves at the grid points.
+    saves at the grid points. A non-finite time or `w_today`, a release after
+    `t1` or a non-finite host force at `w_today` gives NaN.
     """
     grid = schedule.grid()
     terms = host_terms(pot, solver)
     split = isinstance(solver.solver, gf.Leapfrog)
     y0 = (w_today[:3], w_today[3:]) if split else w_today
-    # A NaN time, or a release after t1, gives NaN. In an adaptive solve a
-    # NaN time would make diffrax raise (`SaveAt(ts=...)`) or grind to
-    # `max_steps`: it solves over zero time instead.
+    # An adaptive solve over zero time takes no steps: stepped, a bad point
+    # would raise (`SaveAt(ts=...)`) or grind to `max_steps`. A fixed-step one
+    # runs as is. Only the force is checked: the potential is `-inf` for some
+    # valid hosts (Zhao).
     ts = schedule.release_times()
-    ok = jnp.all(jnp.isfinite(grid)) & jnp.all(ts <= schedule.t1)
+    ok = (
+        jnp.all(jnp.isfinite(grid))
+        & jnp.all(ts <= schedule.t1)
+        & jnp.all(jnp.isfinite(w_today))
+        & jnp.all(jnp.isfinite(gp.gradient(pot, w_today[:3], schedule.t1)))  # type: ignore[arg-type]
+    )
     if is_lattice(solver):
         # Back and forth on the same grid: Leapfrog retraces its steps, so the
         # orbit passes through `w_today` at t1.

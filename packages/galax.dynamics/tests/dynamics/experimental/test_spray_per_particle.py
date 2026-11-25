@@ -1,5 +1,6 @@
 """Tests for `SpraySimulator` in per-particle mode with progenitor copies."""
 
+import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -25,7 +26,7 @@ from .test_spray_whole_stream import (
 from galax.dynamics._src.experimental.df import sample_releases
 from galax.dynamics._src.experimental.fields import _CopiesField
 from galax.dynamics._src.experimental.simulator import evolve_per_particle
-from galax.dynamics._src.experimental.solve import progenitor_states
+from galax.dynamics._src.experimental.solve import host_terms, progenitor_states
 
 gde = gd.experimental
 LOOPS = [lstrat.VMap, lstrat.Scan]
@@ -180,3 +181,56 @@ def test_nan_row_is_nan_and_cheap(loop) -> None:
     assert jnp.all(jnp.isfinite(bad[0]))
     assert jnp.all(jnp.isnan(bad[1]))
     assert len(COUNT) < 2 * n_good, (len(COUNT), n_good)  # a grind is ~1.4e5
+
+
+@pytest.mark.parametrize(
+    ("host", "w_today"),
+    [
+        (HOST, W_TODAY.at[0].set(jnp.nan)),
+        (gp.NFWPotential(m=jnp.nan, r_s=15.0, units=USYS), W_TODAY),
+    ],
+    ids=["nan-w_today", "nan-mass"],
+)
+def test_bad_progenitor_is_nan_and_cheap(monkeypatch, host, w_today) -> None:
+    """A NaN ``w_today``, or a host with a NaN force there, gives NaN over zero time.
+
+    Stepped, the adaptive progenitor solve would run to ``max_steps``, back
+    and then forward.
+    """
+
+    def counted(pot, solver):
+        term = host_terms(pot, solver)
+
+        def vf(t, w, args):
+            jax.debug.callback(lambda: COUNT.append(1))
+            return term.vf(t, w, args)
+
+        return dfx.ODETerm(vf)
+
+    monkeypatch.setattr("galax.dynamics._src.experimental.solve.host_terms", counted)
+    solver, sched = adaptive(1e-10, 10_000), gde.Uniform(jnp.asarray(300.0), 4, 5)
+    run = jax.jit(lambda p, w: progenitor_states(p, w, sched, solver))
+    COUNT.clear()
+    assert jnp.all(jnp.isfinite(run(HOST, W_TODAY)))
+    jax.effects_barrier()
+    n_good = len(COUNT)
+
+    COUNT.clear()
+    assert jnp.all(jnp.isnan(run(host, w_today)))
+    jax.effects_barrier()
+    assert len(COUNT) < n_good, (len(COUNT), n_good)  # a grind runs to max_steps
+
+
+def test_infinite_potential_is_not_bad() -> None:
+    """A host with a finite force but a ``-inf`` potential is a good host.
+
+    The integrator only uses the force; ``ZhaoPotential`` with beta <= 2 has
+    no finite potential.
+    """
+    host = gp.ZhaoPotential(
+        m=1e12, r_s=15.0, alpha=1.0, beta=2.0, gamma=1.0, units=USYS
+    )
+    assert jnp.isinf(gp.potential(host, W_TODAY[:3], 0.0))
+    sched = gde.Uniform(jnp.asarray(300.0), 4, 5)
+    for solver in (LEAP, adaptive(1e-8, 10_000)):
+        assert jnp.all(jnp.isfinite(progenitor_states(host, W_TODAY, sched, solver)))

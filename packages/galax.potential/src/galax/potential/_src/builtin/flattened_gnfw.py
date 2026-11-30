@@ -263,10 +263,11 @@ def doi_10_1093_mnras_stad551(
     ``axis`` and ``-axis`` give the same halo. The returned
     `TransformedPotential` moves the z-aligned halo by the smallest active
     rotation (Rodrigues' formula) that turns its :math:`z`-axis onto ``axis``
-    or ``-axis``, whichever is in the upper hemisphere. Its inverse, like
-    their :math:`R` (Eq. 12, :math:`\mathbf{x}' = R\,\mathbf{x}` in Eq. 9),
-    takes that axis to :math:`z'`; the two differ only by a rotation about the
-    axis, which leaves the axisymmetric halo unchanged. Unlike the angles of
+    or ``-axis``, whichever has :math:`z \ge 0`. Its inverse, like their
+    :math:`R` (Eq. 12, :math:`\mathbf{x}' = R\,\mathbf{x}` in Eq. 9, reading
+    Eq. 10 as the two-argument arctangent), takes that axis to :math:`z'`; the
+    two differ only by a rotation about the axis, which leaves the axisymmetric
+    halo unchanged. Unlike the angles of
     their Eqs. 10-11, this rotation is smooth at :math:`\pm\hat{z}`, so
     derivatives with respect to ``axis`` stay finite there.
 

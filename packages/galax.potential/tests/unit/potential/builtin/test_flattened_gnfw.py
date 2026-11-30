@@ -4,6 +4,7 @@ from typing import Any
 
 import jax
 import pytest
+from jax.test_util import check_grads
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -53,15 +54,15 @@ def _koposov(l_max: int = 8, **kw: Any) -> gp.TransformedPotential:
     )
 
 
-def _true_density() -> jax.Array:
-    """Return the closed-form density of `_flat` at `X`, in Msun / kpc3."""
+def _true_density(x: jax.Array = X, **kw: Any) -> jax.Array:
+    """Return the closed-form density of `_flat` (or with ``kw``), in Msun / kpc3."""
     p = FLAT | {
         "m": FLAT_M.ustrip("Msun"),
         "r_s": FLAT_RS.ustrip("kpc"),
         "r_q": 30.0,
         "r_cut": 500.0,
     }
-    return jnp.exp(log_density(p, X, 0.0))
+    return jnp.exp(log_density(p | kw, x, 0.0))
 
 
 # ==============================================================================
@@ -155,17 +156,12 @@ def test_koposov_poisson() -> None:
     aligned = _koposov(12, axis=[0.0, 0.0, 1.0])
     lap_z = jnp.trace(aligned.hessian(_in_frame(X), 0), axis1=-2, axis2=-1)
     assert jnp.allclose(lap, lap_z, rtol=1e-10, atol=0)
-    p = {
-        "m": M_NFW.ustrip("Msun") / (jnp.log(16.0) - 15 / 16),
-        "r_s": FLAT_RS.ustrip("kpc"),
-        "gamma": KOPOSOV["gamma"],
-        "beta": KOPOSOV["beta"],
-        "q_in": KOPOSOV["q"],
-        "q_out": KOPOSOV["q"],
-        "r_q": 30.0,
-        "r_cut": 500.0,
-    }
-    rho = jnp.exp(log_density(p, _in_frame(X), 0.0))
+    rho = _true_density(
+        _in_frame(X),
+        m=M_NFW.ustrip("Msun") / (jnp.log(16.0) - 15 / 16),
+        q_in=KOPOSOV["q"],
+        q_out=KOPOSOV["q"],
+    )
     G = halo.constants["G"].ustrip("kpc3 / (Msun Myr2)")
     assert jnp.allclose(lap, 4 * jnp.pi * G * rho, rtol=1e-3, atol=0)
 
@@ -220,19 +216,15 @@ def test_koposov_jit_grad() -> None:
 @pytest.mark.parametrize("axis", [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
 def test_koposov_axis_grad_at_poles(axis: list[float]) -> None:
     """The derivative with respect to ``axis`` is finite at +-z."""
-    x = X[1]
-
-    def phi(ax: jax.Array) -> jax.Array:
-        return _koposov(4, axis=ax, n_r=64).potential(x, 0)
-
-    a = jnp.asarray(axis)
-    got = jax.grad(phi)(a)
-    h = 1e-6
-    fd = jnp.asarray(
-        [(phi(a.at[i].add(h)) - phi(a.at[i].add(-h))) / (2 * h) for i in range(3)]
+    check_grads(
+        lambda ax: _koposov(4, axis=ax, n_r=64).potential(X[1], 0),
+        (jnp.asarray(axis),),
+        order=1,
+        modes=["rev"],
+        eps=1e-6,
+        atol=1e-10,
+        rtol=1e-5,
     )
-    assert jnp.all(jnp.isfinite(got))
-    assert jnp.allclose(got, fd, rtol=1e-5, atol=1e-10)
 
 
 def test_koposov_no_torque_about_axis() -> None:

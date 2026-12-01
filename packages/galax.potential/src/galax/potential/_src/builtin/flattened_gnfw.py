@@ -105,13 +105,13 @@ def flattened_gnfw_halo(
     potential's ``density`` is the expansion's reconstructed density, which is
     consistent with its potential.
 
-    Accuracy is set mostly by ``l_max``. For a strongly flattened halo
-    (``q_in = 0.55``, ``q_out = 0.9``) on the default grid, the tests check
-    that :math:`\nabla^2\Phi / 4\pi G\rho - 1` stays within 5e-2, 2e-3 and
-    3e-4 at ``l_max`` 4, 8 and 12, at positions 0.37 to 180 kpc from the
-    centre. ``n_r`` matters much less than ``l_max``. The build is compiled once per
-    grid shape and unit system; building again with new parameter values
-    reuses it.
+    Accuracy is set mostly by ``l_max``, and ``n_r`` matters much less. The
+    expansion is least accurate for strong flattening, near the symmetry axis
+    at large radii, so raise ``l_max`` for a strongly flattened halo. The tests
+    check Poisson's equation against the closed-form density at a few
+    positions between 0.37 and 180 kpc; the residual falls steeply with
+    ``l_max``. The build is compiled once per grid shape and unit system;
+    building again with new parameter values reuses it.
 
     Parameters
     ----------
@@ -259,7 +259,8 @@ def doi_10_1093_mnras_stad551(
           = M_\mathrm{NFW} / 1.8351.
 
     **Axis.** ``axis`` is their :math:`(x_\mathrm{NFW}, y_\mathrm{NFW},
-    z_\mathrm{NFW})`; it need not be normalized but must be nonzero, and
+    z_\mathrm{NFW})`, as Cartesian components rather than the :math:`(l, b)`
+    of their Table 2; it need not be normalized but must be nonzero, and
     ``axis`` and ``-axis`` give the same halo. The returned
     `TransformedPotential` moves the z-aligned halo by the smallest active
     rotation (Rodrigues' formula) that turns its :math:`z`-axis onto ``axis``

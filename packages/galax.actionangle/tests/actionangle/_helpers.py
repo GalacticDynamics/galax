@@ -667,6 +667,25 @@ def _F_rows(pot, name):
     return _cached_jit(("F", _pot_key(pot), name), make)
 
 
+def _F_np(pot, name, w6s, D2s):
+    """Numpy callable ``tau -> F.<name>(tau)`` over the rows ``w6s``, ``D2s``."""
+    f = _F_rows(pot, name)
+    return lambda t: np.asarray(f(w6s, D2s, jnp.asarray(t)))
+
+
+def _limit_row(pot, key="lam_max"):
+    """``w7 = (w6, D2) -> (out, out)``, ``out`` the live limit ``key`` as a (1,) row.
+
+    The function form `_jac_both` takes.
+    """
+
+    def row(w7):
+        out = getattr(_live_limits(pot, w7[:6], w7[6])[0], key)[None]
+        return out, out
+
+    return row
+
+
 def _lam_roots(pot, w6s, D2s, span=2e-2):
     """Bisection (lam_min, lam_max) of near-circular lambda shells, in numpy.
 

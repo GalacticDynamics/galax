@@ -21,6 +21,7 @@ from ._helpers import (
     _assert_limits_close,
     _assert_nu_close,
     _D2_pipeline,
+    _F_np,
     _F_rows,
     _frozen_limits,
     _hern,
@@ -28,6 +29,7 @@ from ._helpers import (
     _kk,
     _kk_F,
     _lam_roots,
+    _limit_row,
     _limits_fn,
     _live_limits,
     _mn,
@@ -588,10 +590,9 @@ def test_slow_lanes_converge_in_budget(name, monkeypatch):
 def _nu_bisect(pot, w6s, D2s):
     """nu_max by bisection of F_nu on [|nu|, D2], to the last ulp."""
     phi = _phi(pot)
-    f = _F_rows(pot, "F_nu")
     iom = jax.vmap(lambda w, d: integrals_of_motion(phi, w, d))(w6s, D2s)
     lo, hi = np.asarray(iom.absnu), np.asarray(D2s)
-    return bisect(lambda t: np.asarray(f(w6s, D2s, jnp.asarray(t))), lo, hi, n_iter=400)
+    return bisect(_F_np(pot, "F_nu", w6s, D2s), lo, hi, n_iter=400)
 
 
 @pytest.mark.parametrize("name", ["nfw", "mw2022"])
@@ -939,16 +940,13 @@ def _lam_bisect(pot, w6s, D2s, n_grid=400):
     spans a core orbit's extent.
     """
     phi = _phi(pot)
-    f = _F_rows(pot, "F_lam")
+    g = _F_np(pot, "F_lam", w6s, D2s)
     iom = jax.vmap(lambda w, d: integrals_of_motion(phi, w, d))(w6s, D2s)
     lam, d2 = np.asarray(iom.lam), np.asarray(D2s)
     T = d2[:, None] + (lam - d2)[:, None] * np.logspace(-8, 4, n_grid)
-    Fg = np.asarray(f(w6s, D2s, jnp.asarray(T)))
+    Fg = g(T)
     rows = np.arange(len(lam))
     top = T[rows, np.argmax(np.where(np.isnan(Fg), -np.inf, Fg), axis=1)]
-
-    def g(t):
-        return np.asarray(f(w6s, D2s, jnp.asarray(t)))
 
     assert np.all(g(top) > 0)
     # F(D2) = -L_z^2 D2 / 2 < 0 just above D2
@@ -1014,14 +1012,12 @@ def test_lam_at_D2_core_lanes_nfw():
     lim = _limits_fn(pot)(w6s, D2s)
 
     # lam_max: the end of the first run of F > 0 above D2, on a log grid
-    f = _F_rows(pot, "F_lam")
+    g = _F_np(pot, "F_lam", w6s, D2s)
     T = d2 + d2 * np.logspace(-15.6, -6, 800) * np.ones((n, 1))
-    pos = np.asarray(f(w6s, D2s, jnp.asarray(T))) > 0
+    pos = g(T) > 0
     k = np.argmax((np.arange(800) > np.argmax(pos, 1)[:, None]) & ~pos, 1)
     rows = np.arange(n)
-    ref = bisect(
-        lambda t: np.asarray(f(w6s, D2s, jnp.asarray(t))), T[rows, k - 1], T[rows, k]
-    )
+    ref = bisect(g, T[rows, k - 1], T[rows, k])
     np.testing.assert_array_equal(lim.lam_min, d2)
     np.testing.assert_array_less(np.abs(lim.lam_max - ref), 4 * np.spacing(d2))
 
@@ -1223,8 +1219,8 @@ def _axis_refs(pot, w6s, D2s, stop_lam=1e-6):
     lam, absnu, d2 = (np.asarray(x) for x in (iom.lam, iom.absnu, D2s))
 
     def on(name):
-        f = _F_rows(pot, name)
-        return lambda t: np.asarray(f(w6s, D2s, jnp.asarray(t).T)).T
+        g = _F_np(pot, name, w6s, D2s)
+        return lambda t: g(t.T).T
 
     on_lam, on_nu = on("F_lam"), on("F_nu")
     return _first_root(on_lam, lam, d2, stop=stop_lam), _first_root(on_nu, absnu, d2)
@@ -1466,6 +1462,13 @@ def test_axis_inside_foci_lam_max_converged(pot, d2, w6, ref, rtol):
     assert max(vals) - min(vals) < rtol * ext, vals
 
 
+def _kk_first_roots(pot, w6s, which):
+    """`_kk_first_root_decimal` of every row of ``w6s``, as floats."""
+    return np.array(
+        [float(_kk_first_root_decimal(pot, w, which)) for w in np.asarray(w6s)]
+    )
+
+
 def _kk_first_root_decimal(pot, w6, which):
     """KK's lam_min or nu_max (``which``) at L_z = 0, in 40-digit decimals.
 
@@ -1525,9 +1528,7 @@ def test_axis_lz0_inside_foci_tangents_kk():
         ]
     )
     lim = _limits_fn(pot)(w6s, jnp.full(len(w6s), D2))
-    ref = np.array(
-        [float(_kk_first_root_decimal(pot, w, "nu_max")) for w in np.asarray(w6s)]
-    )
+    ref = _kk_first_roots(pot, w6s, "nu_max")
     np.testing.assert_allclose(lim.nu_max, ref, rtol=1e-12, atol=0)
     assert not np.any(lim.nu_pinned)
     for J, fd in _jvp_fd_kk(pot, w6s, "nu_max", (2, 3, 5)):
@@ -1557,9 +1558,7 @@ def test_axis_lz0_outside_foci_kk():
     vz = rng.normal(0, 0.2, n) * (np.arange(n) % 5 != 0)
     w6s = jnp.asarray(np.stack([np.full(n, 1e-12), 0 * z, z, vR, 0 * z, vz], 1))
     lim = _limits_fn(pot)(w6s, jnp.full(n, D2))
-    ref = np.array(
-        [float(_kk_first_root_decimal(pot, w, "lam_min")) for w in np.asarray(w6s)]
-    )
+    ref = _kk_first_roots(pot, w6s, "lam_min")
     np.testing.assert_allclose(lim.lam_min, ref, rtol=1e-10, atol=0)
     np.testing.assert_array_equal(lim.lmin_pinned, ref == D2)
     np.testing.assert_array_equal(lim.nu_max, D2)
@@ -1574,9 +1573,7 @@ def test_axis_lz0_outside_foci_kk():
     vz = rng.normal(0, 0.2, n)
     w6s = jnp.asarray(np.stack([np.full(n, 1e-12), 0 * z, z, vR, 0 * z, vz], 1))
     lim = _limits_fn(pot)(w6s, jnp.full(n, D2))
-    ref = np.array(
-        [float(_kk_first_root_decimal(pot, w, "lam_min")) for w in np.asarray(w6s)]
-    )
+    ref = _kk_first_roots(pot, w6s, "lam_min")
     assert np.all(ref > D2)
     np.testing.assert_allclose(lim.lam_min, ref, rtol=1e-13, atol=0)
 
@@ -1708,12 +1705,8 @@ def test_axis_lz0_inside_foci_lam_max():
         np.testing.assert_allclose(lim.lam_max, ref, rtol=1e-12, atol=0)
         assert not lim.shell[0]
 
-    def lmax(w7):
-        out = _live_limits(hern, w7[:6], w7[6])[0].lam_max[None]
-        return out, out
-
     w7 = jnp.asarray([[*cases[2][1], 1e6]], dtype=float)
-    Jf, Jr, (val,) = _jac_both(lmax, w7)
+    Jf, Jr, (val,) = _jac_both(_limit_row(hern), w7)
     np.testing.assert_allclose(val, cases[2][3], rtol=1e-12)
     cd = [2952.881377, 53050739.53, -0.15083246]  # mpmath d/dz, d/dv_z, d/dD2
     for J in (Jf, Jr):
@@ -2003,13 +1996,9 @@ def test_axis_cusp_centre_window_above_D2():
         assert float(lim.lam_max[0]) == float(lim.lam_min[0]) == d2
         assert lim.shell[0]
 
-    def lmax(w7, pot):
-        out = _live_limits(pot, w7[:6], w7[6])[0].lam_max[None]
-        return out, out
-
     for pot, w6, d2 in cases[:2]:
         w7 = jnp.asarray([[*w6, d2]], dtype=float)
-        Jf, Jr, _ = _jac_both(lambda w, pot=pot: lmax(w, pot), w7)
+        Jf, Jr, _ = _jac_both(_limit_row(pot), w7)
         for J in (Jf, Jr):
             np.testing.assert_array_equal(J[0, 0], [0, 0, 0, 0, 0, 0, 1])
 
@@ -2035,31 +2024,15 @@ def test_axis_window_tiny_Lz_lam_at_D2():
          for vp in (0.0, 1e-9, 1e-7, 1e-6, 1e-5)]
     )  # fmt: skip
     D2s = jnp.full(len(w6s), d2)
-    phi = _phi(pot)
-
-    def one(w6, d):
-        return _frozen_limits(phi, w6, d)
-
-    jone = jax.jit(one)
-    batch = _limits_fn(pot)(w6s, D2s)
-    for mode, out in (
-        ("batch", batch.lam_max),
-        ("jit", [jone(w, d).lam_max for w, d in zip(w6s, D2s, strict=True)]),
-        ("eager", [one(w, d).lam_max for w, d in zip(w6s, D2s, strict=True)]),
-    ):
-        lm = np.ravel(out)
+    for mode, lm in _modes(_phi(pot), d2, w6s, "lam_max").items():
         np.testing.assert_array_equal(lm[:3], d2, err_msg=mode)
         ref = d2 + d2 * 3.0549627e-13
         assert abs(lm[3] - ref) <= 2 * np.spacing(d2), (mode, lm[3])
         np.testing.assert_allclose(lm[4], 2558.1225031437, rtol=1e-12, err_msg=mode)
-    np.testing.assert_array_equal(batch.lam_min, d2)
-
-    def lmax(w7):
-        out = _live_limits(pot, w7[:6], w7[6])[0].lam_max[None]
-        return out, out
+    np.testing.assert_array_equal(_limits_fn(pot)(w6s, D2s).lam_min, d2)
 
     w7 = jnp.concat([w6s[:3], D2s[:3, None]], axis=1)
-    Jf, Jr, _ = _jac_both(lmax, w7)
+    Jf, Jr, _ = _jac_both(_limit_row(pot), w7)
     for J in (Jf, Jr):
         np.testing.assert_array_equal(J[:, 0], np.eye(7)[[6] * 3])
 

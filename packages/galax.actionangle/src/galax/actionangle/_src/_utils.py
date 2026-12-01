@@ -3,6 +3,7 @@
 __all__ = [
     "G_in_units",
     "chandrupatla",
+    "derivs",
     "fill_masked",
     "finite_rows",
     "masked_span",
@@ -167,3 +168,22 @@ def chandrupatla(
     best, _, _ = _best_and_converged(x1, f1, x2, f2)
     root = jnp.where(done0, x0, jnp.where(valid & ~bad, best, jnp.nan))
     return jax.lax.stop_gradient(root)
+
+
+def derivs(
+    f: Callable[[jax.Array], jax.Array], x: jax.Array, n: int
+) -> tuple[jax.Array, ...]:
+    """(f, f', ..., f^(n)) at x, by n nested `jax.jvp`s."""
+
+    def nest(k: int) -> Callable[[jax.Array], tuple[jax.Array, ...]]:
+        if k == 0:
+            return lambda t: (f(t),)
+        inner = nest(k - 1)
+
+        def g(t: jax.Array) -> tuple[jax.Array, ...]:
+            p, d = jax.jvp(inner, (t,), (jnp.ones_like(t),))
+            return (*p, d[-1])
+
+        return g
+
+    return nest(n)(x)

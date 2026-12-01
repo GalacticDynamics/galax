@@ -13,7 +13,7 @@ from typing import NamedTuple
 import jax
 import jax.numpy as jnp
 
-from ._utils import safe_div, safe_sqrt
+from ._utils import derivs, safe_div, safe_sqrt
 
 # ---------------------------------------------------------------------------
 # Prolate coordinates, integrals of motion, F(tau).
@@ -319,7 +319,6 @@ def make_F(phi: Callable[[Array, Array], Array], iom: IOM) -> Fset:  # noqa: C90
     sdmn = safe_sqrt(iom.dmn)
     sqlam = jnp.sqrt(iom.lam)
     I_lam, I_nu = iom.I3 - iom.fnu, iom.I3 - iom.flam
-    one = jnp.ones_like
     # Phi on the axis at tau = D2 of each branch, for F'(D2)'s limits: once
     Phi_lam_D2 = phi(jnp.zeros_like(iom.sigma), iom.sigma)
     Phi_nu_D2 = phi(jnp.zeros_like(sqlam), sqlam)
@@ -371,7 +370,7 @@ def make_F(phi: Callable[[Array, Array], Array], iom: IOM) -> Fset:  # noqa: C90
         ok = _tau_ok(tau)
         at = tau == D2  # sqrt(tau - D2): use the lambda-side limit
         t = jnp.where(ok & ~at, tau, 2 * D2)
-        d = jax.jvp(F_lam, (t,), (one(t),))[1]
+        d = derivs(F_lam, t, 1)[1]
         lim = iom.E * D2 - iom.Lz**2 / 2 - I_lam - (D2 - iom.absnu) * Phi_lam_D2
         return jnp.where(ok, jnp.where(at, lim, d), jnp.nan)
 
@@ -379,7 +378,7 @@ def make_F(phi: Callable[[Array, Array], Array], iom: IOM) -> Fset:  # noqa: C90
         tau = jnp.asarray(tau)
         ok = jnp.isfinite(tau) & (tau > D2)  # NaN at D2, as the C++'s 0/0
         t = jnp.where(ok, tau, 2 * D2)
-        d2 = jax.jvp(lambda x: jax.jvp(F_lam, (x,), (one(x),))[1], (t,), (one(t),))[1]
+        d2 = derivs(F_lam, t, 2)[2]
         return jnp.where(ok, d2, jnp.nan)
 
     def dF_nu(tau: Array) -> Array:
@@ -389,9 +388,7 @@ def make_F(phi: Callable[[Array, Array], Array], iom: IOM) -> Fset:  # noqa: C90
         gen = ok & ~at0 & ~atD
         u = jnp.sqrt(jnp.where(gen, tau, 0.25 * D2))
         u_ev = jnp.where(at0, 0.0, u)
-        Fu, Fuu = jax.jvp(
-            lambda x: jax.jvp(F_nu_u, (x,), (one(x),))[1], (u_ev,), (one(u_ev),)
-        )
+        _, Fu, Fuu = derivs(F_nu_u, u_ev, 2)
         d = jnp.where(at0, Fuu / 2, Fu / (2 * u))  # u = 0: F'(tau) = F_uu(0)/2
         lim = iom.E * D2 - iom.Lz**2 / 2 - I_nu - (D2 - iom.lam) * Phi_nu_D2
         return jnp.where(ok, jnp.where(atD, lim, d), jnp.nan)

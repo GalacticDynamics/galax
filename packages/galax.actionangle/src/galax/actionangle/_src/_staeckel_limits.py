@@ -31,7 +31,7 @@ from ._staeckel_prolate import (
     integrals_of_motion,
     make_F,
 )
-from ._utils import chandrupatla, safe_div, tang
+from ._utils import chandrupatla, derivs, safe_div, tang
 
 # ---------------------------------------------------------------------------
 # Turning points. Values only, on frozen inputs; the
@@ -895,23 +895,6 @@ class Taylor(NamedTuple):
     lam_max: Array
 
 
-def _derivs(f: Callable[[Array], Array], x: Array, n: int) -> tuple[Array, ...]:
-    """(f, f', ..., f^(n)) at x, by n nested `jax.jvp`s."""
-
-    def nest(k: int) -> Callable[[Array], tuple[Array, ...]]:
-        if k == 0:
-            return lambda t: (f(t),)
-        inner = nest(k - 1)
-
-        def g(t: Array) -> tuple[Array, ...]:
-            p, d = jax.jvp(inner, (t,), (jnp.ones_like(t),))
-            return (*p, d[-1])
-
-        return g
-
-    return nest(n)(x)
-
-
 def _candidates(lim: Limits, D2: Array) -> tuple[Array, Array, Array, Array]:
     """(m, near-shell, near-planar candidate, m inside the lambda branch).
 
@@ -1094,8 +1077,8 @@ def _coeffs(F: Fset, x: Array) -> Array:
     the two nests separately, compiles to far more flops under ``vmap``
     (pinned by a flop-count test).
     """
-    _, d1, d2, d3, d4 = _derivs(F.F_lam, x, 4)
-    _, _, u2, _, u4 = _derivs(F.F_nu_u, jnp.zeros_like(x), 4)
+    _, d1, d2, d3, d4 = derivs(F.F_lam, x, 4)
+    _, _, u2, _, u4 = derivs(F.F_nu_u, jnp.zeros_like(x), 4)
     return jnp.stack([d2 / 2, d3 / 6, d4 / 24, u2 / 2, u4 / 24, d1])
 
 

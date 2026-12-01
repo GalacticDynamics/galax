@@ -615,10 +615,10 @@ def _assert_finite(lim, *keys):
         assert np.all(np.isfinite(getattr(lim, k))), k
 
 
-def _batch_taylor(pot, w6s, d2s, size=None, *, shell=False):
-    """Vmapped `_live_limits` (``shell=not shell``), then `taylor_coeffs_batch`."""
-    lim = jax.vmap(lambda w, d: _live_limits(pot, w, d, shell=not shell)[0])(w6s, d2s)
-    return taylor_coeffs_batch(_phi(pot), w6s, d2s, lim, size, shell=shell)
+def _batch_taylor(pot, w6s, d2s, size=None):
+    """Vmapped `_live_limits`, then `taylor_coeffs_batch`."""
+    lim = jax.vmap(lambda w, d: _live_limits(pot, w, d)[0])(w6s, d2s)
+    return taylor_coeffs_batch(_phi(pot), w6s, d2s, lim, size)
 
 
 def _assert_jac_close(J, fd, rtol, atol_rel):

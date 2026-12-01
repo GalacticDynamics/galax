@@ -1425,9 +1425,7 @@ def test_sigdot0_unresolved_is_upper_nu_turning_point(d2, z):
             2e-3,
         ),
         (
-            lambda: gp.PlummerPotential(
-                m_tot=u.Q(1e11, "Msun"), r_s=u.Q(1.0, "kpc"), units="galactic"
-            ),
+            lambda: _plum(1e11, 1.0),
             1e-4,
             [1e-10, 0, 0.007, 0, 4.789550856972426e-07, 0.0047900298120581225],
             1.0001068469640094e-4,

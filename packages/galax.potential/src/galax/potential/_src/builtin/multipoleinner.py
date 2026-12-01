@@ -84,9 +84,10 @@ class MultipoleInnerPotential(AbstractMultipolePotential):
     exact origin they are not the limits of the polynomial: the direction
     :math:`\vec{q}/r` is floored there, so with an :math:`l = 1` term the
     gradient is about zero instead of the uniform field, and the Hessian loses
-    accuracy as :math:`r \to 0`. Evaluate them away from the origin. It grows
-    without bound at large radius, so it models the field in a region and not an
-    isolated system.
+    accuracy as :math:`r \to 0`. Evaluate them away from the origin.
+
+    For :math:`l_\mathrm{max} \ge 1` the potential grows without bound at large
+    radius, so it models the field in a region and not an isolated system.
 
     For the field outside the sources use
     :class:`~galax.potential.MultipoleOuterPotential`, and for both together
@@ -133,7 +134,7 @@ class MultipoleInnerPotential(AbstractMultipolePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
+def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Potential of the inner multipole expansion.
 
     .. math::

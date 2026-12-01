@@ -83,7 +83,7 @@ def specific_angular_momentum(*args: Any, **kwargs: Any) -> Any:
 
 
 @dispatch.abstract
-def angular_speed(x: Any, v: Any, /) -> gt.BBtQuSz0:
+def angular_speed(x: Any, v: Any, /) -> gt.BBtSz0 | gt.BBtQuSz0:
     r"""Compute the angular speed about the origin.
 
     .. math::

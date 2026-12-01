@@ -18,13 +18,11 @@ from ._helpers import (
     _scales,
     _vc,
 )
-from galax.actionangle._src._staeckel_limits import (
-    _derivs,
-    taylor_coeffs,
-)
+from galax.actionangle._src._staeckel_limits import taylor_coeffs
 from galax.actionangle._src._staeckel_prolate import (
     integrals_of_motion,
 )
+from galax.actionangle._src._utils import derivs
 
 
 def _theta_limits(theta):
@@ -43,8 +41,8 @@ def _param_out(theta, *, plain):
     rows = [lim.lam_min, lim.lam_max, lim.nu_max, t.c2, t.c3, t.c4, t.F2, t.F4]
     if plain:
         m = 0.5 * (lim.lam_min + lim.lam_max)
-        _, _, d2, d3, d4 = _derivs(F.F_lam, m, 4)
-        _, _, u2, _, u4 = _derivs(F.F_nu_u, jnp.zeros_like(m), 4)
+        _, _, d2, d3, d4 = derivs(F.F_lam, m, 4)
+        _, _, u2, _, u4 = derivs(F.F_nu_u, jnp.zeros_like(m), 4)
         rows += [d2 / 2, d3 / 6, d4 / 24, u2 / 2, u4 / 24]
     out = jnp.stack(rows)
     return out, (out, lim)
@@ -139,7 +137,6 @@ def _check_double_root(w6, theta0, Js):
     # FD of the solved mid-point. A perturbed orbit may itself be a shell
     # (w/lam below the 1e-7 noise snap), and then its mid-point is the phase
     # point's lam: widen h until neither is.
-    lims_j = _shell_lims_j
     th = np.asarray(theta0)
     hs = 1e-4 * np.maximum(np.abs(th), _scales(th))
     fd = np.zeros_like(th)
@@ -147,7 +144,7 @@ def _check_double_root(w6, theta0, Js):
         for h in hs[i] * np.array([1.0, 10.0, 100.0]):
             e = np.zeros_like(th)
             e[i] = h
-            lp, lm = lims_j(th + e), lims_j(th - e)
+            lp, lm = _shell_lims_j(th + e), _shell_lims_j(th - e)
             fd[i] = (lp.lam_min + lp.lam_max - lm.lam_min - lm.lam_max) / (4 * h)
             if not (lp.shell | lm.shell) or fd[i] == 0:  # 0: symmetric input
                 break

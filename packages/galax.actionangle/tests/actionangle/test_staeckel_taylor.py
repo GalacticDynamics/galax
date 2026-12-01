@@ -42,6 +42,7 @@ from galax.actionangle._src._staeckel_prolate import (
     integrals_of_motion,
     make_F,
 )
+from galax.actionangle._src._utils import derivs
 
 
 def _builtin_pots():
@@ -271,7 +272,7 @@ def test_use_n_on_smooth_near_axis(name, d2):
     @jax.jit
     def one(w6):
         lim, F = _live_limits(pot, w6, d2)
-        return lim, taylor_coeffs(F, lim), limits._derivs(F.F_nu_u, 0.0 * w6[0], 6)
+        return lim, taylor_coeffs(F, lim), derivs(F.F_nu_u, 0.0 * w6[0], 6)
 
     lim, tay, d = one(w6)
     assert tay.use_n

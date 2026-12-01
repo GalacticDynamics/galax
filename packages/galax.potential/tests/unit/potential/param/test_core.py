@@ -9,8 +9,10 @@ import equinox as eqx
 import jax
 import pytest
 
+import quaxed.numpy as jnp
 import unxt as u
 
+import galax.potential.params as gpp
 from galax.potential._src.params.base import ParameterCallable
 from galax.potential.params import AbstractParameter, Constant, Custom
 
@@ -207,3 +209,26 @@ class TestCustomData:
         p = Custom(func=ramp, kwargs={"m0": u.Q(1e9, "Msun"), "rate": u.Q(1e9, "Msun")})
         assert p(u.Q(2.0, "Gyr")) == u.Q(3e9, "Msun")
         assert p(u.Q(2.0, "Gyr"), rate=u.Q(0.0, "Msun")) == u.Q(1e9, "Msun")
+
+
+##############################################################################
+# Linear
+
+
+def test_linear_point_time_defaults_to_zero() -> None:
+    lp = gpp.Linear(slope=u.Q(2, "kpc/Myr"), point_value=u.Q(1, "kpc"))
+    assert jnp.isclose(lp(u.Q(3, "Myr")).ustrip("kpc"), 7)
+
+
+def test_linear_frequency_slope_on_angle_is_radians_per_time() -> None:
+    omega = u.Q(52.2, "km/(s kpc)")
+    lp = gpp.Linear(slope=omega, point_value=u.Q(25, "deg"))
+    t = u.Q(100, "Myr")
+    expected = u.Q(25, "deg") + u.Q(u.ustrip("", omega * t), "rad")
+    assert jnp.isclose(lp(t).ustrip("rad"), expected.ustrip("rad"))
+    assert u.dimension_of(lp(t)) == u.dimension("angle")
+
+
+def test_linear_frequency_slope_on_non_angle_stays_dimensionless() -> None:
+    lp = gpp.Linear(slope=u.Q(1, "1/Myr"), point_value=u.Q(1, ""))
+    assert jnp.isclose(lp(u.Q(2, "Myr")).ustrip(""), 3)

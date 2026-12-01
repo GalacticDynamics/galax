@@ -23,6 +23,33 @@ from .base import AbstractParameter
 t0 = u.Q(0, "Myr")
 
 
+def _increment_as_angle(
+    increment: u.AbstractQuantity, value: u.AbstractQuantity, /
+) -> u.AbstractQuantity:
+    """Read a dimensionless ``increment`` as radians when ``value`` is an angle.
+
+    A frequency (e.g. km/s/kpc) times a time is dimensionless, but added to an
+    angle it is a rotation in radians.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> from galax.potential._src.params.core import _increment_as_angle
+
+    >>> _increment_as_angle(u.Q(2.0, ""), u.Q(1.0, "deg"))
+    Q(2., 'rad')
+
+    >>> _increment_as_angle(u.Q(2.0, ""), u.Q(1.0, "kpc"))
+    Q(2., '')
+
+    """
+    if u.dimension_of(value) == u.dimension("angle") and u.dimension_of(
+        increment
+    ) == u.dimension("dimensionless"):
+        return increment * u.Q(1, "rad")
+    return increment
+
+
 class Linear(AbstractParameter):
     """Linear time dependence Parameter.
 
@@ -36,10 +63,17 @@ class Linear(AbstractParameter):
     ----------
     slope : Quantity[float, (), "[parameter]/[time]"]
         The slope of the linear parameter.
-    point_time : Array[float, (), "time"]
-        The time at which the parameter is equal to the intercept.
     point_value : Quantity[float, (), "[parameter]"]
         The value of the parameter at the ``point_time``.
+    point_time : Array[float, (), "time"]
+        The time at which the parameter is equal to ``point_value``. Defaults to
+        0 Myr.
+
+    Notes
+    -----
+    When ``point_value`` is an angle and ``slope`` is a frequency, such as a
+    pattern speed in km/s/kpc, then ``slope * (t - point_time)`` is
+    dimensionless and is read as radians.
 
     Examples
     --------
@@ -60,11 +94,18 @@ class Linear(AbstractParameter):
 
     >>> pot = gp.KeplerPotential(m_tot=lp, units="galactic")
 
+    A frequency slope on an angle is an angular rate:
+
+    >>> bar = gp.params.Linear(slope=u.Q(52.2, "km/(s kpc)"),
+    ...                        point_value=u.Q(25, "deg"))
+    >>> jnp.round(bar(u.Q(100, "Myr")).uconvert("deg"), 1)
+    Q(330.9, 'deg')
+
     """
 
     slope: gt.QuSzAny = eqx.field(converter=u.Q.from_)
-    point_time: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
     point_value: gt.QuSzAny = eqx.field(converter=u.Q.from_)
+    point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Quantity["time"].from_)
 
     def __check_init__(self) -> None:
         """Check the initialization of the class."""
@@ -102,7 +143,10 @@ class Linear(AbstractParameter):
         Q(0., 'Gyr solMass / yr')
 
         """
-        out = self.slope * (t - self.point_time) + self.point_value
+        increment = _increment_as_angle(
+            self.slope * (t - self.point_time), self.point_value
+        )
+        out = increment + self.point_value
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 
 

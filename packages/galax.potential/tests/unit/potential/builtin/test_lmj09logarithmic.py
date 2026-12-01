@@ -35,7 +35,7 @@ class ParameterPhiMixin(ParameterFieldMixin):
         """Test the speed parameter."""
         fields["phi"] = u.Q(1.0, u.unit(220 * u.unit("deg")))
         pot = pot_cls(**fields)
-        assert isinstance(pot.phi, gp.params.ConstantParameter)
+        assert isinstance(pot.phi, gp.params.Constant)
         assert pot.phi.value == u.Q(220, "deg")
 
     def test_phi_constant(self, pot_cls, fields):

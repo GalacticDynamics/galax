@@ -350,7 +350,7 @@ class TestDefaultTimeDependent:
 
     @pytest.fixture(scope="class")
     def pot(self) -> gp.AbstractPotential:
-        m_tot = gpp.LinearParameter(
+        m_tot = gpp.Linear(
             slope=u.Q(1e10, "Msun / Myr"),
             point_time=u.Q(0, "Myr"),
             point_value=u.Q(1e12, "Msun"),

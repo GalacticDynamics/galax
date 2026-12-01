@@ -469,7 +469,7 @@ def test_unit_systems_agree():
     A non-galactic unit system (with a time-dependent mass) gives the same
     physical result.
     """
-    m_tot = gp.params.LinearParameter(
+    m_tot = gp.params.Linear(
         slope=u.Q(1e8, "Msun/Myr"),
         point_time=u.Q(0, "Myr"),
         point_value=u.Q(1e11, "Msun"),

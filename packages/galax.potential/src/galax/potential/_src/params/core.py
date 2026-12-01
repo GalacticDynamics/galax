@@ -1,8 +1,8 @@
 """Parameters on a Potential."""
 
 __all__ = [
-    "LinearParameter",
-    "CustomParameter",
+    "Linear",
+    "Custom",
 ]
 
 import functools as ft
@@ -23,7 +23,7 @@ from .base import AbstractParameter
 t0 = u.Q(0, "Myr")
 
 
-class LinearParameter(AbstractParameter):
+class Linear(AbstractParameter):
     """Linear time dependence Parameter.
 
     This is in point-slope form, where the parameter is given by
@@ -47,7 +47,7 @@ class LinearParameter(AbstractParameter):
     >>> import unxt as u
     >>> import quaxed.numpy as jnp
 
-    >>> lp = gp.params.LinearParameter(slope=u.Q(-1e3, "Msun/yr"),
+    >>> lp = gp.params.Linear(slope=u.Q(-1e3, "Msun/yr"),
     ...     point_time=u.Q(0, "Myr"), point_value=u.Q(1e12, "Msun"))
 
     >>> lp(u.Q(0, "Gyr")).uconvert("Msun")
@@ -87,11 +87,11 @@ class LinearParameter(AbstractParameter):
 
         Examples
         --------
-        >>> from galax.potential.params import LinearParameter
+        >>> from galax.potential.params import Linear
         >>> import unxt as u
         >>> import quaxed.numpy as jnp
 
-        >>> lp = LinearParameter(slope=u.Q(-1, "Msun/yr"),
+        >>> lp = Linear(slope=u.Q(-1, "Msun/yr"),
         ...                      point_time=u.Q(0, "Myr"),
         ...                      point_value=u.Q(1e9, "Msun"))
 
@@ -112,7 +112,7 @@ class LinearParameter(AbstractParameter):
 
 
 @final
-class CustomParameter(AbstractParameter):
+class Custom(AbstractParameter):
     """User-defined Parameter.
 
     Parameters
@@ -134,14 +134,14 @@ class CustomParameter(AbstractParameter):
 
     Examples
     --------
-    >>> from galax.potential.params import CustomParameter
+    >>> from galax.potential.params import Custom
     >>> import unxt as u
     >>> from unxts.parametric import ParametricQuantity
 
     >>> def func(t: u.Quantity["time"]) -> ParametricQuantity["mass"]:
     ...     return u.Q(1e9, "Msun/Gyr") * t
 
-    >>> up = CustomParameter(func=func)
+    >>> up = Custom(func=func)
     >>> up(u.Q(1e3, "Myr"))
     Q(1.e+12, 'Myr solMass / Gyr')
 
@@ -150,7 +150,7 @@ class CustomParameter(AbstractParameter):
     >>> def scaled(t, m0):
     ...     return m0 * u.ustrip("Gyr", t)
 
-    >>> up = CustomParameter(func=scaled, args=(u.Q(1e9, "Msun"),))
+    >>> up = Custom(func=scaled, args=(u.Q(1e9, "Msun"),))
     >>> up(u.Q(2.0, "Gyr"))
     Q(2.e+09, 'solMass')
 
@@ -159,7 +159,7 @@ class CustomParameter(AbstractParameter):
     >>> def ramp(t, *, m0, rate):
     ...     return m0 + rate * u.ustrip("Gyr", t)
 
-    >>> up = CustomParameter(func=ramp,
+    >>> up = Custom(func=ramp,
     ...                      kwargs={"m0": u.Q(1e9, "Msun"), "rate": u.Q(1e9, "Msun")})
     >>> up(u.Q(2.0, "Gyr"))
     Q(3.e+09, 'solMass')

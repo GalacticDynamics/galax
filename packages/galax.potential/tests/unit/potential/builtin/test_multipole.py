@@ -46,7 +46,7 @@ class ParameterISlmMixin(ParameterAngularCoefficientsMixin):
 
         fields["ISlm"] = u.Q(ISlm, "")
         pot = pot_cls(**fields)
-        assert isinstance(pot.ISlm, gp.params.ConstantParameter)
+        assert isinstance(pot.ISlm, gp.params.Constant)
         assert jnp.allclose(pot.ISlm.value, u.Q(ISlm, ""))
 
     def test_ISlm_constant(self, pot_cls, fields):
@@ -92,7 +92,7 @@ class ParameterITlmMixin(ParameterAngularCoefficientsMixin):
         fields["ITlm"] = u.Q(ITlm, "")
         fields["l_max"] = l_max
         pot = pot_cls(**fields)
-        assert isinstance(pot.ITlm, gp.params.ConstantParameter)
+        assert isinstance(pot.ITlm, gp.params.Constant)
         assert jnp.allclose(pot.ITlm.value, u.Q(ITlm, ""))
 
     def test_ITlm_constant(self, pot_cls, fields):
@@ -139,7 +139,7 @@ class ParameterOSlmMixin(ParameterAngularCoefficientsMixin):
 
         fields["OSlm"] = u.Q(OSlm, "")
         pot = pot_cls(**fields)
-        assert isinstance(pot.OSlm, gp.params.ConstantParameter)
+        assert isinstance(pot.OSlm, gp.params.Constant)
         assert jnp.allclose(pot.OSlm.value, u.Q(OSlm, ""))
 
     def test_OSlm_constant(self, pot_cls, fields):
@@ -185,7 +185,7 @@ class ParameterOTlmMixin(ParameterAngularCoefficientsMixin):
         fields["OTlm"] = u.Q(OTlm, "")
         fields["l_max"] = l_max
         pot = pot_cls(**fields)
-        assert isinstance(pot.OTlm, gp.params.ConstantParameter)
+        assert isinstance(pot.OTlm, gp.params.Constant)
         assert jnp.allclose(pot.OTlm.value, u.Q(OTlm, ""))
 
     def test_OTlm_constant(self, pot_cls, fields):

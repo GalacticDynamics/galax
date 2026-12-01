@@ -62,7 +62,7 @@ class TabulatedRadialBasisPotential(AbstractRadialBasisExpansionPotential):
 
     The coefficients may depend on time (any `AbstractParameter`), which is how
     a time series of snapshots from a simulation becomes a potential: for
-    example a `CustomParameter` that interpolates the snapshots linearly.
+    example a `Custom` that interpolates the snapshots linearly.
 
     Build one with `from_knots`, which fits the spline's knot derivatives,
     rather than by passing ``du_nl`` directly.

@@ -15,7 +15,7 @@ from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from galax.potential._src.harmonic import eval_log_spline, fit_log_spline
-from galax.potential._src.params.core import CustomParameter
+from galax.potential._src.params.core import Custom
 
 _Q: Final = Unless(u.AbstractQuantity, u.Q.from_)
 
@@ -48,7 +48,7 @@ def _interpolate(
 ) -> gt.QuSzAny:
     """Interpolate ``values`` to ``t``, clamped to the tabulated range.
 
-    A module-level function, not a closure: `CustomParameter.func` is a
+    A module-level function, not a closure: `Custom.func` is a
     static field, so its identity is part of the `jax.jit` cache key. A
     closure built per parameter would be a new key every time; this is one
     key for every tabulated parameter in the process.
@@ -57,7 +57,7 @@ def _interpolate(
     not the general way to tabulate a parameter -- it hardwires the cubic
     Hermite pair the radial profiles use, so the coefficients are
     interpolated in time by the same rule that interpolates them in radius.
-    A caller wanting some other rule should build a `CustomParameter` over
+    A caller wanting some other rule should build a `Custom` over
     `interpax` directly; the parameters tutorial shows how.
     """
     tval = u.ustrip(AllowValue, ts.unit, t)
@@ -77,7 +77,7 @@ def _interpolate(
     return u.Q(eval_log_spline(grid, values.value, derivs.value, tq), values.unit)
 
 
-def time_interpolated_parameter(ts: Any, values: Any, /) -> CustomParameter:
+def time_interpolated_parameter(ts: Any, values: Any, /) -> Custom:
     r"""Build a parameter tabulated on a time grid, interpolated between knots.
 
     For a quantity known at a set of times rather than in closed form -- the
@@ -100,9 +100,9 @@ def time_interpolated_parameter(ts: Any, values: Any, /) -> CustomParameter:
     which an error under `jax.jit` could not avoid.
 
     This is a factory, not a class. There is nothing about a tabulated
-    parameter that `CustomParameter` cannot hold once the table travels in
+    parameter that `Custom` cannot hold once the table travels in
     ``args`` instead of a closure -- which is where data belongs anyway, for
-    reasons `CustomParameter` documents. What is specific to this one is the
+    reasons `Custom` documents. What is specific to this one is the
     derivative fit, the shape checks, and the decision to clamp, and all
     three live here.
 
@@ -190,4 +190,4 @@ def time_interpolated_parameter(ts: Any, values: Any, /) -> CustomParameter:
     )
 
     derivs = u.Q(fit_log_spline(ts_.value, values_.value), values_.unit / ts_.unit)
-    return CustomParameter(func=_interpolate, args=(ts_, values_, derivs))
+    return Custom(func=_interpolate, args=(ts_, values_, derivs))

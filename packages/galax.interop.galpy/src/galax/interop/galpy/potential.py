@@ -104,7 +104,7 @@ def convert_potential(
 def _error_if_not_all_constant_parameters[PT: gp.AbstractPotential](pot: PT) -> PT:
     """Check if all parameters are constant."""
     is_time_dep = any(
-        not isinstance(getattr(pot, name), gp.params.ConstantParameter)
+        not isinstance(getattr(pot, name), gp.params.Constant)
         for name in pot.param_objs
     )
     pot = eqx.error_if(
@@ -221,8 +221,8 @@ def galpy_to_galax(pot: gpy.BurkertPotential, /) -> gp.BurkertPotential:
     BurkertPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m=Constant(...),
+      r_s=Constant(...)
     )
 
     >>> pot.m(0)
@@ -285,8 +285,8 @@ def galpy_to_galax(pot: gpy.HernquistPotential, /) -> gp.HernquistPotential:
     HernquistPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
 
     """  # noqa: E501
@@ -341,8 +341,8 @@ def galpy_to_galax(pot: gpy.IsochronePotential, /) -> gp.IsochronePotential:
     IsochronePotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
 
     >>> pot.m_tot(0)
@@ -397,8 +397,8 @@ def galpy_to_galax(pot: gpy.JaffePotential, /) -> gp.JaffePotential:
     JaffePotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
 
     """
@@ -500,8 +500,8 @@ def galpy_to_galax(pot: gpy.KuzminDiskPotential, /) -> gp.KuzminPotential:
     KuzminPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
 
     """  # noqa: E501
@@ -553,11 +553,11 @@ def galpy_to_galax(pot: gpy.SoftenedNeedleBarPotential, /) -> gp.LongMuraliBarPo
     LongMuraliBarPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      a=ConstantParameter(...),
-      b=ConstantParameter(...),
-      c=ConstantParameter(...),
-      alpha=ConstantParameter(...)
+      m_tot=Constant(...),
+      a=Constant(...),
+      b=Constant(...),
+      c=Constant(...),
+      alpha=Constant(...)
     )
 
     """  # noqa: E501
@@ -616,9 +616,9 @@ def galpy_to_galax(pot: gpy.MiyamotoNagaiPotential, /) -> gp.MiyamotoNagaiPotent
     MiyamotoNagaiPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      a=ConstantParameter(...),
-      b=ConstantParameter(...)
+      m_tot=Constant(...),
+      a=Constant(...),
+      b=Constant(...)
     )
 
     """  # noqa: E501
@@ -714,8 +714,8 @@ def galpy_to_galax(pot: gpy.PlummerPotential, /) -> gp.PlummerPotential:
     PlummerPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
 
     """  # noqa: E501
@@ -771,9 +771,9 @@ def galpy_to_galax(
     PowerLawCutoffPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      alpha=ConstantParameter(...),
-      r_c=ConstantParameter(...)
+      m_tot=Constant(...),
+      alpha=Constant(...),
+      r_c=Constant(...)
     )
 
     >>> pot.m_tot(0)
@@ -839,8 +839,8 @@ def galpy_to_galax(pot: gpy.NFWPotential, /) -> gp.NFWPotential:
     NFWPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m=Constant(...),
+      r_s=Constant(...)
     )
 
     """  # noqa: E501

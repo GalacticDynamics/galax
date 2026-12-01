@@ -20,12 +20,12 @@ A constant
 ==========
 
 The common case needs no ceremony: pass a :class:`~unxt.Quantity` and it becomes a
-:class:`~galax.potential.params.ConstantParameter`.
+:class:`~galax.potential.params.Constant`.
 
     >>> pot = gp.HernquistPotential(
     ...     m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5.0, "kpc"), units="galactic")
     >>> type(pot.m_tot).__name__
-    'ConstantParameter'
+    'Constant'
 
 Being a callable of time is not a fiction even here -- it answers, and gives
 the same answer at every time:
@@ -40,13 +40,13 @@ A function of time
 ==================
 
 For a parameter you can write in closed form, use
-:class:`~galax.potential.params.CustomParameter`. The function takes the time first,
+:class:`~galax.potential.params.Custom`. The function takes the time first,
 and any data it needs after that:
 
     >>> def growing(t, m0, rate):
     ...     return m0 + rate * t
 
-    >>> m_of_t = gp.params.CustomParameter(
+    >>> m_of_t = gp.params.Custom(
     ...     func=growing, args=(u.Q(1e12, "Msun"), u.Q(1e11, "Msun/Gyr")))
 
     >>> m_of_t(u.Q(2.0, "Gyr"))
@@ -71,7 +71,7 @@ You could have closed over ``m0`` and ``rate`` instead::
         return u.Q(1e12, "Msun") + u.Q(1e11, "Msun/Gyr") * t
 
 It gives the same numbers, and it is worse in two ways that do not announce
-themselves. ``CustomParameter.func`` is a *static* field -- it is hashed, not
+themselves. ``Custom.func`` is a *static* field -- it is hashed, not
 traced -- so arrays captured in a closure are invisible to JAX. They are not
 leaves of the parameter's pytree.
 
@@ -87,7 +87,7 @@ to supply defaults:
     >>> def ramp(t, *, m0, rate):
     ...     return m0 + rate * t
 
-    >>> p = gp.params.CustomParameter(
+    >>> p = gp.params.Custom(
     ...     func=ramp, kwargs={"m0": u.Q(1e12, "Msun"), "rate": u.Q(1e11, "Msun/Gyr")})
     >>> p(u.Q(2.0, "Gyr"))
     Q(1.2e+12, 'solMass')
@@ -124,7 +124,7 @@ choice rather than :mod:`galax`'s. A cubic is the usual answer because it is
 
     >>> ts = u.Q(jnp.asarray([0.0, 1.0, 2.0, 3.0]), "Gyr")
     >>> ms = u.Q(jnp.asarray([1.0, 1.4, 1.9, 2.1]) * 1e12, "Msun")
-    >>> m_of_t = gp.params.CustomParameter(func=tabulated, args=(ts, ms))
+    >>> m_of_t = gp.params.Custom(func=tabulated, args=(ts, ms))
 
 On a knot it returns that knot's value:
 
@@ -155,14 +155,14 @@ differentiable with respect to the tabulated values:
     >>> import jax
     >>> g = jax.grad(
     ...     lambda v: u.ustrip("Msun",
-    ...         gp.params.CustomParameter(func=tabulated, args=(ts, v))(u.Q(1.5, "Gyr"))))
+    ...         gp.params.Custom(func=tabulated, args=(ts, v))(u.Q(1.5, "Gyr"))))
     >>> bool(jnp.any(jnp.abs(u.ustrip("Msun", g(ms))) > 0))
     True
 
 Writing your own
 ================
 
-:class:`~galax.potential.params.CustomParameter` is the quick route. When a
+:class:`~galax.potential.params.Custom` is the quick route. When a
 parameter has its own named quantities, its own validation, or is something
 you will reuse, a small class of your own is clearer -- and it is no harder,
 because a parameter is just a callable of time with typed fields.
@@ -209,7 +209,7 @@ A class also gives you a type to check for, which a factory does not:
     >>> isinstance(m_of_t, ExponentialParameter)
     True
 
-Use whichever fits. A one-off rule is a :class:`~galax.potential.params.CustomParameter`;
+Use whichever fits. A one-off rule is a :class:`~galax.potential.params.Custom`;
 something with a name, invariants, and a second user is a class.
 
 Evaluating every parameter at once
@@ -242,10 +242,10 @@ A bare number is read as a time in the potential's time unit, which is Myr in
 the ``"galactic"`` unit system used here.
 
 For a time-dependent parameter the value follows the time. Here the mass is the
-growing :class:`~galax.potential.params.CustomParameter` from above:
+growing :class:`~galax.potential.params.Custom` from above:
 
     >>> pot = gp.HernquistPotential(
-    ...     m_tot=gp.params.CustomParameter(
+    ...     m_tot=gp.params.Custom(
     ...         func=growing, args=(u.Q(1e12, "Msun"), u.Q(1e11, "Msun/Gyr"))),
     ...     r_s=u.Q(5.0, "kpc"), units="galactic")
     >>> [round(float(pot.params(u.Q(t, "Gyr"))["m_tot"]) / 1e12, 3) for t in (0.0, 2.0)]
@@ -264,7 +264,7 @@ An orbit in a changing potential
 
 A time-dependent parameter changes the orbits too. Here a triaxial NFW halo
 flattens along :math:`y`: its ``q1`` goes from 1 to 0.6 over 0.7 Gyr, a
-:class:`~galax.potential.params.CustomParameter` carrying its end value and
+:class:`~galax.potential.params.Custom` carrying its end value and
 duration in ``args``:
 
     >>> import galax.coordinates as gc
@@ -274,7 +274,7 @@ duration in ``args``:
     ...     frac = jnp.clip(u.ustrip("Gyr", t) / u.ustrip("Gyr", t_end), 0.0, 1.0)
     ...     return u.Q(1.0 + (q_end - 1.0) * frac, "")
 
-    >>> q1 = gp.params.CustomParameter(func=flattening, args=(0.6, u.Q(0.7, "Gyr")))
+    >>> q1 = gp.params.Custom(func=flattening, args=(0.6, u.Q(0.7, "Gyr")))
     >>> q1(u.Q(0.35, "Gyr"))
     Q(0.8, '')
 

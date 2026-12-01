@@ -32,7 +32,7 @@ class AbstractParamObjsAttribute:
 
     >>> pot = gp.KeplerPotential(m_tot=1e12, units="galactic")
     >>> pot.param_objs
-    mappingproxy({'m_tot': ConstantParameter(Q(1.e+12, 'solMass'))})
+    mappingproxy({'m_tot': Constant(Q(1.e+12, 'solMass'))})
 
     """
 
@@ -77,7 +77,7 @@ class ParamObjsAttribute(AbstractParamObjsAttribute):
 
     >>> kepler = gp.KeplerPotential(m_tot=1e12, units="galactic")
     >>> kepler.param_objs
-    mappingproxy({'m_tot': ConstantParameter(Q(1.e+12, 'solMass'))})
+    mappingproxy({'m_tot': Constant(Q(1.e+12, 'solMass'))})
 
     """
 
@@ -124,7 +124,7 @@ class CompositeParamObjsAttribute(AbstractParamObjsAttribute):
     >>> composite = gp.CompositePotential(kepler=kepler)
     >>> composite.param_objs
     mappingproxy({'kepler':
-        mappingproxy({'m_tot': ConstantParameter(Q(1.e+12, 'solMass'))})})
+        mappingproxy({'m_tot': Constant(Q(1.e+12, 'solMass'))})})
 
     """
 

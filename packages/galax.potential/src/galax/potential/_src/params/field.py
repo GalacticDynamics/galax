@@ -30,8 +30,8 @@ from is_annotated import isannotated
 from unxt.quantity import AbstractQuantity
 
 from .base import AbstractParameter, ParameterCallable
-from .constant import ConstantParameter
-from .core import CustomParameter
+from .constant import Constant
+from .core import Custom
 from galax.potential.dataclasses import Sentinel
 
 if TYPE_CHECKING:
@@ -47,9 +47,9 @@ def converter_parameter(value: Any) -> AbstractParameter:
         The value to convert to a Parameter.  If the value is a
         :class:`galax.potential.AbstractParameter`, it is returned as is.  If
         the value is a callable, it is converted to a
-        :class:`galax.potential.CustomParameter`. If the value is a
+        :class:`galax.potential.Custom`. If the value is a
         :class:`unxt.Quantity` (or :class`astropy.units.Quantity`), it
-        is converted to a :class:`galax.potential.ConstantParameter`.
+        is converted to a :class:`galax.potential.Constant`.
         If the value is none of the above, a :class:`TypeError`
         is raised.
 
@@ -68,12 +68,12 @@ def converter_parameter(value: Any) -> AbstractParameter:
 
     elif callable(value):
         # TODO: check dimensions ``_get_dimensions_from_return_annotation``
-        out = CustomParameter(func=value)
+        out = Custom(func=value)
 
     else:
         # `Quantity.from_`` handles errors if the value cannot be
         # converted to a Quantity.
-        out = ConstantParameter(u.Q.from_(value))
+        out = Constant(u.Q.from_(value))
 
     return out
 
@@ -115,7 +115,7 @@ class ParameterField:
     KeplerPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      mass=ConstantParameter(value=Quantity(weak_f64[], unit='solMass'))
+      mass=Constant(value=Quantity(weak_f64[], unit='solMass'))
     )
 
     """
@@ -131,7 +131,7 @@ class ParameterField:
     """The default value of the parameter.
 
     A `unxt.StaticQuantity` is kept as is and becomes a
-    `galax.potential.params.ConstantParameter` when each potential is
+    `galax.potential.params.Constant` when each potential is
     constructed. Its value is then a JAX array at the precision in effect at
     that time, rather than the one in effect when the class was defined.
     """
@@ -221,14 +221,14 @@ class ParameterField:
         elif value is self.default and isinstance(value, u.StaticQuantity):
             # A default kept out of JAX (see `default`). A scalar one becomes a
             # Python float or int here, so it is weakly typed, as `u.Q(0.01, "")` was.
-            v = ConstantParameter(u.Q(np.asarray(value.value).tolist(), value.unit))
+            v = Constant(u.Q(np.asarray(value.value).tolist(), value.unit))
         elif callable(value):
             dims = _get_dimensions_from_return_annotation(value)
             self._check_dimensions(potential, dims)  # Check the unit is compatible
-            v = CustomParameter(func=value)
+            v = Custom(func=value)
         else:
             unit = potential.units[self.dimensions]
-            v = ConstantParameter(u.Q.from_(value, unit))
+            v = Constant(u.Q.from_(value, unit))
 
         # Set
         potential.__dict__[self.name] = v

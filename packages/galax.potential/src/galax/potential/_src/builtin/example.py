@@ -50,7 +50,7 @@ class HarmonicOscillatorPotential(AbstractSinglePotential):
     HarmonicOscillatorPotential(
       units=LTMAUnitSystem( ... ),
       constants=ImmutableMap({'G': ...}),
-      omega=ConstantParameter(value=Quantity(weak_i64[], unit='1 / Myr'))
+      omega=Constant(value=Quantity(weak_i64[], unit='1 / Myr'))
     )
 
     >>> q = u.Q([1.0, 0, 0], "kpc")
@@ -142,8 +142,8 @@ class HenonHeilesPotential(AbstractSinglePotential):
     HenonHeilesPotential(
       units=LTMAUnitSystem( ... ),
       constants=ImmutableMap({'G': ...}),
-      coeff=ConstantParameter(...),
-      timescale=ConstantParameter(...)
+      coeff=Constant(...),
+      timescale=Constant(...)
     )
 
     >>> q = u.Q([1.0, 0, 0], "kpc")

@@ -60,8 +60,8 @@ class CompositePotential(  # type: ignore[misc]
     >>> pot["disk"]
     KuzminPotential(
       units=..., constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
 
     """

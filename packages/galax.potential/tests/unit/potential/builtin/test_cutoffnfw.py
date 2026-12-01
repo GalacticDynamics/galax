@@ -35,7 +35,7 @@ class ParameterRTMixin(ParameterFieldMixin):
         fields["r_t"] = 1.0 * u.unit(10 * u.unit("kpc"))
         fields["units"] = u.unitsystems.galactic
         pot = pot_cls(**fields)
-        assert isinstance(pot.r_t, gpp.ConstantParameter)
+        assert isinstance(pot.r_t, gpp.Constant)
         assert jnp.isclose(pot.r_t(0), u.Q(10, "kpc"), atol=u.Q(1e-8, "kpc"))
 
     def test_r_t_constant(

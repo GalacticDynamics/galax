@@ -403,7 +403,7 @@ def test_from_potential_rejects_time_dependent_parameters() -> None:
     1-D ``t`` case, which is how such a source is tracked.
     """
     hern = gp.HernquistPotential(
-        m_tot=gpp.LinearParameter(
+        m_tot=gpp.Linear(
             slope=u.Q(1e11, "Msun / Gyr"),
             point_time=u.Q(0.0, "Gyr"),
             point_value=u.Q(1e12, "Msun"),
@@ -1072,7 +1072,7 @@ def test_a_time_varying_source_builds_on_a_time_grid() -> None:
     a potential inconsistent with its own density. On a grid it is tracked,
     so the check is conditional and this is the case it allows through.
     """
-    lp = gpp.LinearParameter(
+    lp = gpp.Linear(
         slope=u.Q(-1e8, "Msun/Myr"),
         point_time=u.Q(0, "Myr"),
         point_value=u.Q(1e12, "Msun"),

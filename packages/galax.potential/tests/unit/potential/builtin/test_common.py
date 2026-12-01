@@ -72,7 +72,7 @@ class ParameterMTotMixin(ParameterFieldMixin):
         fields["m_tot"] = u.Q(1.0, u.unit(10 * u.unit("Msun")))
         fields["units"] = u.unitsystems.galactic
         pot = pot_cls(**fields)
-        assert isinstance(pot.m_tot, gpp.ConstantParameter)
+        assert isinstance(pot.m_tot, gpp.Constant)
         assert pot.m_tot.value == u.Q(10, "Msun")
 
     def test_m_tot_constant(self, pot_cls, fields):
@@ -108,7 +108,7 @@ class ParameterMMixin(ParameterFieldMixin):
         fields["m"] = u.Q(1.0, u.unit(10 * u.unit("Msun")))
         fields["units"] = u.unitsystems.galactic
         pot = pot_cls(**fields)
-        assert isinstance(pot.m, gpp.ConstantParameter)
+        assert isinstance(pot.m, gpp.Constant)
         assert pot.m.value == u.Q(10, "Msun")
 
     def test_m_constant(self, pot_cls, fields):
@@ -150,7 +150,7 @@ class ParameterRSMixin(ParameterFieldMixin):
         fields["r_s"] = 1.0 * u.unit(10 * u.unit("kpc"))
         fields["units"] = u.unitsystems.galactic
         pot = pot_cls(**fields)
-        assert isinstance(pot.r_s, gpp.ConstantParameter)
+        assert isinstance(pot.r_s, gpp.Constant)
         assert jnp.isclose(pot.r_s(0), u.Q(10, "kpc"), atol=u.Q(1e-8, "kpc"))
 
     def test_r_s_constant(
@@ -405,7 +405,7 @@ class ParameterVCMixin(ParameterFieldMixin):
         fields["v_c"] = u.Q(1.0, u.unit(220 * u.unit("km / s")))
         fields["units"] = u.unitsystems.galactic
         pot = pot_cls(**fields)
-        assert isinstance(pot.v_c, gpp.ConstantParameter)
+        assert isinstance(pot.v_c, gpp.Constant)
         assert pot.v_c.value == u.Q(220, "km/s")
 
     def test_v_c_constant(self, pot_cls, fields):

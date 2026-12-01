@@ -3,7 +3,7 @@
 
 One orbit in a static triaxial NFW halo and the same orbit while the halo flattens
 (``q1`` goes from 1 to 0.6 over 0.7 Gyr, a
-:class:`~galax.potential.params.CustomParameter`), drawn on a canvas as they are
+:class:`~galax.potential.params.Custom`), drawn on a canvas as they are
 integrated. The page, ``docs/_static/flattening_orbit.html``, is
 ``scripts/flattening_orbit.template.html`` with the orbits embedded: it needs no
 network.
@@ -48,7 +48,7 @@ def rounded(a: u.Q, unit: str, ndigits: int) -> list[float]:
 
 def main() -> None:
     """Integrate both orbits and write the page."""
-    q1 = gp.params.CustomParameter(func=flattening, args=(Q_END, u.Q(T_END, "Gyr")))
+    q1 = gp.params.Custom(func=flattening, args=(Q_END, u.Q(T_END, "Gyr")))
     w0 = gc.PhaseSpacePosition(
         q=u.Q([8.0, 0.0, 0.0], "kpc"), p=u.Q([0.0, V_Y, 0.0], "km/s")
     )

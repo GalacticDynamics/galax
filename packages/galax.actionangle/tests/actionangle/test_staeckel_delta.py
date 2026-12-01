@@ -504,7 +504,7 @@ def test_delta_output_unit_is_potential_length():
 
 def test_delta_time_dependent():
     """Delta is evaluated at ``t``: KK with a(t) = 3 kpc + 0.1 kpc/Myr t."""
-    a = gp.params.LinearParameter(
+    a = gp.params.Linear(
         slope=u.Q(0.1, "kpc/Myr"),
         point_time=u.Q(0.0, "Myr"),
         point_value=u.Q(3.0, "kpc"),
@@ -557,7 +557,7 @@ def test_delta_threshold_below_near_spherical_kk():
 
 def test_delta_psc_time_dependent():
     """The (pot, w) overload evaluates at w.t: a(t) = 3, 4 kpc at t = 0, 10 Myr."""
-    a = gp.params.LinearParameter(
+    a = gp.params.Linear(
         slope=u.Q(0.1, "kpc/Myr"),
         point_time=u.Q(0.0, "Myr"),
         point_value=u.Q(3.0, "kpc"),

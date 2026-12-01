@@ -52,7 +52,7 @@ def convert_potential(
     KeplerPotential(
       units=LTMAUnitSystem( ... ),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(value=Quantity(f64[], unit='solMass'))
+      m_tot=Constant(value=Quantity(f64[], unit='solMass'))
     )
 
     """  # noqa: E501
@@ -149,8 +149,7 @@ def _error_if_not_all_constant_parameters(
 ) -> None:
     """Check if all parameters are constant."""
     is_time_dep = any(
-        not isinstance(getattr(pot, name), gp.params.ConstantParameter)
-        for name in params
+        not isinstance(getattr(pot, name), gp.params.Constant) for name in params
     )
 
     if is_time_dep:
@@ -383,8 +382,8 @@ def gala_to_galax(
     BurkertPotential(
     units=LTMAUnitSystem( length=Unit("kpc"), ...),
     constants=ImmutableMap({'G': ...}),
-    m=ConstantParameter(...),
-    r_s=ConstantParameter(...)
+    m=Constant(...),
+    r_s=Constant(...)
     )
 
     """  # noqa: E501
@@ -439,7 +438,7 @@ def gala_to_galax(
     HarmonicOscillatorPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      omega=ConstantParameter(...)
+      omega=Constant(...)
     )
 
     """  # noqa: E501
@@ -495,8 +494,8 @@ def gala_to_galax(
     HernquistPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
     """  # noqa: E501
     params = gala.parameters
@@ -550,8 +549,8 @@ def gala_to_galax(
     IsochronePotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
 
     """  # noqa: E501
     params = dict(gala.parameters)
@@ -611,8 +610,8 @@ def gala_to_galax(
     JaffePotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
     """
     params = gala.parameters
@@ -666,7 +665,7 @@ def gala_to_galax(
     KeplerPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(value=Quantity(f64[], unit='solMass'))
+      m_tot=Constant(value=Quantity(f64[], unit='solMass'))
     )
     """  # noqa: E501
     params = dict(gala.parameters)
@@ -785,11 +784,11 @@ def gala_to_galax(
     LongMuraliBarPotential(
       units=LTMAUnitSystem(...),
       constants=ImmutableMap({'G': Q(4.49850215e-12, 'kpc3 / (solMass Myr2)')}),
-      m_tot=ConstantParameter(value=Quantity(f64[], unit='solMass')),
-      a=ConstantParameter(value=Quantity(f64[], unit='kpc')),
-      b=ConstantParameter(value=Quantity(f64[], unit='kpc')),
-      c=ConstantParameter(value=Quantity(f64[], unit='kpc')),
-      alpha=ConstantParameter(value=Quantity(f64[], unit='rad'))
+      m_tot=Constant(value=Quantity(f64[], unit='solMass')),
+      a=Constant(value=Quantity(f64[], unit='kpc')),
+      b=Constant(value=Quantity(f64[], unit='kpc')),
+      c=Constant(value=Quantity(f64[], unit='kpc')),
+      alpha=Constant(value=Quantity(f64[], unit='rad'))
     )
     """
     params = gala.parameters
@@ -852,9 +851,9 @@ def gala_to_galax(
     MiyamotoNagaiPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      a=ConstantParameter(...),
-      b=ConstantParameter(...)
+      m_tot=Constant(...),
+      a=Constant(...),
+      b=Constant(...)
     )
 
     """  # noqa: E501
@@ -912,9 +911,9 @@ def gala_to_galax(
     MN3Sech2Potential(
       units=LTMAUnitSystem( ... ),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      h_R=ConstantParameter(...),
-      h_z=ConstantParameter(...),
+      m_tot=Constant(...),
+      h_R=Constant(...),
+      h_z=Constant(...),
       positive_density=True
     )
 
@@ -1026,8 +1025,8 @@ def gala_to_galax(
     PlummerPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_s=Constant(...)
     )
 
     """  # noqa: E501
@@ -1093,9 +1092,9 @@ def gala_to_galax(
     PowerLawCutoffPotential(
         units=LTMAUnitSystem( length=Unit("kpc"), ...),
         constants=ImmutableMap({'G': ...}),
-        m_tot=ConstantParameter(...),
-        alpha=ConstantParameter(...),
-        r_c=ConstantParameter(...)
+        m_tot=Constant(...),
+        alpha=Constant(...),
+        r_c=Constant(...)
     )
 
     .. skip: end
@@ -1164,9 +1163,9 @@ def gala_to_galax(
     SatohPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      a=ConstantParameter(...),
-      b=ConstantParameter(...)
+      m_tot=Constant(...),
+      a=Constant(...),
+      b=Constant(...)
     )
     """
     params = gala.parameters
@@ -1224,9 +1223,9 @@ def gala_to_galax(
     StoneOstriker15Potential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m_tot=ConstantParameter(...),
-      r_c=ConstantParameter(...),
-      r_h=ConstantParameter(...)
+      m_tot=Constant(...),
+      r_c=Constant(...),
+      r_h=Constant(...)
     )
     """  # noqa: E501
     params = gala.parameters
@@ -1290,8 +1289,8 @@ def gala_to_galax(
     LogarithmicPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      v_c=ConstantParameter(...),
-      r_s=ConstantParameter(...)
+      v_c=Constant(...),
+      r_s=Constant(...)
     )
     """
     params = gala.parameters
@@ -1492,8 +1491,8 @@ def gala_to_galax(
     NFWPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m=ConstantParameter(value=Quantity(f64[], unit='solMass')),
-      r_s=ConstantParameter(value=Quantity(f64[], unit='kpc'))
+      m=Constant(value=Quantity(f64[], unit='solMass')),
+      r_s=Constant(value=Quantity(f64[], unit='kpc'))
     )
 
     """
@@ -1546,11 +1545,11 @@ def gala_to_galax(
     LeeSutoTriaxialNFWPotential(
       units=LTMAUnitSystem( length=Unit("kpc"), ...),
       constants=ImmutableMap({'G': ...}),
-      m=ConstantParameter(...),
-      r_s=ConstantParameter(...),
-      a1=ConstantParameter(...),
-      a2=ConstantParameter(...),
-      a3=ConstantParameter(...)
+      m=Constant(...),
+      r_s=Constant(...),
+      a1=Constant(...),
+      a2=Constant(...),
+      a3=Constant(...)
     )
 
     """  # noqa: E501

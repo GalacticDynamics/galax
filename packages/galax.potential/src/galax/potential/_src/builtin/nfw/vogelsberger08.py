@@ -109,7 +109,7 @@ class Vogelsberger08TriaxialNFWPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
+def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential for the Vogelsberger et al. (2008) triaxial NFW potential.
 
     .. math::
@@ -124,6 +124,8 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
     z^2/q_2^2}` with :math:`q_2^2 = 3 - q_1^2`; the square root is `safe_sqrt`.
     The radius :math:`\tilde{r}` tends to :math:`r_e` well inside :math:`r_a` and
     to :math:`r` well outside it.
+
+    A leading batch of points also works, but is not part of the contract.
     """
     q1sq = p["q1"] ** 2
     q2sq = 3 - q1sq

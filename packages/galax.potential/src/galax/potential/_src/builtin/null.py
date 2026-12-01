@@ -119,12 +119,18 @@ d2potential_dr2 = _zero
 
 
 @ft.partial(jax.jit)
-def gradient(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz3:  # noqa: ARG001
-    r"""Gradient of the null potential: zeros, with the shape of ``xyz``."""
+def gradient(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz3:  # noqa: ARG001
+    r"""Gradient of the null potential: zeros, with the shape of ``xyz``.
+
+    A leading batch of points also works, but is not part of the contract.
+    """
     return jnp.zeros_like(xyz)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)
-def hessian(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz33:  # noqa: ARG001
-    r"""Hessian of the null potential: zeros, shape ``(*xyz.shape, 3)``."""
+def hessian(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz33:  # noqa: ARG001
+    r"""Hessian of the null potential: zeros, of shape ``(3, 3)`` for one point.
+
+    A leading batch of points also works, but is not part of the contract.
+    """
     return jnp.zeros((*xyz.shape, 3), dtype=xyz.dtype)  # type: ignore[no-any-return]

@@ -92,3 +92,25 @@ def test_module_closed_forms() -> None:
     r = 1e4 * p["r_s"]
     vc = jnp.sqrt(r * gp.logarithmic.dpotential_dr(p, r))
     np.testing.assert_allclose(vc, p["v_c"], rtol=1e-7)
+
+
+def test_radial_functions_at_the_ends_and_at_the_scale_radius() -> None:
+    """``dpotential_dr`` by autodiff matches the closed form at the ends and at ``r_s``.
+
+    The mass inside ``r = 0`` is exactly 0.
+    """
+    pot = gp.LogarithmicPotential(
+        v_c=u.Q(220.0, "km/s"), r_s=u.Q(5.0, "kpc"), units="galactic"
+    )
+    p = pot.params(0.0)
+    v2, rs = p["v_c"] ** 2, p["r_s"]
+
+    for r in (1e-8 * rs, 1e-3 * rs, rs, 1e3 * rs, 1e8 * rs):
+        np.testing.assert_allclose(
+            gp.logarithmic.dpotential_dr(p, r), v2 * r / (rs**2 + r**2), rtol=1e-14
+        )
+    # The slope is zero at the centre, and tends to v_c^2 / r far out.
+    assert gp.logarithmic.dpotential_dr(p, 0.0) == 0.0
+    assert gp.logarithmic.mass_enclosed(p, 0.0) == 0.0
+    r = 1e8 * rs
+    np.testing.assert_allclose(gp.logarithmic.dpotential_dr(p, r) * r, v2, rtol=1e-14)

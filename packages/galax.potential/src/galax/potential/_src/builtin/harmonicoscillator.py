@@ -129,7 +129,7 @@ class HarmonicOscillatorPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
+def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential of the harmonic oscillator.
 
     .. math::
@@ -138,13 +138,15 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
 
     where :math:`\omega_i` is ``p["omega"]``, a scalar or a vector of three
     frequencies.
+
+    A leading batch of points also works, but is not part of the contract.
     """
-    _result = 0.5 * jnp.sum(jnp.square(jnp.atleast_1d(p["omega"]) * xyz), axis=-1)
+    _result = 0.5 * jnp.sum(jnp.square(p["omega"] * xyz), axis=-1)
     return _result  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)
-def laplacian(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
+def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Laplacian of the harmonic oscillator potential, uniform in space.
 
     .. math::
@@ -153,13 +155,15 @@ def laplacian(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
 
     A scalar ``omega`` is shared by all three axes, as in `potential`. The
     result does not need the gravitational constant.
+
+    A leading batch of points also works, but is not part of the contract.
     """
     omega = jnp.broadcast_to(p["omega"], xyz.shape)
     return jnp.sum(omega**2, axis=-1)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
+def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Density of the harmonic oscillator, uniform in space.
 
     .. math::
@@ -168,6 +172,8 @@ def density(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
 
     The result needs ``p["G"]``, which is missing when the potential was built
     with ``constants={}``; then this raises a `ValueError`.
+
+    A leading batch of points also works, but is not part of the contract.
     """
     if "G" not in p:
         msg = "the density needs the gravitational constant 'G' in `constants`"

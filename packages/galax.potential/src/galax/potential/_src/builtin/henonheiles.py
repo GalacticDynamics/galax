@@ -137,7 +137,7 @@ class HenonHeilesPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
+def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential of the Henon-Heiles model.
 
     .. math::
@@ -147,6 +147,8 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
 
     where :math:`\lambda` is ``p["coeff"]`` and :math:`t_s` is
     ``p["timescale"]``.
+
+    A leading batch of points also works, but is not part of the contract.
     """
     x2, y = xyz[..., 0] ** 2, xyz[..., 1]
     R2 = x2 + y**2
@@ -155,7 +157,7 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
 
 
 @ft.partial(jax.jit)
-def laplacian(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
+def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Laplacian of the Henon-Heiles potential, uniform in space.
 
     .. math::
@@ -164,6 +166,8 @@ def laplacian(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
 
     The cubic terms are harmonic. The result does not need the gravitational
     constant.
+
+    A leading batch of points also works, but is not part of the contract.
     """
     return jnp.broadcast_to(2 / p["timescale"] ** 2, xyz.shape[:-1])  # type: ignore[no-any-return]
 

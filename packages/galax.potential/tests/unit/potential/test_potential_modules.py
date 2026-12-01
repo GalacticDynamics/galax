@@ -217,6 +217,30 @@ def test_module_exists_and_exports_contract(pot):
         assert all(hasattr(pot, n) for n in kwonly), name
 
 
+# Modules whose functions are annotated as one point, `xyz` of shape (3,), with no
+# batch axis. The kuzmin and leesutotriaxialnfw functions are built with the
+# generic helper annotation and are not covered yet.
+ONE_POINT_MODULES = (
+    "harmonicoscillator",
+    "henonheiles",
+    "null",
+    "logarithmic",
+    "lmj09logarithmic",
+    "triaxialhernquist",
+    "vogelsberger08triaxialnfw",
+)
+
+
+@pytest.mark.parametrize("function", ["gradient", "hessian"])
+@pytest.mark.parametrize("name", ONE_POINT_MODULES)
+def test_signatures_take_one_point(name, function):
+    """The annotation of ``xyz`` is one point ``(3,)``: no batch axis in it."""
+    fn = getattr(importlib.import_module(f"galax.potential.{name}"), function)
+    annotation = str(inspect.signature(fn).parameters["xyz"].annotation)
+    assert "3" in annotation
+    assert "batch" not in annotation
+
+
 def test_instances_cover_per_potential_modules():
     """Every per-potential module in `galax.potential.__all__` has an instance."""
     public = {

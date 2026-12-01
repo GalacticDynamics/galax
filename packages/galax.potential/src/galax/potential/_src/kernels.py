@@ -130,7 +130,7 @@ def mass_from_dpotential(dpotential_dr: RadialFn, /) -> RadialFn:
 
 def spherical_gradient(
     dpotential_dr: RadialFn, /
-) -> Callable[[gt.Params, gt.BBtSz3], gt.BBtSz3]:
+) -> Callable[[gt.Params, gt.Sz3], gt.Sz3]:
     r"""Cartesian gradient of a spherical potential: $\Phi'(r)\,\vec{x}/r$.
 
     At the origin the gradient is exactly zero. To differentiate at the origin
@@ -138,7 +138,7 @@ def spherical_gradient(
     the outer `jnp.where` discards the tangent.
     """
 
-    def gradient(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz3:
+    def gradient(p: gt.Params, xyz: gt.Sz3) -> gt.Sz3:
         """``gradient`` as ``dpotential_dr(p, r) * xyz / r``."""
         origin = jnp.sum(jnp.square(xyz), axis=-1) == 0
         # The inner `where` keeps the division away from r = 0 in the
@@ -154,7 +154,7 @@ def spherical_gradient(
 
 def spherical_hessian(
     dpotential_dr: RadialFn, d2potential_dr2: RadialFn, laplacian: RadialFn, /
-) -> Callable[[gt.Params, gt.BBtSz3], gt.BBtSz33]:
+) -> Callable[[gt.Params, gt.Sz3], gt.Sz33]:
     r"""Cartesian Hessian of a spherical potential.
 
     $\Phi'/r\,\delta_{ij} + (\Phi'' - \Phi'/r)\,x_i x_j/r^2$. At the origin the
@@ -164,7 +164,7 @@ def spherical_hessian(
     gradient at an off-origin point stays finite for a cusp too.
     """
 
-    def hessian(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz33:
+    def hessian(p: gt.Params, xyz: gt.Sz3) -> gt.Sz33:
         """``hessian`` as ``Phi'/r delta_ij + (Phi'' - Phi'/r) x_i x_j / r^2``."""
         origin = jnp.sum(jnp.square(xyz), axis=-1) == 0
         # The inner `where` keeps every radial kernel away from r = 0, where

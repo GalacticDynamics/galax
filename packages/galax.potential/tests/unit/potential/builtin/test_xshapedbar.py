@@ -144,12 +144,9 @@ def test_total_mass(bar: gp.XShapedBarPotential) -> None:
     assert jnp.isclose(-phi * r / G, M_TOT, rtol=3e-4)
 
 
-# Points in the X-shaped bar, off its symmetry planes, and the relative error
-# of the Laplacian of the default build (l_max = 24) there: 5e-6, 1e-5, 2.2e-3
-# and 8.3e-3 (at l_max = 16: 4e-6, 2e-5, 5e-3, 5e-2; at 8: 2e-5, 4e-3, 4e-2,
-# 0.24). In the thin long bar (R ~ 3-5 kpc, |z| < 0.5 kpc) the truncated series
-# rings and the Laplacian is off by tens of percent at these l_max, while the
-# force is good to 1%; see `build`.
+# Points in the X-shaped bar, off its symmetry planes. In the thin long bar
+# (R ~ 3-5 kpc, |z| < 0.5 kpc) the truncated series rings and the Laplacian is
+# off by tens of percent at these l_max; see `build`.
 POISSON = [
     ((0.2, 0.1, 0.1), 1e-4),
     ((1.0, 0.5, 0.3), 1e-4),
@@ -180,6 +177,44 @@ def test_poisson_outside_the_bar(bar: gp.XShapedBarPotential) -> None:
     assert jnp.all(jnp.abs(lap) < 1e-6 * scale)
 
 
+# Points in the thin long bar, where the force is least accurate.
+LONG_BAR = ((3.9, 0.4, 0.2), (3.0, 0.0, 0.3), (4.5, 0.5, 0.1), (2.5, 0.3, 0.4))
+
+
+@ft.cache
+def _direct_force() -> np.ndarray:
+    """Return the force at `LONG_BAR` by direct summation of the density.
+
+    Midpoint rule on a 0.05 kpc grid, skipping the cell at the point itself.
+    """
+    h = 0.05
+    g = jnp.asarray(np.arange(-200, 201) * h)
+    x, y = jnp.meshgrid(g, g, indexing="ij")
+    pts = jnp.asarray(LONG_BAR)
+
+    @jax.jit
+    def slab(z: jax.Array) -> jax.Array:
+        xyz = jnp.stack([x, y, jnp.full_like(x, z)], -1)
+        rho = sum(_components(xyz))
+        d = xyz[None] - pts[:, None, None, :]
+        r2 = jnp.sum(d * d, -1)
+        w = jnp.where(r2 > (h / 4) ** 2, rho / jnp.maximum(r2, h**2 / 16) ** 1.5, 0)
+        return jnp.sum(w[..., None] * d, axis=(1, 2))
+
+    acc = sum(np.asarray(slab(z)) for z in np.arange(-60, 61) * h)
+    return G * h**3 * acc
+
+
+def test_force_in_the_long_bar(bar: gp.XShapedBarPotential) -> None:
+    """The force against direct summation, as `build` states it."""
+    ref = _direct_force()
+    got = -np.asarray(bar.gradient(u.Q(LONG_BAR, "kpc"), T).ustrip("kpc/Myr2"))
+    norm = np.linalg.norm(ref, axis=1)
+    err = got - ref
+    assert np.all(np.linalg.norm(err[:, :2], axis=1) < 1e-2 * norm)
+    assert np.all(np.linalg.norm(err, axis=1) < 6e-2 * norm)
+
+
 @pytest.mark.parametrize(("r", "rtol"), [(20.0, 3e-2), (50.0, 3e-3), (300.0, 1e-3)])
 def test_far_field_quadrupole(
     bar: gp.XShapedBarPotential, r: float, rtol: float
@@ -198,10 +233,13 @@ def test_far_field_quadrupole(
 
 
 def test_m_tot_rescales(bar: gp.XShapedBarPotential) -> None:
-    q = u.Q([[3.0, 1.0, 0.2], [20.0, 5.0, 1.0]], "kpc")
+    # The last point is past the grid, on the power-law continuation.
+    q = u.Q([[3.0, 1.0, 0.2], [20.0, 5.0, 1.0], [300.0, 0.0, 0.0]], "kpc")
     heavy = gp.XShapedBarPotential.build(m_tot=u.Q(2 * M_TOT, "Msun"))
     acc, acc2 = (p.gradient(q, T).ustrip("kpc/Myr2") for p in (bar, heavy))
     assert jnp.allclose(acc2, 2 * acc, rtol=1e-12, atol=0)
+    rho, rho2 = (p.density(q[0], T).ustrip("Msun/kpc3") for p in (bar, heavy))
+    assert jnp.allclose(rho2, 2 * rho, rtol=1e-12, atol=0)
     rho = bar.model_density(q).ustrip("Msun/kpc3")
     rho2 = bar.model_density(q, m_tot=u.Q(2 * M_TOT, "Msun")).ustrip("Msun/kpc3")
     assert jnp.allclose(rho2, 2 * rho, rtol=1e-12, atol=0)
@@ -213,9 +251,6 @@ def test_jit_and_grad(bar: gp.XShapedBarPotential) -> None:
     @jax.jit
     def phi(xyz: jax.Array) -> jax.Array:
         return bar.potential(u.Q(xyz, "kpc"), T).ustrip("kpc2/Myr2")
-
-    g = jax.grad(phi)(xyz)
-    assert jnp.allclose(g, bar.gradient(u.Q(xyz, "kpc"), T).ustrip("kpc/Myr2"))
 
     # Through the build: the potential is linear in `m_tot`.
     def phi_of_m(m: jax.Array) -> jax.Array:

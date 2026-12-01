@@ -239,8 +239,8 @@ class XShapedBarPotential(AbstractMultipoleProfilePotential):
             Angular quadrature nodes. The defaults are set by the thin long
             bar, not by ``l_max``: see the Notes.
         r_min, r_max : Quantity["length"], optional
-            The radial grid. Outside it the potential continues as a power
-            law per mode, which is exact beyond the bar.
+            The radial grid. Beyond ``r_max`` each mode continues as a power
+            law, which is exact there because the bar has no mass so far out.
         units : AbstractUnitSystem, optional
             Unit system of the result.
         constants : Mapping, optional
@@ -251,10 +251,11 @@ class XShapedBarPotential(AbstractMultipoleProfilePotential):
         The X-shaped bar is thick and converges quickly in :math:`l`. The long
         bar is a thin sheet (scale height 0.25 kpc) with sharp cylindrical
         cutoffs, so the force near it needs high :math:`l`. With the default
-        ``l_max = 24`` the force is within about 1% of direct summation of the
-        density in the long bar, and closer outside it. ``l_max = 16`` is
-        cheaper, with errors of a few percent in the long bar. Outside the bar
-        the expansion converges quickly.
+        ``l_max = 24`` the in-plane force in the long bar is within about 1% of
+        direct summation of the density. The vertical force there is worse,
+        off by up to several percent of the total force. ``l_max = 16`` is
+        cheaper and less accurate there. Outside the bar the expansion
+        converges quickly.
 
         The expansion's own density, the Laplacian of the potential, is close
         to the analytic one inside about 2 kpc, except at the origin itself.

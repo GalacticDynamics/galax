@@ -256,3 +256,15 @@ def test_density_without_G_names_the_constant() -> None:
     with pytest.raises(ValueError, match="'G'"):
         pot.density(q, t)
     np.testing.assert_allclose(pot.laplacian(q, t).ustrip("1/Myr2"), 3.0)
+
+
+def test_module_laplacian_does_not_need_G() -> None:
+    """The module Laplacian is ``sum(omega**2)`` without ``G``; the density needs it."""
+    ho = gp.harmonicoscillator
+    xyz = jnp.array([1.0, 1.0, 1.0])
+
+    p = {"omega": jnp.array([1.0, 2.0, 3.0])}
+    np.testing.assert_allclose(ho.laplacian(p, xyz), 14.0)
+    np.testing.assert_allclose(ho.laplacian({"omega": jnp.asarray(2.0)}, xyz), 12.0)
+    with pytest.raises(ValueError, match="'G'"):
+        ho.density(p, xyz)

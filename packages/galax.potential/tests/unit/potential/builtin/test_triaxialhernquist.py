@@ -129,3 +129,17 @@ def test_origin_is_finite_and_the_hessian_is_the_square_root_floor() -> None:
     assert jnp.all(jnp.isfinite(hess))
     assert jnp.all(jnp.diag(hess) > 1e100)
     assert 1e100 < th.laplacian(p, o) < jnp.inf
+
+
+def test_axis_ratios_default_to_one() -> None:
+    """Without ``q1`` and ``q2`` the potential equals the one with both set to 1."""
+    kw = {"m_tot": u.Q(1e12, "Msun"), "r_s": u.Q(8.0, "kpc"), "units": "galactic"}
+    default = gp.TriaxialHernquistPotential(**kw)
+    explicit = gp.TriaxialHernquistPotential(q1=1.0, q2=1.0, **kw)
+    xyz = jnp.array([[1.0, 2.0, 3.0], [4.0, -5.0, 6.0]])
+
+    np.testing.assert_array_equal(
+        default.potential(xyz, 0.0), explicit.potential(xyz, 0.0)
+    )
+    assert default.q1(0.0) == u.Q(1.0, "")
+    assert default.q2(0.0) == u.Q(1.0, "")

@@ -38,6 +38,7 @@ from galax.potential._src.base_single import (
 from galax.potential._src.kernels import (
     mass_from_dpotential,
     poisson_laplacian,
+    radial_gradient,
     spherical_gradient,
     spherical_hessian,
 )
@@ -52,14 +53,14 @@ class LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     r"""Logarithmic Potential.
 
     The spherical (:math:`q=1`) case of the flattened logarithmic potential
-    of Binney & Tremaine 2008, *Galactic Dynamics*, 2nd ed., eq. 2.72 (a
+    of Binney & Tremaine 2008, *Galactic Dynamics*, 2nd ed., Sec. 2.3 (a
     classic flat-rotation-curve, cored-halo model). The potential is
 
     .. math::
 
         \Phi(r) = \frac{1}{2} v_c^2 \ln\left(r_s^2 + r^2\right)
 
-    and the corresponding density (their eq. 2.71, with :math:`q=1`) is
+    and the corresponding density, from the same section with :math:`q=1`, is
 
     .. math::
 
@@ -138,17 +139,6 @@ def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def dpotential_dr(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
-    r"""Radial derivative of the logarithmic potential.
-
-    .. math::
-
-        \Phi'(r) = \frac{v_c^2\, r}{r_s^2 + r^2}
-    """
-    return p["v_c"] ** 2 * r / (p["r_s"] ** 2 + r**2)
-
-
-@ft.partial(jax.jit)
 def d2potential_dr2(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     r"""Second radial derivative of the logarithmic potential.
 
@@ -161,6 +151,7 @@ def d2potential_dr2(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 # Derived quantities, built from the kernels above.
+dpotential_dr = radial_gradient(potential)
 mass_enclosed = mass_from_dpotential(dpotential_dr)
 laplacian = poisson_laplacian(density)
 gradient = spherical_gradient(dpotential_dr)

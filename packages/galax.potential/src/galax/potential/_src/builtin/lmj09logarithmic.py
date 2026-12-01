@@ -61,12 +61,12 @@ class LMJ09LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     via Poisson's equation, is (using the bar-frame coordinates :math:`x,
     y, z` after undoing the :math:`\phi` rotation):
 
-    $$
-    \rho(x,y,z) = \frac{v_c^2}{4\pi G D^2} \left[
-        D \left(q_1^2q_2^2 + q_1^2q_3^2 + q_2^2q_3^2\right)
-        - 2\left(q_1^4q_2^4 z^2 + q_1^4q_3^4 y^2 + q_2^4q_3^4 x^2\right)
-        \right]
-    $$
+    .. math::
+
+        \rho(x,y,z) = \frac{v_c^2}{4\pi G D^2} \left[
+            D \left(q_1^2q_2^2 + q_1^2q_3^2 + q_2^2q_3^2\right)
+            - 2\left(q_1^4q_2^4 z^2 + q_1^4q_3^4 y^2 + q_2^4q_3^4 x^2\right)
+            \right]
 
     where :math:`D = q_1^2 q_2^2 q_3^2 r_s^2 + q_1^2 q_2^2 z^2 + q_1^2 q_3^2
     y^2 + q_2^2 q_3^2 x^2`.
@@ -125,7 +125,7 @@ class LMJ09LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
+def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential for the LMJ09 logarithmic potential.
 
     .. math::
@@ -136,6 +136,8 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
     where :math:`(x, y)` are the coordinates rotated by the angle
     :math:`\phi` in the :math:`x`-:math:`y` plane, :math:`x = X \cos\phi + Y
     \sin\phi`, :math:`y = -X \sin\phi + Y \cos\phi`.
+
+    A leading batch of points also works, but is not part of the contract.
     """
     sphi, cphi = jnp.sin(p["phi"]), jnp.cos(p["phi"])
     x = xyz[..., 0] * cphi + xyz[..., 1] * sphi
@@ -145,7 +147,7 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
+def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Density for the LMJ09 logarithmic potential.
 
     From Poisson's equation, with :math:`(x, y, z)` the bar-frame coordinates
@@ -158,6 +160,8 @@ def density(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
             D \left(q_1^2q_2^2 + q_1^2q_3^2 + q_2^2q_3^2\right)
             - 2\left(q_1^4q_2^4 z^2 + q_1^4q_3^4 y^2 + q_2^4q_3^4 x^2\right)
             \right].
+
+    A leading batch of points also works, but is not part of the contract.
     """
     sphi, cphi = jnp.sin(p["phi"]), jnp.cos(p["phi"])
     x = xyz[..., 0] * cphi + xyz[..., 1] * sphi

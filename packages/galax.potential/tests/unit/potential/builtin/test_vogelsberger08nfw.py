@@ -159,3 +159,19 @@ def test_origin_is_finite_and_the_hessian_is_zero() -> None:
     assert jnp.all(jnp.isfinite(v08.gradient(p, o)))
     assert jnp.all(v08.hessian(p, o) == 0.0)
     assert v08.laplacian(p, o) == 0.0
+
+
+def test_q1_and_a_r_default_to_one() -> None:
+    """Without ``q1`` and ``a_r`` the potential equals the one with both set to 1."""
+    kw = {"m": u.Q(1e12, "Msun"), "r_s": u.Q(8.0, "kpc"), "units": "galactic"}
+    default = gp.Vogelsberger08TriaxialNFWPotential(**kw)
+    explicit = gp.Vogelsberger08TriaxialNFWPotential(
+        q1=u.Q(1.0, ""), a_r=u.Q(1.0, ""), **kw
+    )
+    xyz = jnp.array([[1.0, 2.0, 3.0], [4.0, -5.0, 6.0], [30.0, 20.0, -10.0]])
+
+    np.testing.assert_array_equal(
+        default.potential(xyz, 0.0), explicit.potential(xyz, 0.0)
+    )
+    assert default.q1(0.0) == u.Q(1.0, "")
+    assert default.a_r(0.0) == u.Q(1.0, "")

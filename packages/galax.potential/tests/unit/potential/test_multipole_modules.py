@@ -2,8 +2,12 @@
 
 The generic conformance tests are in `test_potential_modules`. These pin the
 multipole-specific properties: single terms against ``mpmath.spherharm``, the
-degree read from the coefficient shape, the z axis, and batches.
+degree read from the coefficient shape and the shape check of the class, the
+shared zero density and Laplacian, the unit conversion and the time dependence
+of the class, the z axis and the origin, and batches.
 """
+
+import inspect
 
 import jax
 import mpmath as mp
@@ -23,6 +27,26 @@ KW = {"m_tot": M, "r_s": RS, "units": "galactic"}
 XYZ = np.array([3.0, -2.0, 4.5])
 TERMS = [(0, 0), (1, 0), (1, 1), (2, 1)]
 L_MAX = 3
+CLASSES = {"inner": gp.MultipoleInnerPotential, "outer": gp.MultipoleOuterPotential}
+
+
+def make(kind, s, t, i_s=None, i_t=None, l_max=L_MAX):
+    """Build the class of ``kind``: ``"inner"``, ``"outer"`` or ``""`` (combined).
+
+    The inner and outer classes take the tables ``s`` and ``t``. The combined
+    class takes ``s`` and ``t`` as its outer tables and ``i_s``, ``i_t`` as its
+    inner tables.
+    """
+    if kind == "":
+        return gp.MultipolePotential(
+            l_max=l_max, ISlm=i_s, ITlm=i_t, OSlm=s, OTlm=t, **KW
+        )
+    return CLASSES[kind](l_max=l_max, Slm=s, Tlm=t, **KW)
+
+
+def tril(rng, n):
+    """Return a random lower-triangular ``(n, n)`` table."""
+    return np.tril(rng.normal(size=(n, n)))
 
 
 def table(l: int, m: int, value: float = 1.0) -> np.ndarray:
@@ -47,8 +71,7 @@ def test_single_term_matches_mpmath(l, m, which, kind):
     zero = np.zeros((L_MAX + 1, L_MAX + 1))
     one = table(l, m)
     slm, tlm = (one, zero) if which == "S" else (zero, one)
-    cls = gp.MultipoleInnerPotential if kind == "inner" else gp.MultipoleOuterPotential
-    pot = cls(l_max=L_MAX, Slm=slm, Tlm=tlm, **KW)
+    pot = make(kind, slm, tlm)
     module = getattr(gp, f"multipole{kind}")
     p = pot.params(0.0)
 
@@ -66,11 +89,9 @@ def test_single_term_matches_mpmath(l, m, which, kind):
 def test_combined_term_is_the_sum_of_inner_and_outer():
     ins = (table(2, 1, 0.7), table(2, 1, -0.4))  # off-diagonal: [l, m] != [m, l]
     out = (table(2, 0, 1.3), table(3, 2, 0.2))
-    both = gp.MultipolePotential(
-        l_max=L_MAX, ISlm=ins[0], ITlm=ins[1], OSlm=out[0], OTlm=out[1], **KW
-    )
-    inner = gp.MultipoleInnerPotential(l_max=L_MAX, Slm=ins[0], Tlm=ins[1], **KW)
-    outer = gp.MultipoleOuterPotential(l_max=L_MAX, Slm=out[0], Tlm=out[1], **KW)
+    both = make("", out[0], out[1], ins[0], ins[1])
+    inner = make("inner", *ins)
+    outer = make("outer", *out)
     x = jnp.asarray(XYZ)
     got = gp.multipole.potential(both.params(0.0), x)
     want = gp.multipoleinner.potential(inner.params(0.0), x) + (
@@ -82,7 +103,7 @@ def test_combined_term_is_the_sum_of_inner_and_outer():
 def test_l_max_comes_from_the_shape():
     """Tables padded to ``(5, 5)`` act like a class built with ``l_max = 2``."""
     rng = np.random.default_rng(3)
-    slm, tlm = (np.tril(rng.normal(size=(3, 3))) for _ in range(2))
+    slm, tlm = tril(rng, 3), tril(rng, 3)
     x = jnp.asarray(XYZ)
     # Zero rows and columns beyond l = 2 change nothing.
     small = gp.MultipoleInnerPotential(l_max=2, Slm=slm, Tlm=tlm, **KW)
@@ -100,8 +121,8 @@ def test_l_max_comes_from_the_shape():
 def test_class_equals_kernel_for_any_l_max(l_max):
     """A kernel given ``(l_max + 1, l_max + 1)`` tables equals the class."""
     rng = np.random.default_rng(l_max)
-    slm, tlm = (np.tril(rng.normal(size=(l_max + 1, l_max + 1))) for _ in range(2))
-    pot = gp.MultipoleInnerPotential(l_max=l_max, Slm=slm, Tlm=tlm, **KW)
+    slm, tlm = tril(rng, l_max + 1), tril(rng, l_max + 1)
+    pot = make("inner", slm, tlm, l_max=l_max)
     p = pot.params(0.0)
     np.testing.assert_allclose(
         gp.multipoleinner.potential(p, jnp.asarray(XYZ)),
@@ -153,12 +174,7 @@ def test_density_keeps_shape_and_dtype(dtype, shape):
 
 def _pot(kind):
     ones = table(1, 1)
-    if kind == "":
-        return gp.MultipolePotential(
-            l_max=L_MAX, ISlm=ones, ITlm=ones, OSlm=ones, OTlm=ones, **KW
-        )
-    cls = gp.MultipoleInnerPotential if kind == "inner" else gp.MultipoleOuterPotential
-    return cls(l_max=L_MAX, Slm=ones, Tlm=ones, **KW)
+    return make(kind, ones, ones, ones, ones)
 
 
 @pytest.mark.parametrize("kind", ["inner", "outer", ""])
@@ -197,17 +213,7 @@ def test_gradient_on_the_z_axis(kind):
     and ``-k y / r^3`` times ``G m r_s``. Slm = 1 and Tlm = 0.5 (at ``[1, 1]``).
     """
     ones = table(1, 1)
-    if kind == "":
-        pot = gp.MultipolePotential(
-            l_max=L_MAX, ISlm=ones, ITlm=0.5 * ones, OSlm=ones, OTlm=0.5 * ones, **KW
-        )
-    else:
-        cls = (
-            gp.MultipoleInnerPotential
-            if kind == "inner"
-            else gp.MultipoleOuterPotential
-        )
-        pot = cls(l_max=L_MAX, Slm=ones, Tlm=0.5 * ones, **KW)
+    pot = make(kind, ones, 0.5 * ones, ones, 0.5 * ones)
     module = getattr(gp, f"multipole{kind}")
     p = pot.params(0.0)
     k = np.sqrt(3 / (8 * np.pi))
@@ -255,17 +261,8 @@ def test_inner_dipole_gradient_is_the_closed_form():
 @pytest.mark.parametrize("kind", ["inner", "outer", ""])
 def test_batch_equals_per_point(kind):
     rng = np.random.default_rng(7)
-    c = [np.tril(rng.normal(size=(L_MAX + 1, L_MAX + 1))) for _ in range(4)]
-    if kind == "":
-        pot = gp.MultipolePotential(
-            l_max=L_MAX, ISlm=c[0], ITlm=c[1], OSlm=c[2], OTlm=c[3], **KW
-        )
-    else:
-        cls = {
-            "inner": gp.MultipoleInnerPotential,
-            "outer": gp.MultipoleOuterPotential,
-        }[kind]
-        pot = cls(l_max=L_MAX, Slm=c[0], Tlm=c[1], **KW)
+    c = [tril(rng, L_MAX + 1) for _ in range(4)]
+    pot = make(kind, c[0], c[1], c[2], c[3])
     module = getattr(gp, f"multipole{kind}")
     p = pot.params(0.0)
 
@@ -292,17 +289,7 @@ def test_class_follows_a_time_dependent_table(kind):
         slope=slope, point_time=u.Q(0, "Myr"), point_value=start
     )
     ones = table(1, 1)
-    if kind == "":
-        pot = gp.MultipolePotential(
-            l_max=L_MAX, ISlm=lin, ITlm=ones, OSlm=lin, OTlm=ones, **KW
-        )
-    else:
-        cls = (
-            gp.MultipoleInnerPotential
-            if kind == "inner"
-            else gp.MultipoleOuterPotential
-        )
-        pot = cls(l_max=L_MAX, Slm=lin, Tlm=ones, **KW)
+    pot = make(kind, lin, ones, lin, ones)
     module = getattr(gp, f"multipole{kind}")
     x, t = u.Q(XYZ, "kpc"), u.Q(5.0, "Myr")
 
@@ -322,9 +309,7 @@ def test_inner_value_is_finite_at_the_origin():
         slm[0, 0] = 1.0
         if l_max:
             slm[2, 1] = 0.7
-        pot = gp.MultipoleInnerPotential(
-            l_max=l_max, Slm=slm, Tlm=np.zeros_like(slm), **KW
-        )
+        pot = make("inner", slm, np.zeros_like(slm), l_max=l_max)
         p, x0 = pot.params(0.0), jnp.zeros(3)
         want = float(p["G"] * p["m_tot"] / p["r_s"]) / np.sqrt(4 * np.pi)
         np.testing.assert_allclose(gp.multipoleinner.potential(p, x0), want, rtol=1e-12)
@@ -332,3 +317,13 @@ def test_inner_value_is_finite_at_the_origin():
         assert jnp.all(jnp.isfinite(grad))
         np.testing.assert_allclose(grad, 0.0, atol=1e-12 * want / float(p["r_s"]))
         assert jnp.all(jnp.isfinite(gp.multipoleinner.hessian(p, x0)))
+
+
+@pytest.mark.parametrize("name", ["gradient", "hessian"])
+@pytest.mark.parametrize("kind", ["inner", "outer", ""])
+def test_gradient_and_hessian_signature_is_one_point(kind, name):
+    """``help()`` shows a single point, ``xyz: Real[Array, '3']``, as in PR 1."""
+    fn = getattr(getattr(gp, f"multipole{kind}"), name)
+    annotation = inspect.signature(fn).parameters["xyz"].annotation
+    assert "batch" not in str(annotation)
+    assert "'3'" in str(annotation)

@@ -179,7 +179,7 @@ class MultipolePotential(AbstractMultipolePotential):
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:  # noqa: ARG001
+def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:  # noqa: ARG001
     r"""Density of a multipole expansion: exactly zero.
 
     Every term is a solid harmonic, :math:`\nabla^2 \Phi = 0` for :math:`r > 0`,
@@ -191,7 +191,7 @@ def density(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:  # noqa: ARG001
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
+def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Potential of the combined inner and outer multipole expansion.
 
     .. math::
@@ -218,15 +218,19 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
 
 def solid_harmonic_sum(
     p: gt.Params,
-    xyz: gt.BBtSz3,
+    xyz: gt.Sz3,
     /,
     *parts: tuple[jax.Array, jax.Array, Callable[[int], int]],
-) -> gt.BBtFloatSz0:
+) -> gt.FloatSz0:
     r"""Sum of ``s**e(l) * (S_lm Re Y_lm + T_lm Im Y_lm)`` over the ``parts``.
 
     Each part is a table ``S``, a table ``T`` and the exponent ``e(l)`` of
     :math:`s = r / r_s`. The maximum degree is the shape of the first table
     minus one. The prefactor :math:`G m_{\mathrm{tot}} / r_s` is included.
+
+    The tables are not checked here: a ``(5, 3)`` table is read as
+    :math:`l_\mathrm{max} = 4` and JAX clamps the out-of-range index, so no
+    error is raised. The class checks the shape when it is built.
     """
     l_max = parts[0][0].shape[0] - 1
     s, uvec = scaled_radius_and_direction(xyz, p["r_s"])

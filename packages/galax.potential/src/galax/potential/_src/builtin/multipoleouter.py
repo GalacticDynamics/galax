@@ -128,7 +128,7 @@ class MultipoleOuterPotential(AbstractMultipolePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtFloatSz0:
+def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Potential of the outer multipole expansion.
 
     .. math::

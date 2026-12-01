@@ -100,6 +100,63 @@ type: arrays, :class:`~unxt.Quantity`, ``None``, Python scalars, and nested
 tuples or dicts of those. A string, a function, or a unit object belongs in a
 closure over ``func`` instead -- which is what the static field is still for.
 
+Linear in time, integrated rates, and switches
+==============================================
+
+Three small classes cover the cases where the time dependence has a known
+shape, so that a symmetry or a rate can be read from the parameter rather than
+from a function.
+
+:class:`~galax.potential.params.Linear` is a straight line in point-slope
+form. The ``point_time`` defaults to 0:
+
+    >>> m_of_t = gp.params.Linear(
+    ...     slope=u.Q(-1e10, "Msun/Gyr"), point_value=u.Q(1e12, "Msun"))
+    >>> m_of_t(u.Q(2.0, "Gyr")).uconvert("Msun")
+    Q(9.8e+11, 'solMass')
+
+When the value is an angle and the slope is a frequency, the slope is an
+angular rate, so a bar angle that grows with a pattern speed is a ``Linear``:
+
+    >>> bar = gp.params.Linear(
+    ...     slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25.0, "deg"))
+    >>> jnp.round(bar(u.Q(100.0, "Myr")).uconvert("deg"), 1)
+    Q(330.9, 'deg')
+
+:class:`~galax.potential.params.Integrated` is a quantity defined by its rate.
+It returns the starting value plus the integral of the rate, in closed form.
+Here a bar angle comes from a pattern speed:
+
+    >>> angle = gp.params.Integrated(
+    ...     rate=u.Q(10.0, "deg/Myr"), value=u.Q(5.0, "deg"))
+    >>> angle(u.Q(3.0, "Myr"))
+    Q(35., 'deg')
+
+The rate can be a ``Linear`` as well, which is a bar slowing down at a steady
+rate. Here the pattern speed is 10 deg/Myr at 1 Myr and falls by 2 deg/Myr each
+Myr:
+
+    >>> rate = gp.params.Linear(
+    ...     slope=u.Q(-2.0, "deg/Myr2"), point_time=u.Q(1.0, "Myr"),
+    ...     point_value=u.Q(10.0, "deg/Myr"))
+    >>> angle = gp.params.Integrated(rate=rate, value=u.Q(0.0, "deg"))
+    >>> angle(u.Q(3.0, "Myr"))
+    Q(27., 'deg')
+
+Any other kind of rate has no closed form here, and is refused when the
+parameter is built. Write the quantity itself as a
+:class:`~galax.potential.params.Custom` instead.
+
+:class:`~galax.potential.params.SmoothSwitch` is a dimensionless ramp from 0 to
+1 between two times, with a vanishing first and second derivative at both ends
+(Dehnen 2000). Multiplying a mass by it switches the mass on smoothly:
+
+    >>> switch = gp.params.SmoothSwitch(t_start=u.Q(1.0, "Gyr"), t_end=u.Q(3.0, "Gyr"))
+    >>> m_of_t = gp.params.Custom(
+    ...     func=lambda t, m, s: m * s(t), args=(u.Q(1e12, "Msun"), switch))
+    >>> [float(u.ustrip("Msun", m_of_t(u.Q(t, "Gyr")))) / 1e12 for t in (0.0, 2.0, 4.0)]
+    [0.0, 0.5, 1.0]
+
 Tabulated values
 ================
 

@@ -8,6 +8,8 @@ __all__ = [
     "ParameterCallable",
     "Constant",
     "Linear",
+    "Integrated",
+    "SmoothSwitch",
     "Custom",
     "TimeDependentTranslationParameter",
     # Attributes
@@ -29,10 +31,12 @@ from ._src.params import (
     CompositeParamObjsAttribute,
     Constant,
     Custom,
+    Integrated,
     Linear,
     ParameterCallable,
     ParameterField,
     ParamObjsAttribute,
+    SmoothSwitch,
 )
 from ._src.xfm.translate import TimeDependentTranslationParameter
 

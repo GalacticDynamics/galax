@@ -2,23 +2,28 @@
 
 __all__ = [
     "Linear",
+    "Integrated",
+    "SmoothSwitch",
     "Custom",
 ]
 
 import functools as ft
 
 from collections.abc import Callable
-from typing import Any, final
+from typing import Any, cast, final
 
 import equinox as eqx
 import jax
 import jax.core
+import jax.numpy as jnp
 
 import unxt as u
+from dataclassish.converters import Unless
 from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from .base import AbstractParameter
+from .constant import Constant
 
 t0 = u.Q(0, "Myr")
 
@@ -148,6 +153,171 @@ class Linear(AbstractParameter):
         )
         out = increment + self.point_value
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
+
+
+#####################################################################
+# Integrated Parameter
+
+
+@final
+class Integrated(AbstractParameter):
+    r"""A quantity given by integrating its rate of change.
+
+    .. math::
+
+        p(t) = p_0 + \int_{t_0}^{t} r(t')\, dt'
+
+    where :math:`r` is the ``rate``, :math:`p_0` is the ``value``, and
+    :math:`t_0` is the ``point_time``. The integral is in closed form, so only a
+    `~galax.potential.params.Constant` or a `~galax.potential.params.Linear`
+    rate is accepted. For any other rate, write the quantity itself as a
+    `~galax.potential.params.Custom`.
+
+    Parameters
+    ----------
+    rate : AbstractParameter | Quantity
+        The rate of change of the quantity. A Quantity is converted to a
+        `~galax.potential.params.Constant`.
+    value : Quantity
+        The value of the quantity at ``point_time``.
+    point_time : Quantity[float, (), "time"]
+        The time at which the quantity is equal to ``value``. Defaults to 0 Myr.
+
+    Notes
+    -----
+    When ``value`` is an angle and the rate is a frequency, such as a pattern
+    speed in km/s/kpc, the dimensionless increment is read as radians, as it is
+    for `~galax.potential.params.Linear`.
+
+    Examples
+    --------
+    >>> import galax.potential as gp
+    >>> import unxt as u
+    >>> import quaxed.numpy as jnp
+
+    A bar angle from a pattern speed:
+
+    >>> angle = gp.params.Integrated(rate=u.Q(10.0, "deg/Myr"), value=u.Q(5.0, "deg"))
+    >>> angle(u.Q(3.0, "Myr"))
+    Q(35., 'deg')
+
+    A bar that slows down at a steady rate, whose angular speed is
+    10 deg/Myr at 1 Myr and falls by 2 deg/Myr per Myr:
+
+    >>> rate = gp.params.Linear(slope=u.Q(-2.0, "deg/Myr2"),
+    ...     point_time=u.Q(1.0, "Myr"), point_value=u.Q(10.0, "deg/Myr"))
+    >>> angle = gp.params.Integrated(rate=rate, value=u.Q(0.0, "deg"))
+    >>> angle(u.Q(3.0, "Myr"))
+    Q(27., 'deg')
+
+    """
+
+    rate: AbstractParameter = eqx.field(converter=Unless(AbstractParameter, Constant))
+    value: gt.QuSzAny = eqx.field(converter=u.Q.from_)
+    point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Quantity["time"].from_)
+
+    def __check_init__(self) -> None:
+        """Check that the rate has a closed-form integral."""
+        if not isinstance(self.rate, Constant | Linear):
+            msg = (
+                "Integrated has a closed form only for a Constant or Linear "
+                f"rate, not {type(self.rate).__name__}. Write the quantity "
+                "itself as params.Custom."
+            )
+            raise TypeError(msg)
+
+    @ft.partial(jax.jit, static_argnames=("ustrip",))
+    def __call__(
+        self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
+    ) -> gt.QuSzAny | gt.SzAny:
+        """Return the value of the quantity at time ``t``.
+
+        The integral of a rate that is linear in time is the duration times the
+        rate at the middle of the interval. A constant rate has zero slope.
+        """
+        rate = self.rate
+        if isinstance(rate, Constant):
+            increment = rate.value * (t - self.point_time)
+        else:
+            rate = cast("Linear", rate)  # checked in `__check_init__`
+            t_mid = (t + self.point_time) / 2
+            increment = (t - self.point_time) * (
+                rate.point_value + rate.slope * (t_mid - rate.point_time)
+            )
+        increment = _increment_as_angle(increment, self.value)
+        out = (increment + self.value).uconvert(self.value.unit)
+        return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
+
+
+#####################################################################
+# Smooth switch
+
+
+@final
+class SmoothSwitch(AbstractParameter):
+    r"""A dimensionless ramp from 0 to 1, smooth at both ends.
+
+    With :math:`\xi = \mathrm{clip}(2 (t - t_{start}) / (t_{end} - t_{start})
+    - 1, -1, 1)`, the value is
+
+    .. math::
+
+        \epsilon = \frac{3}{16}\xi^5 - \frac{5}{8}\xi^3
+                   + \frac{15}{16}\xi + \frac{1}{2}
+
+    (Dehnen 2000, AJ 119, 800; doi:10.1086/301226). It is 0 up to
+    ``t_start``, 1 from ``t_end`` on, and its first and second derivatives
+    vanish at both ends. It equals the quintic smoothstep
+    :math:`6x^5 - 15x^4 + 10x^3` for :math:`x = (t - t_{start}) / (t_{end} -
+    t_{start})`. galpy's ``DehnenSmoothWrapperPotential`` uses
+    ``t_end = tform + tsteady``.
+
+    Parameters
+    ----------
+    t_start, t_end : Quantity[float, (), "time"]
+        The times at which the ramp starts and ends. ``t_end`` must be later
+        than ``t_start``.
+
+    Examples
+    --------
+    >>> import galax.potential as gp
+    >>> import unxt as u
+
+    >>> s = gp.params.SmoothSwitch(t_start=u.Q(1, "Gyr"), t_end=u.Q(3, "Gyr"))
+    >>> s(u.Q(0, "Gyr"))
+    Q(0., '')
+    >>> s(u.Q(2, "Gyr"))
+    Q(0.5, '')
+    >>> s(u.Q(5, "Gyr"))
+    Q(1., '')
+
+    """
+
+    t_start: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
+    t_end: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
+
+    def __check_init__(self) -> None:
+        """Check that the ramp ends after it starts."""
+        eqx.error_if(
+            self.t_end,
+            u.ustrip(AllowValue, self.t_start.unit, self.t_end)
+            <= u.ustrip(AllowValue, self.t_start.unit, self.t_start),
+            "SmoothSwitch needs t_end > t_start.",
+        )
+
+    @ft.partial(jax.jit, static_argnames=("ustrip",))
+    def __call__(
+        self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
+    ) -> gt.QuSzAny | gt.SzAny:
+        """Return the ramp value at time ``t``."""
+        x = (t - self.t_start) / (self.t_end - self.t_start)
+        xi = jnp.clip(2 * u.ustrip(AllowValue, "", x) - 1, -1, 1)
+        eps = (3 / 16) * xi**5 - (5 / 8) * xi**3 + (15 / 16) * xi + 0.5
+        return (
+            u.Q(eps, "")
+            if ustrip is None
+            else u.ustrip(AllowValue, ustrip, u.Q(eps, ""))
+        )
 
 
 #####################################################################

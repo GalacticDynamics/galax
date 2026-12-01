@@ -184,6 +184,7 @@ def test_F_vanishes_consistency(pot, rtol_I3):
 
 def test_F_semi_no_overflow():
     _, iom, F = _setup()
+    assert np.isfinite(iom.E)
     lam_pos = iom.lam
     for phi_inf in (0.0, 0.0123):
         target = iom.E - phi_inf

@@ -20,12 +20,15 @@ anything else           none                          ``potential``, ``density``
 ======================  ============================  =============================
 
 The factories here build the quantities that have no closed form from the ones
-that do. Every returned function is `jax.jit`-ed. Keyword-only parameters of the
-source function, such as the ``integration_order`` of a quadrature, stay
-keyword-only on the built functions, are forwarded to the source and are static
-under `jax.jit`. `spherical_gradient` and
-`spherical_hessian` are written with ``axis=-1`` and ellipsis-safe ops, so they
-also accept batches of points; that is not part of the contract.
+that do. Every returned function is `jax.jit`-ed. The five factories of the
+Poisson and Cartesian sections, `poisson_laplacian`, `poisson_density`,
+`cartesian_gradient`, `cartesian_hessian` and `cartesian_laplacian`, keep the
+keyword-only parameters of the source function, such as the
+``integration_order`` of a quadrature, keyword-only, forward them to the source
+and make them static under `jax.jit`. The radial and spherical factories take
+none. `spherical_gradient` and `spherical_hessian` are written with ``axis=-1``
+and ellipsis-safe ops, so they also accept batches of points; that is not part
+of the contract.
 
 `spherical_gradient` and `spherical_hessian` are tested in float32 with SI-scale
 values when the parameters are traced arguments, for example when ``p`` is an

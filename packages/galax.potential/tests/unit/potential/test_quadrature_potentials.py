@@ -9,6 +9,7 @@ of the same integral in its original form, the one over :math:`\tau \in
 
 import dataclasses
 import functools as ft
+import inspect
 
 import jax
 import mpmath as mp
@@ -155,6 +156,15 @@ def test_integration_order_is_used_and_static(name, order):
     for fn in (module.gradient, module.hessian):
         assert not np.array_equal(fn(p, xyz, integration_order=order), fn(p, xyz))
 
+    # The order is static: a new value compiles again, a repeated one does not.
+    module.potential.clear_cache()
+    module.potential(p, xyz, integration_order=7)
+    size = module.potential._cache_size()
+    module.potential(p, xyz, integration_order=7)
+    assert module.potential._cache_size() == size
+    module.potential(p, xyz, integration_order=9)
+    assert module.potential._cache_size() == size + 1
+
 
 def test_spherical_limits():
     """For q1 = q2 = 1 the three are the spherical Gaussian and NFW."""
@@ -216,8 +226,10 @@ def test_gaussian_density_integrates_to_the_mass(name):
 # results bit for bit, so the bounds say that the round-off did not get worse
 # (a kernel under jax.vmap can differ from the class by a few ulp, from XLA).
 # The unit of round-off is larger than some old float32 errors, so a bound can
-# let through an error that is 3 to 5 times the old one: the float32 values stored
-# at the end of this file catch that, to two ulp. The flattened bounds are large
+# let through an error that is 2 to about 80 times the old one (the most where
+# the old error is far below one unit, as for the flattened NFW potential at
+# 1 r_s). The float32 values stored at the end of this file catch part of that,
+# at a few points. The flattened bounds are large
 # (1e-7 at the centre of a q = 0.1 model): that is the order-50 quadrature of an
 # integrand that narrows, as in the docstrings, and the old code had it too.
 # Each bound is the largest error of the Gaussians, or of the NFW, over the
@@ -423,12 +435,7 @@ def test_rho0(name):
     """rho0_of_m and the class rho0 are the central density."""
     pot = CASES[name]
     p = pot.params(0.0)
-    r_s3 = float(p["r_s"]) ** 3
-    if name == "triaxialnfw":
-        want = float(p["m"]) / (4 * np.pi * r_s3)
-    else:
-        q1 = float(p["q1"]) if "q1" in p else 1.0
-        want = float(p["m_tot"]) / (q1 * float(p["q2"]) * (2 * np.pi) ** 1.5 * r_s3)
+    want = float(mp_rho0(name, p))
     np.testing.assert_allclose(getattr(gp, name).rho0_of_m(p), want, rtol=1e-14)
     np.testing.assert_allclose(pot.rho0(0.0, ustrip=True), want, rtol=1e-14)
     assert str(pot.rho0(0.0).unit) == "solMass / kpc3"
@@ -437,12 +444,12 @@ def test_rho0(name):
 # float32 outputs of the classes before this PR (f5b3911e; the kernels reproduce
 # them bit for bit) for the flattened models: [potential, gradient_z, hessian_xx,
 # hessian_zz] at 1 r_s on the z axis and at 30 r_s in the generic direction.
-# The bounds above can hide a 3 to 5 times larger error, because they allow one
-# unit of float32 round-off; these values do not, as a second line of defence.
-# The tolerance is 2.4e-7, 2 to 4 ulp per entry: a systematic change of two ulp
-# or more fails, and a change of a single entry only from about 4 to 5 ulp. The
-# triaxial NFW with its radius formed as sqrt(xi^2) fails only at hessian_zz at
-# 30 r_s (5 ulp); at 1 r_s on the z axis it is 2 ulp and passes.
+# The bounds above can hide a much larger float32 error, because they allow one
+# unit of float32 round-off; these values are a second line of defence at six
+# points. The tolerance is 2.4e-7, which is 2 to 4 ulp depending on the entry, so
+# it lets through a change of that size in a single number. The triaxial NFW with
+# its radius formed as sqrt(xi^2) fails because its hessian_zz at 30 r_s differs
+# by 5 ulp; at 1 r_s on the z axis it differs by 2 ulp and passes.
 BASE_FLOAT32 = {
     ("axisymmetricgaussian", 1.0, "z"): [
         -0.5913220643997192,
@@ -485,7 +492,7 @@ BASE_FLOAT32 = {
 
 @pytest.mark.parametrize(("name", "r", "d"), list(BASE_FLOAT32))
 def test_float32_matches_the_old_classes(name, r, d):
-    """In float32 the functions stay within two ulp of the old classes."""
+    """In float32 the functions stay within 2 to 4 ulp of the old classes."""
     p = as_dtype(with_q(name, *FLAT[name]).params(0.0), np.float32)
     direction = np.asarray(UNIT[d], float)
     xyz = direction / np.linalg.norm(direction) * r * float(p["r_s"])
@@ -495,3 +502,13 @@ def test_float32_matches_the_old_classes(name, r, d):
         grad, hess = np.asarray(module.gradient(p, x)), np.asarray(module.hessian(p, x))
         got = [float(module.potential(p, x)), grad[2], hess[0, 0], hess[2, 2]]
     np.testing.assert_allclose(got, BASE_FLOAT32[name, r, d], rtol=2.4e-7)
+
+
+@pytest.mark.parametrize("name", CASES)
+@pytest.mark.parametrize("function", ["potential", "density", "gradient", "hessian"])
+def test_signatures_take_one_point(name, function):
+    """The functions take one point ``(3,)``: no batch in the annotation of ``xyz``."""
+    params = inspect.signature(getattr(getattr(gp, name), function)).parameters
+    annotation = str(params["xyz"].annotation)
+    assert "3" in annotation
+    assert "batch" not in annotation

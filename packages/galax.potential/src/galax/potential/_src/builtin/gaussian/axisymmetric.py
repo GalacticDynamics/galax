@@ -207,7 +207,7 @@ def rho0_of_m(p: gt.Params, /) -> gt.Sz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:
+def density(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
     r"""Density of the axisymmetric Gaussian model.
 
     .. math::
@@ -222,9 +222,7 @@ def density(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:
 
 
 @ft.partial(jax.jit, static_argnames=("integration_order",))
-def potential(
-    p: gt.Params, xyz: gt.BBtSz3, *, integration_order: int = 50
-) -> gt.BBtSz0:
+def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.Sz0:
     r"""Potential of the axisymmetric Gaussian model.
 
     .. math::
@@ -236,7 +234,8 @@ def potential(
         \xi^2(s) = s^2 \left[R^2 + \frac{z^2}{1 + (q_2^2 - 1) s^2}\right],
 
     by Gauss-Legendre quadrature of order ``integration_order``, which is a
-    static argument. The positions may carry leading batch axes.
+    static argument. A leading batch of positions also works, as the class uses
+    it, but is not part of the contract.
 
     """
     return _triaxial_potential(  # type: ignore[no-any-return]

@@ -234,8 +234,8 @@ def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.S
         \xi^2(s) = s^2 \left[R^2 + \frac{z^2}{1 + (q_2^2 - 1) s^2}\right],
 
     by Gauss-Legendre quadrature of order ``integration_order``, which is a
-    static argument. A leading batch of positions also works, as the class uses
-    it, but is not part of the contract.
+    static argument. Without runtime typechecking a leading batch of positions
+    also works, as the class uses it, but it is not part of the contract.
 
     """
     return _triaxial_potential(  # type: ignore[no-any-return]

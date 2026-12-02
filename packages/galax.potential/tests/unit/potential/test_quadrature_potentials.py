@@ -226,10 +226,10 @@ def test_gaussian_density_integrates_to_the_mass(name):
 # results bit for bit, so the bounds say that the round-off did not get worse
 # (a kernel under jax.vmap can differ from the class by a few ulp, from XLA).
 # The unit of round-off is larger than some old float32 errors, so a bound can
-# let through an error that is 2 to about 80 times the old one (the most where
+# let through an error that is about 1.5 to 81 times the old one (the most where
 # the old error is far below one unit, as for the flattened NFW potential at
-# 1 r_s). The float32 values stored at the end of this file catch part of that,
-# at a few points. The flattened bounds are large
+# 1 r_s). The float32 values stored further down catch part of that, at a few
+# points. The flattened bounds are large
 # (1e-7 at the centre of a q = 0.1 model): that is the order-50 quadrature of an
 # integrand that narrows, as in the docstrings, and the old code had it too.
 # Each bound is the largest error of the Gaussians, or of the NFW, over the

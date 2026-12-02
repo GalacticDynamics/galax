@@ -109,7 +109,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     raise ``integration_order`` for the far field. The gradient and Hessian,
     which are derivatives of the quadrature, lose accuracy faster: for
     :math:`q_1 = 0.9`, :math:`q_2 = 0.6` the largest gradient error over six
-    directions is below 4e-15 at :math:`30 r_s`, 3e-8 at :math:`100 r_s`, 5.3e-5
+    directions is below 5e-15 at :math:`30 r_s`, 3e-8 at :math:`100 r_s`, 5.3e-5
     at :math:`300 r_s` and 3.6e-3 at :math:`10^3 r_s`. The functions are in
     `galax.potential.triaxialnfw`. The gradient and Hessian of this class come
     from automatic differentiation of the potential.
@@ -233,8 +233,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.S
 
     with :math:`\xi^2(s) = s^2 \left[x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 /
     (1 + (q_2^2 - 1) s^2)\right]`, by Gauss-Legendre quadrature of order
-    ``integration_order``, which is a static argument. A leading batch of
-    positions also works, as the class uses it, but is not part of the contract.
+    ``integration_order``, which is a static argument. Without runtime
+    typechecking a leading batch of positions also works, as the class uses it,
+    but it is not part of the contract.
 
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]

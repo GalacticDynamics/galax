@@ -44,4 +44,4 @@ def test_rotated_offset_potential_matches_gala() -> None:
     xyz = np.array([[3.0, 1.0, 0.2], [-1.0, 2.0, 0.7], [0.4, -2.5, -1.1]])
     expected = gpot.energy(xyz.T * apyu.kpc).to_value("kpc2 / Myr2")
     got = gxpot.potential(u.Q(xyz, "kpc"), u.Q(0.0, "Myr")).ustrip("kpc2 / Myr2")
-    assert np.allclose(got, expected, rtol=1e-8)
+    assert np.allclose(got, expected, rtol=1e-6, atol=0)

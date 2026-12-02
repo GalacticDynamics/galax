@@ -148,7 +148,8 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     where :math:`\lambda` is ``p["coeff"]`` and :math:`t_s` is
     ``p["timescale"]``.
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     x2, y = xyz[..., 0] ** 2, xyz[..., 1]
     R2 = x2 + y**2
@@ -167,7 +168,8 @@ def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     The cubic terms are harmonic. The result does not need the gravitational
     constant.
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     return jnp.broadcast_to(2 / p["timescale"] ** 2, xyz.shape[:-1])  # type: ignore[no-any-return]
 

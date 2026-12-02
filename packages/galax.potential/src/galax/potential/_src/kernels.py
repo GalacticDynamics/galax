@@ -27,8 +27,8 @@ keyword-only parameters of the source function, such as the
 ``integration_order`` of a quadrature, keyword-only, forward them to the source
 and make them static under `jax.jit`. The radial and spherical factories take
 none. `spherical_gradient` and `spherical_hessian` are written with ``axis=-1``
-and ellipsis-safe ops, so they also accept batches of points; that is not part
-of the contract.
+and ellipsis-safe ops, so, without runtime typechecking, they also accept
+batches of points; that is not part of the contract.
 
 `spherical_gradient` and `spherical_hessian` are tested in float32 with SI-scale
 values when the parameters are traced arguments, for example when ``p`` is an

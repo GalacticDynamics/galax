@@ -137,7 +137,8 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     :math:`\phi` in the :math:`x`-:math:`y` plane, :math:`x = X \cos\phi + Y
     \sin\phi`, :math:`y = -X \sin\phi + Y \cos\phi`.
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     sphi, cphi = jnp.sin(p["phi"]), jnp.cos(p["phi"])
     x = xyz[..., 0] * cphi + xyz[..., 1] * sphi
@@ -161,7 +162,8 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
             - 2\left(q_1^4q_2^4 z^2 + q_1^4q_3^4 y^2 + q_2^4q_3^4 x^2\right)
             \right].
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     sphi, cphi = jnp.sin(p["phi"]), jnp.cos(p["phi"])
     x = xyz[..., 0] * cphi + xyz[..., 1] * sphi

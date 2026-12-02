@@ -1,5 +1,8 @@
 """Tests for `galax.potential.params.Integrated`."""
 
+import math
+from fractions import Fraction
+
 import jax
 import pytest
 
@@ -61,3 +64,42 @@ def test_custom_rate_is_refused() -> None:
     rate = gpp.Custom(lambda _t, **_: u.Q(1.0, "deg/Myr"))
     with pytest.raises(TypeError, match="Custom"):
         gpp.Integrated(rate=rate, value=u.Q(0, "deg"))
+
+
+@pytest.mark.parametrize(
+    ("v", "s", "t_r", "t0", "t"),
+    [
+        (10.0, 2.0, 1.0, 0.0, 3.0),  # ordinary
+        (10.0, 2.0, 1.0, 2.5, 2.5),  # zero duration
+        (10.0, 0.0, 1.0, 0.0, 3.0),  # zero slope
+        (10.0, -2.0, 1.0, 0.0, 3.0),  # negative slope
+        (1.0, 1e-3, 0.0, 1e4, 1e4 + 1.0),  # large times, short interval
+        (1.0, 1e-3, 5e3, 0.0, 1e4),  # large times, long interval
+    ],
+)
+def test_linear_rate_no_worse_than_the_old_closed_form(
+    v: float, s: float, t_r: float, t0: float, t: float
+) -> None:
+    """The midpoint form is at least as accurate as the old closed form.
+
+    The reference is exact rational arithmetic on the same float inputs. The old
+    closed form is ``v (t - t0) + (s / 2) [(t - t_r)**2 - (t0 - t_r)**2]``.
+    """
+    q = Fraction
+    exact = q(v) * (q(t) - q(t0)) + q(s) / 2 * (
+        (q(t) - q(t_r)) ** 2 - (q(t0) - q(t_r)) ** 2
+    )
+    old = v * (t - t0) + (s / 2) * ((t - t_r) ** 2 - (t0 - t_r) ** 2)
+
+    rate = gpp.Linear(
+        slope=u.Q(s, "deg/Myr2"),
+        point_time=u.Q(t_r, "Myr"),
+        point_value=u.Q(v, "deg/Myr"),
+    )
+    p = gpp.Integrated(rate=rate, value=u.Q(0.0, "deg"), point_time=u.Q(t0, "Myr"))
+    new = float(p(u.Q(t, "Myr"), ustrip=u.unit("deg")))
+
+    err_new = abs(q(new) - exact)
+    err_old = abs(q(old) - exact)
+    ulp = abs(q(math.ulp(float(exact))))
+    assert err_new <= max(err_old, 2 * ulp)

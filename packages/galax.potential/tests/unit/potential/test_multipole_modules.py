@@ -30,7 +30,7 @@ L_MAX = 3
 CLASSES = {"inner": gp.MultipoleInnerPotential, "outer": gp.MultipoleOuterPotential}
 
 
-def make(kind, s, t, i_s=None, i_t=None, l_max=L_MAX):
+def make(kind, s, t, i_s=None, i_t=None, l_max=L_MAX, units="galactic"):
     """Build the class of ``kind``: ``"inner"``, ``"outer"`` or ``""`` (combined).
 
     The inner and outer classes take the tables ``s`` and ``t``. The combined
@@ -39,9 +39,9 @@ def make(kind, s, t, i_s=None, i_t=None, l_max=L_MAX):
     """
     if kind == "":
         return gp.MultipolePotential(
-            l_max=l_max, ISlm=i_s, ITlm=i_t, OSlm=s, OTlm=t, **KW
+            l_max=l_max, ISlm=i_s, ITlm=i_t, OSlm=s, OTlm=t, **{**KW, "units": units}
         )
-    return CLASSES[kind](l_max=l_max, Slm=s, Tlm=t, **KW)
+    return CLASSES[kind](l_max=l_max, Slm=s, Tlm=t, **{**KW, "units": units})
 
 
 def tril(rng, n):
@@ -327,3 +327,14 @@ def test_gradient_and_hessian_signature_is_one_point(kind, name):
     annotation = inspect.signature(fn).parameters["xyz"].annotation
     assert "batch" not in str(annotation)
     assert "'3'" in str(annotation)
+
+
+@pytest.mark.parametrize("kind", ["inner", "outer", ""])
+def test_class_uses_its_own_unit_system(kind):
+    """In SI the class gives the kernel's value at the position in metres."""
+    ones = table(1, 1)
+    pot = make(kind, ones, ones, ones, ones, units="si")
+    module = getattr(gp, f"multipole{kind}")
+    kpc_in_m = u.Q(1.0, "kpc").uconvert("m").value
+    want = module.potential(pot.params(0.0), jnp.asarray(XYZ) * kpc_in_m)
+    np.testing.assert_allclose(pot._potential(u.Q(XYZ, "kpc"), 0.0), want, rtol=1e-12)

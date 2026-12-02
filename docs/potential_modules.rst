@@ -188,8 +188,8 @@ tables (``Slm`` and ``Tlm``, or ``ISlm``, ``ITlm``, ``OSlm`` and ``OTlm``) are
 ``density`` is exactly zero for all three, because every term is a solid
 harmonic, and it is the same function in each module. Without runtime
 typechecking, a leading batch of positions ``(..., 3)`` also works for
-``potential``, ``density`` and ``laplacian``, as the classes use them, but it
-is not part of the contract. The class Laplacian is :math:`4 \pi G` times the class
+``potential``, ``density`` and ``laplacian``, and the classes call ``potential``
+and ``density`` that way, but it is not part of the contract. The class Laplacian is :math:`4 \pi G` times the class
 density, equal to the module ``laplacian`` (both are exactly 0). ``gradient``
 and ``hessian`` take a single point of shape ``(3,)``; use ``jax.vmap`` for
 many. The functions do not check the table shapes: a ``(5, 3)`` table is read

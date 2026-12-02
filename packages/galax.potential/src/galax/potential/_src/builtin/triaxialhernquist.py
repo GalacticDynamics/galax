@@ -157,7 +157,8 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     radius and :math:`q_1`, :math:`q_2` the axis ratios. The square root is
     `safe_sqrt`, which keeps the value finite at the origin.
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     rprime = safe_sqrt(
         xyz[..., 0] ** 2 + (xyz[..., 1] / p["q1"]) ** 2 + (xyz[..., 2] / p["q2"]) ** 2

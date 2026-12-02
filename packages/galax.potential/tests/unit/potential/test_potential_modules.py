@@ -188,9 +188,9 @@ def test_module_exists_and_exports_contract(pot):
         ), name
 
 
-# Modules whose functions are annotated as one point, `xyz` of shape (3,), with no
-# batch axis. The kuzmin and leesutotriaxialnfw functions are built with the
-# generic helper annotation and are not covered yet.
+# Modules whose `gradient` and `hessian` are annotated as one point, `xyz` of shape
+# (3,), with no batch axis. The kuzmin and leesutotriaxialnfw functions and the gnfw
+# `gradient` still carry the generic batch annotation and are not covered here.
 ONE_POINT_MODULES = (
     "harmonicoscillator",
     "henonheiles",

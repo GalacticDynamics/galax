@@ -139,7 +139,8 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     where :math:`\omega_i` is ``p["omega"]``, a scalar or a vector of three
     frequencies.
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     _result = 0.5 * jnp.sum(jnp.square(p["omega"] * xyz), axis=-1)
     return _result  # type: ignore[no-any-return]
@@ -156,7 +157,8 @@ def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     A scalar ``omega`` is shared by all three axes, as in `potential`. The
     result does not need the gravitational constant.
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     omega = jnp.broadcast_to(p["omega"], xyz.shape)
     return jnp.sum(omega**2, axis=-1)  # type: ignore[no-any-return]
@@ -173,7 +175,8 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     The result needs ``p["G"]``, which is missing when the potential was built
     with ``constants={}``; then this raises a `ValueError`.
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     if "G" not in p:
         msg = "the density needs the gravitational constant 'G' in `constants`"

@@ -125,7 +125,8 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     The radius :math:`\tilde{r}` tends to :math:`r_e` well inside :math:`r_a` and
     to :math:`r` well outside it.
 
-    A leading batch of points also works, but is not part of the contract.
+    Without runtime typechecking a leading batch of points also works, but it is
+    not part of the contract.
     """
     q1sq = p["q1"] ** 2
     q2sq = 3 - q1sq

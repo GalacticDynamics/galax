@@ -251,11 +251,11 @@ class SmoothSwitch(AbstractParameter):
                    + \frac{15}{16}\xi + \frac{1}{2}
 
     (Dehnen 2000, AJ 119, 800; doi:10.1086/301226). It is 0 up to
-    ``t_start``, 1 from ``t_end`` on, and its first and second derivatives
-    vanish at both ends. It equals the quintic smoothstep
-    :math:`6x^5 - 15x^4 + 10x^3` for :math:`x = (t - t_{start}) / (t_{end} -
-    t_{start})`. galpy's ``DehnenSmoothWrapperPotential`` uses
-    ``t_end = tform + tsteady``.
+    ``t_start`` (to round-off, about 1e-16 in float64, just after it), 1 from
+    ``t_end`` on, and its first and second derivatives vanish at both ends. It
+    equals the quintic smoothstep :math:`6x^5 - 15x^4 + 10x^3` for
+    :math:`x = (t - t_{start}) / (t_{end} - t_{start})`. galpy's
+    ``DehnenSmoothWrapperPotential`` uses ``t_end = tform + tsteady``.
 
     Parameters
     ----------

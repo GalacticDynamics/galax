@@ -81,7 +81,7 @@ def test_custom_rate_is_refused() -> None:
 def test_linear_rate_no_worse_than_the_old_closed_form(
     v: float, s: float, t_r: float, t0: float, t: float
 ) -> None:
-    """The midpoint form is at least as accurate as the old closed form.
+    """Integrating by the end values is at least as accurate as the old closed form.
 
     The reference is exact rational arithmetic on the same float inputs. The old
     closed form is ``v (t - t0) + (s / 2) [(t - t_r)**2 - (t0 - t_r)**2]``.

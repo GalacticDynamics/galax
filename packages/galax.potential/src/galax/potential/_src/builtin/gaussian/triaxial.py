@@ -238,8 +238,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.S
 
     with :math:`\xi^2(s) = s^2 \left[x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 /
     (1 + (q_2^2 - 1) s^2)\right]`, by Gauss-Legendre quadrature of order
-    ``integration_order``, which is a static argument. A leading batch of
-    positions also works, as the class uses it, but is not part of the contract.
+    ``integration_order``, which is a static argument. Without runtime
+    typechecking a leading batch of positions also works, as the class uses it,
+    but it is not part of the contract.
 
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]

@@ -103,9 +103,7 @@ closure over ``func`` instead -- which is what the static field is still for.
 Linear in time, integrated rates, and switches
 ==============================================
 
-Three small classes cover the cases where the time dependence has a known
-shape, so that a symmetry or a rate can be read from the parameter rather than
-from a function.
+Three classes cover time dependence of a known shape.
 
 :class:`~galax.potential.params.Linear` is a straight line in point-slope
 form. The ``point_time`` defaults to 0:

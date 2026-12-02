@@ -47,9 +47,9 @@ def converter_parameter(value: Any) -> AbstractParameter:
         The value to convert to a Parameter.  If the value is a
         :class:`galax.potential.AbstractParameter`, it is returned as is.  If
         the value is a callable, it is converted to a
-        :class:`galax.potential.Custom`. If the value is a
+        :class:`galax.potential.params.Custom`. If the value is a
         :class:`unxt.Quantity` (or :class`astropy.units.Quantity`), it
-        is converted to a :class:`galax.potential.Constant`.
+        is converted to a :class:`galax.potential.params.Constant`.
         If the value is none of the above, a :class:`TypeError`
         is raised.
 

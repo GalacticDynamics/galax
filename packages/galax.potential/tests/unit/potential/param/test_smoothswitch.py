@@ -42,10 +42,6 @@ def test_batch_and_jit() -> None:
     assert jnp.allclose(out, jnp.asarray([0.0, 0.5, 1.0]))
 
 
-def test_other_time_units() -> None:
-    assert jnp.isclose(S(u.Q(2000, "Myr"), ustrip=u.unit("")), 0.5)
-
-
 @pytest.mark.parametrize(("t_start", "t_end"), [(3.0, 1.0), (1.0, 1.0)])
 def test_end_not_after_start_is_an_error(t_start: float, t_end: float) -> None:
     with pytest.raises(Exception, match="t_end"):

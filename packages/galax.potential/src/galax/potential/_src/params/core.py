@@ -10,7 +10,7 @@ __all__ = [
 import functools as ft
 
 from collections.abc import Callable
-from typing import Any, cast, final
+from typing import Any, final
 
 import equinox as eqx
 import jax
@@ -96,13 +96,6 @@ class Linear(AbstractParameter):
 
     >>> pot = gp.KeplerPotential(m_tot=lp, units="galactic")
 
-    A frequency slope on an angle is an angular rate:
-
-    >>> bar = gp.params.Linear(slope=u.Q(52.2, "km/(s kpc)"),
-    ...                        point_value=u.Q(25, "deg"))
-    >>> jnp.round(bar(u.Q(100, "Myr")).uconvert("deg"), 1)
-    Q(330.9, 'deg')
-
     """
 
     slope: gt.QuSzAny = eqx.field(converter=u.Q.from_)
@@ -180,11 +173,8 @@ class Integrated(AbstractParameter):
     point_time : Quantity[float, (), "time"]
         The time at which the quantity is equal to ``value``. Defaults to 0 Myr.
 
-    Notes
-    -----
-    When ``value`` is an angle and the rate is a frequency, such as a pattern
-    speed in km/s/kpc, the dimensionless increment is read as radians, as it is
-    for `~galax.potential.params.Linear`.
+    As for `~galax.potential.params.Linear`, a frequency rate on an angle is read
+    as radians.
 
     Examples
     --------
@@ -230,17 +220,10 @@ class Integrated(AbstractParameter):
         """Return the value of the quantity at time ``t``.
 
         The integral of a rate that is linear in time is the duration times the
-        rate at the middle of the interval. A constant rate has zero slope.
+        rate at the middle of the interval.
         """
-        rate = self.rate
-        if isinstance(rate, Constant):
-            increment = rate.value * (t - self.point_time)
-        else:
-            rate = cast("Linear", rate)  # checked in `__check_init__`
-            t_mid = (t + self.point_time) / 2
-            increment = (t - self.point_time) * (
-                rate.point_value + rate.slope * (t_mid - rate.point_time)
-            )
+        t_mid = (t + self.point_time) / 2
+        increment = (t - self.point_time) * self.rate(t_mid)
         increment = _increment_as_angle(increment, self.value)
         out = (increment + self.value).uconvert(self.value.unit)
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)

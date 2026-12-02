@@ -232,3 +232,11 @@ def test_linear_frequency_slope_on_angle_is_radians_per_time() -> None:
 def test_linear_frequency_slope_on_non_angle_stays_dimensionless() -> None:
     lp = gpp.Linear(slope=u.Q(1, "1/Myr"), point_value=u.Q(1, ""))
     assert jnp.isclose(lp(u.Q(2, "Myr")).ustrip(""), 3)
+
+
+def test_linear_angle_rule_batch_and_jit() -> None:
+    lp = gpp.Linear(slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25, "deg"))
+    ts = u.Q(jnp.asarray([0.0, 50.0, 100.0]), "Myr")
+    out = jax.jit(lambda t: lp(t, ustrip=u.unit("rad")))(ts)
+    rad = u.ustrip("", u.Q(52.2, "km/(s kpc)") * ts)
+    assert jnp.allclose(out, u.ustrip("rad", u.Q(25, "deg")) + rad)

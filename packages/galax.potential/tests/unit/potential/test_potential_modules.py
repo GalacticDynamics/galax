@@ -28,10 +28,9 @@ M = u.Q(1e12, "Msun")
 RS = u.Q(5, "kpc")
 
 
-def coeffs(seed: int, l_max: int = 3) -> np.ndarray:
-    """Return a random lower-triangular ``(l_max + 1, l_max + 1)`` table."""
-    rng = np.random.default_rng(seed)
-    return np.tril(rng.normal(size=(l_max + 1, l_max + 1)))
+def coeffs(seed: int) -> np.ndarray:
+    """Return a random lower-triangular ``(4, 4)`` table, so ``l_max = 3``."""
+    return np.tril(np.random.default_rng(seed).normal(size=(4, 4)))
 
 
 # At least one instance per module. Constructor arguments follow

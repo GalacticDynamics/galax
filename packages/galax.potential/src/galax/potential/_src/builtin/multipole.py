@@ -205,8 +205,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 
     with :math:`s = r / r_s`. The maximum degree is read from the coefficient
     shape, :math:`l_\mathrm{max} =` ``p["ISlm"].shape[0] - 1``. The function
-    works on one point of shape ``(3,)`` and also on a leading batch
-    ``(..., 3)``, so the class calls it directly on a batch of points.
+    works on one point of shape ``(3,)``. Without runtime typechecking a
+    leading batch ``(..., 3)`` also works, as the class uses it, but it is not
+    part of the contract.
     """
     return solid_harmonic_sum(
         p,

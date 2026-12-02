@@ -173,6 +173,8 @@ class Integrated(AbstractParameter):
     point_time : Quantity[float, (), "time"]
         The time at which the quantity is equal to ``value``. Defaults to 0 Myr.
 
+    Notes
+    -----
     As for `~galax.potential.params.Linear`, a frequency rate on an angle is read
     as radians.
 
@@ -205,7 +207,7 @@ class Integrated(AbstractParameter):
 
     def __check_init__(self) -> None:
         """Check that the rate has a closed-form integral."""
-        if not isinstance(self.rate, Constant | Linear):
+        if type(self.rate) not in (Constant, Linear):
             msg = (
                 "Integrated has a closed form only for a Constant or Linear "
                 f"rate, not {type(self.rate).__name__}. Write the quantity "
@@ -220,10 +222,13 @@ class Integrated(AbstractParameter):
         """Return the value of the quantity at time ``t``.
 
         The integral of a rate that is linear in time is the duration times the
-        rate at the middle of the interval.
+        mean of the rate at the two ends of the interval (the trapezoid rule is
+        exact for a straight line). The ends are used, not the midpoint, since
+        ``(t + point_time) / 2`` loses precision at large times.
         """
-        t_mid = (t + self.point_time) / 2
-        increment = (t - self.point_time) * self.rate(t_mid)
+        increment = (
+            (t - self.point_time) * (self.rate(t) + self.rate(self.point_time)) / 2
+        )
         increment = _increment_as_angle(increment, self.value)
         out = (increment + self.value).uconvert(self.value.unit)
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)

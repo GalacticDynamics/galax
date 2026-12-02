@@ -75,6 +75,7 @@ def test_custom_rate_is_refused() -> None:
         (10.0, -2.0, 1.0, 0.0, 3.0),  # negative slope
         (1.0, 1e-3, 0.0, 1e4, 1e4 + 1.0),  # large times, short interval
         (1.0, 1e-3, 5e3, 0.0, 1e4),  # large times, long interval
+        (0.0, 1e-3, 1e4, 1e4, 1e4 + 0.1),  # starts at rest at a large time
     ],
 )
 def test_linear_rate_no_worse_than_the_old_closed_form(
@@ -103,3 +104,14 @@ def test_linear_rate_no_worse_than_the_old_closed_form(
     err_old = abs(q(old) - exact)
     ulp = abs(q(math.ulp(float(exact))))
     assert err_new <= max(err_old, 2 * ulp)
+
+
+def test_subclass_of_a_closed_form_rate_is_refused() -> None:
+    """A subclass may change ``__call__``, so its integral is not known."""
+
+    class MyLinear(gpp.Linear):
+        pass
+
+    rate = MyLinear(slope=u.Q(0.0, "deg/Myr2"), point_value=u.Q(1.0, "deg/Myr"))
+    with pytest.raises(TypeError, match="MyLinear"):
+        gpp.Integrated(rate=rate, value=u.Q(0.0, "deg"))

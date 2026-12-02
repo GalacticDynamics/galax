@@ -31,7 +31,8 @@ The functions take bare arrays in the unit system of the potential, and
 They evaluate one point at a time, so ``xyz`` has shape ``(3,)``; use
 ``jax.vmap`` to evaluate many points. Without runtime typechecking, a leading
 batch of positions also works for ``potential``, ``density`` and ``laplacian``,
-as the class uses them, but it is not part of the contract; ``gradient`` and
+and the class calls ``potential`` and ``density`` that way, but it is not part of
+the contract; ``gradient`` and
 ``hessian`` take a single point. The page :doc:`/potential_modules`
 describes the contract, the units, the rule at the origin and the float32
 limits.

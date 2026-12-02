@@ -169,4 +169,20 @@ Non-spherical
 -------------
 
 ``kuzmin``, ``kuzminkutuzov``, ``leesutotriaxialnfw``, ``longmuralibar``,
-``miyamotonagai``, ``monarietal2016bar``, ``satoh``.
+``miyamotonagai``, ``monarietal2016bar``, ``multipole``, ``multipoleinner``,
+``multipoleouter``, ``satoh``.
+
+The three multipole modules have no ``l_max`` argument. Their coefficient
+tables (``Slm`` and ``Tlm``, or ``ISlm``, ``ITlm``, ``OSlm`` and ``OTlm``) are
+2-D arrays of shape ``(l_max + 1, l_max + 1)``, and the functions read
+``l_max`` from that shape, so the tables and the degree cannot disagree. The
+``density`` is exactly zero for all three, because every term is a solid
+harmonic, and it is the same function in each module. Without runtime
+typechecking, a leading batch of positions ``(..., 3)`` also works for
+``potential``, ``density`` and ``laplacian``, and the classes call ``potential``
+and ``density`` that way, but it is not part of the contract. The class Laplacian is :math:`4 \pi G` times the class
+density, equal to the module ``laplacian`` (both are exactly 0). ``gradient``
+and ``hessian`` take a single point of shape ``(3,)``; use ``jax.vmap`` for
+many. The functions do not check the table shapes: a ``(5, 3)`` table is read
+as ``l_max = 4`` and JAX clamps the out-of-range index, so no error is raised.
+The class checks the shapes when it is built.

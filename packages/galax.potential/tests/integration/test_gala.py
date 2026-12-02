@@ -3,6 +3,7 @@
 import pytest
 
 import coordinax as cx
+import unxt as u
 
 import galax.potential as gp
 from ..unit.potential.optional_deps import OptDeps
@@ -24,3 +25,23 @@ def test_offset_hernquist() -> None:
 
     assert isinstance(gxpot.base_potential, gp.HernquistPotential)
     assert set(gxpot.units.base_units) == set(galactic._core_units)
+
+
+@pytest.mark.skipif(not OptDeps.GALA.installed, reason="requires gala")
+def test_rotated_offset_potential_matches_gala() -> None:
+    """A gala potential with R and origin evaluates the same in galax."""
+    import astropy.units as apyu
+    import numpy as np
+    from gala.potential import LongMuraliBarPotential as GalaLM
+    from gala.units import galactic
+    from scipy.spatial.transform import Rotation
+
+    R = Rotation.from_euler("zyx", [30, 20, 10], degrees=True).as_matrix()
+    origin = [0.5, -0.3, 0.2]
+    gpot = GalaLM(m=1e10, a=4, b=1, c=0.5, alpha=0, units=galactic, R=R, origin=origin)
+    gxpot = gp.io.convert_potential(gp.io.GalaxLibrary, gpot)
+
+    xyz = np.array([[3.0, 1.0, 0.2], [-1.0, 2.0, 0.7], [0.4, -2.5, -1.1]])
+    expected = gpot.energy(xyz.T * apyu.kpc).to_value("kpc2 / Myr2")
+    got = gxpot.potential(u.Q(xyz, "kpc"), u.Q(0.0, "Myr")).ustrip("kpc2 / Myr2")
+    assert np.allclose(got, expected, rtol=1e-6, atol=0)

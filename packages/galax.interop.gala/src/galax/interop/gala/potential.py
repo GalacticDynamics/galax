@@ -110,10 +110,15 @@ def convert_potential(
 
 
 def _get_xop(pot: galap.PotentialBase, /) -> cx.ops.AbstractOperator:
-    """Convert a Gala transformation to a Galax transformation."""
+    """Convert a Gala transformation to a Galax transformation.
+
+    Gala evaluates the base potential at ``R (x - origin)``.
+    :class:`~galax.potential.TransformedPotential` evaluates it at the inverse
+    of its operator, so the rotation is ``R.T``.
+    """
     xop = cx.ops.GalileanSpatialTranslation(u.Q(pot.origin, unit=pot.units["length"]))
     if pot.R is not None:
-        xop = cx.ops.GalileanRotation(pot.R) | xop
+        xop = cx.ops.GalileanRotation(pot.R.T) | xop
     return cx.ops.simplify_op(xop)
 
 

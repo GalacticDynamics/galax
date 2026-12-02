@@ -143,9 +143,8 @@ Myr:
     >>> angle(u.Q(3.0, "Myr"))
     Q(27., 'deg')
 
-Any other kind of rate has no closed form here, and is refused when the
-parameter is built. Write the quantity itself as a
-:class:`~galax.potential.params.Custom` instead.
+Only ``Constant`` and ``Linear`` rates are accepted; for any other rate, write
+the quantity itself as a :class:`~galax.potential.params.Custom`.
 
 :class:`~galax.potential.params.SmoothSwitch` is a dimensionless ramp from 0 to
 1 between two times, with a vanishing first and second derivative at both ends

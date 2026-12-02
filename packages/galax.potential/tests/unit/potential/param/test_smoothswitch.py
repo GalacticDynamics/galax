@@ -46,11 +46,19 @@ def test_other_time_units() -> None:
     assert jnp.isclose(S(u.Q(2000, "Myr"), ustrip=u.unit("")), 0.5)
 
 
-def test_end_before_start_is_an_error() -> None:
+@pytest.mark.parametrize(("t_start", "t_end"), [(3.0, 1.0), (1.0, 1.0)])
+def test_end_not_after_start_is_an_error(t_start: float, t_end: float) -> None:
     with pytest.raises(Exception, match="t_end"):
-        gpp.SmoothSwitch(t_start=u.Q(3, "Gyr"), t_end=u.Q(1, "Gyr"))
+        gpp.SmoothSwitch(t_start=u.Q(t_start, "Gyr"), t_end=u.Q(t_end, "Gyr"))
 
 
-def test_end_equal_start_is_an_error() -> None:
+@pytest.mark.parametrize(("t_start", "t_end"), [(3.0, 1.0), (1.0, 1.0)])
+def test_end_not_after_start_is_an_error_under_jit(
+    t_start: float, t_end: float
+) -> None:
+    def mk(start: float, end: float) -> float:
+        s = gpp.SmoothSwitch(t_start=u.Q(start, "Gyr"), t_end=u.Q(end, "Gyr"))
+        return s(u.Q(2.0, "Gyr"), ustrip=u.unit(""))
+
     with pytest.raises(Exception, match="t_end"):
-        gpp.SmoothSwitch(t_start=u.Q(1, "Gyr"), t_end=u.Q(1, "Gyr"))
+        jax.jit(mk)(t_start, t_end)

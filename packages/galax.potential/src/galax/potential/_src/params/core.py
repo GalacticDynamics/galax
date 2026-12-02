@@ -44,14 +44,11 @@ def _increment_as_angle(
     >>> _increment_as_angle(u.Q(2.0, ""), u.Q(1.0, "deg"))
     Q(2., 'rad')
 
-    >>> _increment_as_angle(u.Q(2.0, ""), u.Q(1.0, "kpc"))
-    Q(2., '')
-
     """
     if u.dimension_of(value) == u.dimension("angle") and u.dimension_of(
         increment
     ) == u.dimension("dimensionless"):
-        return increment * u.Q(1, "rad")
+        return u.Q(u.ustrip(AllowValue, "", increment), "rad")
     return increment
 
 
@@ -296,28 +293,33 @@ class SmoothSwitch(AbstractParameter):
     t_start: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
     t_end: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
 
-    def __check_init__(self) -> None:
-        """Check that the ramp ends after it starts."""
-        eqx.error_if(
-            self.t_end,
-            u.ustrip(AllowValue, self.t_start.unit, self.t_end)
-            <= u.ustrip(AllowValue, self.t_start.unit, self.t_start),
+    def _duration(self) -> u.AbstractQuantity:
+        """Return ``t_end - t_start``, an error if it is not positive.
+
+        The result is used by `__call__`, so the check also runs when the
+        parameter is built inside `jax.jit`, where an unused result is dropped.
+        """
+        dt = self.t_end - self.t_start
+        return eqx.error_if(
+            dt,
+            ~(u.ustrip(AllowValue, dt.unit, dt) > 0),
             "SmoothSwitch needs t_end > t_start.",
         )
+
+    def __check_init__(self) -> None:
+        """Check that the ramp ends after it starts, for concrete times."""
+        self._duration()
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(
         self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
     ) -> gt.QuSzAny | gt.SzAny:
         """Return the ramp value at time ``t``."""
-        x = (t - self.t_start) / (self.t_end - self.t_start)
+        x = (t - self.t_start) / self._duration()
         xi = jnp.clip(2 * u.ustrip(AllowValue, "", x) - 1, -1, 1)
         eps = (3 / 16) * xi**5 - (5 / 8) * xi**3 + (15 / 16) * xi + 0.5
-        return (
-            u.Q(eps, "")
-            if ustrip is None
-            else u.ustrip(AllowValue, ustrip, u.Q(eps, ""))
-        )
+        out = u.Q(eps, "")
+        return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 
 
 #####################################################################

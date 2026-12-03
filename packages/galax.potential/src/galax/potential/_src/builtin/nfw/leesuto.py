@@ -312,11 +312,8 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BtFloatSz0:
     F2, F3 = _F2(s), _F3(s)
 
     # Select the output, r=0 is a special case.
-    out: gt.BtFloatSz0 = phi0 * qlax.select(
-        s == 0,
-        jnp.ones_like(s),
-        (F1 + (e_b2 + e_c2) / 2 * F2 + (e_b2 * sinthsinphi2 + e_c2 * costh2) / 2 * F3),
-    )
+    shape = F1 + (e_b2 + e_c2) / 2 * F2 + (e_b2 * sinthsinphi2 + e_c2 * costh2) / 2 * F3
+    out: gt.BtFloatSz0 = phi0 * qlax.select(s == 0, jnp.ones_like(shape), shape)
     return out
 
 

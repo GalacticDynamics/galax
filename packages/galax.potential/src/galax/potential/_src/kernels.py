@@ -20,10 +20,9 @@ anything else           none                          ``potential``, ``density``
 ======================  ============================  =============================
 
 The factories here build the quantities that have no closed form from the ones
-that do. Every returned function is `jax.jit`-ed. `spherical_gradient` and
-`spherical_hessian` are written with ``axis=-1`` and ellipsis-safe ops, so,
-without runtime typechecking, they also accept batches of points; that is not
-part of the contract.
+that do. Every returned function is `jax.jit`-ed. The built `gradient` and
+`hessian` take one point of shape ``(3,)``, because the radial derivatives they
+use are `jax.grad` of a scalar; use `jax.vmap` for many points.
 
 `spherical_gradient` and `spherical_hessian` are tested in float32 with SI-scale
 values when the parameters are traced arguments, for example when ``p`` is an

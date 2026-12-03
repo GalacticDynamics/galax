@@ -108,7 +108,7 @@ class NullPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def _zero(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:  # noqa: ARG001
+def _zero(p: gt.Params, r: gt.Sz0, /) -> gt.Sz0:  # noqa: ARG001
     r"""Return exactly zero, with the shape of ``r``."""
     return jnp.zeros_like(r)  # type: ignore[no-any-return]
 

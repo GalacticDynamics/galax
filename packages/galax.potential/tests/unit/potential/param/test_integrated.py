@@ -76,6 +76,7 @@ def test_custom_rate_is_refused() -> None:
         (1.0, 1e-3, 0.0, 1e4, 1e4 + 1.0),  # large times, short interval
         (1.0, 1e-3, 5e3, 0.0, 1e4),  # large times, long interval
         (0.0, 1e-3, 1e4, 1e4, 1e4 + 0.1),  # starts at rest at a large time
+        (10.0, 2.0, 1.0, 3.0, 0.0),  # negative duration
     ],
 )
 def test_linear_rate_no_worse_than_the_old_closed_form(
@@ -115,3 +116,11 @@ def test_subclass_of_a_closed_form_rate_is_refused() -> None:
     rate = MyLinear(slope=u.Q(0.0, "deg/Myr2"), point_value=u.Q(1.0, "deg/Myr"))
     with pytest.raises(TypeError, match="MyLinear"):
         gpp.Integrated(rate=rate, value=u.Q(0.0, "deg"))
+
+
+def test_constant_rate_batch_and_jit_ustrip_is_a_bare_array() -> None:
+    p = gpp.Integrated(rate=u.Q(10, "deg/Myr"), value=u.Q(5, "deg"))
+    ts = u.Q(jnp.asarray([0.0, 1.0, 3.0]), "Myr")
+    out = jax.jit(lambda t: p(t, ustrip=u.unit("deg")))(ts)
+    assert isinstance(out, jax.Array)
+    assert jnp.allclose(out, jnp.asarray([5.0, 15.0, 35.0]))

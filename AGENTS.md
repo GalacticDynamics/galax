@@ -48,11 +48,12 @@ Querying it is cheaper and more accurate than grepping. The rules:
   `uvx --python 3.12 --from graphifyy==0.9.127 graphify ...`.
 - `graphify-out/graph.json` is generated. Do not read it directly, do not review
   it in a diff, and do not hand-resolve a conflict in it: rebuild it instead.
-- galax generates no version file, so a rebuild in a working checkout normally
-  matches the committed graph. If yours rewrites it, a generated file has landed
-  under `packages/*/src` (find it with
-  `git status --porcelain --ignored -uall | grep '^!!' | grep -E '\.pyi?$'`);
-  stage the result and commit. It is not a reason to skip the hook.
+- Each distribution generates a gitignored `_version.py` under `packages/*/src`
+  when it is installed. graphify skips gitignored files, so those do not move
+  the graph. If a rebuild in your checkout rewrites it, an untracked file that
+  is not ignored has landed under `packages/*/src` (find it with
+  `git status --porcelain -uall -- 'packages/*/src' | grep '^??'`); delete it,
+  or stage the result and commit. It is not a reason to skip the hook.
 - Skip the graph only when the task is about the graph tooling itself being
   stale or wrong, or when asked to. An uncommitted or just-rebuilt graph file is
   normal and is not a reason to skip it.

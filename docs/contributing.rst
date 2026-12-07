@@ -75,6 +75,7 @@ Day to day:
   GitHub, and is not reviewed.
 - The weekly job runs on Linux, and graphify extracts a few edges differently per operating system,
   so after a commit built on macOS it may open a pull request that only normalises them. That is
-  expected. galax generates no version file, so a working checkout normally rebuilds the same graph
-  as a fresh clone; if yours does not, look for a generated file under ``packages/*/src`` with
-  ``git status --porcelain --ignored -uall | grep '^!!' | grep -E '\.pyi?$'``.
+  expected. Each distribution generates a gitignored ``_version.py`` under ``packages/*/src`` when it is
+  installed, and graphify skips gitignored files, so a working checkout normally rebuilds the same
+  graph as a fresh clone. If yours does not, look for an untracked file that is not ignored with
+  ``git status --porcelain -uall -- 'packages/*/src' | grep '^??'``.

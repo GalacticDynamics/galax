@@ -23,6 +23,7 @@ import galax.coordinates as gc
 import galax.orbits.custom_types as gt
 from .interp_psp import InterpolatedPhaseSpaceCoordinate
 from galax.orbits import AbstractOrbitField, OrbitSolver, PhaseSpaceInterpolation
+from galax.orbits._src.solver import DEFAULT_SOLVER
 
 IntLike: TypeAlias = gt.IntSz0 | int
 FloatLike: TypeAlias = gt.FloatSz0 | float | int
@@ -33,13 +34,6 @@ Times: TypeAlias = gt.QuSzTime | gt.SzTime
 
 save_t1_only = dfx.SaveAt(t1=True)
 
-# The solver `Integrator` and `evaluate_orbit` use unless told otherwise.
-DEFAULT_SOLVER = OrbitSolver(
-    solver=dfx.Dopri8(scan_kind="bounded"),
-    stepsize_controller=dfx.PIDController(rtol=1e-7, atol=1e-7),
-    max_steps=2**16,
-)
-
 INTEGRATOR_DEPRECATION = (
     "`Integrator` is deprecated and will be removed in a future release. Use "
     "`galax.orbits.OrbitSolver` (``solver.solve(field, w0, t0, t1, saveat=..., "
@@ -49,8 +43,9 @@ INTEGRATOR_DEPRECATION = (
     "reproduce the old numbers, pass ``OrbitSolver(stepsize_controller="
     "diffrax.PIDController(rtol=1e-7, atol=1e-7))``. Sparse `Integrator` calls "
     "had no step limit; an `OrbitSolver` stops at its ``max_steps`` (2**16 by "
-    "default). A fixed step size goes in the ``dt0`` keyword of "
-    "`OrbitSolver.solve`, in place of ``diffeq_kw``."
+    "default; lift it with ``OrbitSolver(max_steps=...)``). A fixed step size "
+    "goes in the ``dt0`` keyword of `OrbitSolver.solve`, in place of "
+    "``diffeq_kw``."
 )
 
 

@@ -2,6 +2,7 @@
 
 import warnings
 
+import diffrax as dfx
 import pytest
 
 import quaxed.numpy as jnp
@@ -99,3 +100,26 @@ def test_dense_result_copies_do_not_warn_again() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         wd.w(units=POT.units)
+
+
+def test_evaluate_orbit_integrator_keyword_t_warns_at_the_caller() -> None:
+    """The keyword-`t` call form attributes the warning to the caller too."""
+    with pytest.warns(DeprecationWarning, match="integrator=.*deprecated") as rec:
+        goi.evaluate_orbit(POT, W0, t=TS, integrator=_integrator())
+    assert rec[0].filename == __file__
+
+
+def test_default_solver_is_the_old_integrator_default() -> None:
+    """The documented defaults: Dopri8, rtol=atol=1e-7 and 2**16 steps."""
+    solver = _integrator().dynamics_solver
+    assert isinstance(solver.solver, dfx.Dopri8)
+    assert isinstance(solver.stepsize_controller, dfx.PIDController)
+    assert (solver.stepsize_controller.rtol, solver.stepsize_controller.atol) == (
+        1e-7,
+        1e-7,
+    )
+    assert solver.max_steps == 2**16
+    # and `evaluate_orbit` runs on that, not on the tighter `OrbitSolver()` default
+    default = goi.evaluate_orbit(POT, W0, TS)
+    explicit = goi.evaluate_orbit(POT, W0, TS, solver=solver)
+    assert jnp.array_equal(default.q.x, explicit.q.x)

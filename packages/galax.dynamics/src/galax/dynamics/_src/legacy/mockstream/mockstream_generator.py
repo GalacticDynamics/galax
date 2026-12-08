@@ -26,7 +26,7 @@ from galax.dynamics._src.mockstream.arm import MockStreamArm
 from galax.dynamics._src.mockstream.core import MockStream
 from galax.dynamics._src.orbit import HamiltonianField, Orbit
 from galax.orbits import AbstractOrbitField, OrbitSolver
-from galax.orbits._src.legacy.integrator import DEFAULT_SOLVER
+from galax.orbits._src.solver import DEFAULT_SOLVER
 from galax.orbits.integrate import Integrator, evaluate_orbit
 from galax.potential import AbstractPotential
 from galax.potential.utils import cond_reverse

@@ -124,3 +124,20 @@ def test_dense_evaluate_orbit_is_interpolated() -> None:
     orbit = go.integrate.evaluate_orbit(pot, w0, u.Q([0.0, 100.0], "Myr"), dense=True)
     assert orbit.interpolant is not None
     assert orbit.interpolant.evaluate(u.Q(50.0, "Myr")).q.shape == ()
+
+
+def test_length_one_time_drops_the_time_axis() -> None:
+    """A time array of length 1 gives the same orbit as a scalar time."""
+    pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    w0 = gc.PhaseSpacePosition(q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"))
+    orbit = go.integrate.evaluate_orbit(pot, w0, u.Q([500.0], "Myr"))
+    assert orbit.shape == ()
+    assert orbit.t.shape == ()
+
+
+def test_orbit_has_the_frame_of_w0() -> None:
+    """The orbit's frame is the frame of `w0`, as for `compute_orbit`."""
+    pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    w0 = gc.PhaseSpacePosition(q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"))
+    orbit = go.integrate.evaluate_orbit(pot, w0, u.Q([0.0, 100.0], "Myr"))
+    assert orbit.frame == w0.frame

@@ -14,8 +14,9 @@ from unxt.quantity import Quantity as FastQ
 import galax.coordinates as gc
 import galax.orbits.custom_types as gt
 import galax.potential as gp
-from .integrator import DEFAULT_SOLVER, Integrator
+from .integrator import Integrator
 from galax.orbits import HamiltonianField, Orbit, OrbitSolver, compute_orbit
+from galax.orbits._src.solver import DEFAULT_SOLVER
 
 
 @dispatch
@@ -26,7 +27,7 @@ def evaluate_orbit(
     /,
     *,
     integrator: Integrator | None = None,
-    solver: OrbitSolver = DEFAULT_SOLVER,
+    solver: OrbitSolver | None = None,
     dt0: Any = None,
     dense: Literal[True, False] = False,
 ) -> Orbit:
@@ -76,8 +77,9 @@ def evaluate_orbit(
             controlled by the `solver`; the default solver is adaptive.
 
     solver : :class:`~galax.orbits.OrbitSolver`, keyword-only
-        Solver to use. The default is a Dopri8 solver with adaptive steps,
-        ``rtol=atol=1e-7`` and ``max_steps=2**16``. It is used twice when `w0`
+        Solver to use. The default (`None`) is a Dopri8 solver with adaptive steps,
+        ``rtol=atol=1e-7`` and ``max_steps=2**16`` (lift the limit with
+        ``OrbitSolver(max_steps=...)``). It is used twice when `w0`
         has a time: once to integrate from ``w0.t`` to ``t[0]`` and then from
         ``t[0]`` to ``t[-1]``.
         See also :func:`~galax.orbits.compute_orbit`, which this calls.
@@ -98,100 +100,56 @@ def evaluate_orbit(
     .. versionchanged:: 0.1
 
         `evaluate_orbit` runs on :class:`~galax.orbits.OrbitSolver` through
-        :func:`~galax.orbits.compute_orbit`. A single scalar `t` now gives an
-        orbit with the scalar shape ``()``, where it used to give ``(1,)``; with
-        ``dense=True`` and a :class:`~galax.coordinates.PhaseSpaceCoordinate` `w0`
-        that orbit has no interpolant. The solver's ``max_steps`` now bounds every
-        integration; a sparse `Integrator` call had no step limit.
+        :func:`~galax.orbits.compute_orbit`, which changes these results:
 
-    Examples
-    --------
-    We start by integrating a single orbit in the potential of a point mass.  A
-    few standard imports are needed:
-
-    >>> import quaxed.numpy as jnp
-    >>> import unxt as u
-    >>> import galax.coordinates as gc
-    >>> import galax.potential as gp
-    >>> import galax.orbits as go
-
-    We can then create the point-mass' potential, with galactic units:
-
-    >>> potential = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
-
-    We can then integrate an initial phase-space position in this potential to
-    get an orbit:
-
-    >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([10, 0, 0], "kpc"),
-    ...                              p=u.Q([0, 200, 0], "km/s"),
-    ...                              t=u.Q(-100, "Myr"))
-    >>> ts = u.Q(jnp.linspace(0, 1, 4), "Gyr")
-    >>> orbit = go.integrate.evaluate_orbit(potential, w0, ts)
-    >>> orbit
-    Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q([...], 'Myr'),
-           frame=SimulationFrame(), interpolant=None )
-
-    Note how there are 4 points in the orbit, corresponding to the 4 requested
-    return times. These are the times at which the orbit is evaluated, not the
-    times at which the orbit is integrated. The phase-space position `w0` is
-    defined at `t=-100`, but the orbit is integrated from `t=0` to `t=1000`.
-    Changing the number of times is easy:
-
-    >>> ts = u.Q(jnp.linspace(0, 1, 10), "Gyr")
-    >>> orbit = go.integrate.evaluate_orbit(potential, w0, ts)
-    >>> orbit
-    Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q( [...], 'Myr' ),
-           frame=SimulationFrame(), interpolant=None )
-
-    Or evaluating at a single time:
-
-    >>> orbit = go.integrate.evaluate_orbit(potential, w0, u.Q(0.5, "Gyr"))
-    >>> orbit
-    Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q(500., 'Myr'),
-           frame=SimulationFrame(), interpolant=None )
-
-    We can also integrate a batch of orbits at once:
-
-    >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([[10, 0, 0], [10., 0, 0]], "kpc"),
-    ...                              p=u.Q([[0, 200, 0], [0, 220, 0]], "km/s"),
-    ...                              t=u.Q([-100, -150], "Myr"))
-    >>> orbit = go.integrate.evaluate_orbit(potential, w0, ts)
-    >>> orbit
-    Orbit( q=CartesianPos3D(...), p=CartesianVel3D( ... ), t=Q( [...], 'Myr' ),
-           frame=SimulationFrame(), interpolant=None )
-
-    :class:`~galax.coordinates.PhaseSpacePosition` has a ``t`` argument for the
-    time at which the position is given. As noted earlier, this can be used to
-    integrate from a different time than the initial time of the position:
-
-    >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([10, 0, 0], "kpc"),
-    ...                              p=u.Q([0, 200, 0], "km/s"),
-    ...                              t=u.Q(0, "Myr"))
-    >>> ts = u.Q(jnp.linspace(0.3, 1, 8), "Gyr")
-    >>> orbit = go.integrate.evaluate_orbit(potential, w0, ts)
-    >>> orbit.q[0]  # doctest: +SKIP
-    Array([ 9.779, -0.3102,  0.        ], dtype=float64)
-
-    Note that IS NOT the same as ``w0``. ``w0`` is integrated from ``t=0`` to
-    ``t=300`` and then from ``t=300`` to ``t=1000``.
-
-    .. note::
-
-        If you want to reproduce :mod:`gala`'s behavior, you can use
-        :class:`~galax.coordinates.PhaseSpacePosition`. `evaluate_orbit` will then
-        assume ``w0`` is defined at `t`[0].
+        - A single time, scalar or of length 1, gives an orbit with the time axis
+          dropped (shape ``()`` for one `w0`) where it used to give ``(1,)``. With
+          ``dense=True`` and a :class:`~galax.coordinates.PhaseSpaceCoordinate`
+          `w0`, that orbit has no interpolant.
+        - The orbit's ``frame`` is the frame of `w0`, where it used to be the
+          simulation frame whatever the frame of `w0`.
+        - The solver's ``max_steps`` bounds every integration; a sparse
+          `Integrator` call had no step limit.
 
     """
+    _warn_if_integrator(integrator, solver, dt0)
+    return _evaluate_orbit(
+        pot, w0, t, integrator=integrator, solver=solver, dt0=dt0, dense=dense
+    )
+
+
+def _warn_if_integrator(integrator: Any, solver: Any, dt0: Any, /) -> None:
+    """Reject `integrator` with `solver` or `dt0`, and warn about `integrator`.
+
+    Called from the public `evaluate_orbit` dispatches, so that the warning is
+    attributed to the caller.
+    """
+    if integrator is None:
+        return
+    if solver is not None or dt0 is not None:
+        msg = "`integrator` can't be combined with `solver` or `dt0`"
+        raise TypeError(msg)
+    warnings.warn(
+        "`evaluate_orbit(..., integrator=...)` is deprecated; use `solver=` "
+        "(an `OrbitSolver`) and `dt0=` instead.",
+        DeprecationWarning,
+        stacklevel=3,
+    )
+
+
+def _evaluate_orbit(
+    pot: gp.AbstractPotential,
+    w0: Any,
+    t: Any,
+    /,
+    *,
+    integrator: Integrator | None,
+    solver: OrbitSolver | None,
+    dt0: Any,
+    dense: bool,
+) -> Orbit:
+    """Compute an orbit in a potential."""
     if integrator is not None:
-        if solver is not DEFAULT_SOLVER or dt0 is not None:
-            msg = "`integrator` can't be combined with `solver` or `dt0`"
-            raise TypeError(msg)
-        warnings.warn(
-            "`evaluate_orbit(..., integrator=...)` is deprecated; use `solver=` "
-            "(an `OrbitSolver`) and `dt0=` instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
         return _evaluate_orbit_with_integrator(pot, w0, t, integrator, dense=dense)
 
     # Arrays are (q, p) in the potential's units, with `t` set to ``t[0]``.
@@ -201,6 +159,7 @@ def evaluate_orbit(
             q=FastQ.from_(q, pot.units["length"]), p=FastQ.from_(p, pot.units["speed"])
         )
 
+    solver = DEFAULT_SOLVER if solver is None else solver
     return cast("Orbit", compute_orbit(pot, w0, t, solver=solver, dense=dense, dt0=dt0))
 
 
@@ -281,4 +240,6 @@ def evaluate_orbit(
            frame=SimulationFrame(), interpolant=None )
 
     """
-    return evaluate_orbit(pot, w0, t, **kwargs)
+    kw = {"integrator": None, "solver": None, "dt0": None, "dense": False} | kwargs
+    _warn_if_integrator(kw["integrator"], kw["solver"], kw["dt0"])
+    return _evaluate_orbit(pot, w0, t, **kw)

@@ -18,7 +18,11 @@ from ..optional_deps import GSL_ENABLED, OptDeps
 from ..param.test_field import ParameterFieldMixin
 from ..test_core import AbstractSinglePotential_Test
 from .test_common import ParameterMTotMixin
-from galax.potential._src.builtin.powerlawcutoff import mass_enclosed, potential
+from galax.potential._src.builtin.powerlawcutoff import (
+    LGAMMA1P_COEFFS,
+    mass_enclosed,
+    potential,
+)
 
 
 class AlphaParameterMixin(ParameterFieldMixin):
@@ -273,6 +277,40 @@ def test_kernel_float32(alpha: float, s: float) -> None:
     assert _rel_err(phi, ref) < 1e-4
     assert _rel_err(grad, dphi) < 1e-4
     assert abs(float(hess) - float(d2phi)) < 1e-4 * float(G * M_TOT / (s * RC) ** 3)
+
+
+def test_lgamma1p_coeffs_match_zeta() -> None:
+    """The hardcoded coefficients are -gamma_E and (-1)^k zeta(k)/k, k = 25..2.
+
+    They match `jax.scipy.special.zeta` to float64 round-off.
+    """
+    ks = np.arange(25, 1, -1)
+    zeta = np.asarray(jax.scipy.special.zeta(ks.astype(float), 1.0))
+    expect = np.append((-1.0) ** ks * zeta / ks, -np.euler_gamma)
+    np.testing.assert_allclose(LGAMMA1P_COEFFS, expect, rtol=1e-14, atol=0)
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+def test_kernel_series_branch_jit_grad(dtype: Any) -> None:
+    """Jit and grad run through the series branches and keep the input dtype.
+
+    alpha = 1.9 has b = 0.05 < 0.2, and s = 0.5 has x = 0.25 <= 2, so both the
+    Taylor series for ln Gamma(1+b)/b and the incomplete-gamma series are used.
+    """
+    p, r = _params(1.9, dtype), dtype(0.5 * RC)
+    phi = jax.jit(potential)(p, r)
+    d_r = jax.jit(jax.grad(potential, argnums=1))(p, r)
+    d_p = jax.jit(jax.grad(potential, argnums=0))(p, r)
+    assert phi.dtype == d_r.dtype == d_p["alpha"].dtype == dtype
+    assert np.isfinite([phi, d_r, d_p["alpha"], d_p["m_tot"], d_p["r_c"]]).all()
+
+
+def test_kernel_series_branch_alpha_gradient() -> None:
+    """``dPhi/dalpha`` through the series branches is a central difference."""
+    p, r, h = _params(1.9), np.float64(0.5 * RC), 1e-5
+    fd = (potential(_params(1.9 + h), r) - potential(_params(1.9 - h), r)) / (2 * h)
+    grad = jax.jit(jax.grad(potential, argnums=0))(p, r)["alpha"]
+    assert float(grad) == pytest.approx(float(fd), rel=1e-7)
 
 
 def test_kernel_far_field_is_point_mass() -> None:

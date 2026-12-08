@@ -84,18 +84,84 @@ def evaluate_orbit(
         ``t[0]`` to ``t[-1]``.
         See also :func:`~galax.orbits.compute_orbit`, which this calls.
 
-    dt0 : Quantity[number, (), 'time'] | None, keyword-only
+    dt0 : Quantity[number, (), 'time'] | float | None, keyword-only
         Initial step size. Required by fixed-step solvers (those with
         ``stepsize_controller=diffrax.ConstantStepSize()``), where it is the step
-        size. Only its size is used, the solver sets its sign per leg.
+        size. A bare number is read in the potential's time unit. Only its size
+        is used, the solver sets its sign per leg.
 
     integrator : :class:`~galax.orbits.integrate.Integrator`, keyword-only
         Deprecated. Use `solver` and `dt0`; `Integrator` is deprecated. If given,
-        it is used in place of `solver`.
+        it is used in place of the default solver. Passing it together with
+        `solver` or `dt0` raises a `TypeError`.
 
     dense: bool, optional keyword-only
         If `True`, return a dense (interpolated) orbit.  If `False`, return the
         orbit at the requested times.  Default is `False`.
+
+    Examples
+    --------
+    First some imports:
+
+    >>> import quaxed.numpy as jnp
+    >>> import unxt as u
+    >>> import galax.coordinates as gc
+    >>> import galax.potential as gp
+    >>> import galax.orbits as go
+
+    We can then create the point-mass' potential, with galactic units:
+
+    >>> potential = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+
+    We can then integrate an initial phase-space position in this potential to
+    get an orbit:
+
+    >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([10, 0, 0], "kpc"),
+    ...                              p=u.Q([0, 200, 0], "km/s"),
+    ...                              t=u.Q(-100, "Myr"))
+    >>> ts = u.Q(jnp.linspace(0, 1, 4), "Gyr")
+    >>> orbit = go.integrate.evaluate_orbit(potential, w0, ts)
+    >>> orbit.shape
+    (4,)
+
+    There are 4 points in the orbit, corresponding to the 4 requested return
+    times. These are the times at which the orbit is evaluated, not the times at
+    which the orbit is integrated. The phase-space position `w0` is defined at
+    ``t=-100``, but the orbit is integrated from ``t=0`` to ``t=1000``.
+
+    A single time gives an orbit without a time axis:
+
+    >>> orbit = go.integrate.evaluate_orbit(potential, w0, u.Q(0.5, "Gyr"))
+    >>> orbit.shape
+    ()
+
+    We can also integrate a batch of orbits at once:
+
+    >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([[10, 0, 0], [10., 0, 0]], "kpc"),
+    ...                              p=u.Q([[0, 200, 0], [0, 220, 0]], "km/s"),
+    ...                              t=u.Q([-100, -150], "Myr"))
+    >>> orbit = go.integrate.evaluate_orbit(potential, w0, ts)
+    >>> orbit.shape
+    (2, 4)
+
+    A :class:`~galax.coordinates.PhaseSpaceCoordinate` is integrated from its own
+    time to ``t[0]`` and then over `t`, so the orbit differs from one started at
+    ``t[0]``:
+
+    >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([10, 0, 0], "kpc"),
+    ...                              p=u.Q([0, 200, 0], "km/s"),
+    ...                              t=u.Q(0, "Myr"))
+    >>> ts = u.Q(jnp.linspace(0.3, 1, 8), "Gyr")
+    >>> orbit = go.integrate.evaluate_orbit(potential, w0, ts)
+
+    Here ``w0`` is integrated from ``t=0`` to ``t=300`` and then from ``t=300`` to
+    ``t=1000``.
+
+    .. note::
+
+        If you want to reproduce :mod:`gala`'s behavior, you can use
+        :class:`~galax.coordinates.PhaseSpacePosition`. `evaluate_orbit` will then
+        assume ``w0`` is defined at `t`[0].
 
     .. versionchanged:: 0.1
 

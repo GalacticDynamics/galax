@@ -163,7 +163,7 @@ class MockStreamGenerator(eqx.Module):
     ) -> Orbit:
         """Integrate the progenitor orbit."""
         integ = self.progenitor_integrator
-        if isinstance(integ, OrbitSolver):
+        if isinstance(integ, OrbitSolver):  # ponytail: drop with `Integrator`
             return evaluate_orbit(self.potential, w0, ts, solver=integ, dt0=self.dt0)
         return evaluate_orbit(self.potential, w0, ts, integrator=integ)
 
@@ -196,7 +196,7 @@ class MockStreamGenerator(eqx.Module):
         def final_state(w: gt.Sz6) -> gt.Sz6:
             y = w if prog_w0 is None else jnp.stack([w, prog_w0])
             integ = self.stream_integrator
-            if isinstance(integ, OrbitSolver):
+            if isinstance(integ, OrbitSolver):  # ponytail: drop with `Integrator`
                 soln = integ.solve(
                     field,
                     (y[..., 0:3], y[..., 3:6]),

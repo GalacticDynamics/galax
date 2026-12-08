@@ -383,6 +383,5 @@ def test_integrator_fields_still_work() -> None:
     old = gd.MockStreamGenerator(
         gd.FardalStreamDF(), pot, progenitor_integrator=integ, stream_integrator=integ
     ).run(jr.key(0), ts, w0, u.Q(1e5, "Msun"), **kw)[0]
-    assert jnp.array_equal(
-        new["lead"].w(units=pot.units), old["lead"].w(units=pot.units)
-    )
+    for arm in ("lead", "trail"):
+        assert jnp.array_equal(new[arm].w(units=pot.units), old[arm].w(units=pot.units))

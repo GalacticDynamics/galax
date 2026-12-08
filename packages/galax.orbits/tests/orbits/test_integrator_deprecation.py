@@ -9,6 +9,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
+import galax.fields as gf
 import galax.orbits as go
 import galax.orbits.integrate as goi
 import galax.potential as gp
@@ -113,6 +114,7 @@ def test_default_solver_is_the_old_integrator_default() -> None:
     """The documented defaults: Dopri8, rtol=atol=1e-7 and 2**16 steps."""
     solver = _integrator().dynamics_solver
     assert isinstance(solver.solver, dfx.Dopri8)
+    assert solver.solver.scan_kind == "bounded"
     assert isinstance(solver.stepsize_controller, dfx.PIDController)
     assert (solver.stepsize_controller.rtol, solver.stepsize_controller.atol) == (
         1e-7,
@@ -123,3 +125,16 @@ def test_default_solver_is_the_old_integrator_default() -> None:
     default = goi.evaluate_orbit(POT, W0, TS)
     explicit = goi.evaluate_orbit(POT, W0, TS, solver=solver)
     assert jnp.array_equal(default.q.x, explicit.q.x)
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_dense_integrator_without_max_steps_in_diffeq_kw() -> None:
+    """A ``diffeq_kw`` with no ``max_steps`` key can still integrate densely."""
+    integ = goi.Integrator(
+        go.OrbitSolver(
+            solver=gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize()
+        ),
+        diffeq_kw={"dt0": 1.0},
+    )
+    orbit = goi.evaluate_orbit(POT, W0, TS, integrator=integ, dense=True)
+    assert orbit.interpolant.evaluate(u.Q(50.0, "Myr")).q.shape == ()

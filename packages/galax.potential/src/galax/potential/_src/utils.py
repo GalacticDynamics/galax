@@ -495,7 +495,7 @@ def chandrasekhar_integral(
         f1, f2 = (q1**2 - 1) * s2 + 1, (q2**2 - 1) * s2 + 1
         return f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)  # type: ignore[no-any-return]
 
-    return gauss_legendre(integrand, order)
+    return gauss_legendre(integrand, order, dtype=xyz.dtype)
 
 
 # ==============================================================================

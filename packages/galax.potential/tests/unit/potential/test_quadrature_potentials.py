@@ -512,3 +512,13 @@ def test_signatures_take_one_point(name, function):
     annotation = str(params["xyz"].annotation)
     assert "3" in annotation
     assert "batch" not in annotation
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_float32_stays_float32_with_x64_on(name):
+    """float32 parameters and positions give float32 results with x64 on (#1099)."""
+    module = getattr(gp, name)
+    p = as_dtype(CASES[name].params(0.0), np.float32)
+    xyz = np.asarray(DIRECTION, np.float32) * 5.0
+    for function in ("potential", "density", "gradient", "hessian"):
+        assert getattr(module, function)(p, xyz).dtype == np.float32, function

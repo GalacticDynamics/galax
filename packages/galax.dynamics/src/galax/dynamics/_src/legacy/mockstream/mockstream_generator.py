@@ -26,18 +26,12 @@ from galax.dynamics._src.mockstream.arm import MockStreamArm
 from galax.dynamics._src.mockstream.core import MockStream
 from galax.dynamics._src.orbit import HamiltonianField, Orbit
 from galax.orbits import AbstractOrbitField, OrbitSolver
+from galax.orbits._src.legacy.integrator import DEFAULT_SOLVER
 from galax.orbits.integrate import Integrator, evaluate_orbit
 from galax.potential import AbstractPotential
 from galax.potential.utils import cond_reverse
 
 Carry: TypeAlias = tuple[gt.IntSz0, gt.SzN, gt.SzN]
-
-# The `Integrator` default, as an `OrbitSolver`.
-_DEFAULT_SOLVER = OrbitSolver(
-    solver=dfx.Dopri8(scan_kind="bounded"),
-    stepsize_controller=dfx.PIDController(rtol=1e-7, atol=1e-7),
-    max_steps=2**16,
-)
 
 
 @final
@@ -141,12 +135,12 @@ class MockStreamGenerator(eqx.Module):
     """
 
     progenitor_integrator: OrbitSolver | Integrator = eqx.field(
-        default=_DEFAULT_SOLVER, static=True
+        default=DEFAULT_SOLVER, static=True
     )
     """Solver for the progenitor orbit."""
 
     stream_integrator: OrbitSolver | Integrator = eqx.field(
-        default=_DEFAULT_SOLVER, static=True
+        default=DEFAULT_SOLVER, static=True
     )
     """Solver for the stream."""
 

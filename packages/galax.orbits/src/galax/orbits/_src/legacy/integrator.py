@@ -47,8 +47,10 @@ INTEGRATOR_DEPRECATION = (
     "`Integrator` solver is Dopri8 with ``PIDController(rtol=1e-7, atol=1e-7)`` "
     "and ``max_steps=2**16``; a bare `OrbitSolver()` uses ``rtol=atol=1e-8``. To "
     "reproduce the old numbers, pass ``OrbitSolver(stepsize_controller="
-    "diffrax.PIDController(rtol=1e-7, atol=1e-7))``. A fixed step size goes in "
-    "the ``dt0`` keyword of `OrbitSolver.solve`, in place of ``diffeq_kw``."
+    "diffrax.PIDController(rtol=1e-7, atol=1e-7))``. Sparse `Integrator` calls "
+    "had no step limit; an `OrbitSolver` stops at its ``max_steps`` (2**16 by "
+    "default). A fixed step size goes in the ``dt0`` keyword of "
+    "`OrbitSolver.solve`, in place of ``diffeq_kw``."
 )
 
 

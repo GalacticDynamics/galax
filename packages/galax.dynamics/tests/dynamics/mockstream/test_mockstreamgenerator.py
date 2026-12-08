@@ -357,3 +357,32 @@ def test_run_reverse_mode_gradient(
         [(forward(x + h * e) - forward(x - h * e)) / (2 * h) for e in jnp.eye(7)]
     )
     np.testing.assert_allclose(grad, fd, rtol=1e-5)
+
+
+@pytest.mark.filterwarnings("ignore:`Integrator` is deprecated:DeprecationWarning")
+@pytest.mark.filterwarnings("ignore:`evaluate_orbit.*integrator:DeprecationWarning")
+def test_integrator_fields_still_work() -> None:
+    """The deprecated `Integrator` fields give the same stream as an `OrbitSolver`."""
+    pot = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
+    solver = gd.OrbitSolver(
+        gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=500
+    )
+    integ = gd.integrate.Integrator(solver, diffeq_kw={"dt0": 1.0, "max_steps": 500})
+    w0 = gc.PhaseSpaceCoordinate(
+        q=u.Q([30.0, 10, 20], "kpc"), p=u.Q([10.0, -150, -20], "km/s"), t=u.Q(0, "Myr")
+    )
+    ts = u.Q(jnp.linspace(-100.0, 0.0, 8), "Myr")
+    kw = {"vmapped": True}
+    new = gd.MockStreamGenerator(
+        gd.FardalStreamDF(),
+        pot,
+        progenitor_integrator=solver,
+        stream_integrator=solver,
+        dt0=1.0,
+    ).run(jr.key(0), ts, w0, u.Q(1e5, "Msun"), **kw)[0]
+    old = gd.MockStreamGenerator(
+        gd.FardalStreamDF(), pot, progenitor_integrator=integ, stream_integrator=integ
+    ).run(jr.key(0), ts, w0, u.Q(1e5, "Msun"), **kw)[0]
+    assert jnp.array_equal(
+        new["lead"].w(units=pot.units), old["lead"].w(units=pot.units)
+    )

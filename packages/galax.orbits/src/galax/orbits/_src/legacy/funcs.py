@@ -76,9 +76,10 @@ def evaluate_orbit(
             controlled by the `solver`; the default solver is adaptive.
 
     solver : :class:`~galax.orbits.OrbitSolver`, keyword-only
-        Solver to use. The default is a Dopri8 solver with adaptive steps and
-        ``rtol=atol=1e-7``. It is used twice when `w0` has a time: once to
-        integrate from ``w0.t`` to ``t[0]`` and then from ``t[0]`` to ``t[-1]``.
+        Solver to use. The default is a Dopri8 solver with adaptive steps,
+        ``rtol=atol=1e-7`` and ``max_steps=2**16``. It is used twice when `w0`
+        has a time: once to integrate from ``w0.t`` to ``t[0]`` and then from
+        ``t[0]`` to ``t[-1]``.
         See also :func:`~galax.orbits.compute_orbit`, which this calls.
 
     dt0 : Quantity[number, (), 'time'] | None, keyword-only
@@ -98,7 +99,10 @@ def evaluate_orbit(
 
         `evaluate_orbit` runs on :class:`~galax.orbits.OrbitSolver` through
         :func:`~galax.orbits.compute_orbit`. A single scalar `t` now gives an
-        orbit with the scalar shape ``()``, where it used to give ``(1,)``.
+        orbit with the scalar shape ``()``, where it used to give ``(1,)``; with
+        ``dense=True`` and a :class:`~galax.coordinates.PhaseSpaceCoordinate` `w0`
+        that orbit has no interpolant. The solver's ``max_steps`` now bounds every
+        integration; a sparse `Integrator` call had no step limit.
 
     Examples
     --------
@@ -179,6 +183,9 @@ def evaluate_orbit(
 
     """
     if integrator is not None:
+        if solver is not DEFAULT_SOLVER or dt0 is not None:
+            msg = "`integrator` can't be combined with `solver` or `dt0`"
+            raise TypeError(msg)
         warnings.warn(
             "`evaluate_orbit(..., integrator=...)` is deprecated; use `solver=` "
             "(an `OrbitSolver`) and `dt0=` instead.",

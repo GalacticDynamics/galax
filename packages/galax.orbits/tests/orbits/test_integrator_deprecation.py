@@ -1,8 +1,10 @@
 """The deprecated `Integrator`, `InterpolatedPhaseSpaceCoordinate` and friends."""
 
-import diffrax as dfx
+import warnings
+
 import pytest
 
+import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
@@ -30,8 +32,9 @@ def test_integrator_warning_says_how_to_match_its_tolerance() -> None:
 
 def test_dense_integrator_warns_about_its_return_type() -> None:
     """A dense `Integrator` call builds the deprecated interpolated coordinate."""
+    # A solver no other test uses, so the call is traced here and warns.
     with pytest.warns(DeprecationWarning, match="`Integrator` is deprecated"):
-        integ = goi.Integrator()
+        integ = goi.Integrator(go.OrbitSolver(max_steps=12345))
     with pytest.warns(
         DeprecationWarning, match="`InterpolatedPhaseSpaceCoordinate` is deprecated"
     ):
@@ -61,8 +64,38 @@ def test_unknown_attribute_still_raises() -> None:
         getattr(goi, name)
 
 
-def test_default_solver_matches_the_old_integrator_default() -> None:
-    """`evaluate_orbit` keeps the `Integrator` tolerances (1e-7, not 1e-8)."""
-    ctrl = go._src.legacy.integrator.DEFAULT_SOLVER.stepsize_controller
-    assert isinstance(ctrl, dfx.PIDController)
-    assert (ctrl.rtol, ctrl.atol) == (1e-7, 1e-7)
+def _integrator() -> goi.Integrator:
+    """Build a default `Integrator` without the warning."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        return goi.Integrator()
+
+
+def test_evaluate_orbit_default_matches_the_integrator_path() -> None:
+    """The `OrbitSolver` default gives the orbit the old `Integrator` gave."""
+    with pytest.warns(DeprecationWarning, match="integrator=.*deprecated"):
+        old = goi.evaluate_orbit(POT, W0, TS, integrator=_integrator())
+    new = goi.evaluate_orbit(POT, W0, TS)
+    assert new.shape == old.shape == (2,)
+    assert jnp.array_equal(new.q.x, old.q.x)
+    assert jnp.array_equal(new.p.y, old.p.y)
+
+
+def test_evaluate_orbit_integrator_excludes_solver_and_dt0() -> None:
+    """`integrator=` with `solver=` or `dt0=` raises rather than dropping them."""
+    with pytest.raises(TypeError, match="can't be combined"):
+        goi.evaluate_orbit(POT, W0, TS, integrator=_integrator(), dt0=1.0)
+    with pytest.raises(TypeError, match="can't be combined"):
+        goi.evaluate_orbit(
+            POT, W0, TS, integrator=_integrator(), solver=go.OrbitSolver()
+        )
+
+
+def test_dense_result_copies_do_not_warn_again() -> None:
+    """Only building the dense result warns; `.w()` and friends copy it silently."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        wd = _integrator()(go.HamiltonianField(POT), W0, TS[0], TS[1], dense=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        wd.w(units=POT.units)

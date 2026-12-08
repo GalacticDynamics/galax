@@ -65,14 +65,6 @@ class InterpolatedPhaseSpaceCoordinate(gc.AbstractBasicPhaseSpaceCoordinate):
     _GETITEM_DYNAMIC_FILTER_SPEC: ClassVar = (True, True, True, False, False)
     _GETITEM_TIME_FILTER_SPEC: ClassVar = (False, False, True, False, False)
 
-    def __post_init__(self) -> None:
-        warnings.warn(
-            "`InterpolatedPhaseSpaceCoordinate` is deprecated; use `Orbit` with an "
-            "interpolant, e.g. from `compute_orbit(..., dense=True)`.",
-            DeprecationWarning,
-            stacklevel=4,
-        )
-
     def __call__(self, t: gt.BtFloatQuSz0) -> gc.PhaseSpaceCoordinate:
         """Call the interpolation."""
         return self.interpolant(t)
@@ -102,6 +94,13 @@ def from_(
     unbatch_time: bool = False,
 ) -> InterpolatedPhaseSpaceCoordinate:
     """Convert a solution to a phase-space position."""
+    # Warn here, not in `__post_init__`: `.w()` and friends copy the object.
+    warnings.warn(
+        "`InterpolatedPhaseSpaceCoordinate` is deprecated; use `Orbit` with an "
+        "interpolant, e.g. from `compute_orbit(..., dense=True)`.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     # Reshape (*tbatch, T, *ybatch) to (*tbatch, *ybatch, T)
     t = soln.ts  # already in the shape (*tbatch, T)
     n_tbatch = soln.t0.ndim

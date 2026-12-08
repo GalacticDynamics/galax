@@ -437,7 +437,8 @@ def gauss_legendre(
     """Integrate ``f`` over ``interval`` by Gauss-Legendre quadrature.
 
     ``f`` maps the ``(N,)`` nodes to ``(N, *batch)``; the sum is over the node
-    axis, giving ``(*batch,)``. The nodes and weights are floats in ``dtype``.
+    axis, giving ``(*batch,)``. The nodes and weights are floats in ``dtype``,
+    which must be a floating dtype.
 
     This is deliberately not `jax.jit`-ed: ``f`` would have to be static, and a
     freshly-built closure -- which is what every caller passes -- then misses
@@ -495,7 +496,8 @@ def chandrasekhar_integral(
         f1, f2 = (q1**2 - 1) * s2 + 1, (q2**2 - 1) * s2 + 1
         return f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)  # type: ignore[no-any-return]
 
-    return gauss_legendre(integrand, order, dtype=xyz.dtype)
+    # An integer position is promoted to the default float, as in the classes.
+    return gauss_legendre(integrand, order, dtype=jnp.result_type(xyz.dtype, float))
 
 
 # ==============================================================================

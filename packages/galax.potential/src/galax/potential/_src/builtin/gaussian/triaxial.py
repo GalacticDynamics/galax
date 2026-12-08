@@ -18,7 +18,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Any, final
 
 import equinox as eqx
 import jax
@@ -194,7 +194,7 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
 
 
 @ft.partial(jax.jit)
-def rho0_of_m(p: gt.Params, /) -> gt.Sz0:
+def rho0_of_m(p: dict[str, Any], /) -> Any:
     r"""Central density for the triaxial Gaussian model.
 
     .. math::
@@ -202,7 +202,7 @@ def rho0_of_m(p: gt.Params, /) -> gt.Sz0:
         \rho_0 = \frac{m_{\mathrm{tot}}}{q_1 q_2 (2 \pi)^{3/2} r_s^3}.
 
     """
-    return p["m_tot"] / (p["q1"] * p["q2"] * (2 * jnp.pi) ** 1.5 * p["r_s"] ** 3)  # type: ignore[no-any-return]
+    return p["m_tot"] / (p["q1"] * p["q2"] * (2 * jnp.pi) ** 1.5 * p["r_s"] ** 3)
 
 
 @ft.partial(jax.jit)
@@ -240,7 +240,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.S
     (1 + (q_2^2 - 1) s^2)\right]`, by Gauss-Legendre quadrature of order
     ``integration_order``, which is a static argument. Without runtime
     typechecking a leading batch of positions also works, as the class uses it,
-    but it is not part of the contract.
+    but it is not part of the contract. The result has the dtype of ``xyz`` and
+    ``p``: float32 stays float32 with x64 on, and an integer position gives the
+    default float.
 
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]

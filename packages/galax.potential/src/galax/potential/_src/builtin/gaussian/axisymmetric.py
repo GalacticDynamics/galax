@@ -18,7 +18,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Any, final
 
 import equinox as eqx
 import jax
@@ -189,13 +189,13 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
 # function calls its triaxial counterpart with `q1 = 1`.
 
 
-def _triaxial(p: gt.Params, /) -> gt.Params:
+def _triaxial(p: dict[str, Any], /) -> dict[str, Any]:
     """``p`` with the axis ratio ``q1 = 1`` that the triaxial functions need."""
-    return {**p, "q1": 1.0}  # type: ignore[dict-item]
+    return {**p, "q1": 1.0}
 
 
 @ft.partial(jax.jit)
-def rho0_of_m(p: gt.Params, /) -> gt.Sz0:
+def rho0_of_m(p: dict[str, Any], /) -> Any:
     r"""Central density for the axisymmetric Gaussian model.
 
     .. math::
@@ -203,7 +203,7 @@ def rho0_of_m(p: gt.Params, /) -> gt.Sz0:
         \rho_0 = \frac{m_{\mathrm{tot}}}{q_2 (2 \pi)^{3/2} r_s^3}.
 
     """
-    return _triaxial_rho0_of_m(_triaxial(p))  # type: ignore[no-any-return]
+    return _triaxial_rho0_of_m(_triaxial(p))
 
 
 @ft.partial(jax.jit)
@@ -235,7 +235,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.S
 
     by Gauss-Legendre quadrature of order ``integration_order``, which is a
     static argument. Without runtime typechecking a leading batch of positions
-    also works, as the class uses it, but it is not part of the contract.
+    also works, as the class uses it, but it is not part of the contract. The
+    result has the dtype of ``xyz`` and ``p``: float32 stays float32 with x64
+    on, and an integer position gives the default float.
 
     """
     return _triaxial_potential(  # type: ignore[no-any-return]

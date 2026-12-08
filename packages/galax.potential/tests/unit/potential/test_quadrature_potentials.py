@@ -10,6 +10,9 @@ of the same integral in its original form, the one over :math:`\tau \in
 import dataclasses
 import functools as ft
 import inspect
+import subprocess
+import sys
+import textwrap
 
 import jax
 import mpmath as mp
@@ -522,3 +525,36 @@ def test_float32_stays_float32_with_x64_on(name):
     xyz = np.asarray(DIRECTION, np.float32) * 5.0
     for function in ("potential", "density", "gradient", "hessian"):
         assert getattr(module, function)(p, xyz).dtype == np.float32, function
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_integer_position_matches_float(name):
+    """An integer position is read as a float: ``potential`` is not rounded to 0."""
+    module = getattr(gp, name)
+    p = CASES[name].params(0.0)
+    got = module.potential(p, jnp.asarray([8, 1, 2]))
+    want = module.potential(p, jnp.asarray([8.0, 1.0, 2.0]))
+    assert got != 0
+    np.testing.assert_allclose(got, want, rtol=1e-14)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_rho0_passes_runtime_type_checking(name):
+    """The class ``rho0``, with and without units, passes jaxtyping and beartype."""
+    pytest.importorskip("beartype")
+    cls = type(CASES[name]).__name__
+    code = textwrap.dedent(f"""
+        from jaxtyping import install_import_hook
+        with install_import_hook("galax", "beartype.beartype"):
+            import galax.potential as gp
+        import unxt as u
+        pot = gp.{cls}({"m" if name == "triaxialnfw" else "m_tot"}=u.Q(1e12, "Msun"),
+                       r_s=u.Q(5, "kpc"), units="galactic")
+        t = u.Q(0.0, "Gyr")
+        assert str(pot.rho0(t).unit) == "solMass / kpc3"
+        assert float(pot.rho0(t, ustrip=True)) > 0
+    """)
+    proc = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+    )
+    assert proc.returncode == 0, proc.stderr[-3000:]

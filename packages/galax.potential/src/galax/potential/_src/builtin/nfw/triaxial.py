@@ -104,7 +104,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     The quadrature has a fixed order, so its error grows where the integrand
     narrows, at large :math:`r / r_s`. Against a 30-digit mpmath integration,
     for axis ratios from 0.3 to 1.5, the relative error of the order-50
-    potential is at most 1e-14 from :math:`10^{-3}` to :math:`30 r_s`, 3e-9 at
+    potential is at most 1.1e-14 from :math:`10^{-3}` to :math:`30 r_s`, 3e-9 at
     :math:`100 r_s`, 1e-5 at :math:`300 r_s` and 1.6e-3 at :math:`10^3 r_s`, so
     raise ``integration_order`` for the far field. The gradient and Hessian,
     which are derivatives of the quadrature, lose accuracy faster: for
@@ -235,7 +235,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.S
     (1 + (q_2^2 - 1) s^2)\right]`, by Gauss-Legendre quadrature of order
     ``integration_order``, which is a static argument. Without runtime
     typechecking a leading batch of positions also works, as the class uses it,
-    but it is not part of the contract.
+    but it is not part of the contract. The result has the dtype of ``xyz`` and
+    ``p``: float32 stays float32 with x64 on, and an integer position gives the
+    default float.
 
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]

@@ -106,12 +106,14 @@ def flattened_gnfw_halo(
     consistent with its potential.
 
     Accuracy is set mostly by ``l_max``, and ``n_r`` matters much less. The
-    expansion is least accurate for strong flattening, near the symmetry axis
-    at large radii, so raise ``l_max`` for a strongly flattened halo. The tests
+    expansion is least accurate where the flattening is strongest, which for a
+    constant axis ratio is near the symmetry axis at large radii, so raise
+    ``l_max`` for a strongly flattened halo. The tests
     check Poisson's equation against the closed-form density at a few
     positions between 0.37 and 180 kpc; the residual falls steeply with
     ``l_max``. The build is compiled once per grid shape, unit system and input
-    dtype; building again with new parameter values reuses it.
+    dtype (a Python float and an array count as different inputs); building
+    again with new parameter values of the same kind reuses it.
 
     Parameters
     ----------

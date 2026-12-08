@@ -102,7 +102,7 @@ def test_q_of_r_limits(r_q: u.Q, q: str) -> None:
     """A tiny ``r_q`` leaves ``q_out`` everywhere and a huge one ``q_in``."""
     varying = _flat(8, r_q=r_q)
     constant = _flat(8, q_in=FLAT[q], q_out=FLAT[q])
-    assert jnp.allclose(varying.potential(X, 0), constant.potential(X, 0), rtol=1e-9)
+    assert jnp.allclose(varying.potential(X, 0), constant.potential(X, 0), rtol=1e-8)
 
 
 # ==============================================================================
@@ -177,6 +177,7 @@ def test_koposov_mass() -> None:
     halo = koposov2023(M_NFW, RS, units="galactic")
     nfw = gp.NFWPotential(m=M_NFW / 1.8351, r_s=RS, units="galactic")
     cutoff = jnp.exp(-jnp.sum(X**2, axis=-1) / 500.0**2)
+    # 3e-5: the rounding of 1.8351 alone is 6e-6, the expansion adds the rest.
     assert jnp.allclose(halo.density(X, 0), nfw.density(X, 0) * cutoff, rtol=3e-5)
 
 

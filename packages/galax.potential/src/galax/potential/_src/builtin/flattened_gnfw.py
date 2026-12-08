@@ -6,6 +6,7 @@ import functools as ft
 
 from typing import Any, Final
 
+import equinox as eqx
 import jax
 
 import coordinax.ops as cxo
@@ -259,11 +260,12 @@ def doi_10_1093_mnras_stad551(
 
     **Axis.** ``axis`` is their :math:`(x_\mathrm{NFW}, y_\mathrm{NFW},
     z_\mathrm{NFW})`, as Cartesian components rather than the :math:`(l, b)`
-    of their Table 2; it need not be normalized but must be nonzero, and
-    ``axis`` and ``-axis`` give the same halo. The returned
-    `TransformedPotential` moves the z-aligned halo by the smallest active
-    rotation (Rodrigues' formula) that turns its :math:`z`-axis onto ``axis``
-    or ``-axis``, whichever has :math:`z \ge 0`. Its inverse, like their
+    of their Table 2; it need not be normalized but must be finite and nonzero
+    (otherwise it raises, also under ``jax.jit``), and ``axis`` and ``-axis``
+    give the same halo. The returned `TransformedPotential` moves the z-aligned
+    halo by the smallest active rotation (Rodrigues' formula) that turns its
+    :math:`z`-axis onto ``axis`` or ``-axis``, whichever has :math:`z \ge 0`.
+    Its inverse, like their
     :math:`R` (Eq. 12, :math:`\mathbf{x}' = R\,\mathbf{x}` in Eq. 9, reading
     Eq. 10 as the two-argument arctangent), takes that axis to :math:`z'`; the
     two differ only by a rotation about the axis, which leaves the axisymmetric
@@ -311,7 +313,11 @@ def doi_10_1093_mnras_stad551(
         constants=constants,
     )
     n = asfloat(axis)
-    n = n / jnp.linalg.norm(n)
+    norm = jnp.linalg.norm(n)
+    n = eqx.error_if(
+        n, ~(jnp.isfinite(norm) & (norm > 0)), "axis must be finite and nonzero"
+    )
+    n = n / norm
     n = jnp.where(n[2] < 0, -n, n)  # same halo; keeps away from the pole at -z
     k = jnp.array([[0.0, 0.0, n[0]], [0.0, 0.0, n[1]], [-n[0], -n[1], 0.0]])
     rot = jnp.eye(3) + k + k @ k / (1.0 + n[2])  # active, takes z to n

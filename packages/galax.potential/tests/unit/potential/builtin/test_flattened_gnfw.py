@@ -234,3 +234,10 @@ def test_ustrip_float_keeps_the_input_precision() -> None:
     assert ustrip_float(usys, "length", x32).dtype == jnp.float32
     assert ustrip_float(usys, "length", u.Q(1000.0, "pc")).weak_type
     assert ustrip_float(usys, "dimensionless", 2).dtype == jnp.result_type(float)
+
+
+@pytest.mark.parametrize("axis", [[0.0, 0.0, 0.0], [jnp.nan, 0.0, 1.0]])
+def test_koposov_axis_must_be_finite_and_nonzero(axis: list[float]) -> None:
+    """A zero or non-finite ``axis`` raises instead of giving NaNs."""
+    with pytest.raises(Exception, match="finite and nonzero"):
+        _koposov(axis=axis)

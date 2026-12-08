@@ -40,7 +40,9 @@ def test_offset_hernquist() -> None:
         ),
     ],
 )
-def test_rotated_offset_potential_matches_gala(name: str, kwargs: dict) -> None:
+def test_rotated_offset_potential_matches_gala(
+    name: str, kwargs: dict[str, float]
+) -> None:
     """A gala potential with R and origin evaluates the same in galax."""
     import gala.potential as galap
     from gala.units import galactic

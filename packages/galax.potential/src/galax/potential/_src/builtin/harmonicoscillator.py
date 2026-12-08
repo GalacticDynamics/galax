@@ -160,7 +160,8 @@ def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.
     """
-    omega = jnp.broadcast_to(p["omega"], xyz.shape)
+    # `xyz` enters only through its shape and dtype.
+    omega = p["omega"] * jnp.ones_like(xyz)
     return jnp.sum(omega**2, axis=-1)  # type: ignore[no-any-return]
 
 

@@ -340,16 +340,41 @@ def test_class_uses_its_own_unit_system(kind):
     np.testing.assert_allclose(pot._potential(u.Q(XYZ, "kpc"), 0.0), want, rtol=1e-12)
 
 
+@pytest.mark.parametrize("table_dtype", [np.float32, np.float64])
 @pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64])
 @pytest.mark.parametrize("kind", ["inner", "outer", ""])
-def test_density_and_potential_dtypes_follow_the_class(kind, dtype):
+def test_density_and_potential_dtypes_follow_the_class(kind, dtype, table_dtype):
     """With x64 on, the module functions give the dtype of the class results."""
-    ones = table(1, 1)
+    ones = table(1, 1).astype(table_dtype)
     pot = make(kind, ones, ones, ones, ones)
     module = getattr(gp, f"multipole{kind}")
     p = pot.params(0.0)
     x = jnp.asarray(np.array([3, -2, 4]).astype(dtype))
-    for name in ("potential", "density"):
+    for name in ("potential", "density", "laplacian"):
         want = getattr(pot, name)(u.Q(x, "kpc"), 0.0).value.dtype
-        assert getattr(module, name)(p, x).dtype == want
-    assert module.laplacian(p, x).dtype == pot.laplacian(u.Q(x, "kpc"), 0.0).value.dtype
+        assert getattr(module, name)(p, x).dtype == want, name
+
+
+def test_density_of_integer_positions_is_float():
+    """Without parameters to promote with, an integer position gives a float."""
+    out = gp.multipole.density({}, jnp.asarray([3, -2, 4]))
+    assert jnp.issubdtype(out.dtype, jnp.floating)
+
+
+def test_a_table_of_the_wrong_shape_is_clamped_by_the_kernel():
+    """A ``(5, 3)`` table is read as ``l_max = 4``, with columns 3 and 4 clamped."""
+    rng = np.random.default_rng(5)
+    slm, tlm = rng.normal(size=(5, 3)), rng.normal(size=(5, 3))
+    pot = make("inner", tril(rng, 3), tril(rng, 3), l_max=2)
+    p = {**pot.params(0.0), "Slm": jnp.asarray(slm), "Tlm": jnp.asarray(tlm)}
+    padded = {
+        **p,
+        "Slm": jnp.asarray(slm[:, [0, 1, 2, 2, 2]]),
+        "Tlm": jnp.asarray(tlm[:, [0, 1, 2, 2, 2]]),
+    }
+    x = jnp.asarray(XYZ)
+    np.testing.assert_allclose(
+        gp.multipoleinner.potential(p, x),
+        gp.multipoleinner.potential(padded, x),
+        rtol=1e-13,
+    )

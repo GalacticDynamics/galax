@@ -3,6 +3,8 @@
 __all__ = ["gala_to_galax", "galax_to_gala"]
 
 
+import inspect
+
 from typing import Any
 
 import equinox as eqx
@@ -21,6 +23,7 @@ from plum import convert, dispatch
 import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
+from unxt.quantity import AllowValue
 
 import galax.potential as gp
 import galax.potential.io as gpio
@@ -259,6 +262,101 @@ def galax_to_gala(pot: gp.CompositePotential, /) -> galap.CompositePotential:
 
     """  # noqa: E501
     return galap.CompositePotential(**{k: galax_to_gala(p) for k, p in pot.items()})
+
+
+# -----------------------------------------------------------------------------
+# Transformed potentials
+
+
+def _gala_origin_R(
+    xop: cx.ops.AbstractOperator, /
+) -> tuple[APYQuantity, np.ndarray | None]:
+    """Map a Galax operator onto gala's ``origin`` and ``R``.
+
+    The operator is read as ``x -> A x + b``, built from spatial translations
+    and rotations. Gala evaluates the base potential at ``R (x - origin)`` and
+    :class:`~galax.potential.TransformedPotential` at ``xop.inverse(x)
+    = A.T (x - b)``, so ``origin = b`` and ``R = A.T`` (``None`` without a
+    rotation).
+    """
+    A: np.ndarray | None = None
+    b = np.zeros(3)
+    for op in xop.operators if isinstance(xop, cx.ops.Pipe) else (xop,):
+        if isinstance(op, cx.ops.Identity):
+            continue
+        if isinstance(op, cx.ops.GalileanRotation):
+            rot = np.asarray(op.rotation, dtype=np.float64)
+            A = rot if A is None else rot @ A
+            b = rot @ b
+        elif isinstance(op, cx.ops.GalileanSpatialTranslation):
+            b = b + np.asarray(u.ustrip(AllowValue, "kpc", convert(op.delta_q, u.Q)))
+        else:
+            msg = (
+                "Gala potentials can only be translated (`origin`) and rotated "
+                f"(`R`) in time-independent ways, not by {type(op).__name__!r}."
+            )
+            raise TypeError(msg)
+    return APYQuantity(b, "kpc"), None if A is None else A.T
+
+
+@dispatch
+def galax_to_gala(pot: gp.TransformedPotential, /) -> galap.PotentialBase:
+    """Convert a `galax.potential.TransformedPotential` to a gala potential.
+
+    The translation and rotation of the transformation become gala's ``origin``
+    and ``R``. Other operators, such as boosts and time translations, have no
+    gala equivalent and raise a `TypeError`.
+
+    Examples
+    --------
+    >>> import coordinax as cx
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> pot = gp.HernquistPotential(m_tot=1e11, r_s=20, units="galactic")
+    >>> op = cx.ops.GalileanRotation.from_euler("z", u.Q(90, "deg")) | (
+    ...     cx.ops.GalileanSpatialTranslation.from_([1, 2, 3], "kpc"))
+    >>> xpot = gp.TransformedPotential(pot, op)
+    >>> gpot = gp.io.convert_potential(gp.io.GalaLibrary, xpot)
+    >>> gpot.origin
+    array([1., 2., 3.])
+    >>> gpot.R.round(3)
+    array([[ 0.,  1.,  0.],
+           [-1.,  0.,  0.],
+           [ 0.,  0.,  1.]])
+
+    """
+    base = pot.base_potential
+    # Fold nested transforms into one operator: the inner one acts first.
+    if isinstance(base, gp.TransformedPotential):
+        return galax_to_gala(
+            gp.TransformedPotential(base.base_potential, base.xop | pot.xop)
+        )
+    # Gala places each component of a composite on its own.
+    if isinstance(base, gp.AbstractCompositePotential):
+        return galap.CompositePotential(
+            **{
+                k: galax_to_gala(gp.TransformedPotential(p, pot.xop))
+                for k, p in base.items()
+            }
+        )
+    origin, R = _gala_origin_R(pot.xop)
+    gala_pot = galax_to_gala(base)
+    if not isinstance(gala_pot, galap.CPotentialBase):
+        msg = (
+            f"Gala's {type(gala_pot).__name__!r} ignores `origin` and `R`, so a "
+            "transformed potential cannot be converted to it."
+        )
+        raise TypeError(msg)
+    # `replicate` only carries over the potential's parameters, so pass on the
+    # constructor options that are not parameters (e.g. MN3's ``sech2_z``).
+    ctor = inspect.signature(type(gala_pot)).parameters
+    opts = {
+        k: getattr(gala_pot, k)
+        for k in ctor
+        if k not in gala_pot.parameters and hasattr(gala_pot, k)
+    }
+    return gala_pot.replicate(**opts | {"origin": origin, "R": R})
 
 
 # -----------------------------------------------------------------------------

@@ -14,10 +14,7 @@ from galax.potential._src.builtin.flattened_gnfw import log_density
 
 koposov2023 = gp.papers.doi_10_1093_mnras_stad551
 
-# The constant-q, uncut density of the flattened halo, to check against.
-FLAT = {"gamma": 1.27, "beta": 2.97, "q_in": 0.55, "q_out": 0.9}
-FLAT_M, FLAT_RS = u.Q(10**12.05, "Msun"), u.Q(16.1, "kpc")
-RS = u.Q(15.0, "kpc")
+R_S = u.Q(16.1, "kpc")
 
 # Koposov et al.'s oblate fit (Table 2), with a tilted axis.
 M_NFW = u.Q(11.22e11, "Msun")
@@ -38,19 +35,8 @@ X = jnp.asarray(
 
 def _koposov(l_max: int = 8, **kw: Any) -> gp.TransformedPotential:
     return koposov2023(
-        M_NFW, FLAT_RS, l_max=l_max, units="galactic", **(KOPOSOV | {"axis": AXIS} | kw)
+        M_NFW, R_S, l_max=l_max, units="galactic", **(KOPOSOV | {"axis": AXIS} | kw)
     )
-
-
-def _true_density(x: jax.Array = X, **kw: Any) -> jax.Array:
-    """Return the closed-form density of `_flat` (or with ``kw``), in Msun / kpc3."""
-    p = FLAT | {
-        "m": FLAT_M.ustrip("Msun"),
-        "r_s": FLAT_RS.ustrip("kpc"),
-        "r_q": 30.0,
-        "r_cut": 500.0,
-    }
-    return jnp.exp(log_density(p | kw, x, 0.0))
 
 
 def _in_frame(x: jax.Array) -> jax.Array:
@@ -99,12 +85,16 @@ def test_koposov_poisson() -> None:
     aligned = _koposov(12, axis=[0.0, 0.0, 1.0])
     lap_z = jnp.trace(aligned.hessian(_in_frame(X), 0), axis1=-2, axis2=-1)
     assert jnp.allclose(lap, lap_z, rtol=1e-10, atol=0)
-    rho = _true_density(
-        _in_frame(X),
-        m=M_NFW.ustrip("Msun") / (jnp.log(16.0) - 15 / 16),
-        q_in=KOPOSOV["q"],
-        q_out=KOPOSOV["q"],
-    )
+    # The closed-form density, with c_NFW = 15 and r_cut = 500 kpc.
+    p = KOPOSOV | {
+        "m": M_NFW.ustrip("Msun") / (jnp.log(16.0) - 15 / 16),
+        "r_s": R_S.ustrip("kpc"),
+        "q_in": KOPOSOV["q"],
+        "q_out": KOPOSOV["q"],
+        "r_q": 30.0,
+        "r_cut": 500.0,
+    }
+    rho = jnp.exp(log_density(p, _in_frame(X), 0.0))
     G = halo.constants["G"].ustrip("kpc3 / (Msun Myr2)")
     assert jnp.allclose(lap, 4 * jnp.pi * G * rho, rtol=1e-3, atol=0)
 
@@ -118,8 +108,8 @@ def test_koposov_axis_scale_and_sign(axis: list[float]) -> None:
 
 def test_koposov_mass() -> None:
     """``m_nfw`` is M_NFW at c_NFW = 15: NFW with ``m = M_NFW / 1.8351``, cut off."""
-    halo = koposov2023(M_NFW, RS, units="galactic")
-    nfw = gp.NFWPotential(m=M_NFW / 1.8351, r_s=RS, units="galactic")
+    halo = koposov2023(M_NFW, R_S, units="galactic")
+    nfw = gp.NFWPotential(m=M_NFW / 1.8351, r_s=R_S, units="galactic")
     cutoff = jnp.exp(-jnp.sum(X**2, axis=-1) / 500.0**2)
     # 3e-5: the rounding of 1.8351 alone is 6e-6, the expansion adds the rest.
     assert jnp.allclose(halo.density(X, 0), nfw.density(X, 0) * cutoff, rtol=3e-5)

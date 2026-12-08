@@ -30,9 +30,19 @@ def test_offset_hernquist() -> None:
 
 
 @pytest.mark.skipif(not OptDeps.GALA.installed, reason="requires gala")
-def test_rotated_offset_potential_matches_gala() -> None:
+@pytest.mark.parametrize(
+    ("name", "kwargs"),
+    [
+        ("LongMuraliBarPotential", {"m": 1e10, "a": 4, "b": 1, "c": 0.5, "alpha": 0}),
+        (
+            "LeeSutoTriaxialNFWPotential",
+            {"v_c": 0.2, "r_s": 20, "a": 1, "b": 0.8, "c": 0.6},
+        ),
+    ],
+)
+def test_rotated_offset_potential_matches_gala(name: str, kwargs: dict) -> None:
     """A gala potential with R and origin evaluates the same in galax."""
-    from gala.potential import LongMuraliBarPotential as GalaLM
+    import gala.potential as galap
     from gala.units import galactic
 
     # Rotation by 35 degrees about the tilted axis (1, 2, 2) / 3 (Rodrigues).
@@ -41,7 +51,7 @@ def test_rotated_offset_potential_matches_gala() -> None:
     theta = np.deg2rad(35)
     R = np.eye(3) + np.sin(theta) * K + (1 - np.cos(theta)) * K @ K
     origin = [0.5, -0.3, 0.2]
-    gpot = GalaLM(m=1e10, a=4, b=1, c=0.5, alpha=0, units=galactic, R=R, origin=origin)
+    gpot = getattr(galap, name)(**kwargs, units=galactic, R=R, origin=origin)
     gxpot = gp.io.convert_potential(gp.io.GalaxLibrary, gpot)
 
     xyz = np.array([[3.0, 1.0, 0.2], [-1.0, 2.0, 0.7], [0.4, -2.5, -1.1]])

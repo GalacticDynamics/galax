@@ -246,6 +246,7 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
     def _potential(  # TODO: inputs w/ units
         self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /
     ) -> gt.BBtSz0:
+        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
         params = self.params(t)
         return potential(params, xyz)  # type: ignore[no-any-return]
 

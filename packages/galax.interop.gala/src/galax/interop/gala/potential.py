@@ -1433,7 +1433,7 @@ def galax_to_gala(pot: gp.NFWPotential, /) -> galap.NFWPotential:
 @dispatch
 def gala_to_galax(
     pot: galap.LeeSutoTriaxialNFWPotential, /
-) -> gp.LeeSutoTriaxialNFWPotential:
+) -> gp.LeeSutoTriaxialNFWPotential | gp.TransformedPotential:
     """Convert a `gala.potential.LeeSutoTriaxialNFWPotential` to a `galax.potential.LeeSutoTriaxialNFWPotential`.
 
     Examples
@@ -1460,7 +1460,7 @@ def gala_to_galax(
     params = pot.parameters
     G = u.Q(pot.G, units["length"] ** 3 / units["time"] ** 2 / units["mass"])
 
-    return gp.LeeSutoTriaxialNFWPotential(
+    base = gp.LeeSutoTriaxialNFWPotential(
         m=params["v_c"] ** 2 * params["r_s"] / G,
         r_s=params["r_s"],
         a1=params["a"],
@@ -1469,6 +1469,7 @@ def gala_to_galax(
         units=units,
         constants={"G": G},
     )
+    return _apply_xop(_get_xop(pot), base)
 
 
 @dispatch

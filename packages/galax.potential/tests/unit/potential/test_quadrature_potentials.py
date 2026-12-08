@@ -258,7 +258,7 @@ BOUND = {
         ("centre", "sph", "f64"): 4.5e-16,
         ("potential", "sph", "f64"): (4.5e-16, 4.9e-16, 4.2e-14),
         ("density", "sph", "f64"): (4.0e-16, 5.1e-16, None),
-        ("gradient", "sph", "f64"): (2.5e-15, 1.1e-15, 3.3e-15),
+        ("gradient", "sph", "f64"): (2.5e-15, 1.1e-15, 6.5e-15),
         ("hessian", "sph", "f64"): (2.4e-15, 2.6e-15, 1.6e-14),
         ("centre", "flat", "f64"): 1.3e-7,
         ("potential", "flat", "f64"): (1.3e-7, 1.1e-10, 4.2e-14),

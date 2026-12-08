@@ -104,7 +104,7 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     raise ``integration_order`` for the far field. The gradient and Hessian,
     which are derivatives of the quadrature, lose accuracy faster: for
     :math:`q_1 = 0.9`, :math:`q_2 = 0.6` the largest gradient error over six
-    directions is below 3.1e-15 at :math:`30 r_s`, 3.3e-6 at :math:`100 r_s`,
+    directions is below 5e-15 at :math:`30 r_s`, 3.3e-6 at :math:`100 r_s`,
     9e-4 at :math:`300 r_s` and 0.41 at :math:`10^3 r_s`. The functions are in
     `galax.potential.triaxialgaussian`. The gradient and Hessian of this class
     come from automatic differentiation of the potential.

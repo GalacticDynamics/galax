@@ -187,9 +187,10 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     ``density`` of `galax.potential.multipoleinner`,
     `galax.potential.multipoleouter` and `galax.potential.multipole`.
 
-    The dtype is the one that ``potential`` has for the same inputs. An integer
-    position is first made the default float type, and the result is then
-    promoted with the arrays in ``p`` by JAX's rules.
+    For float32 and float64 positions and parameters the dtype is the one that
+    ``potential`` has for the same inputs. An integer position is first made
+    the default float type, and the result is then promoted with the arrays in
+    ``p`` by JAX's rules.
     """
     dtype = jnp.result_type(jnp.result_type(xyz, float), *jax.tree.leaves(p))
     return jnp.zeros(xyz.shape[:-1], dtype=dtype)  # type: ignore[no-any-return]

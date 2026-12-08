@@ -260,18 +260,18 @@ def doi_10_1093_mnras_stad551(
 
     **Axis.** ``axis`` is their :math:`(x_\mathrm{NFW}, y_\mathrm{NFW},
     z_\mathrm{NFW})`, as Cartesian components rather than the :math:`(l, b)`
-    of their Table 2; it need not be normalized but must be finite and nonzero
-    (otherwise it raises, also under ``jax.jit``), and ``axis`` and ``-axis``
-    give the same halo. The returned `TransformedPotential` moves the z-aligned
-    halo by the smallest active rotation (Rodrigues' formula) that turns its
-    :math:`z`-axis onto ``axis`` or ``-axis``, whichever has :math:`z \ge 0`.
-    Its inverse, like their
-    :math:`R` (Eq. 12, :math:`\mathbf{x}' = R\,\mathbf{x}` in Eq. 9, reading
-    Eq. 10 as the two-argument arctangent), takes that axis to :math:`z'`; the
-    two differ only by a rotation about the axis, which leaves the axisymmetric
-    halo unchanged. Unlike the angles of
-    their Eqs. 10-11, this rotation is smooth at :math:`\pm\hat{z}`, so
-    derivatives with respect to ``axis`` stay finite there.
+    of their Table 2; it need not be normalized but its norm must be finite and
+    nonzero (otherwise it raises, also under ``jax.jit``), and ``axis`` and
+    ``-axis`` give the same halo. The returned `TransformedPotential` moves the
+    z-aligned halo by the smallest active rotation (Rodrigues' formula) that
+    turns its :math:`z`-axis onto ``axis`` or ``-axis``, whichever has
+    :math:`z \ge 0`. Its inverse, like their :math:`R` (Eq. 12,
+    :math:`\mathbf{x}' = R\,\mathbf{x}` in Eq. 9, reading Eq. 10 as the
+    two-argument arctangent), takes that axis to :math:`z'`; the two differ
+    only by a rotation about the axis, which leaves the axisymmetric halo
+    unchanged. Unlike the angles of their Eqs. 10-11, this rotation is smooth
+    at :math:`\pm\hat{z}`, so derivatives with respect to ``axis`` stay finite
+    there.
 
     Koposov et al. evaluate the halo with GalPot (Dehnen & Binney 1998); here
     it is a multipole expansion (see `flattened_gnfw_halo` for its accuracy).

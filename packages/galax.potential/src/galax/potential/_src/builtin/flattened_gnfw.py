@@ -4,7 +4,6 @@ __all__ = ["doi_10_1093_mnras_stad551", "flattened_gnfw_halo", "log_density"]
 
 import functools as ft
 
-from jaxtyping import Array
 from typing import Any, Final
 
 import jax
@@ -12,12 +11,13 @@ import jax
 import coordinax.ops as cxo
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
 from .multipole_profile import MultipoleProfilePotential
 from galax.potential._src.base import default_constants
+from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.utils import asfloat, ustrip_float
 from galax.potential._src.xfm.xop import TransformedPotential
 
 DEFAULT_R_Q: Final = u.Q(30.0, "kpc")
@@ -101,7 +101,7 @@ def flattened_gnfw_halo(
 
     There is no closed-form potential. The density is expanded with
     `MultipoleProfilePotential.from_density`, keeping even :math:`l` and
-    :math:`m = 0` (``symmetry="zrotation_zreflection"``). The returned
+    :math:`m = 0` (``Symmetry.ZROTATION_ZREFLECTION``). The returned
     potential's ``density`` is the expansion's reconstructed density, which is
     consistent with its potential.
 
@@ -170,24 +170,20 @@ def flattened_gnfw_halo(
     """
     usys = u.unitsystem(units)
 
-    def val(x: Any, dim: str) -> Array:
-        out: Array = jnp.asarray(u.ustrip(AllowValue, usys[dim], x), dtype=float)
-        return out
-
     p = {
-        "m": val(m, "mass"),
-        "r_s": val(r_s, "length"),
-        "gamma": val(gamma, "dimensionless"),
-        "beta": val(beta, "dimensionless"),
-        "q_in": val(q_in, "dimensionless"),
-        "q_out": val(q_out, "dimensionless"),
-        "r_q": val(r_q, "length"),
-        "r_cut": val(r_cut, "length"),
+        "m": ustrip_float(usys, "mass", m),
+        "r_s": ustrip_float(usys, "length", r_s),
+        "gamma": ustrip_float(usys, "dimensionless", gamma),
+        "beta": ustrip_float(usys, "dimensionless", beta),
+        "q_in": ustrip_float(usys, "dimensionless", q_in),
+        "q_out": ustrip_float(usys, "dimensionless", q_out),
+        "r_q": ustrip_float(usys, "length", r_q),
+        "r_cut": ustrip_float(usys, "length", r_cut),
     }
     out: MultipoleProfilePotential = _build(
         p,
-        val(r_min, "length"),
-        val(r_max, "length"),
+        ustrip_float(usys, "length", r_min),
+        ustrip_float(usys, "length", r_max),
         n_r=n_r,
         l_max=l_max,
         units=usys,
@@ -219,7 +215,7 @@ def _build(
         r_max=r_max,
         n_r=n_r,
         l_max=l_max,
-        symmetry="zrotation_zreflection",
+        symmetry=Symmetry.ZROTATION_ZREFLECTION,
         units=units,
         constants=constants,
     )
@@ -311,7 +307,7 @@ def doi_10_1093_mnras_stad551(
         units=units,
         constants=constants,
     )
-    n = jnp.asarray(axis, dtype=float)
+    n = asfloat(axis)
     n = n / jnp.linalg.norm(n)
     n = jnp.where(n[2] < 0, -n, n)  # same halo; keeps away from the pole at -z
     k = jnp.array([[0.0, 0.0, n[0]], [0.0, 0.0, n[1]], [-n[0], -n[1], 0.0]])

@@ -315,7 +315,9 @@ def doi_10_1093_mnras_stad551(
     n = asfloat(axis)
     norm = jnp.linalg.norm(n)
     n = eqx.error_if(
-        n, ~(jnp.isfinite(norm) & (norm > 0)), "axis must be finite and nonzero"
+        n,
+        ~(jnp.isfinite(norm) & (norm > 0)),
+        "the norm of axis must be finite and nonzero",
     )
     n = n / norm
     n = jnp.where(n[2] < 0, -n, n)  # same halo; keeps away from the pole at -z

@@ -4,10 +4,11 @@ name: Refresh code graph
 # because someone committed with SKIP=graphify-update. Never pushes to the default branch: the
 # graph is code-derived, but a bad rebuild is still a change nobody reviewed.
 #
-# This runs on Linux, and the graph is not byte-reproducible across platforms: the same source and
-# pin give a few fewer __init__.py re-export edges here than on macOS. So a run after a commit from
-# another platform opens a pull request that only normalises those edges. That is the job working,
-# not a bug; merging it makes the committed graph this runner's flavour until the next such commit.
+# This runs on Linux, and the committed graph is the Linux build: graphify does not build the same
+# graph on every operating system, and two writers on different platforms would rewrite each
+# other's graph every week. The commit hook rebuilds only on Linux, so a commit made on macOS or
+# Windows can leave the graph behind the code; the pull request this job opens brings it up to
+# date. That is the job working, and a graph that already matches opens nothing.
 
 on:
   workflow_dispatch:
@@ -63,7 +64,9 @@ jobs:
 
       # A rebuild on one platform is byte-for-byte reproducible -- .graphifyignore pins what is
       # indexed, PYTHONHASHSEED=0 pins community numbering, and update leaves graph.json untouched
-      # when nothing changed -- so a plain diff is a true drift check.
+      # when nothing changed -- so a plain diff is a true drift check. It is only a true check
+      # because the committed graph is also built on Linux; one built elsewhere differs from this
+      # rebuild even when the code has not moved, and opens one pull request to replace it.
       - name: Check for drift
         id: drift
         run: |
@@ -91,9 +94,9 @@ jobs:
           commit-message: "🧹 chore(graph): refresh the committed code graph"
           title: "🧹 chore(graph): refresh the committed code graph"
           body: |
-            Rebuild of `graphify-out/graph.json`. Either the committed graph drifted from the code,
-            or it was last built on a different operating system — graphify extracts a few edges
-            differently per platform, so a rebuild here moves the graph to this runner's flavour.
+            Rebuild of `graphify-out/graph.json` on Linux. Either code changed in a commit made where
+            the commit hook does not rebuild (macOS or Windows), or the committed graph was built
+            on another operating system, and graphify does not build the same graph on every one.
 
             Generated output, one line, collapsed by GitHub. Nothing to review beyond a green build.
           branch: chore/refresh-graphify

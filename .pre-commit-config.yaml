@@ -134,7 +134,8 @@ repos:
   #       additional_dependencies: ["validate-pyproject-schema-store[all]"]
 
   # Keeps the committed code graph (graphify-out/graph.json) in step with the code.
-  # Like a formatter: if the graph changed, stage it and commit again.
+  # Like a formatter: if the graph changed, stage it and commit again. Rebuilds on
+  # Linux only; on macOS and Windows it does nothing and the weekly job catches up.
   # Skip once with `SKIP=graphify-update git commit ...`.
   - repo: local
     hooks:
@@ -148,12 +149,17 @@ repos:
         # the drift workflow. Builds on 3.12, 3.13 and 3.14 were byte-identical for this repository.
         language_version: python3.12
         additional_dependencies: ["graphifyy==0.9.127"]
-        # Two jobs in one Python call, so there is no `env` to be missing on Windows and no
-        # per-clone setup to forget: register the merge driver, then rebuild. The driver points at
+        # Three jobs in one Python call, so there is no `env` to be missing on Windows and no
+        # per-clone setup to forget: register the merge driver, rebuild only on Linux, rebuild.
+        # graphify does not build the same graph on every operating system (a Linux build had one
+        # edge fewer and 467 of 3,715 nodes in other communities than a macOS one), so the
+        # committed graph is Linux's, and a commit on macOS or Windows leaves it alone for the
+        # weekly Linux job to refresh. `sys.platform == 'linux'` is true on WSL too. The skip
+        # message shows only with `prek run -v`; `sys.exit(print(...))` exits 0. The driver points at
         # this hook environment's own interpreter, and is rewritten on every commit, so a cache
         # that was cleaned heals itself at the next one. A failed `git config` stops the commit
         # (check_call) rather than leaving the driver silently missing. No `: ` inside the string (a YAML plain
-        # scalar), hence `dict(...)` rather than a `{...}` literal. `chr(39)` and `chr(92)` are a single
+        # scalar, so the skip message has none either), hence `dict(...)` rather than a `{...}` literal. `chr(39)` and `chr(92)` are a single
         # quote and a backslash: the path is quoted for the shell git runs the driver in, with forward
         # slashes on Windows, and the entry itself is double-quoted so cannot hold either.
         entry:
@@ -161,9 +167,10 @@ repos:
           'config', '--local', 'merge.graphify.name', 'graphify graph.json union
           merge']); subprocess.check_call(['git', 'config', '--local',
           'merge.graphify.driver', chr(39) + sys.executable.replace(chr(92),
-          '/') + chr(39) + ' -m graphify merge-driver %O %A %B']);
-          sys.exit(subprocess.call(['graphify', 'update', '.', '--force'],
-          env=dict(os.environ, PYTHONHASHSEED='0')))"
+          '/') + chr(39) + ' -m graphify merge-driver %O %A %B']); sys.platform
+          == 'linux' or sys.exit(print('skipped on this platform; the committed
+          graph is built on Linux only')); sys.exit(subprocess.call(['graphify',
+          'update', '.', '--force'], env=dict(os.environ, PYTHONHASHSEED='0')))"
         pass_filenames: false
         # Without this a commit that only deletes files reports "no files to check", skips,
         # and leaves the deleted code in the graph.

@@ -6,14 +6,33 @@ __all__ = [
     "PhaseSpaceInterpolation",
     "parse_time_specification",
     "InterpolatedPhaseSpaceCoordinate",
-    "default_integrator",
 ]
+
+from typing import TYPE_CHECKING
 
 from ._src.interp import PhaseSpaceInterpolation
 from ._src.legacy import (
     Integrator,
     InterpolatedPhaseSpaceCoordinate,
-    default_integrator,
     evaluate_orbit,
 )
 from galax.fields import parse_time_specification
+
+if not TYPE_CHECKING:  # so type checkers still flag unknown attributes
+
+    def __getattr__(name: str) -> object:
+        """Serve the deprecated ``default_integrator``."""
+        if name != "default_integrator":
+            msg = f"module {__name__!r} has no attribute {name!r}"
+            raise AttributeError(msg)
+
+        import warnings
+
+        warnings.warn(
+            "`default_integrator` is deprecated; use `OrbitSolver`.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        with warnings.catch_warnings():  # one warning, not two
+            warnings.simplefilter("ignore", DeprecationWarning)
+            return Integrator()

@@ -2,6 +2,7 @@
 
 __all__ = ["InterpolatedPhaseSpaceCoordinate"]
 
+import warnings
 from dataclasses import KW_ONLY
 
 from typing import ClassVar, final
@@ -24,7 +25,14 @@ from galax.orbits import PhaseSpaceInterpolation
 
 @final
 class InterpolatedPhaseSpaceCoordinate(gc.AbstractBasicPhaseSpaceCoordinate):
-    """Interpolated phase-space position."""
+    """Interpolated phase-space position.
+
+    .. deprecated:: 0.1
+
+        Only `Integrator`, itself deprecated, returns this. Use
+        :class:`~galax.orbits.Orbit` with an ``interpolant``, e.g. from
+        :func:`~galax.orbits.compute_orbit` with ``dense=True``.
+    """
 
     q: cx.vecs.AbstractPos3D = eqx.field(converter=cx.vector)
     """Positions, e.g CartesianPos3D.
@@ -56,6 +64,14 @@ class InterpolatedPhaseSpaceCoordinate(gc.AbstractBasicPhaseSpaceCoordinate):
 
     _GETITEM_DYNAMIC_FILTER_SPEC: ClassVar = (True, True, True, False, False)
     _GETITEM_TIME_FILTER_SPEC: ClassVar = (False, False, True, False, False)
+
+    def __post_init__(self) -> None:
+        warnings.warn(
+            "`InterpolatedPhaseSpaceCoordinate` is deprecated; use `Orbit` with an "
+            "interpolant, e.g. from `compute_orbit(..., dense=True)`.",
+            DeprecationWarning,
+            stacklevel=4,
+        )
 
     def __call__(self, t: gt.BtFloatQuSz0) -> gc.PhaseSpaceCoordinate:
         """Call the interpolation."""

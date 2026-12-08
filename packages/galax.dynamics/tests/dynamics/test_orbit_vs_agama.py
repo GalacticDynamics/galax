@@ -29,12 +29,10 @@ pytestmark = [
 # agama's unit of time with length in kpc and velocity in km/s.
 KPC_PER_KMS = u.Q(1, "kpc") / u.Q(1, "km/s")
 
-INTEGRATOR = gd.integrate.Integrator(
-    gd.OrbitSolver(
-        solver=dfx.Dopri8(scan_kind="bounded"),
-        stepsize_controller=dfx.PIDController(rtol=1e-13, atol=1e-13),
-        max_steps=2**18,
-    )
+SOLVER = gd.OrbitSolver(
+    solver=dfx.Dopri8(scan_kind="bounded"),
+    stepsize_controller=dfx.PIDController(rtol=1e-13, atol=1e-13),
+    max_steps=2**18,
 )
 
 
@@ -135,7 +133,7 @@ def test_orbit_matches_agama(
 
     ts = u.Q(t_agama * u.ustrip("Myr", KPC_PER_KMS), "Myr")
     w0 = gc.PhaseSpaceCoordinate(q=u.Q(q0, "kpc"), p=u.Q(p0, "km/s"), t=ts[0])
-    orbit = gd.evaluate_orbit(pot, w0, ts, integrator=INTEGRATOR)
+    orbit = gd.evaluate_orbit(pot, w0, ts, solver=SOLVER)
 
     q = np.asarray(u.ustrip("kpc", convert(orbit.q, u.Q)))
     v = np.asarray(u.ustrip("km/s", convert(orbit.p, u.Q)))

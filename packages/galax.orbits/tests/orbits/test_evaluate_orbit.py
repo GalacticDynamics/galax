@@ -91,23 +91,28 @@ def test_evaluate_orbit_batch(
     assert jnp.array_equal(orbits.t, ts)
 
 
-def test_dense_without_max_steps_in_diffeq_kw() -> None:
-    """A ``diffeq_kw`` with no ``max_steps`` key can still integrate densely."""
+def test_dense_fixed_step_solver() -> None:
+    """A fixed-step solver with ``dt0`` integrates densely."""
     import diffrax as dfx
 
-    integ = go.integrate.Integrator(
-        go.OrbitSolver(
-            solver=gf.Leapfrog(),
-            stepsize_controller=dfx.ConstantStepSize(),
-        ),
-        diffeq_kw={"dt0": 1.0},
+    solver = go.OrbitSolver(
+        solver=gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize()
     )
     pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
     w0 = gc.PhaseSpacePosition(q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"))
     orbit = go.integrate.evaluate_orbit(
-        pot, w0, u.Q([0.0, 100.0], "Myr"), integrator=integ, dense=True
+        pot, w0, u.Q([0.0, 100.0], "Myr"), solver=solver, dt0=1.0, dense=True
     )
     assert orbit.interpolant.evaluate(u.Q(50.0, "Myr")).q.shape == ()
+
+
+def test_scalar_time_gives_scalar_orbit() -> None:
+    """A single scalar time gives an orbit of shape ``()``, not ``(1,)``."""
+    pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    w0 = gc.PhaseSpacePosition(q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"))
+    orbit = go.integrate.evaluate_orbit(pot, w0, u.Q(500.0, "Myr"))
+    assert orbit.shape == ()
+    assert orbit.t.shape == ()
 
 
 def test_dense_evaluate_orbit_is_interpolated() -> None:

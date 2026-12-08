@@ -1,8 +1,10 @@
 """galax: Galactic Dynamix in Jax."""
 
-__all__ = ["evaluate_orbit", "default_integrator"]
+__all__ = ["evaluate_orbit"]
 
-from typing import Any, Literal
+import warnings
+
+from typing import Any, Literal, cast
 
 from plum import dispatch
 
@@ -12,11 +14,8 @@ from unxt.quantity import Quantity as FastQ
 import galax.coordinates as gc
 import galax.orbits.custom_types as gt
 import galax.potential as gp
-from .integrator import Integrator
-from galax.orbits import HamiltonianField, Orbit
-
-# TODO: enable setting the default integrator
-default_integrator: Integrator = Integrator()
+from .integrator import DEFAULT_SOLVER, Integrator
+from galax.orbits import HamiltonianField, Orbit, OrbitSolver, compute_orbit
 
 
 @dispatch
@@ -27,6 +26,8 @@ def evaluate_orbit(
     /,
     *,
     integrator: Integrator | None = None,
+    solver: OrbitSolver = DEFAULT_SOLVER,
+    dt0: Any = None,
     dense: Literal[True, False] = False,
 ) -> Orbit:
     """Compute an orbit in a potential.
@@ -72,18 +73,32 @@ def evaluate_orbit(
         .. note::
 
             This is NOT the timesteps to use for integration, which are
-            controlled by the `integrator`; the default integrator
-            :class:`~galax.orbits.integrate.Integrator` uses adaptive timesteps.
+            controlled by the `solver`; the default solver is adaptive.
+
+    solver : :class:`~galax.orbits.OrbitSolver`, keyword-only
+        Solver to use. The default is a Dopri8 solver with adaptive steps and
+        ``rtol=atol=1e-7``. It is used twice when `w0` has a time: once to
+        integrate from ``w0.t`` to ``t[0]`` and then from ``t[0]`` to ``t[-1]``.
+        See also :func:`~galax.orbits.compute_orbit`, which this calls.
+
+    dt0 : Quantity[number, (), 'time'] | None, keyword-only
+        Initial step size. Required by fixed-step solvers (those with
+        ``stepsize_controller=diffrax.ConstantStepSize()``), where it is the step
+        size. Only its size is used, the solver sets its sign per leg.
 
     integrator : :class:`~galax.orbits.integrate.Integrator`, keyword-only
-        Integrator to use.  If `None`, the default integrator
-        :class:`~galax.orbits.integrate.Integrator` is used.  This integrator is used
-        twice: once to integrate from `w0.t` to `t[0]` and then from `t[0]` to
-        `t[1]`.
+        Deprecated. Use `solver` and `dt0`; `Integrator` is deprecated. If given,
+        it is used in place of `solver`.
 
     dense: bool, optional keyword-only
         If `True`, return a dense (interpolated) orbit.  If `False`, return the
         orbit at the requested times.  Default is `False`.
+
+    .. versionchanged:: 0.1
+
+        `evaluate_orbit` runs on :class:`~galax.orbits.OrbitSolver` through
+        :func:`~galax.orbits.compute_orbit`. A single scalar `t` now gives an
+        orbit with the scalar shape ``()``, where it used to give ``(1,)``.
 
     Examples
     --------
@@ -128,7 +143,7 @@ def evaluate_orbit(
 
     >>> orbit = go.integrate.evaluate_orbit(potential, w0, u.Q(0.5, "Gyr"))
     >>> orbit
-    Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q([500.], 'Myr'),
+    Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q(500., 'Myr'),
            frame=SimulationFrame(), interpolant=None )
 
     We can also integrate a batch of orbits at once:
@@ -163,20 +178,44 @@ def evaluate_orbit(
         assume ``w0`` is defined at `t`[0].
 
     """
-    # Setup
+    if integrator is not None:
+        warnings.warn(
+            "`evaluate_orbit(..., integrator=...)` is deprecated; use `solver=` "
+            "(an `OrbitSolver`) and `dt0=` instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return _evaluate_orbit_with_integrator(pot, w0, t, integrator, dense=dense)
+
+    # Arrays are (q, p) in the potential's units, with `t` set to ``t[0]``.
+    if not isinstance(w0, gc.AbstractPhaseSpaceObject):
+        q, p = w0 if isinstance(w0, tuple) else (w0[..., 0:3], w0[..., 3:6])
+        w0 = gc.PhaseSpacePosition(
+            q=FastQ.from_(q, pot.units["length"]), p=FastQ.from_(p, pot.units["speed"])
+        )
+
+    return cast("Orbit", compute_orbit(pot, w0, t, solver=solver, dense=dense, dt0=dt0))
+
+
+def _evaluate_orbit_with_integrator(
+    pot: gp.AbstractPotential,
+    w0: Any,
+    t: Any,
+    integrator: Integrator,
+    /,
+    *,
+    dense: bool,
+) -> Orbit:
+    """Compute an orbit with an `Integrator`, the way `evaluate_orbit` once did."""
     units = pot.units
-    integrator = default_integrator if integrator is None else integrator
     t = jnp.atleast_1d(FastQ.from_(t, units["time"]))  # ensure t units
 
-    field = HamiltonianField(pot)
+    field = HamiltonianField(pot)  # type: ignore[call-arg]
 
     # Parse t0 for the initial integration
     tw0 = w0.t if hasattr(w0, "t") else t[0]
 
     # Initial integration `w0.t` to `t[0]`.
-    # TODO: get diffrax's `solver_state` to speed the second integration.
-    # TODO: get diffrax's `controller_state` to speed the second integration.
-    # TODO: `max_steps` as kwarg.
     qp0 = integrator(
         field,
         w0,
@@ -186,7 +225,6 @@ def evaluate_orbit(
     )
 
     # Orbit integration `t[0]` to `t[-1]`
-    # TODO: `max_steps` as kwarg.
     ws = integrator(field, qp0, t[0], t[-1], saveat=t, dense=dense)
 
     return Orbit(

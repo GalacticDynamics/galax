@@ -77,7 +77,6 @@ def test_integrate_identity():
         gd.integrate.InterpolatedPhaseSpaceCoordinate
         is goi.InterpolatedPhaseSpaceCoordinate
     )
-    assert gdl.default_integrator is goi.default_integrator
     assert gd.integrate.PhaseSpaceInterpolation is goi.PhaseSpaceInterpolation
     assert gd.integrate.parse_time_specification is goi.parse_time_specification
     assert gdl.InterpolatedPhaseSpaceCoordinate is goi.InterpolatedPhaseSpaceCoordinate

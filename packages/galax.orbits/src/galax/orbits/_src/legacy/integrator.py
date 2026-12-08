@@ -2,6 +2,7 @@
 
 __all__ = ["Integrator"]
 
+import warnings
 from dataclasses import KW_ONLY
 
 from collections.abc import Mapping
@@ -32,10 +33,34 @@ Times: TypeAlias = gt.QuSzTime | gt.SzTime
 
 save_t1_only = dfx.SaveAt(t1=True)
 
+# The solver `Integrator` and `evaluate_orbit` use unless told otherwise.
+DEFAULT_SOLVER = OrbitSolver(
+    solver=dfx.Dopri8(scan_kind="bounded"),
+    stepsize_controller=dfx.PIDController(rtol=1e-7, atol=1e-7),
+    max_steps=2**16,
+)
+
+INTEGRATOR_DEPRECATION = (
+    "`Integrator` is deprecated and will be removed in a future release. Use "
+    "`galax.orbits.OrbitSolver` (``solver.solve(field, w0, t0, t1, saveat=..., "
+    "dense=...)``) or `galax.orbits.compute_orbit` instead. The default "
+    "`Integrator` solver is Dopri8 with ``PIDController(rtol=1e-7, atol=1e-7)`` "
+    "and ``max_steps=2**16``; a bare `OrbitSolver()` uses ``rtol=atol=1e-8``. To "
+    "reproduce the old numbers, pass ``OrbitSolver(stepsize_controller="
+    "diffrax.PIDController(rtol=1e-7, atol=1e-7))``. A fixed step size goes in "
+    "the ``dt0`` keyword of `OrbitSolver.solve`, in place of ``diffeq_kw``."
+)
+
 
 @final
 class Integrator(eqx.Module):
     """Integrator using :func:`diffrax.diffeqsolve`.
+
+    .. deprecated:: 0.1
+
+        Use :class:`~galax.orbits.OrbitSolver` or
+        :func:`~galax.orbits.compute_orbit`. Constructing an `Integrator` emits a
+        `DeprecationWarning`.
 
     This integrator uses the :func:`diffrax.diffeqsolve` function to integrate
     the equations of motion. :func:`diffrax.diffeqsolve` supports a wide range
@@ -77,7 +102,10 @@ class Integrator(eqx.Module):
     >>> pot = gp.HernquistPotential(m_tot=1e12, r_s=5, units="galactic")
     >>> field = go.HamiltonianField(pot)
 
-    >>> integrator = go.integrate.Integrator()
+    >>> import warnings
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     integrator = go.integrate.Integrator()
     >>> t0, t1 = u.Q(0, "Gyr"), u.Q(1, "Gyr")
     >>> w = integrator(field, w0, t0, t1)
     >>> print(w)
@@ -115,7 +143,9 @@ class Integrator(eqx.Module):
     A cool feature of the integrator is that it can return an interpolated
     solution.
 
-    >>> w = integrator(field, w0, t0, t1, saveat=ts, dense=True)
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     w = integrator(field, w0, t0, t1, saveat=ts, dense=True)
     >>> type(w)
     <class 'galax.orbits...InterpolatedPhaseSpaceCoordinate'>
 
@@ -143,7 +173,9 @@ class Integrator(eqx.Module):
 
     >>> w0 = gc.PhaseSpacePosition(q=u.Q([[10, 0, 0], [11, 0, 0]], "kpc"),
     ...                            p=u.Q([[0, 200, 0], [0, 210, 0]], "km/s"))
-    >>> ws = integrator(field, w0, t0, t1, dense=True)
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     ws = integrator(field, w0, t0, t1, dense=True)
     >>> ws.shape
     (2,)
     >>> ws(t)
@@ -153,12 +185,7 @@ class Integrator(eqx.Module):
     """
 
     dynamics_solver: OrbitSolver = eqx.field(
-        default=OrbitSolver(
-            solver=dfx.Dopri8(scan_kind="bounded"),
-            stepsize_controller=dfx.PIDController(rtol=1e-7, atol=1e-7),
-            max_steps=2**16,
-        ),
-        converter=OrbitSolver.from_,
+        default=DEFAULT_SOLVER, converter=OrbitSolver.from_
     )
     _: KW_ONLY
     diffeq_kw: Mapping[str, Any] = eqx.field(
@@ -166,6 +193,9 @@ class Integrator(eqx.Module):
         static=True,
         converter=ImmutableMap,
     )
+
+    def __post_init__(self) -> None:
+        warnings.warn(INTEGRATOR_DEPRECATION, DeprecationWarning, stacklevel=5)
 
     # =====================================================
     # Call
@@ -313,7 +343,10 @@ def call(
     >>> pot = gp.HernquistPotential(m_tot=1e12, r_s=5, units="galactic")
     >>> field = go.HamiltonianField(pot)
 
-    >>> integrator = go.integrate.Integrator()
+    >>> import warnings
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     integrator = go.integrate.Integrator()
     >>> t0, t1 = u.Q(0, "Gyr"), u.Q(1, "Gyr")
     >>> w = integrator(field, w0, t0, t1)
     >>> w
@@ -382,7 +415,10 @@ def call(
     >>> pot = gp.HernquistPotential(m_tot=1e12, r_s=5, units="galactic")
     >>> field = go.HamiltonianField(pot)
 
-    >>> integrator = go.integrate.Integrator()
+    >>> import warnings
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     integrator = go.integrate.Integrator()
     >>> t0, t1 = u.Q(0, "Gyr"), u.Q(1, "Gyr")
 
     Different kwargs:
@@ -477,7 +513,10 @@ def call(
     >>> field = go.HamiltonianField(pot)
 
     >>> t0, t1 = u.Q(0, "Gyr"), u.Q(1, "Gyr")
-    >>> integrator = go.integrate.Integrator()
+    >>> import warnings
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     integrator = go.integrate.Integrator()
     >>> ws = integrator(field, w0, t0, t1)
     >>> ws.shape
     (2,)
@@ -547,7 +586,10 @@ def call(
 
     We can integrate the phase-space position:
 
-    >>> integrator = go.integrate.Integrator()
+    >>> import warnings
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     integrator = go.integrate.Integrator()
     >>> t0, t1 = u.Q(0, "Gyr"), u.Q(1, "Gyr")
     >>> w = integrator(field, w0, t0, t1)
     >>> w
@@ -592,7 +634,10 @@ def call(
 
     We can integrate the composite phase-space position:
 
-    >>> integrator = go.integrate.Integrator()
+    >>> import warnings
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", DeprecationWarning)
+    ...     integrator = go.integrate.Integrator()
     >>> t0, t1 = u.Q(0, "Gyr"), u.Q(1, "Gyr")
     >>> w = integrator(field, w0, t0, t1)
     >>> print(w)

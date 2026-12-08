@@ -11,6 +11,8 @@ import platform
 import warnings
 from pathlib import Path
 
+from typing import Any
+
 import diffrax as dfx
 import equinox as eqx
 import jax
@@ -39,24 +41,25 @@ PROG_W0 = gc.PhaseSpaceCoordinate(
 )
 
 
-def adaptive(tol: float, /) -> gd.integrate.Integrator:
-    return gd.integrate.Integrator(
-        gd.OrbitSolver(
-            solver=dfx.Dopri8(scan_kind="bounded"),
-            stepsize_controller=dfx.PIDController(rtol=tol, atol=tol),
-            max_steps=2**16,
-        )
+def adaptive(tol: float, /) -> dict[str, Any]:
+    """`MockStreamGenerator` keywords for an adaptive Dopri8 solver."""
+    solver = gd.OrbitSolver(
+        solver=dfx.Dopri8(scan_kind="bounded"),
+        stepsize_controller=dfx.PIDController(rtol=tol, atol=tol),
+        max_steps=2**16,
     )
+    return {"progenitor_integrator": solver, "stream_integrator": solver}
 
 
-def leapfrog(dt: float, t_max: float, /) -> gd.integrate.Integrator:
+def leapfrog(dt: float, t_max: float, /) -> dict[str, Any]:
+    """`MockStreamGenerator` keywords for a fixed-step Leapfrog."""
     n = int(t_max / dt) + 16
     solver = gd.OrbitSolver(
         solver=gf.Leapfrog(),
         stepsize_controller=dfx.ConstantStepSize(),
         max_steps=n,
     )
-    return gd.integrate.Integrator(solver, diffeq_kw={"dt0": dt, "max_steps": n})
+    return {"progenitor_integrator": solver, "stream_integrator": solver, "dt0": dt}
 
 
 def stream_w(mock: gd.MockStream, /) -> np.ndarray:
@@ -93,7 +96,7 @@ def test_no_progenitor_unchanged(dfname: str, vmapped: bool) -> None:
         and str(ref["jaxlib"]) == jaxlib.__version__
     )
     lf = leapfrog(0.5, 4e3)
-    runs = {"lf_": {"progenitor_integrator": lf, "stream_integrator": lf}}
+    runs = {"lf_": lf}
     if same_build:
         runs[""] = {}
     ts = u.Q(jnp.linspace(0.0, 4e3, 10), "Myr")
@@ -207,7 +210,7 @@ def test_matches_gala_progenitor(dfname: str, progname: str) -> None:
 
     # The progenitor orbit and the particles' initial conditions galax uses.
     integ = adaptive(1e-12)
-    prog_o = gd.evaluate_orbit(HOST, PROG_W0, ts, integrator=integ)
+    prog_o = gd.evaluate_orbit(HOST, PROG_W0, ts, solver=integ["stream_integrator"])
     mock0 = df.sample(key, HOST, prog_o, m)
     w0 = np.concatenate([np.asarray(mock0[k].w(units=USYS)) for k in ("lead", "trail")])
     t_f = float(ts[-1].value) + 1e-3  # galax's final time (`MockStreamGenerator`)
@@ -222,8 +225,7 @@ def test_matches_gala_progenitor(dfname: str, progname: str) -> None:
     )
 
     gen = gd.MockStreamGenerator(
-        df, HOST, progenitor_potential=prog_pot,
-        progenitor_integrator=integ, stream_integrator=integ,
+        df, HOST, progenitor_potential=prog_pot, **integ
     )  # fmt: skip
     mock, _ = gen.run(key, ts, PROG_W0, m)
     got = stream_w(mock)
@@ -239,9 +241,7 @@ def test_matches_gala_progenitor(dfname: str, progname: str) -> None:
     worst = d.max() if dfname == "chen" else np.percentile(d, 95)
 
     # It must change something: compare with no progenitor.
-    gen0 = gd.MockStreamGenerator(
-        df, HOST, progenitor_integrator=integ, stream_integrator=integ
-    )
+    gen0 = gd.MockStreamGenerator(df, HOST, **integ)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         d0 = np.linalg.norm(
@@ -251,8 +251,7 @@ def test_matches_gala_progenitor(dfname: str, progname: str) -> None:
 
     lf = leapfrog(0.1, 3000.0)
     gen_lf = gd.MockStreamGenerator(
-        df, HOST, progenitor_potential=prog_pot,
-        progenitor_integrator=lf, stream_integrator=lf,
+        df, HOST, progenitor_potential=prog_pot, **lf
     )  # fmt: skip
     got_lf = stream_w(gen_lf.run(key, ts, PROG_W0, m, vmapped=True)[0])
     d_lf = np.linalg.norm(got_lf[:, :3] - ref[:, :3], axis=1)
@@ -289,7 +288,7 @@ def test_field_accelerations() -> None:
     ids=["adaptive", "leapfrog-on-grid"],
 )
 def test_progenitor_copy_follows_its_orbit(
-    integ: gd.integrate.Integrator, t_release: float
+    integ: dict[str, Any], t_release: float
 ) -> None:
     """Each particle's copy of the progenitor stays on the progenitor's orbit.
 
@@ -307,15 +306,23 @@ def test_progenitor_copy_follows_its_orbit(
 
     prog = gp.KeplerPotential(m_tot=u.Q(1e5, "Msun"), units=USYS)
     t0, t1 = u.Q(t_release, "Myr"), u.Q(0.0, "Myr")
+    solver, dt0 = integ["stream_integrator"], integ.get("dt0")
     orbit = gd.evaluate_orbit(
-        HOST, PROG_W0, u.Q([-3000.0, t_release, 0.0], "Myr"), integrator=integ
+        HOST, PROG_W0, u.Q([-3000.0, t_release, 0.0], "Myr"), solver=solver, dt0=dt0
     )
     wp = orbit.w(units=USYS)[-2:]
     particle = wp[0] + jnp.array([0.05, 0.0, 0.0, 0.0, 0.001, 0.0])
     y0 = jnp.stack([particle, wp[0]])
-    out = integ(_ProgenitorField(HOST, prog), y0, t0, t1, saveat=jnp.asarray([t1]))
-    got = np.asarray(out.w(units=USYS)).reshape(2, 6)[1]
-    np.testing.assert_allclose(got[:3], wp[1, :3], rtol=0, atol=1e-8)
+    soln = solver.solve(
+        _ProgenitorField(HOST, prog),
+        (y0[..., 0:3], y0[..., 3:6]),
+        t0,
+        t1,
+        saveat=jnp.asarray([t1]),
+        dt0=dt0,
+    )
+    got = np.asarray(soln.ys[0]).reshape(2, 3)[1]
+    np.testing.assert_allclose(got, wp[1, :3], rtol=0, atol=1e-8)
 
 
 def test_progenitor_units_must_match() -> None:
@@ -352,8 +359,7 @@ def test_zero_mass_limit() -> None:
     ts = u.Q(jnp.linspace(-3000.0, 0.0, 50), "Myr")
     key, m = jax.random.key(5), u.Q(1e5, "Msun")
     df = gd.FardalStreamDF()
-    lf = leapfrog(1.0, 3000.0)
-    kw = {"progenitor_integrator": lf, "stream_integrator": lf}
+    kw = leapfrog(1.0, 3000.0)
     tiny = gp.KeplerPotential(m_tot=u.Q(1e-10, "Msun"), units=USYS)
     gen_tiny = gd.MockStreamGenerator(df, HOST, progenitor_potential=tiny, **kw)
     w_tiny = stream_w(gen_tiny.run(key, ts, PROG_W0, m)[0])
@@ -383,7 +389,7 @@ def test_progenitor_close_passage_finite(m: float) -> None:
     gen = gd.MockStreamGenerator(
         gd.ChenStreamDF(), HOST,
         progenitor_potential=gp.KeplerPotential(m_tot=mass, units=USYS),
-        progenitor_integrator=lf, stream_integrator=lf,
+        **lf,
     )  # fmt: skip
     mock, prog = gen.run(jax.random.key(7), ts, PROG_W0, mass, vmapped=True)
     w = stream_w(mock)
@@ -415,7 +421,7 @@ def test_batch_mixed_t_age_progenitor() -> None:
         gen = gd.MockStreamGenerator(
             gd.ChenStreamDF(), HOST,
             progenitor_potential=gp.KeplerPotential(m_tot=u.Q(m, "Msun"), units=USYS),
-            progenitor_integrator=lf, stream_integrator=lf,
+            **lf,
         )  # fmt: skip
         ts = u.Q(jnp.linspace(-t_age, 0.0, 64), "Myr")
         w0 = gc.PhaseSpaceCoordinate(

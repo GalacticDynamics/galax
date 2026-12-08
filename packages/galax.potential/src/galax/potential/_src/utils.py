@@ -437,8 +437,9 @@ def gauss_legendre(
     """Integrate ``f`` over ``interval`` by Gauss-Legendre quadrature.
 
     ``f`` maps the ``(N,)`` nodes to ``(N, *batch)``; the sum is over the node
-    axis, giving ``(*batch,)``. The nodes and weights are floats in ``dtype``,
-    which must be a floating dtype.
+    axis, giving ``(*batch,)``. The nodes and weights are in ``dtype``, which
+    callers pass as a floating dtype: an integer one would cast the nodes to
+    integers.
 
     This is deliberately not `jax.jit`-ed: ``f`` would have to be static, and a
     freshly-built closure -- which is what every caller passes -- then misses

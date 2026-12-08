@@ -31,10 +31,10 @@ def log_density(p: dict[str, Any], xyz: gt.BBtSz3, t: gt.BBtSz0, /) -> gt.BBtSz0
 
     .. math::
 
-        \rho = \frac{\rho_0}{(m/r_s)^\gamma (1 + m/r_s)^{\beta - \gamma}}
-               \exp\left[-(m / r_\mathrm{cut})^2\right],
+        \rho = \frac{\rho_0}{(\mu/r_s)^\gamma (1 + \mu/r_s)^{\beta - \gamma}}
+               \exp\left[-(\mu / r_\mathrm{cut})^2\right],
         \qquad
-        m^2 = x^2 + y^2 + \frac{z^2}{q(r)^2},
+        \mu^2 = x^2 + y^2 + \frac{z^2}{q(r)^2},
         \qquad
         \rho_0 = \frac{m_\mathrm{s}}{4\pi r_s^3},
 
@@ -48,7 +48,7 @@ def log_density(p: dict[str, Any], xyz: gt.BBtSz3, t: gt.BBtSz0, /) -> gt.BBtSz0
     ``p`` holds ``m`` (:math:`m_\mathrm{s}`), ``r_s``, ``gamma``, ``beta``,
     ``q_in``, ``q_out``, ``r_q`` and ``r_cut`` as bare arrays in one unit
     system; ``xyz`` has shape ``(..., 3)`` and ``t`` is ignored. The flattened
-    radius is written as :math:`\ln m = \ln r + \tfrac12 \ln[1 + (q^{-2} - 1)
+    radius is written as :math:`\ln \mu = \ln r + \tfrac12 \ln[1 + (q^{-2} - 1)
     z^2 / r^2]` and the density as a sum of logs, as
     `MultipoleProfilePotential.from_density` recommends for derivatives.
     """
@@ -110,8 +110,8 @@ def flattened_gnfw_halo(
     at large radii, so raise ``l_max`` for a strongly flattened halo. The tests
     check Poisson's equation against the closed-form density at a few
     positions between 0.37 and 180 kpc; the residual falls steeply with
-    ``l_max``. The build is compiled once per grid shape and unit system;
-    building again with new parameter values reuses it.
+    ``l_max``. The build is compiled once per grid shape, unit system and input
+    dtype; building again with new parameter values reuses it.
 
     Parameters
     ----------
@@ -163,7 +163,8 @@ def flattened_gnfw_halo(
     >>> nfw = gp.NFWPotential(m=u.Q(5.4e11, "Msun"), r_s=u.Q(15.0, "kpc"),
     ...                       units="galactic")
     >>> x = u.Q([8.0, 0.0, 1.0], "kpc")
-    >>> bool(u.ustrip("", halo.potential(x, 0) / nfw.potential(x, 0) - 1) < 1e-6)
+    >>> err = u.ustrip("", halo.potential(x, 0) / nfw.potential(x, 0) - 1)
+    >>> bool(abs(err) < 1e-6)
     True
     >>> halo.symmetry
     <Symmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>

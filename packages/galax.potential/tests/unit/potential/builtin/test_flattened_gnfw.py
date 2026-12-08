@@ -11,6 +11,7 @@ import unxt as u
 
 import galax.potential as gp
 from galax.potential._src.builtin.flattened_gnfw import log_density
+from galax.potential._src.utils import ustrip_float
 
 koposov2023 = gp.papers.doi_10_1093_mnras_stad551
 
@@ -223,3 +224,12 @@ def test_koposov_no_torque_about_axis() -> None:
     torque = jnp.cross(X, g) @ N
     scale = jnp.linalg.norm(X, axis=-1) * jnp.linalg.norm(g, axis=-1)
     assert jnp.all(jnp.abs(torque) < 1e-12 * scale)
+
+
+def test_ustrip_float_keeps_the_input_precision() -> None:
+    """A float32 input stays float32 and a Python scalar stays weakly typed."""
+    usys = u.unitsystem("galactic")
+    x32 = u.Q(jnp.asarray(1000.0, dtype=jnp.float32), "pc")
+    assert ustrip_float(usys, "length", x32).dtype == jnp.float32
+    assert ustrip_float(usys, "length", u.Q(1000.0, "pc")).weak_type
+    assert ustrip_float(usys, "dimensionless", 2).dtype == jnp.result_type(float)

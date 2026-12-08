@@ -161,6 +161,7 @@ def _compute_lyapunov(
     batch = x0.shape[:-1]
     t0 = jnp.broadcast_to(t0, batch).reshape(-1)
     x0, v0 = x0.reshape(-1, 3), v0.reshape(-1, 3)
+    q0 = q0.astype(x0.dtype)  # the tangent basis has the state's dtype
 
     def single(t0: Any, x0: Any, v0: Any) -> Any:
         t0 = eqx.error_if(t0, t0 == t1, "t1 must differ from w0.t")
@@ -173,7 +174,9 @@ def _compute_lyapunov(
                 terms, solver, tt[0], tt[1], y0, dfx.SaveAt(t1=True), dt0
             )
             q, r = jnp.linalg.qr(jnp.concat([dxs[-1], dvs[-1]], axis=0))
-            return (xs[-1], vs[-1], q), jnp.log(jnp.abs(jnp.diag(r)))
+            # The carry keeps its dtype, also with a float64 `t1`.
+            new = (xs[-1].astype(x.dtype), vs[-1].astype(v.dtype), q.astype(q0.dtype))
+            return new, jnp.log(jnp.abs(jnp.diag(r)))
 
         _, logr = jax.lax.scan(interval, (x0, v0, q0), (tis[:-1], tis[1:]))
         lam = jnp.cumsum(logr, axis=0) / jnp.abs(tis[1:] - t0)[:, None]

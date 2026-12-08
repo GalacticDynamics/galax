@@ -276,7 +276,7 @@ def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     the truncation radius beyond which the density is zero.
 
     """
-    return jax.lax.select(r <= p["r_t"], nfw_density(p, r), jnp.zeros_like(r))
+    return jnp.where(r <= p["r_t"], nfw_density(p, r), 0.0)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

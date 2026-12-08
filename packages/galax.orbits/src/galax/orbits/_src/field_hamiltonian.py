@@ -287,9 +287,11 @@ class HamiltonianField(AbstractOrbitField):
 
     @jax.jit
     def dv_dt(self, t: gt.BBtSz0, xyz: gt.BBtQarr, _: Any, /) -> gt.BtAarr:
-        """Call with time, velocity quantity arrays."""
-        grad = self.potential._gradient(xyz, t)  # noqa: SLF001
-        return -grad  # type: ignore[no-any-return]
+        """Return ``dv/dt = -grad Phi`` at time ``t`` and position ``xyz``."""
+        # The public function promotes `xyz` to the dtype of the potential's
+        # arrays; the derivative has the state's dtype.
+        grad = gp.gradient(self.potential, xyz, t)
+        return -grad.astype(xyz.dtype)  # type: ignore[no-any-return,attr-defined]
 
 
 # ===============================================

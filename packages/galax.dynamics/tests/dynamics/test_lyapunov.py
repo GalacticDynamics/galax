@@ -165,3 +165,17 @@ def test_k_and_n_renorm_must_be_integers(name):
     kw = {"n_renorm": 2, "k": 2, name: 2.5}
     with pytest.raises(TypeError, match=f"{name} must be an integer"):
         compute_lyapunov(POT, make_w0(XV0), u.Q(100, "Myr"), **kw)
+
+
+@pytest.mark.parametrize("t1_dtype", [jnp.float32, jnp.float64])
+def test_float32_state_runs(t1_dtype):
+    """A float32 state works with the default tangent basis and a float64 `t1`."""
+    w0 = make_w0(XV0.astype(jnp.float32))
+    ts, lam = compute_lyapunov(
+        POT, w0, u.Q(jnp.asarray(500.0, dtype=t1_dtype), "Myr"), n_renorm=10
+    )
+    assert jnp.all(jnp.isfinite(lam))
+    _, M = compute_variational(
+        POT, w0, u.Q(jnp.asarray([0.0, 100.0], dtype=jnp.float32), "Myr")
+    )
+    assert M.dtype == jnp.float32

@@ -86,7 +86,9 @@ def test_koposov_poisson() -> None:
     lap_z = jnp.trace(aligned.hessian(_in_frame(X), 0), axis1=-2, axis2=-1)
     assert jnp.allclose(lap, lap_z, rtol=1e-10, atol=0)
     # The closed-form density, with c_NFW = 15 and r_cut = 500 kpc.
-    p = KOPOSOV | {
+    p = {
+        "gamma": KOPOSOV["gamma"],
+        "beta": KOPOSOV["beta"],
         "m": M_NFW.ustrip("Msun") / (jnp.log(16.0) - 15 / 16),
         "r_s": R_S.ustrip("kpc"),
         "q_in": KOPOSOV["q"],

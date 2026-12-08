@@ -35,12 +35,12 @@ def doi_10_1093_mnras_stad551(
     model the halo as a generalized NFW with a Gaussian cutoff at
     :math:`r_\mathrm{cut} = 500` kpc, flattened in the density by a constant
     axis ratio ``q`` along a free symmetry axis. This returns
-    `flattened_gnfw_halo` with ``q_in = q_out = q``, rotated so that its
-    :math:`z`-axis points along ``axis``.
+    `galax.potential.flattened_gnfw_halo` with ``q_in = q_out = q``, rotated so
+    that its :math:`z`-axis points along ``axis``.
 
     **Mass.** ``m_nfw`` is their :math:`M_\mathrm{NFW}` (Eq. 8), which fixes
     :math:`c_\mathrm{NFW} = 15`, so the characteristic mass of
-    `flattened_gnfw_halo` is
+    `galax.potential.flattened_gnfw_halo` is
 
     .. math::
 
@@ -52,19 +52,21 @@ def doi_10_1093_mnras_stad551(
     z_\mathrm{NFW})`, as Cartesian components rather than the :math:`(l, b)`
     of their Table 2; it need not be normalized but its norm must be finite and
     nonzero (otherwise it raises, also under ``jax.jit``), and ``axis`` and
-    ``-axis`` give the same halo. The returned `TransformedPotential` moves the
-    z-aligned halo by the smallest active rotation (Rodrigues' formula) that
-    turns its :math:`z`-axis onto ``axis`` or ``-axis``, whichever has
-    :math:`z \ge 0`. Its inverse, like their :math:`R` (Eq. 12,
-    :math:`\mathbf{x}' = R\,\mathbf{x}` in Eq. 9, reading Eq. 10 as the
-    two-argument arctangent), takes that axis to :math:`z'`; the two differ
+    ``-axis`` give the same halo. The returned
+    `galax.potential.TransformedPotential` moves the z-aligned halo by the
+    smallest active rotation (Rodrigues' formula) that turns its :math:`z`-axis
+    onto ``axis`` or ``-axis``, whichever has :math:`z \ge 0`. Its inverse,
+    like their :math:`R` (Eq. 12, :math:`\mathbf{x}' = R\,\mathbf{x}` in Eq. 9,
+    reading Eq. 10 as the two-argument arctangent), takes that axis to
+    :math:`z'`; the two differ
     only by a rotation about the axis, which leaves the axisymmetric halo
     unchanged. Unlike the angles of their Eqs. 10-11, this rotation is smooth
     at :math:`\pm\hat{z}`, so derivatives with respect to ``axis`` stay finite
     there.
 
     Koposov et al. evaluate the halo with GalPot (Dehnen & Binney 1998); here
-    it is a multipole expansion (see `flattened_gnfw_halo` for its accuracy).
+    it is a multipole expansion (see `galax.potential.flattened_gnfw_halo` for
+    its accuracy).
 
     Every argument except ``l_max``, ``n_r``, ``units`` and ``constants`` may
     be traced by `jax.jit` or differentiated through.

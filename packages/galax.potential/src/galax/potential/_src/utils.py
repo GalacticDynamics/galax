@@ -483,8 +483,9 @@ def chandrasekhar_integral(
         w(s) = s^2 \left[x^2 + \frac{y^2}{1 + (q_1^2 - 1) s^2}
             + \frac{z^2}{1 + (q_2^2 - 1) s^2}\right],
 
-    for ``f(w)`` of :math:`w = r_s^2 \xi^2(s)`, the squared radius in length
-    units, so that ``f`` forms the dimensionless radius in the way it chooses.
+    where :math:`w(s)` is a squared radius with the units of the length squared
+    (the units of ``xyz`` squared), so ``f`` forms the dimensionless radius from
+    it in the way it chooses, e.g. by dividing by a squared scale radius.
     The positions may carry leading batch axes.
     """
     # The node axis comes first: (N, 1, ..., 1) against the batch of `xyz`.

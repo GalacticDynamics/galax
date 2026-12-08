@@ -338,3 +338,18 @@ def test_class_uses_its_own_unit_system(kind):
     kpc_in_m = u.Q(1.0, "kpc").uconvert("m").value
     want = module.potential(pot.params(0.0), jnp.asarray(XYZ) * kpc_in_m)
     np.testing.assert_allclose(pot._potential(u.Q(XYZ, "kpc"), 0.0), want, rtol=1e-12)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64])
+@pytest.mark.parametrize("kind", ["inner", "outer", ""])
+def test_density_and_potential_dtypes_follow_the_class(kind, dtype):
+    """With x64 on, the module functions give the dtype of the class results."""
+    ones = table(1, 1)
+    pot = make(kind, ones, ones, ones, ones)
+    module = getattr(gp, f"multipole{kind}")
+    p = pot.params(0.0)
+    x = jnp.asarray(np.array([3, -2, 4]).astype(dtype))
+    for name in ("potential", "density"):
+        want = getattr(pot, name)(u.Q(x, "kpc"), 0.0).value.dtype
+        assert getattr(module, name)(p, x).dtype == want
+    assert module.laplacian(p, x).dtype == pot.laplacian(u.Q(x, "kpc"), 0.0).value.dtype

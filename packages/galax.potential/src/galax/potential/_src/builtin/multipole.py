@@ -179,15 +179,20 @@ class MultipolePotential(AbstractMultipolePotential):
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:  # noqa: ARG001
+def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Density of a multipole expansion: exactly zero.
 
     Every term is a solid harmonic, :math:`\nabla^2 \Phi = 0` for :math:`r > 0`,
     so there is no mass away from the origin. The same function is the
     ``density`` of `galax.potential.multipoleinner`,
     `galax.potential.multipoleouter` and `galax.potential.multipole`.
+
+    The dtype is the one that ``potential`` has for the same inputs: JAX's
+    promotion of ``xyz`` with the floating arrays in ``p``, and the default
+    float type for integer positions.
     """
-    return jnp.zeros(xyz.shape[:-1], dtype=xyz.dtype)  # type: ignore[no-any-return]
+    dtype = jnp.result_type(xyz, float, *jax.tree.leaves(p))
+    return jnp.zeros(xyz.shape[:-1], dtype=dtype)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

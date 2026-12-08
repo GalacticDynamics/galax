@@ -44,7 +44,7 @@ RADII_IN_RS = (0.1, 1.0, 30.0)
 
 
 def mp_rho0(name, p):
-    """Return the central density of the model, from its mass parameter."""
+    """Return rho0 from the mass parameter (scale density for NFW)."""
     with mp.workdps(30):
         rs = mp.mpf(float(p["r_s"]))
         if name == "triaxialnfw":
@@ -435,7 +435,7 @@ def test_errors_do_not_exceed_the_old_code(name, group, dtype):
 
 @pytest.mark.parametrize("name", CASES)
 def test_rho0(name):
-    """rho0_of_m and the class rho0 are the central density."""
+    """rho0_of_m and the class rho0 are rho0 (scale density for NFW)."""
     pot = CASES[name]
     p = pot.params(0.0)
     want = float(mp_rho0(name, p))

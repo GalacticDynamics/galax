@@ -28,7 +28,7 @@ limits and references are in :class:`~galax.potential.TriaxialNFWPotential`.
     * - ``density(p, xyz)``, ``laplacian(p, xyz)``
       - the density and the Laplacian of the potential, ``4 pi G`` times the density
     * - ``rho0_of_m(p)``
-      - the central density from the mass parameter
+      - the scale density from the mass parameter
     * - ``gradient(p, xyz)``, ``hessian(p, xyz)``
       - the gradient, shape ``(3,)``, and the Hessian, shape ``(3, 3)``,
         by automatic differentiation of ``potential``

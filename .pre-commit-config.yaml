@@ -135,7 +135,8 @@ repos:
 
   # Keeps the committed code graph (graphify-out/graph.json) in step with the code.
   # Like a formatter: if the graph changed, stage it and commit again. Rebuilds on
-  # Linux only; on macOS and Windows it does nothing and the weekly job catches up.
+  # Linux only; on macOS and Windows it registers the merge driver, does not rebuild, and the
+  # weekly job catches up.
   # Skip once with `SKIP=graphify-update git commit ...`.
   - repo: local
     hooks:

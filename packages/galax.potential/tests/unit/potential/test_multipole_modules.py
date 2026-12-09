@@ -1,10 +1,11 @@
-"""Tests for `galax.potential.multipoleinner`, `multipoleouter` and `multipole`.
+"""Tests for the multipole classes and their private kernels.
 
-The generic conformance tests are in `test_potential_modules`. These pin the
-multipole-specific properties: single terms against ``mpmath.spherharm``, the
-degree read from the coefficient shape and the shape check of the class, the
-shared zero density and Laplacian, the unit conversion and the time dependence
-of the class, the z axis and the origin, and batches.
+The kernels are the functions in `galax.potential._src.builtin.multipoleinner`,
+`multipoleouter` and `multipole`, which the classes call. They are not a public
+module. These tests pin the multipole-specific properties: single terms against
+``mpmath.spherharm``, the degree read from the coefficient shape and the shape
+check of the class, the shared zero density and Laplacian, the unit conversion
+and the time dependence of the class, the z axis and the origin, and batches.
 """
 
 import inspect
@@ -18,6 +19,9 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
+import galax.potential._src.builtin.multipole as multipole
+import galax.potential._src.builtin.multipoleinner as multipoleinner
+import galax.potential._src.builtin.multipoleouter as multipoleouter
 
 M = u.Q(1e12, "Msun")
 RS = u.Q(5, "kpc")
@@ -27,6 +31,7 @@ KW = {"m_tot": M, "r_s": RS, "units": "galactic"}
 XYZ = np.array([3.0, -2.0, 4.5])
 TERMS = [(0, 0), (1, 0), (1, 1), (2, 1)]
 L_MAX = 3
+KERNELS = {"inner": multipoleinner, "outer": multipoleouter, "": multipole}
 CLASSES = {"inner": gp.MultipoleInnerPotential, "outer": gp.MultipoleOuterPotential}
 
 
@@ -72,7 +77,7 @@ def test_single_term_matches_mpmath(l, m, which, kind):
     one = table(l, m)
     slm, tlm = (one, zero) if which == "S" else (zero, one)
     pot = make(kind, slm, tlm)
-    module = getattr(gp, f"multipole{kind}")
+    module = KERNELS[kind]
     p = pot.params(0.0)
 
     r, re, im = spherharm(l, m, XYZ)
@@ -93,9 +98,9 @@ def test_combined_term_is_the_sum_of_inner_and_outer():
     inner = make("inner", *ins)
     outer = make("outer", *out)
     x = jnp.asarray(XYZ)
-    got = gp.multipole.potential(both.params(0.0), x)
-    want = gp.multipoleinner.potential(inner.params(0.0), x) + (
-        gp.multipoleouter.potential(outer.params(0.0), x)
+    got = multipole.potential(both.params(0.0), x)
+    want = multipoleinner.potential(inner.params(0.0), x) + (
+        multipoleouter.potential(outer.params(0.0), x)
     )
     np.testing.assert_allclose(got, want, rtol=1e-13)
 
@@ -111,7 +116,7 @@ def test_l_max_comes_from_the_shape():
     for k in ("Slm", "Tlm"):
         padded[k] = jnp.zeros((5, 5)).at[:3, :3].set(padded[k])
     np.testing.assert_allclose(
-        gp.multipoleinner.potential(padded, x),
+        multipoleinner.potential(padded, x),
         small.potential(u.Q(XYZ, "kpc"), 0.0).value,
         rtol=1e-13,
     )
@@ -125,15 +130,15 @@ def test_class_equals_kernel_for_any_l_max(l_max):
     pot = make("inner", slm, tlm, l_max=l_max)
     p = pot.params(0.0)
     np.testing.assert_allclose(
-        gp.multipoleinner.potential(p, jnp.asarray(XYZ)),
+        multipoleinner.potential(p, jnp.asarray(XYZ)),
         pot.potential(u.Q(XYZ, "kpc"), 0.0).value,
         rtol=1e-14,
     )
     if l_max > 0:
         # Dropping the highest degree from the tables changes the value.
         short = {**p, "Slm": p["Slm"][:l_max, :l_max], "Tlm": p["Tlm"][:l_max, :l_max]}
-        assert gp.multipoleinner.potential(short, jnp.asarray(XYZ)) != (
-            gp.multipoleinner.potential(p, jnp.asarray(XYZ))
+        assert multipoleinner.potential(short, jnp.asarray(XYZ)) != (
+            multipoleinner.potential(p, jnp.asarray(XYZ))
         )
 
 
@@ -155,9 +160,9 @@ def test_wrong_shape_is_rejected_by_the_class(cls, names):
 
 
 def test_density_is_one_shared_function():
-    assert gp.multipoleinner.density is gp.multipole.density
-    assert gp.multipoleouter.density is gp.multipole.density
-    out = gp.multipole.density({}, jnp.asarray(XYZ))
+    assert multipoleinner.density is multipole.density
+    assert multipoleouter.density is multipole.density
+    out = multipole.density({}, jnp.asarray(XYZ))
     assert out.shape == ()
     assert out == 0.0
 
@@ -166,7 +171,7 @@ def test_density_is_one_shared_function():
 @pytest.mark.parametrize("shape", [(3,), (4, 3), (0, 3)])
 def test_density_keeps_shape_and_dtype(dtype, shape):
     xyz = jnp.zeros(shape, dtype=dtype)
-    for module in (gp.multipole, gp.multipoleinner, gp.multipoleouter):
+    for module in (multipole, multipoleinner, multipoleouter):
         out = module.density({}, xyz)
         assert out.shape == shape[:-1]
         assert out.dtype == dtype
@@ -196,7 +201,7 @@ def test_class_converts_the_length_unit(kind):
 @pytest.mark.parametrize("kind", ["inner", "outer", ""])
 def test_laplacian_is_exactly_zero(kind):
     pot = _pot(kind)
-    module = getattr(gp, f"multipole{kind}")
+    module = KERNELS[kind]
     out = module.laplacian(pot.params(0.0), jnp.asarray(XYZ))
     assert out.shape == ()
     assert out == 0.0
@@ -214,7 +219,7 @@ def test_gradient_on_the_z_axis(kind):
     """
     ones = table(1, 1)
     pot = make(kind, ones, 0.5 * ones, ones, 0.5 * ones)
-    module = getattr(gp, f"multipole{kind}")
+    module = KERNELS[kind]
     p = pot.params(0.0)
     k = np.sqrt(3 / (8 * np.pi))
     gm = float(p["G"] * p["m_tot"])
@@ -254,7 +259,7 @@ def test_inner_dipole_gradient_is_the_closed_form():
     p = pot.params(0.0)
     want = p["G"] * p["m_tot"] / p["r_s"] ** 2 * np.sqrt(3 / (4 * np.pi))
     for xyz in ([0.0, 0.0, 2.0], [1.0, -2.0, 3.0]):
-        got = gp.multipoleinner.gradient(p, jnp.array(xyz))
+        got = multipoleinner.gradient(p, jnp.array(xyz))
         np.testing.assert_allclose(got, [0.0, 0.0, want], rtol=1e-12, atol=1e-14 * want)
 
 
@@ -263,7 +268,7 @@ def test_batch_equals_per_point(kind):
     rng = np.random.default_rng(7)
     c = [tril(rng, L_MAX + 1) for _ in range(4)]
     pot = make(kind, c[0], c[1], c[2], c[3])
-    module = getattr(gp, f"multipole{kind}")
+    module = KERNELS[kind]
     p = pot.params(0.0)
 
     xyz = jnp.asarray(rng.normal(size=(7, 3)) * 4.0)
@@ -290,7 +295,7 @@ def test_class_follows_a_time_dependent_table(kind):
     )
     ones = table(1, 1)
     pot = make(kind, lin, ones, lin, ones)
-    module = getattr(gp, f"multipole{kind}")
+    module = KERNELS[kind]
     x, t = u.Q(XYZ, "kpc"), u.Q(5.0, "Myr")
 
     p0, p5 = pot.params(0.0), pot.params(t)
@@ -312,18 +317,18 @@ def test_inner_value_is_finite_at_the_origin():
         pot = make("inner", slm, np.zeros_like(slm), l_max=l_max)
         p, x0 = pot.params(0.0), jnp.zeros(3)
         want = float(p["G"] * p["m_tot"] / p["r_s"]) / np.sqrt(4 * np.pi)
-        np.testing.assert_allclose(gp.multipoleinner.potential(p, x0), want, rtol=1e-12)
-        grad = gp.multipoleinner.gradient(p, x0)
+        np.testing.assert_allclose(multipoleinner.potential(p, x0), want, rtol=1e-12)
+        grad = multipoleinner.gradient(p, x0)
         assert jnp.all(jnp.isfinite(grad))
         np.testing.assert_allclose(grad, 0.0, atol=1e-12 * want / float(p["r_s"]))
-        assert jnp.all(jnp.isfinite(gp.multipoleinner.hessian(p, x0)))
+        assert jnp.all(jnp.isfinite(multipoleinner.hessian(p, x0)))
 
 
 @pytest.mark.parametrize("name", ["gradient", "hessian"])
 @pytest.mark.parametrize("kind", ["inner", "outer", ""])
 def test_gradient_and_hessian_signature_is_one_point(kind, name):
     """``help()`` shows a single point, ``xyz: Real[Array, '3']``, as in PR 1."""
-    fn = getattr(getattr(gp, f"multipole{kind}"), name)
+    fn = getattr(KERNELS[kind], name)
     annotation = inspect.signature(fn).parameters["xyz"].annotation
     assert "batch" not in str(annotation)
     assert "'3'" in str(annotation)
@@ -334,7 +339,7 @@ def test_class_uses_its_own_unit_system(kind):
     """In SI the class gives the kernel's value at the position in metres."""
     ones = table(1, 1)
     pot = make(kind, ones, ones, ones, ones, units="si")
-    module = getattr(gp, f"multipole{kind}")
+    module = KERNELS[kind]
     kpc_in_m = u.Q(1.0, "kpc").uconvert("m").value
     want = module.potential(pot.params(0.0), jnp.asarray(XYZ) * kpc_in_m)
     np.testing.assert_allclose(pot._potential(u.Q(XYZ, "kpc"), 0.0), want, rtol=1e-12)
@@ -347,7 +352,7 @@ def test_density_and_potential_dtypes_follow_the_class(kind, dtype, table_dtype)
     """With x64 on, the module functions give the dtype of the class results."""
     ones = table(1, 1).astype(table_dtype)
     pot = make(kind, ones, ones, ones, ones)
-    module = getattr(gp, f"multipole{kind}")
+    module = KERNELS[kind]
     p = pot.params(0.0)
     x = jnp.asarray(np.array([3, -2, 4]).astype(dtype))
     for name in ("potential", "density", "laplacian"):
@@ -357,7 +362,7 @@ def test_density_and_potential_dtypes_follow_the_class(kind, dtype, table_dtype)
 
 def test_density_of_integer_positions_is_float():
     """Without parameters to promote with, an integer position gives a float."""
-    out = gp.multipole.density({}, jnp.asarray([3, -2, 4]))
+    out = multipole.density({}, jnp.asarray([3, -2, 4]))
     assert jnp.issubdtype(out.dtype, jnp.floating)
 
 
@@ -374,7 +379,7 @@ def test_a_table_of_the_wrong_shape_is_clamped_by_the_kernel():
     }
     x = jnp.asarray(XYZ)
     np.testing.assert_allclose(
-        gp.multipoleinner.potential(p, x),
-        gp.multipoleinner.potential(padded, x),
+        multipoleinner.potential(p, x),
+        multipoleinner.potential(padded, x),
         rtol=1e-13,
     )

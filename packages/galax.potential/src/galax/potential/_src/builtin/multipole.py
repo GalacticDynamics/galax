@@ -1,9 +1,34 @@
-"""Private module that defines `MultipolePotential`, its base class and its functions.
+r"""Private module that defines `MultipolePotential`, its base class and its functions.
 
-The public API is `galax.potential.multipole`. The inner and the outer
-expansions are in `multipoleinner` and `multipoleouter`; they share the base
-class, the zero `density`, the `laplacian`, `scaled_radius_and_direction` and
-the private `solid_harmonic_sum` defined here.
+The public API is the three classes `galax.potential.MultipoleInnerPotential`,
+`galax.potential.MultipoleOuterPotential` and `galax.potential.MultipolePotential`.
+They have no public module of functions. The inner and the outer expansions are
+in `multipoleinner` and `multipoleouter`; they share the base class, the zero
+`density`, the `laplacian`, `scaled_radius_and_direction` and the
+`solid_harmonic_sum` defined here.
+
+Every term of the expansions is a solid harmonic, so each potential solves
+Laplace's equation and its density is exactly zero. The classes describe a field
+and not a source: they carry no mass that produces the field, and ``density``
+and ``laplacian`` return zero. The inner expansion, with terms that grow as
+:math:`s^l`, is the field in a region that is produced by mass outside the
+region. For a distant perturber its :math:`l = 2` terms are the tidal field, its
+:math:`l = 1` terms a uniform acceleration and its :math:`l = 0` term a
+constant. The outer expansion, with terms that fall as :math:`s^{-(l+1)}`, is
+the field outside a bounded source, with the monopole, the dipole and the higher
+moments of the source as its :math:`l = 0, 1, 2, \ldots` terms. The combined
+class holds both and describes the shell between the mass inside it and the
+mass outside it. Both parts are expansions about the origin of the coordinate
+frame.
+
+Add the expansion to a host potential that carries the mass, as in
+``host + perturbation``, which is a `galax.potential.CompositePotential`. If the
+host already carries the monopole of the source, leave the :math:`l = 0` outer
+coefficient zero, or the monopole is counted twice. The coefficients usually
+come from the perturber's own potential, expanded about the region of interest.
+Describing the perturber through its own potential is generally the better
+formalism, and these classes hold the resulting expansion. Each class docstring
+has an example.
 """
 
 __all__ = [
@@ -108,8 +133,8 @@ class MultipolePotential(AbstractMultipolePotential):
     of a potential and the four coefficient tables ``ISlm``, ``ITlm``,
     ``OSlm`` and ``OTlm`` are dimensionless. Each is an array of shape
     ``(l_max + 1, l_max + 1)``; only the entries with :math:`m \le l` are used.
-    The functions in `galax.potential.multipole` take :math:`l_\mathrm{max}` from
-    that shape. The harmonics are the orthonormal ones with the
+    The kernel functions of this module take :math:`l_\mathrm{max}` from that
+    shape. The harmonics are the orthonormal ones with the
     Condon-Shortley phase, the same as ``mpmath.spherharm`` and
     ``scipy.special.sph_harm_y`` [BT08Multipole]_.
 
@@ -117,6 +142,17 @@ class MultipolePotential(AbstractMultipolePotential):
     :math:`r > 0` and the density is exactly zero there. The mass of the
     model sits formally at the origin (the outer terms) and at infinity (the
     inner terms).
+
+    The combined expansion holds both parts and describes the shell between the
+    mass inside it, which produces the outer part, and the mass outside it, which
+    produces the inner part. The class carries no mass, so add it to a host
+    potential that carries the mass, as in ``host + perturbation``, which is a
+    `~galax.potential.CompositePotential`. If the host already carries the
+    monopole of the interior mass, leave ``OSlm[0, 0]`` zero, or the monopole is
+    counted twice. The coefficients usually come from the perturber's own
+    potential, expanded about the region of interest, and describing the
+    perturber through its own potential is generally the better formalism. This
+    class holds the resulting expansion.
 
     Notes
     -----
@@ -133,6 +169,35 @@ class MultipolePotential(AbstractMultipolePotential):
     ----------
     .. [BT08Multipole] Binney, J., & Tremaine, S. (2008). Galactic Dynamics,
        2nd ed. Princeton University Press, Sec. 2.4.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> host = gp.HernquistPotential(
+    ...     m_tot=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"), units="galactic")
+    >>> S = np.zeros((3, 3))
+    >>> S[2, 0] = 1.0
+    >>> expansion = gp.MultipolePotential(
+    ...     m_tot=u.Q(1e11, "Msun"), r_s=u.Q(50, "kpc"), l_max=2,
+    ...     ISlm=S, ITlm=np.zeros((3, 3)), OSlm=S, OTlm=np.zeros((3, 3)),
+    ...     units="galactic")
+    >>> pot = host + expansion
+    >>> type(pot).__name__
+    'CompositePotential'
+
+    The expansion adds its own acceleration to the host, and its density is
+    zero.
+
+    >>> x = u.Q([8.0, 0.0, 3.0], "kpc")
+    >>> t = u.Q(0.0, "Gyr")
+    >>> a = pot.acceleration(x, t) - host.acceleration(x, t)
+    >>> bool(np.allclose(a.value, expansion.acceleration(x, t).value, rtol=1e-3))
+    True
+    >>> bool(expansion.density(x, t).value == 0)
+    True
     """
 
     ISlm: AbstractParameter = ParameterField(  # type: ignore[assignment]
@@ -184,8 +249,7 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 
     Every term is a solid harmonic, :math:`\nabla^2 \Phi = 0` for :math:`r > 0`,
     so there is no mass away from the origin. The same function is the
-    ``density`` of `galax.potential.multipoleinner`,
-    `galax.potential.multipoleouter` and `galax.potential.multipole`.
+    ``density`` of the inner, outer and combined multipole kernels.
 
     For float32 and float64 positions and parameters the dtype is the one that
     ``potential`` has for the same inputs. An integer position is first made

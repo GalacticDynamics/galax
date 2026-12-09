@@ -1,9 +1,11 @@
 """Private module that defines `MultipoleOuterPotential` and its functions.
 
-The public API is `galax.potential.multipoleouter`. The base class, the zero
-``density``, the ``laplacian``, `scaled_radius_and_direction` and
-`solid_harmonic_sum` are shared with the other multipole modules and live in
-`galax.potential._src.builtin.multipole`.
+The public API is `galax.potential.MultipoleOuterPotential`, which has no public
+module of functions. The overview of what the multipole classes are and how to
+use them is in the module docstring of `galax.potential._src.builtin.multipole`.
+The base class, the zero ``density``, the ``laplacian``,
+`scaled_radius_and_direction` and `solid_harmonic_sum` are shared with the other
+multipole modules and live in `galax.potential._src.builtin.multipole`.
 """
 
 __all__ = [
@@ -65,17 +67,27 @@ class MultipoleOuterPotential(AbstractMultipolePotential):
     gravitational constant, so :math:`G m_{\mathrm{tot}} / r_s` has the units
     of a potential and the tables ``Slm`` and ``Tlm`` are dimensionless. Each
     is an array of shape ``(l_max + 1, l_max + 1)``, and only the entries with
-    :math:`m \le l` are used. The functions in
-    `galax.potential.multipoleouter` take :math:`l_\mathrm{max}` from that
-    shape. The harmonics are the orthonormal ones with the Condon-Shortley
-    phase, the same as ``mpmath.spherharm`` and ``scipy.special.sph_harm_y``
-    [BT08MultipoleOuter]_.
+    :math:`m \le l` are used. The kernel functions of this module take
+    :math:`l_\mathrm{max}` from that shape. The harmonics are the orthonormal
+    ones with the Condon-Shortley phase, the same as ``mpmath.spherharm`` and
+    ``scipy.special.sph_harm_y`` [BT08MultipoleOuter]_.
 
     Every term is a solid harmonic, so :math:`\nabla^2 \Phi = 0` for
     :math:`r > 0` and the density is exactly zero there. The :math:`l = 0` term
     is :math:`G m_{\mathrm{tot}} S_{00} / (\sqrt{4\pi}\, r)`, the potential of
     a point mass :math:`-m_{\mathrm{tot}} S_{00} / \sqrt{4\pi}` at the origin,
     and the :math:`l = 1` terms are dipoles.
+
+    The outer expansion is the field outside a bounded source, with the monopole,
+    the dipole and the higher moments of the source as its :math:`l = 0, 1, 2,
+    \ldots` terms. The class carries no mass, so add it to a host potential that
+    carries the mass, as in ``host + perturbation``, which is a
+    `~galax.potential.CompositePotential`. If the host already carries the
+    monopole of the source, leave ``Slm[0, 0]`` zero, or the monopole is counted
+    twice. The coefficients usually come from the perturber's own potential,
+    expanded about the region of interest, and describing the perturber through
+    its own potential is generally the better formalism. This class holds the
+    resulting expansion.
 
     Notes
     -----
@@ -91,6 +103,34 @@ class MultipoleOuterPotential(AbstractMultipolePotential):
     ----------
     .. [BT08MultipoleOuter] Binney, J., & Tremaine, S. (2008). Galactic
        Dynamics, 2nd ed. Princeton University Press, Sec. 2.4.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> host = gp.HernquistPotential(
+    ...     m_tot=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"), units="galactic")
+    >>> S = np.zeros((3, 3))
+    >>> S[2, 0] = 1.0
+    >>> expansion = gp.MultipoleOuterPotential(
+    ...     m_tot=u.Q(1e11, "Msun"), r_s=u.Q(2, "kpc"), l_max=2,
+    ...     Slm=S, Tlm=np.zeros((3, 3)), units="galactic")
+    >>> pot = host + expansion
+    >>> type(pot).__name__
+    'CompositePotential'
+
+    The expansion adds its own acceleration to the host, and its density is
+    zero.
+
+    >>> x = u.Q([8.0, 0.0, 3.0], "kpc")
+    >>> t = u.Q(0.0, "Gyr")
+    >>> a = pot.acceleration(x, t) - host.acceleration(x, t)
+    >>> bool(np.allclose(a.value, expansion.acceleration(x, t).value, rtol=1e-3))
+    True
+    >>> bool(expansion.density(x, t).value == 0)
+    True
     """
 
     Slm: AbstractParameter = ParameterField(  # type: ignore[assignment]

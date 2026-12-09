@@ -28,12 +28,6 @@ G = "galactic"
 M = u.Q(1e12, "Msun")
 RS = u.Q(5, "kpc")
 
-
-def coeffs(seed: int) -> np.ndarray:
-    """Return a random lower-triangular ``(4, 4)`` table, so ``l_max = 3``."""
-    return np.tril(np.random.default_rng(seed).normal(size=(4, 4)))
-
-
 # At least one instance per module. Constructor arguments follow
 # `test_symmetry.BUILTINS`. Length parameters avoid 1 kpc, where an exponent
 # error (b**2 -> b**2.002) would not show.
@@ -84,23 +78,6 @@ INSTANCES: list[gp.AbstractSinglePotential] = [
         m_tot=M, r_s=RS, q1=0.9, q2=0.6, integration_order=12, units=G
     ),
     gp.TriaxialNFWPotential(m=M, r_s=RS, q1=0.9, q2=0.6, units=G),
-    # Dimensionless 2-D coefficient tables; `l_max` is read from their shape.
-    gp.MultipoleInnerPotential(
-        m_tot=M, r_s=RS, l_max=3, Slm=coeffs(0), Tlm=coeffs(1), units=G
-    ),
-    gp.MultipoleOuterPotential(
-        m_tot=M, r_s=RS, l_max=3, Slm=coeffs(2), Tlm=coeffs(3), units=G
-    ),
-    gp.MultipolePotential(
-        m_tot=M,
-        r_s=RS,
-        l_max=3,
-        ISlm=coeffs(4),
-        ITlm=coeffs(5),
-        OSlm=coeffs(6),
-        OTlm=coeffs(7),
-        units=G,
-    ),
 ]
 
 # Modules whose `mass_enclosed` is not the integral of `4 pi r^2 density`.

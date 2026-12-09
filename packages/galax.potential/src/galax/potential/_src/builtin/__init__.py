@@ -26,9 +26,8 @@ from .mn3 import *
 from .monari2016 import *
 
 # Not `import *`: `multipole.__all__` also carries the function set and
-# `scaled_radius_and_direction`, which are not potentials. The functions stay
-# reachable through the public `galax.potential.multipole`, and
-# `scaled_radius_and_direction` through `galax.potential._src.builtin.multipole`.
+# `scaled_radius_and_direction`, which are not potentials. They stay reachable
+# through `galax.potential._src.builtin.multipole`.
 from .multipole import (
     AbstractMultipolePotential as AbstractMultipolePotential,
     MultipolePotential as MultipolePotential,

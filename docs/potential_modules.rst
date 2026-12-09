@@ -178,21 +178,47 @@ Non-spherical
 
 ``axisymmetricgaussian``, ``kuzmin``, ``kuzminkutuzov``,
 ``leesutotriaxialnfw``, ``longmuralibar``, ``miyamotonagai``,
-``monarietal2016bar``, ``multipole``, ``multipoleinner``, ``multipoleouter``,
-``satoh``, ``triaxialgaussian``, ``triaxialnfw``.
+``monarietal2016bar``, ``satoh``, ``triaxialgaussian``, ``triaxialnfw``.
 
-The three multipole modules have no ``l_max`` argument. Their coefficient
-tables (``Slm`` and ``Tlm``, or ``ISlm``, ``ITlm``, ``OSlm`` and ``OTlm``) are
-2-D arrays of shape ``(l_max + 1, l_max + 1)``, and the functions read
-``l_max`` from that shape, so the tables and the degree cannot disagree. The
-``density`` is exactly zero for all three, because every term is a solid
-harmonic, and it is the same function in each module. Without runtime
-typechecking, a leading batch of positions ``(..., 3)`` also works for
-``potential``, ``density`` and ``laplacian``, and the classes call ``potential``
-and ``density`` that way, but it is not part of the contract. The class
-Laplacian is :math:`4 \pi G` times the class density, equal to the module
-``laplacian`` (both are exactly 0). ``gradient`` and ``hessian`` take a single
-point of shape ``(3,)``; use ``jax.vmap`` for many. The functions do not check
-the table shapes: a ``(5, 3)`` table is read as ``l_max = 4`` and JAX clamps the
-out-of-range index, so no error is raised. The class checks the shapes when it
-is built.
+Classes without a module
+------------------------
+
+The three multipole expansions, ``MultipoleInnerPotential``,
+``MultipoleOuterPotential`` and ``MultipolePotential``, have no module of
+functions. They are used through the classes, ``gp.MultipoleInnerPotential``
+and the others. Every term of an expansion is a solid harmonic, so each
+potential solves Laplace's equation and its density is exactly zero. The
+classes describe a field and not a source: they carry no mass that produces the
+field, and ``density`` and ``laplacian`` return zero.
+
+The inner expansion, with terms that grow as :math:`s^l` with :math:`s = r /
+r_s`, is the field in a region that is produced by mass outside the region. For
+a distant perturber its :math:`l = 2` terms are the tidal field, its
+:math:`l = 1` terms a uniform acceleration and its :math:`l = 0` term a
+constant. The outer expansion, with terms that fall as :math:`s^{-(l+1)}`, is
+the field outside a bounded source, with the monopole, the dipole and the higher
+moments of the source as its :math:`l = 0, 1, 2, \ldots` terms. The combined
+class holds both and describes the shell between the mass inside it and the
+mass outside it. Both parts are expansions about the origin of the coordinate
+frame. The coefficient tables are dimensionless arrays of shape
+``(l_max + 1, l_max + 1)``, and the class checks that shape when it is built.
+
+To use an expansion, add it to a host potential that carries the mass. The sum
+is a ``CompositePotential``. If the host already carries the monopole of the
+source, leave the :math:`l = 0` outer coefficient zero, or the monopole is
+counted twice. The coefficients usually come from the perturber's own
+potential, expanded about the region of interest. Describing the perturber
+through its own potential is generally the better formalism, and these classes
+hold the resulting expansion. For example, a host with an inner quadrupole:
+
+    >>> import numpy as np
+    >>> host = gp.HernquistPotential(
+    ...     m_tot=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"), units="galactic")
+    >>> S = np.zeros((3, 3))
+    >>> S[2, 0] = 1.0
+    >>> tide = gp.MultipoleInnerPotential(
+    ...     m_tot=u.Q(1e11, "Msun"), r_s=u.Q(50, "kpc"), l_max=2,
+    ...     Slm=S, Tlm=np.zeros((3, 3)), units="galactic")
+    >>> pot = host + tide
+    >>> type(pot).__name__
+    'CompositePotential'

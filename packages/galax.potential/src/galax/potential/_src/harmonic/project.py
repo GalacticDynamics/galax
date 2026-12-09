@@ -159,6 +159,11 @@ def default_angular_resolution(l_max: int, /) -> tuple[int, int]:
     return 2 * l_max + 2, 4 * l_max + 2
 
 
+def _grid_dtype(r_knots: Array, t: Array) -> Any:
+    """Return the float precision of the radii and `t`, at least float32."""
+    return jnp.promote_types(jnp.result_type(r_knots, t, float), jnp.float32)
+
+
 def angular_grid(
     n_theta: int, n_phi: int, /, dtype: Any = float
 ) -> tuple[Float[Array, "n_theta n_phi 3"], Float[Array, "n_theta n_phi"]]:
@@ -422,7 +427,7 @@ def harmonic_coeffs(
     ``rho_fn`` computes in lower precision than its parameters.
     """
     # The grid takes the precision of the radii and `t` (never an integer one).
-    uvec, weights = angular_grid(n_theta, n_phi, jnp.result_type(r_knots, t, float))
+    uvec, weights = angular_grid(n_theta, n_phi, _grid_dtype(r_knots, t))
     Y = real_ylm(l_max, keys, uvec)  # (n_modes, n_theta, n_phi)
 
     # Traced floats (an amplitude, a scale radius) get derivative columns;
@@ -532,7 +537,7 @@ def log_harmonic_coeffs(
     A row it cannot represent is evaluated at the middle radius instead, so
     its derivative is never formed.
     """
-    uvec, weights = angular_grid(n_theta, n_phi, jnp.result_type(r_knots, t, float))
+    uvec, weights = angular_grid(n_theta, n_phi, _grid_dtype(r_knots, t))
     Yw = real_ylm(l_max, keys, uvec) * weights  # (n_modes, n_theta, n_phi)
 
     def on_grid(radii: Array) -> Array:

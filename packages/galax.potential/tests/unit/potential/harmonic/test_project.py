@@ -12,6 +12,7 @@ import quaxed.numpy as jnp
 
 import galax.potential._src.harmonic.project as project
 from galax.potential._src.harmonic.project import (
+    _grid_dtype,
     angular_grid,
     default_angular_resolution,
     harmonic_coeffs,
@@ -253,6 +254,14 @@ def test_angular_grid_vectors_are_unit_and_weights_sum_to_4pi() -> None:
 def test_angular_grid_follows_the_requested_dtype() -> None:
     uvec, w = angular_grid(10, 17, jnp.float32)
     assert uvec.dtype == w.dtype == jnp.float32
+
+
+def test_grid_dtype_is_a_float_of_at_least_float32() -> None:
+    """Half precision is promoted to float32, an integer radius to a float."""
+    half, t = jnp.asarray([1.0, 2.0], dtype=jnp.float16), jnp.asarray(0.0)
+    assert _grid_dtype(half, half[0]) == jnp.float32
+    assert _grid_dtype(jnp.asarray([1, 2]), t) == t.dtype
+    assert _grid_dtype(jnp.asarray([1.0], dtype=jnp.float32), half[0]) == jnp.float32
 
 
 def test_harmonic_coeffs_monopole_of_a_spherical_profile() -> None:

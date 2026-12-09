@@ -49,13 +49,6 @@ class AbstractScalarField(eqx.Module):
     >>> field(jnp.asarray([1.0, 0.0, 0.0]), 0.0)
     Array(0.36787944, dtype=float64)
 
-    Without a declaration the symmetry is `Symmetry.NONE`:
-
-    >>> class Plain(Toy):
-    ...     symmetry = None
-    >>> Plain(units="galactic").symmetry
-    <Symmetry.NONE: 'none'>
-
     """
 
     _: KW_ONLY

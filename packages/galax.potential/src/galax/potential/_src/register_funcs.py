@@ -228,10 +228,7 @@ _DensityLike = AbstractDensity | AbstractPotential
 @dispatch  # special-case Array input to not return Quantity
 @ft.partial(jax.jit, inline=True)
 def density(
-    pot: _DensityLike,
-    xyz: gt.XYZArrayLike,
-    t: gt.BBtLikeSz0 | None,
-    /,
+    pot: _DensityLike, xyz: gt.XYZArrayLike, t: gt.BBtLikeSz0 | None, /
 ) -> gt.BBtSz0:
     """Compute the density at the given position(s).
 
@@ -247,11 +244,7 @@ def density(
 @dispatch  # special-case Array input to not return Quantity
 @ft.partial(jax.jit, inline=True)
 def density(
-    pot: _DensityLike,
-    xyz: gt.XYZArrayLike,
-    /,
-    *,
-    t: gt.BBtLikeSz0 | None = None,
+    pot: _DensityLike, xyz: gt.XYZArrayLike, /, *, t: gt.BBtLikeSz0 | None = None
 ) -> gt.BBtSz0:
     return api.density(pot, xyz, t)
 

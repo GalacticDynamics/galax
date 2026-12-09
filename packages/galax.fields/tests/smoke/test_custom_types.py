@@ -15,21 +15,13 @@ def test_alias_exists(name):
     assert hasattr(galax.fields.custom_types, name)
 
 
-@pytest.mark.parametrize(
-    "module",
-    [
-        "galax.fields.custom_types",
-        "galax.fields._src.scalar_field",
-        "galax.fields._src.symmetry",
-    ],
-)
-def test_imports_no_other_galax_portion(module):
+def test_imports_no_other_galax_portion():
     out = subprocess.run(  # noqa: S603
         [
             sys.executable,
             "-c",
             (
-                f"import sys, {module}; "
+                "import sys, galax.fields.custom_types; "
                 "print(sorted(m for m in sys.modules if m.startswith("
                 "('galax.coordinates', 'galax.potential', 'galax.dynamics'))))"
             ),

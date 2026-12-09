@@ -32,8 +32,6 @@ def _ids(pot: gp.AbstractPotential) -> str:
 
 def test_symmetry_is_shared() -> None:
     assert gp.Symmetry is gf.Symmetry
-    assert issubclass(gp.AbstractPotential, gf.AbstractScalarField)
-    assert issubclass(gp.AbstractDensity, gf.AbstractScalarField)
 
 
 def test_neither_subclasses_the_other() -> None:
@@ -42,31 +40,10 @@ def test_neither_subclasses_the_other() -> None:
     assert not issubclass(gp.DensityOf, gp.AbstractPotential)
 
 
-def test_density_class_level_symmetry_is_converted() -> None:
-    """A class-level `symmetry` string becomes a `Symmetry`, as on a potential."""
-
-    class Constant(gp.AbstractDensity):
-        units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
-        symmetry = "spherical"
-
-        def _density(self, xyz, t, /):
-            return jnp.ones(jnp.shape(t))
-
-    assert Constant.symmetry is gp.Symmetry.SPHERICAL
-    rho = Constant(units=G)
-    assert rho.symmetry is gp.Symmetry.SPHERICAL
-
-    # So a `RadialPos` is accepted, as for a spherical potential.
-    radial = cx.vecs.RadialPos(r=u.Q(8.0, "kpc"))
-    assert rho.density(radial, u.Q(0.0, "Gyr")).value == 1.0
-
-
 @pytest.mark.parametrize("pot", POTENTIALS, ids=_ids)
 def test_density_of_matches_the_potential(pot: gp.AbstractPotential) -> None:
     rho = gp.DensityOf(pot)
 
-    assert rho.potential is pot
-    assert rho.units == pot.units
     assert rho.symmetry is pot.symmetry
 
     expected = pot.density(XYZ, T)

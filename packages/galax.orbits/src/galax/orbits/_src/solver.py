@@ -666,6 +666,15 @@ class OrbitSolver(AbstractSolver):
         raise NotImplementedError  # pragma: no cover
 
 
+#: The solver the deprecated `Integrator` used by default, and the one
+#: `evaluate_orbit` still defaults to (a bare `OrbitSolver()` is tighter, with
+#: ``rtol=atol=1e-8``).
+DEFAULT_SOLVER = OrbitSolver(
+    solver=dfx.Dopri8(scan_kind="bounded"),
+    stepsize_controller=dfx.PIDController(rtol=1e-7, atol=1e-7),
+    max_steps=2**16,
+)
+
 # ===============================================
 # Init Dispatches
 

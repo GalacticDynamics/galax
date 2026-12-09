@@ -145,20 +145,17 @@ class MockStreamGeneratorBase_Test(metaclass=ABCMeta):
         `Leapfrog`, so they take the same steps on any platform (two adaptive
         solves would not).
         """
-        integrator = gd.integrate.Integrator(
-            gd.OrbitSolver(
-                gf.Leapfrog(),
-                stepsize_controller=dfx.ConstantStepSize(),
-                max_steps=5000,
-            ),
-            diffeq_kw={"dt0": 1.0, "max_steps": 5000},
+        solver = gd.OrbitSolver(
+            gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=5000
         )
         mockgen = gd.MockStreamGenerator(
-            df, pot, progenitor_integrator=integrator, stream_integrator=integrator
+            df, pot, progenitor_integrator=solver, stream_integrator=solver, dt0=1.0
         )
         mock, _ = mockgen.run(rng, t_stripping, prog_w0, prog_mass, vmapped=vmapped)
 
-        prog_orbit = gd.evaluate_orbit(pot, prog_w0, t_stripping, integrator=integrator)
+        prog_orbit = gd.evaluate_orbit(
+            pot, prog_w0, t_stripping, solver=solver, dt0=1.0
+        )
         ics = df.sample(rng, pot, prog_orbit, prog_mass)
         t_f = t_stripping[-1] + u.Q(1e-3, "Myr")
         for arm in ("lead", "trail"):
@@ -169,7 +166,8 @@ class MockStreamGeneratorBase_Test(metaclass=ABCMeta):
                         pot,
                         w0[i],
                         jnp.stack([t_stripping[i], t_f]),
-                        integrator=integrator,
+                        solver=solver,
+                        dt0=1.0,
                     ).w(units=pot.units)[-1]
                     for i in range(len(t_stripping))
                 ]
@@ -232,8 +230,10 @@ def test_integrate_to_solves_each_particle_on_its_own(with_progenitor: bool) -> 
         field = _ProgenitorField(pot, prog)
     for i in range(2):
         y0 = w0[i] if prog_w0 is None else jnp.stack([w0[i], prog_w0])
-        out = gen.stream_integrator(field, y0, t0, t1, saveat=jnp.asarray([t1]))
-        want = out.w(units=pot.units).reshape(-1, 6)[0]
+        soln = gen.stream_integrator.solve(
+            field, (y0[..., 0:3], y0[..., 3:6]), t0, t1, saveat=jnp.asarray([t1])
+        )
+        want = jnp.concat([a.reshape(-1, 3)[0] for a in soln.ys])
         # Here ~1e-12 of the scale; one solve of both particles is off by > 7e-9.
         assert jnp.max(jnp.abs(got[i] - want)) < 1e-10 * jnp.max(jnp.abs(want))
 
@@ -300,16 +300,13 @@ def test_arms_drawn_independently(df_cls: type[gd.AbstractStreamDF]) -> None:
         assert abs(np.corrcoef(trail[:, i], lead[:, i])[0, 1]) < 0.1, i
 
 
-def _leapfrog(adjoint: dfx.AbstractAdjoint, /) -> gd.integrate.Integrator:
-    """Leapfrog at 1 Myr, bounded at 600 steps."""
-    return gd.integrate.Integrator(
-        gd.OrbitSolver(
-            gf.Leapfrog(),
-            stepsize_controller=dfx.ConstantStepSize(),
-            adjoint=adjoint,
-            max_steps=600,
-        ),
-        diffeq_kw={"dt0": 1.0, "max_steps": 600},
+def _leapfrog(adjoint: dfx.AbstractAdjoint, /) -> gd.OrbitSolver:
+    """Leapfrog, bounded at 600 steps (run it with ``dt0=1.0``, 1 Myr)."""
+    return gd.OrbitSolver(
+        gf.Leapfrog(),
+        stepsize_controller=dfx.ConstantStepSize(),
+        adjoint=adjoint,
+        max_steps=600,
     )
 
 
@@ -330,7 +327,7 @@ def test_run_reverse_mode_gradient(
     units = u.unitsystem("galactic")
     ts = u.Q(jnp.linspace(-500.0, 0.0, 10), "Myr")  # 20 particles
 
-    def loss(x: gt.SzN, integrator: gd.integrate.Integrator) -> gt.Sz0:
+    def loss(x: gt.SzN, integrator: gd.OrbitSolver) -> gt.Sz0:
         pot = gp.NFWPotential(m=1e12 * x[0], r_s=15.0, units=units)
         pp = gp.PlummerPotential(m_tot=1e5, r_s=4e-3, units=units)
         gen = gd.MockStreamGenerator(
@@ -339,6 +336,7 @@ def test_run_reverse_mode_gradient(
             progenitor_potential=pp if with_progenitor else None,
             progenitor_integrator=integrator,
             stream_integrator=integrator,
+            dt0=1.0,
         )
         w0 = gc.PhaseSpaceCoordinate(
             q=u.Q(x[1:4], "kpc"), p=u.Q(x[4:], "kpc/Myr"), t=ts[0]
@@ -359,3 +357,31 @@ def test_run_reverse_mode_gradient(
         [(forward(x + h * e) - forward(x - h * e)) / (2 * h) for e in jnp.eye(7)]
     )
     np.testing.assert_allclose(grad, fd, rtol=1e-5)
+
+
+@pytest.mark.filterwarnings("ignore:`Integrator` is deprecated:DeprecationWarning")
+@pytest.mark.filterwarnings("ignore:`evaluate_orbit.*integrator:DeprecationWarning")
+def test_integrator_fields_still_work() -> None:
+    """The deprecated `Integrator` fields give the same stream as an `OrbitSolver`."""
+    pot = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
+    solver = gd.OrbitSolver(
+        gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=500
+    )
+    integ = gd.integrate.Integrator(solver, diffeq_kw={"dt0": 1.0, "max_steps": 500})
+    w0 = gc.PhaseSpaceCoordinate(
+        q=u.Q([30.0, 10, 20], "kpc"), p=u.Q([10.0, -150, -20], "km/s"), t=u.Q(0, "Myr")
+    )
+    ts = u.Q(jnp.linspace(-100.0, 0.0, 8), "Myr")
+    kw = {"vmapped": True}
+    new = gd.MockStreamGenerator(
+        gd.FardalStreamDF(),
+        pot,
+        progenitor_integrator=solver,
+        stream_integrator=solver,
+        dt0=1.0,
+    ).run(jr.key(0), ts, w0, u.Q(1e5, "Msun"), **kw)[0]
+    old = gd.MockStreamGenerator(
+        gd.FardalStreamDF(), pot, progenitor_integrator=integ, stream_integrator=integ
+    ).run(jr.key(0), ts, w0, u.Q(1e5, "Msun"), **kw)[0]
+    for arm in ("lead", "trail"):
+        assert jnp.array_equal(new[arm].w(units=pot.units), old[arm].w(units=pot.units))

@@ -27,19 +27,14 @@ def test_evaluate_orbit_fixed_step_back_then_forward():
     backward KDK scan.
     """
     pot = gp.NFWPotential(m=1e12, r_s=15, units="galactic")
-    integrator = gd.integrate.Integrator(
-        gd.OrbitSolver(
-            gf.Leapfrog(),
-            stepsize_controller=dfx.ConstantStepSize(),
-            max_steps=200,
-        ),
-        diffeq_kw={"dt0": 1.0, "max_steps": 200},
+    solver = gd.OrbitSolver(
+        gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=200
     )
     w0 = gc.PhaseSpaceCoordinate(
         q=u.Q(W0[:3], "kpc"), p=u.Q(W0[3:], "kpc/Myr"), t=u.Q(0.0, "Myr")
     )
     ts = u.Q(jnp.linspace(-100.0, 0.0, 11), "Myr")
-    orbit = gd.evaluate_orbit(pot, w0, ts, integrator=integrator)
+    orbit = gd.evaluate_orbit(pot, w0, ts, solver=solver, dt0=1.0)
     q = jnp.stack([u.ustrip("kpc", getattr(orbit.q, c)) for c in "xyz"], -1)
     p = jnp.stack([u.ustrip("kpc/Myr", getattr(orbit.p, c)) for c in "xyz"], -1)
 

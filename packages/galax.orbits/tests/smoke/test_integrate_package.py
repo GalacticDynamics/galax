@@ -11,7 +11,6 @@ def test_all() -> None:
         "PhaseSpaceInterpolation",
         "parse_time_specification",
         "InterpolatedPhaseSpaceCoordinate",
-        "default_integrator",
     }
     for name in goi.__all__:
         assert hasattr(goi, name)

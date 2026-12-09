@@ -25,8 +25,11 @@ from .df import AbstractStreamDF, ChenStreamDF, ProgenitorMassCallable
 from galax.dynamics._src.mockstream.arm import MockStreamArm
 from galax.dynamics._src.mockstream.core import MockStream
 from galax.dynamics._src.orbit import HamiltonianField, Orbit
-from galax.orbits import AbstractOrbitField
-from galax.orbits.integrate import Integrator, default_integrator, evaluate_orbit
+from galax.orbits import AbstractOrbitField, OrbitSolver
+
+# Cross-distribution `_src` import, like `gd.experimental.integrate`.
+from galax.orbits._src.solver import DEFAULT_SOLVER
+from galax.orbits.integrate import Integrator, evaluate_orbit
 from galax.potential import AbstractPotential
 from galax.potential.utils import cond_reverse
 
@@ -84,10 +87,13 @@ def call(
 class MockStreamGenerator(eqx.Module):
     """Generate a mock stellar stream in the specified external potential.
 
+    The integrators are `~galax.dynamics.OrbitSolver`. An
+    `~galax.orbits.integrate.Integrator` is also accepted but is deprecated.
+
     `jax.jvp` works through `run` with the default integrators. For `jax.grad`
     (reverse mode) give both integrators an `~galax.dynamics.OrbitSolver` with
     ``adjoint=diffrax.RecursiveCheckpointAdjoint()`` and an integer
-    ``"max_steps"`` in ``diffeq_kw``. The default `diffrax.ForwardMode` adjoint
+    ``max_steps``. The default `diffrax.ForwardMode` adjoint
     solves in a `jax.lax.while_loop`, which reverse mode can't differentiate;
     in turn the reverse-mode adjoint can't be forward-differentiated. By
     default it keeps about ``sqrt(2 max_steps)`` states per solve and
@@ -130,13 +136,23 @@ class MockStreamGenerator(eqx.Module):
     at 5-38 kpc and up to ~0.8 kpc on an eccentric Milky Way orbit.
     """
 
-    progenitor_integrator: Integrator = eqx.field(
-        default=default_integrator, static=True
+    progenitor_integrator: OrbitSolver | Integrator = eqx.field(
+        default=DEFAULT_SOLVER, static=True
     )
-    """Integrator for the progenitor orbit."""
+    """Solver for the progenitor orbit."""
 
-    stream_integrator: Integrator = eqx.field(default=default_integrator, static=True)
-    """Integrator for the stream."""
+    stream_integrator: OrbitSolver | Integrator = eqx.field(
+        default=DEFAULT_SOLVER, static=True
+    )
+    """Solver for the stream."""
+
+    dt0: float | None = eqx.field(default=None, static=True)
+    """Step size, in the potential's time unit, passed to every `OrbitSolver`.
+
+    It is the step size of a fixed-step solver and the initial step of an
+    adaptive one. The progenitor and stream solvers share this one value. An
+    `Integrator` ignores it and uses its own ``diffeq_kw``.
+    """
 
     @property
     def units(self) -> u.AbstractUnitSystem:
@@ -149,12 +165,10 @@ class MockStreamGenerator(eqx.Module):
         self, w0: gc.AbstractPhaseSpaceObject, ts: gt.QuSzTime
     ) -> Orbit:
         """Integrate the progenitor orbit."""
-        return cast(
-            "Orbit",
-            evaluate_orbit(
-                self.potential, w0, ts, integrator=self.progenitor_integrator
-            ),
-        )
+        integ = self.progenitor_integrator
+        if isinstance(integ, OrbitSolver):  # ponytail: drop with `Integrator`
+            return evaluate_orbit(self.potential, w0, ts, solver=integ, dt0=self.dt0)
+        return evaluate_orbit(self.potential, w0, ts, integrator=integ)
 
     def _integrate_to(
         self,
@@ -184,10 +198,23 @@ class MockStreamGenerator(eqx.Module):
 
         def final_state(w: gt.Sz6) -> gt.Sz6:
             y = w if prog_w0 is None else jnp.stack([w, prog_w0])
-            out = self.stream_integrator(field, y, t0, t1, saveat=saveat)
+            integ = self.stream_integrator
+            if isinstance(integ, OrbitSolver):  # ponytail: drop with `Integrator`
+                soln = integ.solve(
+                    field,
+                    (y[..., 0:3], y[..., 3:6]),
+                    t0,
+                    t1,
+                    saveat=saveat,
+                    dt0=self.dt0,
+                )
+                # (T=1, 3), or (T=1, 2, 3) with the progenitor as row 1.
+                q, p = soln.ys
+                w1: gt.Sz6 = jnp.concat([q.reshape(-1, 3)[0], p.reshape(-1, 3)[0]])
+                return w1
+            out = integ(field, y, t0, t1, saveat=saveat)
             # (1, 6), or (2, 1, 6) with the progenitor as row 1.
-            w1: gt.Sz6 = out.w(units=self.units).reshape(-1, 6)[0]
-            return w1
+            return cast("gt.Sz6", out.w(units=self.units).reshape(-1, 6)[0])
 
         w = jax.vmap(final_state)(w0)
         return w[0], w[1]

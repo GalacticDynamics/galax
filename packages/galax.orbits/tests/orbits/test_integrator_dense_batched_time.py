@@ -1,5 +1,7 @@
 """`Integrator(dense=True)` with batched start or end times (galax#1098)."""
 
+import warnings
+
 import equinox as eqx
 import pytest
 
@@ -10,11 +12,19 @@ import galax.coordinates as gc
 import galax.orbits as go
 import galax.potential as gp
 
+# These pin the deprecated `Integrator`; the warnings are tested elsewhere.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:`Integrator` is deprecated:DeprecationWarning",
+    "ignore:`InterpolatedPhaseSpaceCoordinate` is deprecated:DeprecationWarning",
+)
+
 FIELD = go.HamiltonianField(gp.HernquistPotential(m_tot=1e12, r_s=5, units="galactic"))
 W0 = gc.PhaseSpacePosition(
     q=u.Q([[10, 0, 0], [11, 0, 0]], "kpc"), p=u.Q([[0, 200, 0], [0, 210, 0]], "km/s")
 )
-INTEGRATOR = go.integrate.Integrator()
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", DeprecationWarning)
+    INTEGRATOR = go.integrate.Integrator()
 
 # (t0, t1) pairs: batched start, batched end.
 CASES = [

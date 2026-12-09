@@ -55,14 +55,14 @@ def test_progenitor_adaptive_matches_evaluate_orbit() -> None:
         p=u.Q(w_start[3:], "kpc/Myr"),
         t=u.Q(lattice[0], "Myr"),
     )
-    integrator = gd.integrate.Integrator(
+    solver = gd.OrbitSolver.from_(
         dfxtra.DiffEqSolver(
             dfx.Dopri8(),
             stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12),
             max_steps=100_000,
         )
     )
-    orbit = gd.evaluate_orbit(POT, w0, t=u.Q(lattice, "Myr"), integrator=integrator)
+    orbit = gd.evaluate_orbit(POT, w0, t=u.Q(lattice, "Myr"), solver=solver)
     ref = jnp.concat(
         [
             u.ustrip("kpc", orbit.q.x)[:, None],

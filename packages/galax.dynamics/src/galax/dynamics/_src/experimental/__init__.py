@@ -18,7 +18,7 @@ from .simulator import (
 from .stream import *
 
 # `gd.experimental.integrate` is the module `galax.orbits._src.experimental.integrate`,
-# kept for compatibility (#1047): the one allowed cross-distribution `_src` import.
+# kept for compatibility (#1047): a cross-distribution `_src` import.
 from galax.orbits._src.experimental import integrate as integrate
 from galax.orbits.experimental import (
     SymplecticSolverT as SymplecticSolverT,

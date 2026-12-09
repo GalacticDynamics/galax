@@ -81,12 +81,10 @@ HO_TOY = OscillatorToy(omega=jnp.asarray(HO_OMEGA))
 KPC, MYR = u.Q(1.0, "kpc").ustrip("m"), u.Q(1.0, "Myr").ustrip("s")
 KMS = u.Q(1.0, "km/s").ustrip("kpc/Myr")
 # The default integrator tolerance (1e-7) would limit the O2GF tests.
-_TIGHT = gd.integrate.Integrator(
-    gd.OrbitSolver(
-        solver=dfx.Dopri8(scan_kind="bounded"),
-        stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12),
-        max_steps=2**18,
-    )
+_TIGHT = gd.OrbitSolver(
+    solver=dfx.Dopri8(scan_kind="bounded"),
+    stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12),
+    max_steps=2**18,
 )
 
 
@@ -397,7 +395,7 @@ def integrate(pot, q0, p0, tmax, n=2000, *, orbit=False):
         t=u.Q(np.zeros(np.shape(q0)[:-1]), "Myr"),
     )
     ts = u.Q(jnp.linspace(0.0, tmax, n), "Myr")
-    orb = gd.evaluate_orbit(pot, w0, ts, integrator=_TIGHT)
+    orb = gd.evaluate_orbit(pot, w0, ts, solver=_TIGHT)
     return orb if orbit else tuple(np.asarray(x) for x in parse_w(pot, orb))
 
 

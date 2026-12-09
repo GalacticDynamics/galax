@@ -124,9 +124,8 @@ def test_mock_stream_with_progenitor_potential():
     host = gp.CompositePotential(
         mw=gp.HernquistPotential(m_tot=1e12, r_s=20, units="galactic"), acc=POT
     )
-    integ = gd.integrate.Integrator(
-        gd.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize()),
-        diffeq_kw={"dt0": 0.1, "max_steps": 400},
+    integ = gd.OrbitSolver(
+        gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=400
     )
     gen = gd.MockStreamGenerator(
         gd.ChenStreamDF(),
@@ -136,6 +135,7 @@ def test_mock_stream_with_progenitor_potential():
         ),
         stream_integrator=integ,
         progenitor_integrator=integ,
+        dt0=0.1,
     )
     w0 = gc.PhaseSpaceCoordinate(
         q=u.Q([20.0, 0, 5], "kpc"), p=u.Q([0.0, 150, 30], "km/s"), t=u.Q(-10, "Myr")

@@ -22,7 +22,7 @@ from .base import AbstractTransformedPotential
 from galax.potential._src.base import AbstractPotential
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.utils import cond_reverse
+from galax.potential._src.utils import cond_reverse, ustrip_float
 
 
 @final
@@ -98,12 +98,11 @@ class TranslatedPotential(AbstractTransformedPotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        ul = self.units["length"]
-        xyz = u.ustrip(AllowValue, ul, xyz)
+        xyz = ustrip_float(self.units, "length", xyz)
 
         # Translate the position.
         delta = self.translation(t)
-        delta = u.ustrip(AllowValue, ul, delta)
+        delta = ustrip_float(self.units, "length", delta)
         xyz = xyz - delta
 
         # Evaluate the potential energy at the transformed position, time.
@@ -175,7 +174,7 @@ class TimeDependentTranslationParameter(AbstractParameter):
         ustrip: u.AbstractUnit | None = None,
         **_: Any,
     ) -> gt.BBtQorVSz3:
-        t = u.ustrip(u.quantity.AllowValue, self.units["time"], t)
+        t = ustrip_float(self.units, "time", t)
         out = u.Q.from_(self.translation(t), self.units["length"])
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 

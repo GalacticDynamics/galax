@@ -16,15 +16,14 @@ import wadler_lindig as wl
 from plum import dispatch
 
 import quaxed.numpy as jnp
-import unxt as u
 from dataclassish import field_items
 from dataclassish.flags import FilterRepr
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
 from .base import AbstractPotential, _jax_constant, default_constants, eval_params
 from .symmetry import Symmetry, common_symmetry
+from galax.potential._src.utils import ustrip_float
 
 if TYPE_CHECKING:
     import galax.potential  # noqa: ICN001
@@ -58,8 +57,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        t = u.ustrip(AllowValue, self.units["time"], t)
+        xyz = ustrip_float(self.units, "length", xyz)
+        t = ustrip_float(self.units, "time", t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._potential(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,
@@ -67,8 +66,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        t = u.ustrip(AllowValue, self.units["time"], t)
+        xyz = ustrip_float(self.units, "length", xyz)
+        t = ustrip_float(self.units, "time", t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._gradient(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,
@@ -76,8 +75,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _laplacian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        t = u.ustrip(AllowValue, self.units["time"], t)
+        xyz = ustrip_float(self.units, "length", xyz)
+        t = ustrip_float(self.units, "time", t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._laplacian(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,
@@ -85,8 +84,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        t = u.ustrip(AllowValue, self.units["time"], t)
+        xyz = ustrip_float(self.units, "length", xyz)
+        t = ustrip_float(self.units, "time", t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._density(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,
@@ -94,8 +93,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _hessian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz33:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        t = u.ustrip(AllowValue, self.units["time"], t)
+        xyz = ustrip_float(self.units, "length", xyz)
+        t = ustrip_float(self.units, "time", t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._hessian(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,

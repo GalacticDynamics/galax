@@ -7,7 +7,6 @@ import functools as ft
 import jax
 
 import unxt as u
-from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
@@ -15,6 +14,7 @@ from galax.potential._src.base import AbstractPotential
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry, from_invariances, invariances
+from galax.potential._src.utils import ustrip_float
 
 
 class TriaxialInThePotential(AbstractTransformedPotential):
@@ -92,7 +92,7 @@ class TriaxialInThePotential(AbstractTransformedPotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units, "length", xyz)
         # Transform the position
         p = self.params(t)
         xyz = xyz.at[..., 1].divide(p["y_over_x"].astype(xyz.dtype))

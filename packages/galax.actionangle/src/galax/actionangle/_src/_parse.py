@@ -10,28 +10,24 @@ from plum import convert
 import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
 from .result import ActionsAnglesFrequencies
+from galax.potential.utils import ustrip_float
 
 
-def _float(x: Array) -> Array:
-    """Promote to a strongly-typed float of at least 32 bits; reject complex.
+def _ustrip(units: u.AbstractUnitSystem, dim: str, x: Any) -> Array:
+    """`ustrip_float`, but strongly typed; reject complex.
 
-    Ints and bools become the default float. Half precision (float16,
-    bfloat16) becomes float32: the round-off tolerances assume >= float32.
+    Ints and bools become the default float, half precision becomes float32
+    (the round-off tolerances assume >= float32). The result is strongly typed,
+    so a weakly typed input doesn't retrace the core.
     """
-    if jnp.iscomplexobj(x):
-        msg = f"complex input is not supported, got dtype {x.dtype}"
+    out = ustrip_float(units, dim, x)
+    if jnp.iscomplexobj(out):
+        msg = f"complex input is not supported, got dtype {out.dtype}"
         raise TypeError(msg)
-    dtype = (
-        jnp.promote_types(x.dtype, "float32")
-        if jnp.issubdtype(x.dtype, jnp.floating)
-        else float
-    )
-    out: Array = jnp.asarray(x, dtype=dtype)
-    return out
+    return jnp.asarray(out, dtype=out.dtype)  # type: ignore[no-any-return]
 
 
 @overload
@@ -68,17 +64,12 @@ def parse_qpt(
     given = (q, t) if p is None else (q, p, t)
     as_quantity = any(isinstance(x, u.AbstractQuantity) for x in given)
     usys = pot.units
-    q_: Array = _float(jnp.asarray(u.ustrip(AllowValue, usys["length"], q)))
-    p_: Array | None = (
-        None
-        if p is None
-        else _float(jnp.asarray(u.ustrip(AllowValue, usys["speed"], p)))
-    )
+    q_: Array = _ustrip(usys, "length", q)
+    p_: Array | None = None if p is None else _ustrip(usys, "speed", p)
     if t is None:
         msg = "t is required (the potential may depend on time)"
         raise ValueError(msg)
-    # a strongly-typed float t, so int / weakly-typed t don't retrace the core
-    t_: Array = _float(jnp.asarray(u.ustrip(AllowValue, usys["time"], t)))
+    t_: Array = _ustrip(usys, "time", t)
     for name, x in (("q", q_), ("p", p_)):
         if x is not None and x.shape[-1:] != (3,):
             msg = f"{name} must have shape (..., 3), got {x.shape}"

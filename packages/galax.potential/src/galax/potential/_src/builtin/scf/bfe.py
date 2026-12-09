@@ -14,7 +14,6 @@ import jax
 import quaxed.numpy as jnp
 import unxt as u
 from spexial import eval_gegenbauers
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -26,6 +25,7 @@ from galax.potential._src.builtin.sph_expansion import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.utils import ustrip_float
 
 SQRT_FOURPI: Final = 3.544907701811031
 """``sqrt(4 * pi)``, matching the literal in gala's ``bfe_helper.cpp``."""
@@ -187,7 +187,7 @@ class SCFPotential(AbstractRadialBasisExpansionPotential):
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units, "length", xyz)
         if jnp.ndim(t) > 0:  # a time per position: coefficients differ per time
             return jnp.vectorize(self._density, signature="(3),()->()")(xyz, t)  # type: ignore[no-any-return]
 

@@ -23,8 +23,9 @@ from .backend import AbstractForceBackend
 from .checks import MASS_MSG, SOFT_MSG, check, input_oks, tracer_msg
 from .direct import DirectSum
 from .particles import Sources, Targets
-from .system import System, _strip
+from .system import System
 from galax.orbits import AbstractOrbitField
+from galax.potential.utils import ustrip_float
 
 _DIRECT: Final = DirectSum()
 
@@ -139,8 +140,8 @@ class NBodyField(AbstractOrbitField):
         # `_check` sees their values and raises now. Traced inputs stay traced
         # and get the same checks at run time through `eqx.error_if`.
         with jax.ensure_compile_time_eval():
-            m = _strip(masses, units["mass"])
-            h = _strip(softening if eps is None else eps, units["length"])
+            m = ustrip_float(units, "mass", masses)
+            h = ustrip_float(units, "length", softening if eps is None else eps)
             if m.ndim != 1:
                 msg = f"masses must be 1-D, got shape {m.shape}"
                 raise ValueError(msg)
@@ -372,7 +373,7 @@ def __call__(
 ) -> tuple[Real[Array, "N 3"], Real[Array, "N 3"]]:
     units = self.units
     x, v = xv
-    x, v = _strip(x, units["length"]), _strip(v, units["speed"])
+    x, v = ustrip_float(units, "length", x), ustrip_float(units, "speed", v)
     # The state's dtype: positions and velocities promoted together, so each
     # derivative matches its state leaf, also with float64 masses.
     dtype = jnp.result_type(x, v)

@@ -19,7 +19,6 @@ from equinox import field
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -43,6 +42,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.utils import ustrip_float
 
 
 class MultipoleProfileMixin(AbstractSinglePotential):
@@ -72,7 +72,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units, "length", xyz)
         return expansion_potential(  # type: ignore[no-any-return]
             self.params(t),
             xyz,
@@ -95,7 +95,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
         ``_potential`` directly (`jax.hessian` in `AbstractPotential`), not
         this method, so second derivatives do not route through here.
         """
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units, "length", xyz)
         return expansion_gradient(  # type: ignore[no-any-return]
             self.params(t),
             xyz,
@@ -105,7 +105,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units, "length", xyz)
         return expansion_density(  # type: ignore[no-any-return]
             self.params(t),
             xyz,
@@ -876,7 +876,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         """
         # Only a single-time build cannot track a varying source; a time grid
         # is precisely how one is tracked, so the check is conditional on it.
-        if t is None or jnp.ndim(u.ustrip(AllowValue, pot.units["time"], t)) == 0:
+        if t is None or jnp.ndim(ustrip_float(pot.units, "time", t)) == 0:
             _check_time_independent(pot)
         # Passed through unwrapped: `from_density` wraps it if it is unhashable,
         # which a bound `_density` generally is.

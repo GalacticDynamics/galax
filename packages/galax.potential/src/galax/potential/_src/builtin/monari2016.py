@@ -23,7 +23,6 @@ import jax
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base_single import (
@@ -39,6 +38,7 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.utils import ustrip_float
 
 
 @final
@@ -204,8 +204,8 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
     @vectorize_method(signature="(3),()->()")
     def _potential(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        t = u.ustrip(AllowValue, self.units["time"], t)
+        xyz = ustrip_float(self.units, "length", xyz)
+        t = ustrip_float(self.units, "time", t)
         # Compute parameters
         params = self.params(t)
         return potential(params, xyz, t)  # type: ignore[no-any-return]
@@ -214,8 +214,8 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
     @vectorize_method(signature="(3),()->()")
     def _density(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        t = u.ustrip(AllowValue, self.units["time"], t)
+        xyz = ustrip_float(self.units, "length", xyz)
+        t = ustrip_float(self.units, "time", t)
         # Compute parameters
         params = self.params(t)
         return density(params, xyz, t)  # type: ignore[no-any-return]

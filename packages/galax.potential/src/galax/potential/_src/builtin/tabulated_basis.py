@@ -12,7 +12,6 @@ import jax
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -24,6 +23,7 @@ from galax.potential._src.builtin.sph_expansion import (
 from galax.potential._src.harmonic.spline import eval_log_spline, fit_log_spline
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.utils import ustrip_float
 
 
 @final
@@ -173,8 +173,8 @@ class TabulatedRadialBasisPotential(AbstractRadialBasisExpansionPotential):
         constructor (``units``, ``constants``).
         """
         units = u.unitsystem(units)
-        r = u.ustrip(AllowValue, units["length"], r_knots)
-        un = u.ustrip(AllowValue, units["specific energy"], u_nl)
+        r = ustrip_float(units, "length", r_knots)
+        un = ustrip_float(units, "specific energy", u_nl)
         du = fit_log_spline(jnp.log(r), un)
         return cls(
             r_knots=u.Q(r, units["length"]),

@@ -6,6 +6,7 @@ The public API is `galax.potential.gnfw`.
 __all__ = [
     # class
     "gNFWPotential",
+    "gNFWDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -36,6 +37,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.kernels import (
     poisson_laplacian,
@@ -209,6 +211,35 @@ class gNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         xyz = ustrip_float(self.units[DimL], xyz)
         params = self.params(t)
         return gradient(params, xyz)  # type: ignore[no-any-return]
+
+
+@final
+class gNFWDensity(AbstractSingleDensity):
+    """The gNFW density, with the parameters of `gNFWPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.gNFWPotential`.
+    """
+
+    m: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass",
+        doc="""Scale mass. This is NOT the total mass.""",
+    )
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale radius.")  # type: ignore[assignment]
+
+    gamma: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="dimensionless",
+        doc="Slope of the density profile at small radii.",
+    )
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

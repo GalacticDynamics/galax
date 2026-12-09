@@ -22,6 +22,8 @@ limits and references are in :class:`~galax.potential.HernquistPotential`.
 
     * - :class:`~galax.potential.HernquistPotential`
       - the potential class, with parameters ``m_tot``, ``r_s``
+    * - :class:`~galax.potential.HernquistDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -52,6 +54,7 @@ galaxies and bulges whose projected profile is close to the de Vaucouleurs
 
 __all__ = [
     "HernquistPotential",
+    "HernquistDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -63,6 +66,7 @@ __all__ = [
 ]
 
 from ._src.builtin.hernquist import (
+    HernquistDensity,
     HernquistPotential,
     d2potential_dr2,
     density,

@@ -22,6 +22,8 @@ limits and references are in :class:`~galax.potential.JaffePotential`.
 
     * - :class:`~galax.potential.JaffePotential`
       - the potential class, with parameters ``m_tot``, ``r_s``
+    * - :class:`~galax.potential.JaffeDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -52,6 +54,7 @@ Vaucouleurs :math:`R^{1/4}` law. The reference list is in the docstring of
 
 __all__ = [
     "JaffePotential",
+    "JaffeDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -63,6 +66,7 @@ __all__ = [
 ]
 
 from ._src.builtin.jaffe import (
+    JaffeDensity,
     JaffePotential,
     d2potential_dr2,
     density,

@@ -6,6 +6,7 @@ The public API is `galax.potential.plummer`.
 __all__ = [
     # class
     "PlummerPotential",
+    "PlummerDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -35,6 +36,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -132,6 +134,27 @@ class PlummerPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         r2 = r2_spherical(xyz, self.units["length"])
         return _potential_r2(self.params(t), r2)
+
+
+@final
+class PlummerDensity(AbstractSingleDensity):
+    """The Plummer density, with the parameters of `PlummerPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.PlummerPotential`.
+    """
+
+    m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass.")  # type: ignore[assignment]
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale length.")  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

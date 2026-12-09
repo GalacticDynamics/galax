@@ -24,6 +24,8 @@ function. The full expressions, limits and references are in
 
     * - :class:`~galax.potential.PowerLawCutoffPotential`
       - the potential class, with parameters ``m_tot``, ``alpha``, ``r_c``
+    * - :class:`~galax.potential.PowerLawCutoffDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -54,6 +56,7 @@ in the docstring of :class:`~galax.potential.PowerLawCutoffPotential`.
 
 __all__ = [
     "PowerLawCutoffPotential",
+    "PowerLawCutoffDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -65,6 +68,7 @@ __all__ = [
 ]
 
 from ._src.builtin.powerlawcutoff import (
+    PowerLawCutoffDensity,
     PowerLawCutoffPotential,
     d2potential_dr2,
     density,

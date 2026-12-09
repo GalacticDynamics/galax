@@ -6,6 +6,7 @@ The public API is `galax.potential.burkert`.
 __all__ = [
     # class
     "BurkertPotential",
+    "BurkertDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -38,6 +39,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -215,6 +217,30 @@ class BurkertPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         """
         m = jnp.pi * rho_0 * r_s**3 * CONST_BURKER
         return cls(m=m, r_s=r_s, **kwargs)
+
+
+@final
+class BurkertDensity(AbstractSingleDensity):
+    """The Burkert density, with the parameters of `BurkertPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.BurkertPotential`.
+    """
+
+    m: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass",
+        doc="Core mass of the density (i.e. the mass within r_s).",
+    )
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale radius")  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

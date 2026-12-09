@@ -24,6 +24,8 @@ central density. The full expressions, limits and references are in
 
     * - :class:`~galax.potential.GaussianPotential`
       - the potential class, with parameters ``m_tot``, ``r_s``
+    * - :class:`~galax.potential.GaussianDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -57,6 +59,7 @@ reference list. The reference list is in the docstring of
 
 __all__ = [
     "GaussianPotential",
+    "GaussianDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -70,6 +73,7 @@ __all__ = [
 ]
 
 from ._src.builtin.gaussian.base import (
+    GaussianDensity,
     GaussianPotential,
     d2potential_dr2,
     density,

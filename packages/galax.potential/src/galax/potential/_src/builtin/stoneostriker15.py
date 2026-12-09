@@ -6,6 +6,7 @@ The public API is `galax.potential.stoneostriker15`.
 __all__ = [
     # class
     "StoneOstriker15Potential",
+    "CoredTruncatedIsothermalDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -19,7 +20,7 @@ __all__ = [
 
 import functools as ft
 
-from typing import Final
+from typing import Final, final
 
 import jax
 
@@ -32,6 +33,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -148,6 +150,31 @@ class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotentia
     def _potential(self, xyz: gt.BBtQuSz3, t: gt.BBtQuSz0, /) -> gt.BtSz0:
         xyz = u.ustrip(AllowValue, self.units["length"], xyz)
         return _potential_xyz(self.params(t), xyz)
+
+
+@final
+class CoredTruncatedIsothermalDensity(AbstractSingleDensity):
+    """The Stone and Ostriker (2015) density.
+
+    It has the parameters of `StoneOstriker15Potential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.StoneOstriker15Potential`.
+    """
+
+    m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass")  # type: ignore[assignment]
+
+    r_c: AbstractParameter = ParameterField(dimensions="length", doc="Core radius.")  # type: ignore[assignment]
+
+    r_h: AbstractParameter = ParameterField(dimensions="length", doc="Halo radius.")  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

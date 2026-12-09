@@ -23,6 +23,8 @@ and references are in :class:`~galax.potential.NFWPotential`.
 
     * - :class:`~galax.potential.NFWPotential`
       - the potential class, with parameters ``m``, ``r_s``
+    * - :class:`~galax.potential.NFWDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -58,6 +60,7 @@ cold dark matter simulations. The reference list is in the docstring of
 
 __all__ = [
     "NFWPotential",
+    "NFWDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -71,6 +74,7 @@ __all__ = [
 ]
 
 from ._src.builtin.nfw.base import (
+    NFWDensity,
     NFWPotential,
     d2potential_dr2,
     density,

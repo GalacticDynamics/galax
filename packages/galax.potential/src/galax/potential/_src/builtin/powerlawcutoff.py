@@ -6,6 +6,7 @@ The public API is `galax.potential.powerlawcutoff`.
 __all__ = [
     # class
     "PowerLawCutoffPotential",
+    "PowerLawCutoffDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -39,6 +40,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -273,6 +275,32 @@ class PowerLawCutoffPotential(LaplacianFromDensityMixin, AbstractSinglePotential
 
         params = self.params(t)
         return density(params, r)  # type: ignore[no-any-return]
+
+
+@final
+class PowerLawCutoffDensity(AbstractSingleDensity):
+    """The power-law cutoff density, with the parameters of `PowerLawCutoffPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.PowerLawCutoffPotential`.
+    """
+
+    m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass.")  # type: ignore[assignment]
+
+    alpha: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="dimensionless",
+        doc="Power law index. Must satisfy: ``0 <= alpha < 3``",
+    )
+
+    r_c: AbstractParameter = ParameterField(dimensions="length", doc="Cutoff radius.")  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

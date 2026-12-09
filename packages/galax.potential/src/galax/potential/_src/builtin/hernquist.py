@@ -6,6 +6,7 @@ The public API is `galax.potential.hernquist`.
 __all__ = [
     # class
     "HernquistPotential",
+    "HernquistDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -35,6 +36,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     mass_from_dpotential,
     poisson_laplacian,
@@ -141,6 +143,45 @@ class HernquistPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
         params = self.params(t)
         return density(params, r)  # type: ignore[no-any-return]
+
+
+@final
+class HernquistDensity(AbstractSingleDensity):
+    """The Hernquist density, with the parameters of `HernquistPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.HernquistPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> kw = dict(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"), units="galactic")
+    >>> rho = gp.HernquistDensity(**kw)
+
+    >>> xyz = u.Q([8.0, 0.0, 0.0], "kpc")
+    >>> t = u.Q(0, "Gyr")
+    >>> bool(rho.density(xyz, t) == gp.HernquistPotential(**kw).density(xyz, t))
+    True
+
+    """
+
+    m_tot: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass", doc="Total mass of the density."
+    )
+
+    r_s: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="length", doc="Scale radius."
+    )
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ============================================

@@ -27,6 +27,8 @@ the mass ``m``. The full expressions, limits and references are in
     * - :class:`~galax.potential.ZhaoPotential`
       - the potential class, with parameters ``m``, ``r_s``, ``alpha``, ``beta``,
         ``gamma``
+    * - :class:`~galax.potential.ZhaoDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -56,6 +58,7 @@ The reference list is in the docstring of
 
 __all__ = [
     "ZhaoPotential",
+    "ZhaoDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -67,6 +70,7 @@ __all__ = [
 ]
 
 from ._src.builtin.zhao import (
+    ZhaoDensity,
     ZhaoPotential,
     d2potential_dr2,
     density,

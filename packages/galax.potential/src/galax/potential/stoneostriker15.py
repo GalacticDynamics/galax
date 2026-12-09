@@ -24,6 +24,8 @@ central density. The full expressions, limits and references are in
 
     * - :class:`~galax.potential.StoneOstriker15Potential`
       - the potential class, with parameters ``m_tot``, ``r_c``, ``r_h``
+    * - :class:`~galax.potential.CoredTruncatedIsothermalDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -53,6 +55,7 @@ docstring of :class:`~galax.potential.StoneOstriker15Potential`.
 
 __all__ = [
     "StoneOstriker15Potential",
+    "CoredTruncatedIsothermalDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -64,6 +67,7 @@ __all__ = [
 ]
 
 from ._src.builtin.stoneostriker15 import (
+    CoredTruncatedIsothermalDensity,
     StoneOstriker15Potential,
     d2potential_dr2,
     density,

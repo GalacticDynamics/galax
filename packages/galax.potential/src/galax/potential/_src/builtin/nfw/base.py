@@ -6,6 +6,7 @@ The public API is `galax.potential.nfw`.
 __all__ = [
     # class
     "NFWPotential",
+    "NFWDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -38,6 +39,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -282,6 +284,31 @@ class NFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         m = M200 / A_NFW
 
         return cls(m=m, r_s=r_s, units=usys)
+
+
+@final
+class NFWDensity(AbstractSingleDensity):
+    """The NFW density, with the parameters of `NFWPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.NFWPotential`.
+    """
+
+    m: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass", doc="Mass parameter. This is NOT the total mass."
+    )
+
+    r_s: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="length", doc="Scale radius of the density."
+    )
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # =============================================================

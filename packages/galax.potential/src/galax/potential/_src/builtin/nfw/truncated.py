@@ -6,6 +6,7 @@ The public API is `galax.potential.hardcutoffnfw`.
 __all__ = [
     # class
     "HardCutoffNFWPotential",
+    "HardCutoffNFWDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -41,6 +42,7 @@ from galax.potential._src.base_single import (
     LaplacianFromDensityMixin,
 )
 from galax.potential._src.builtin import kepler
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -255,6 +257,36 @@ class HardCutoffNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential)
 
         params = self.params(t)
         return density(params, r)  # type: ignore[no-any-return]
+
+
+@final
+class HardCutoffNFWDensity(AbstractSingleDensity):
+    """The hard-cutoff NFW density, with the parameters of `HardCutoffNFWPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.HardCutoffNFWPotential`.
+    """
+
+    m: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass",
+        doc=r"""Characteristic mass of the untruncated NFW profile. This is not the
+        total mass, which is ``m`` times :math:`\ln(1 + c) - c / (1 + c)` with
+        :math:`c = r_t / r_s`.""",
+    )
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale radius.")  # type: ignore[assignment]
+
+    r_t: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="length", doc="Truncation radius."
+    )
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

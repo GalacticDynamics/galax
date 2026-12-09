@@ -6,6 +6,7 @@ The public API is `galax.potential.jaffe`.
 __all__ = [
     # class
     "JaffePotential",
+    "JaffeDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -30,6 +31,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     mass_from_dpotential,
     poisson_laplacian,
@@ -125,6 +127,27 @@ class JaffePotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
         params = self.params(t)
         return density(params, r)  # type: ignore[no-any-return]
+
+
+@final
+class JaffeDensity(AbstractSingleDensity):
+    """The Jaffe density, with the parameters of `JaffePotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.JaffePotential`.
+    """
+
+    m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass.")  # type: ignore[assignment]
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale length.")  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

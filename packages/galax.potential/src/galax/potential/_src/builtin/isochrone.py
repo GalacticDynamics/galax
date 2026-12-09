@@ -6,6 +6,7 @@ The public API is `galax.potential.isochrone`.
 __all__ = [
     # class
     "IsochronePotential",
+    "IsochroneDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -35,6 +36,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     mass_from_dpotential,
     poisson_laplacian,
@@ -146,6 +148,37 @@ class IsochronePotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
         params = self.params(t)
         return density(params, r)  # type: ignore[no-any-return]
+
+
+@final
+class IsochroneDensity(AbstractSingleDensity):
+    """The Isochrone density, with the parameters of `IsochronePotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.IsochronePotential`.
+    """
+
+    m_tot: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass", doc="Total mass of the density."
+    )
+
+    r_s: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="length",
+        doc=r"""Scale radius of the density.
+
+    The value of :math:`r_s` defines the transition between the inner, more
+    harmonic oscillator-like behavior of the density, and the outer, :math:`1
+    / r` Keplerian falloff.
+    """,
+    )
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

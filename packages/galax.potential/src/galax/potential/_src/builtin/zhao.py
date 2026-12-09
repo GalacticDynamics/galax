@@ -24,6 +24,7 @@ normalisation uses `spexial.incomplete_beta` directly and is accurate.
 __all__ = [
     # class
     "ZhaoPotential",
+    "ZhaoDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -50,6 +51,7 @@ from xmmutablemap import ImmutableMap
 import galax.potential.custom_types as gt
 from galax.potential._src.base import default_constants
 from galax.potential._src.base_single import AbstractSinglePotential
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import spherical_gradient
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
@@ -282,6 +284,46 @@ class ZhaoPotential(AbstractSinglePotential):
             units=units,
             constants=constants,
         )
+
+
+@final
+class ZhaoDensity(AbstractSingleDensity):
+    """The Zhao density, with the parameters of `ZhaoPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.ZhaoPotential`.
+    """
+
+    m: AbstractParameter = ParameterField(
+        dimensions="mass",
+        doc=(
+            "Scale mass parameter. This is equivalent to the mass enclosed within the "
+            "scale radius. When beta > 3, the model has finite mass, but when beta <= 3"
+            " the total mass is infinite."
+        ),
+    )  # type: ignore[assignment]
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale radius.")  # type: ignore[assignment]
+
+    alpha: AbstractParameter = ParameterField(
+        dimensions="dimensionless", doc="Transition width (alpha > 0)."
+    )  # type: ignore[assignment]
+
+    beta: AbstractParameter = ParameterField(
+        dimensions="dimensionless", doc="Outer slope (finite mass when beta > 3)."
+    )  # type: ignore[assignment]
+
+    gamma: AbstractParameter = ParameterField(
+        dimensions="dimensionless", doc="Inner slope (0 <= gamma < 3)."
+    )  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

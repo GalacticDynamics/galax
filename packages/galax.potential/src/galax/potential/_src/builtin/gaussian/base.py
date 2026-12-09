@@ -6,6 +6,7 @@ The public API is `galax.potential.gaussian`.
 __all__ = [
     # class
     "GaussianPotential",
+    "GaussianDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -40,6 +41,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -191,6 +193,31 @@ class GaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
         params = self.params(t)
         return mass_enclosed(params, r)  # type: ignore[no-any-return]
+
+
+@final
+class GaussianDensity(AbstractSingleDensity):
+    """The Gaussian density, with the parameters of `GaussianPotential`.
+
+    The profile and the references are in the docstring of
+    :class:`~galax.potential.GaussianPotential`.
+    """
+
+    m_tot: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass", doc="Total mass of the density."
+    )
+
+    r_s: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="length", doc="Scale radius of the density."
+    )
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # =============================================================

@@ -110,7 +110,7 @@ def test_evaluate_orbit_integrator_keyword_t_warns_at_the_caller() -> None:
     assert rec[0].filename == __file__
 
 
-def test_default_solver_is_the_old_integrator_default() -> None:
+def test_default_solver_has_the_documented_values() -> None:
     """The documented defaults: Dopri8, rtol=atol=1e-7 and 2**16 steps."""
     solver = _integrator().dynamics_solver
     assert isinstance(solver.solver, dfx.Dopri8)
@@ -127,7 +127,11 @@ def test_default_solver_is_the_old_integrator_default() -> None:
     assert jnp.array_equal(default.q.x, explicit.q.x)
 
 
-@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+@pytest.mark.filterwarnings(
+    "ignore:`Integrator` is deprecated:DeprecationWarning",
+    "ignore:`evaluate_orbit.*integrator=.*` is deprecated:DeprecationWarning",
+    "ignore:`InterpolatedPhaseSpaceCoordinate` is deprecated:DeprecationWarning",
+)
 def test_dense_integrator_without_max_steps_in_diffeq_kw() -> None:
     """A ``diffeq_kw`` with no ``max_steps`` key can still integrate densely."""
     integ = goi.Integrator(

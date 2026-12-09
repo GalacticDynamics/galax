@@ -135,9 +135,13 @@ def test_length_one_time_drops_the_time_axis() -> None:
     assert orbit.t.shape == ()
 
 
-def test_orbit_has_the_frame_of_w0() -> None:
-    """The orbit's frame is the frame of `w0`, as for `compute_orbit`."""
+def test_tuple_of_arrays_w0() -> None:
+    """A ``(q, p)`` tuple of arrays in the potential's units is a position at t[0]."""
     pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
-    w0 = gc.PhaseSpacePosition(q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"))
-    orbit = go.integrate.evaluate_orbit(pot, w0, u.Q([0.0, 100.0], "Myr"))
-    assert orbit.frame == w0.frame
+    ts = u.Q([0.0, 100.0], "Myr")
+    q = u.Q([8.0, 0, 0], "kpc").ustrip("kpc")
+    p = u.Q([0.0, 220, 0], "km/s").ustrip(pot.units["speed"])
+    from_tuple = go.integrate.evaluate_orbit(pot, (q, p), ts)
+    w0 = gc.PhaseSpacePosition(q=u.Q(q, "kpc"), p=u.Q(p, pot.units["speed"]))
+    from_psp = go.integrate.evaluate_orbit(pot, w0, ts)
+    assert jnp.array_equal(from_tuple.q.x, from_psp.q.x)

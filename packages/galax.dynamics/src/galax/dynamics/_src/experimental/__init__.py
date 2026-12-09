@@ -18,8 +18,7 @@ from .simulator import (
 from .stream import *
 
 # `gd.experimental.integrate` is the module `galax.orbits._src.experimental.integrate`,
-# kept for compatibility (#1047): a cross-distribution `_src` import. The legacy
-# `MockStreamGenerator` also imports `galax.orbits._src.solver.DEFAULT_SOLVER`.
+# kept for compatibility (#1047): a cross-distribution `_src` import.
 from galax.orbits._src.experimental import integrate as integrate
 from galax.orbits.experimental import (
     SymplecticSolverT as SymplecticSolverT,

@@ -26,6 +26,8 @@ from galax.dynamics._src.mockstream.arm import MockStreamArm
 from galax.dynamics._src.mockstream.core import MockStream
 from galax.dynamics._src.orbit import HamiltonianField, Orbit
 from galax.orbits import AbstractOrbitField, OrbitSolver
+
+# Cross-distribution `_src` import, like `gd.experimental.integrate`.
 from galax.orbits._src.solver import DEFAULT_SOLVER
 from galax.orbits.integrate import Integrator, evaluate_orbit
 from galax.potential import AbstractPotential
@@ -145,10 +147,11 @@ class MockStreamGenerator(eqx.Module):
     """Solver for the stream."""
 
     dt0: float | None = eqx.field(default=None, static=True)
-    """Step size, in the potential's time unit, for fixed-step solvers.
+    """Step size, in the potential's time unit, passed to every `OrbitSolver`.
 
-    Only used with an `~galax.dynamics.OrbitSolver`. An `Integrator` has its own
-    ``diffeq_kw``.
+    It is the step size of a fixed-step solver and the initial step of an
+    adaptive one. The progenitor and stream solvers share this one value. An
+    `Integrator` ignores it and uses its own ``diffeq_kw``.
     """
 
     @property

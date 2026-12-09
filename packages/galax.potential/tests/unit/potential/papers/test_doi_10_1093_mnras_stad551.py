@@ -171,6 +171,18 @@ def test_koposov_no_torque_about_axis() -> None:
     assert jnp.all(jnp.abs(torque) < 1e-12 * scale)
 
 
+@pytest.mark.parametrize("scale", [1e-200, 1e200])
+def test_koposov_axis_gradient_of_any_magnitude(scale: float) -> None:
+    """The gradient with respect to ``axis`` is finite and falls as 1 / |axis|."""
+
+    def phi(a: jax.Array) -> jax.Array:
+        return _koposov(axis=a).potential(X[1], 0)
+
+    got = jax.grad(phi)(scale * AXIS) * scale
+    assert jnp.all(jnp.isfinite(got))
+    assert jnp.allclose(got, jax.grad(phi)(AXIS), rtol=1e-8, atol=0)
+
+
 @pytest.mark.parametrize(
     ("axis", "exc", "match"),
     [

@@ -5,6 +5,7 @@ __all__ = ["doi_10_1093_mnras_stad551"]
 from typing import Any
 
 import equinox as eqx
+import jax
 
 import coordinax.ops as cxo
 import quaxed.numpy as jnp
@@ -105,7 +106,9 @@ def doi_10_1093_mnras_stad551(
         ~(jnp.isfinite(scale) & (scale > 0)),
         "axis must be finite and nonzero (a subnormal float counts as zero)",
     )
-    n = n / scale
+    # The direction does not depend on the scale, so its derivative is zero; leaving
+    # it out keeps the gradient finite where 1 / scale**2 would over- or underflow.
+    n = n / jax.lax.stop_gradient(scale)
 
     c = 15.0
     halo = flattened_gnfw_halo(

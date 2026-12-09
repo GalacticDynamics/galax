@@ -8,6 +8,10 @@ See the public API in `galax.potential`.
 # The `# type: ignore`s: the star imports also carry each module's function set,
 # and `mass_enclosed` is a `jax.jit` function in some and a kernel-factory
 # result in others. Nothing reads these names from here (see `galax.potential.<name>`).
+from .bars import (
+    cylindrically_cut_bar as cylindrically_cut_bar,
+    x_shaped_bar as x_shaped_bar,
+)
 from .burkert import *
 from .flattened_gnfw import flattened_gnfw_halo as flattened_gnfw_halo
 from .gaussian import *

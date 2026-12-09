@@ -1,0 +1,143 @@
+"""Tests for `x_shaped_bar` and `cylindrically_cut_bar`."""
+
+from typing import Any
+
+import jax
+import numpy as np
+import pytest
+
+import quaxed.numpy as jnp
+import unxt as u
+
+import galax.potential as gp
+from galax.potential._src.builtin.bars import (
+    _cut_bar_log_density,
+    _x_shaped_log_density,
+)
+
+G = 4.498502151469554e-12  # kpc^3 / (Msun Myr^2)
+T = u.Q(0.0, "Gyr")
+
+KPC = "kpc"
+# Two small bars, in kpc and Msun / kpc3.
+X_SHAPED = {
+    "rho0": 1e9,
+    "x0": 0.5,
+    "y0": 0.4,
+    "z0": 0.25,
+    "c_par": 2.0,
+    "c_perp": 2.0,
+    "m_sech": 1.0,
+    "r_cut": 4.0,
+    "alpha": 0.5,
+    "c": 1.3,
+    "n": 2.0,
+    "x_c": 0.75,
+    "y_c": 0.5,
+}
+CUT = {
+    "rho0": 1e9,
+    "x0": 2.0,
+    "y0": 0.5,
+    "z0": 0.3,
+    "c_perp": 2.0,
+    "n": 2.0,
+    "r_out": 4.0,
+    "n_out": 8.0,
+    "r_in": 0.5,
+    "n_in": 2.0,
+}
+LENGTHS = {"x0", "y0", "z0", "r_cut", "x_c", "y_c", "r_out", "r_in"}
+
+
+def _q(p: dict[str, float]) -> dict[str, Any]:
+    """Attach units to a parameter dict."""
+    unit = {"rho0": "Msun/kpc3"} | dict.fromkeys(LENGTHS, KPC)
+    return {k: u.Q(v, unit[k]) if k in unit else v for k, v in p.items()}
+
+
+# Moderate resolution: enough for the checks below, quick to build.
+RES = {"l_max": 8, "n_r": 64, "n_theta": 48, "n_phi": 48, "units": "galactic"}
+
+BARS = [
+    pytest.param(gp.x_shaped_bar, X_SHAPED, _x_shaped_log_density, id="x_shaped"),
+    pytest.param(gp.cylindrically_cut_bar, CUT, _cut_bar_log_density, id="cut"),
+]
+
+
+def _mass(log_density: Any, p: dict[str, float]) -> float:
+    """Return the mass by the midpoint rule, 0.05 kpc cells."""
+    h = 0.05
+    g = np.arange(h / 2, 10, h)
+    x, y = np.meshgrid(g, g, indexing="ij")
+    f = jax.jit(lambda xyz: jnp.exp(log_density(p, xyz, None)))
+    total = 0.0
+    for z in np.arange(h / 2, 4, h):
+        total += 8 * h**3 * float(f(jnp.stack([x, y, jnp.full_like(x, z)], -1)).sum())
+    return total
+
+
+@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
+def test_density_symmetry(f: Any, p: dict[str, float], log_density: Any) -> None:
+    del f
+    xyz = jax.random.normal(jax.random.key(0), (64, 3)) * jnp.asarray([3.0, 2.0, 0.5])
+    rho = log_density(p, xyz, None)
+    for flip in ([-1, 1, 1], [1, -1, 1], [1, 1, -1]):
+        assert jnp.array_equal(log_density(p, xyz * jnp.asarray(flip), None), rho)
+
+
+@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
+def test_total_mass(f: Any, p: dict[str, float], log_density: Any) -> None:
+    """The monopole far away carries the bar's mass, which is also the integral."""
+    bar = f(**_q(p), **RES)
+    r = 1e3
+    phi = bar.potential(u.Q([r, 0.0, 0.0], KPC), T).ustrip("kpc2/Myr2")
+    assert jnp.isclose(-phi * r / G, _mass(log_density, p), rtol=2e-3)
+
+
+@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
+def test_poisson(f: Any, p: dict[str, float], log_density: Any) -> None:
+    """The Laplacian of the potential is 4 pi G rho, inside the bar.
+
+    The bars are thin, so at ``l_max = 8`` the series rings and the bound is
+    loose.
+    """
+    bar = f(**_q(p), **RES)
+    q = jnp.asarray([[0.3, 0.2, 0.1], [1.0, 0.3, 0.2], [0.6, 0.5, 0.3]])
+    lap = bar.laplacian(u.Q(q, KPC), T).ustrip("1/Myr2")
+    rho = jnp.exp(log_density(p, q, None))
+    assert jnp.allclose(lap, 4 * jnp.pi * G * rho, rtol=1e-1)
+
+
+@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
+def test_units(f: Any, p: dict[str, float], log_density: Any) -> None:
+    """The same bar in pc and Msun / pc3 is the same potential."""
+    del log_density
+    q = {k: (v.uconvert("pc") if k in LENGTHS else v) for k, v in _q(p).items()}
+    q["rho0"] = q["rho0"].uconvert("Msun/pc3")
+    a = f(**_q(p), **RES)
+    b = f(**q, **RES)
+    x = u.Q([[2.0, 0.5, 0.3]], KPC)
+    assert jnp.allclose(
+        a.potential(x, T).ustrip("kpc2/Myr2"),
+        b.potential(x, T).ustrip("kpc2/Myr2"),
+        rtol=1e-10,
+        atol=0,
+    )
+
+
+@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
+def test_jit_and_grad(f: Any, p: dict[str, float], log_density: Any) -> None:
+    """``rho0`` can be a traced argument, and the potential is linear in it."""
+    del log_density
+    xyz = jnp.asarray([2.0, 0.5, 0.3])
+    res = RES | {"l_max": 4, "n_r": 32, "n_theta": 24, "n_phi": 24}
+    kw = _q({k: v for k, v in p.items() if k != "rho0"})
+
+    @jax.jit
+    def phi(rho0: jax.Array) -> jax.Array:
+        pot = f(rho0=u.Q(rho0, "Msun/kpc3"), **kw, **res)
+        return pot.potential(u.Q(xyz, KPC), T).ustrip("kpc2/Myr2")
+
+    rho0 = p["rho0"]
+    assert jnp.isclose(jax.grad(phi)(rho0), phi(rho0) / rho0, rtol=1e-8, atol=0)

@@ -86,10 +86,10 @@ objects can be re-represented in any equivalent units, so, for example, we could
 display the energy or acceleration in other units:
 
 ```pycon
->>> mw.potential(xyz, t=0).uconvert("kpc2/Myr2")
-Q(-0.16440296, 'kpc2 / Myr2')
->>> mw.acceleration(xyz, t=0)
-Q([ 0.00702262, -0. , -0. ], 'kpc / Myr2')
+>>> mw.potential(xyz, t=0).uconvert("km2/s2")
+Q(-157181.98979398, 'km2 / s2')
+>>> mw.acceleration(xyz, t=0).uconvert("km/(s Myr)")
+Q([ 6.86666358, -0. , -0. ], 'km / (Myr s)')
 ```
 
 Now that we have a potential model, if we want to compute an orbit, we need to
@@ -215,7 +215,6 @@ the [tutorials](index.md) or by perusing the [reference](../reference/index.md).
 Some other commonly-used functionality includes:
 
 - Generating simulated "mock" stellar stream models
-- Stellar stream and great circle coordinate systems
 - Transformations to action-angle coordinates
 - [Nonlinear dynamics and chaos indicators](../how-to/variational-equations.md)
 

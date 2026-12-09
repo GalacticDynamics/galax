@@ -153,11 +153,12 @@ Three things to get right when comparing against agama:
   $G \approx 4.3 \times 10^{-6}$. Omit `setUnits` entirely for N-body units with
   $G = 1$. Getting this wrong scales every potential by ~2e5, which looks like a
   catastrophic disagreement rather than a units bug.
-- **Precision.** `galax` defaults to float32 while agama is float64, so a
-  comparison that does not enable x64 measures the dtype, not the algorithm. For
-  shallow cusps the float32 floor is ~1e-7, which is one ulp. Likewise
-  `agama.orbit` stores trajectories as float32 unless given `dtype="float64"`,
-  which caps an orbit comparison at ~5e-8.
+- **Precision.** `galax` follows the
+  [precision of its inputs](../explanation/precision.md) while agama is float64,
+  so a comparison that does not enable x64 measures the dtype, not the
+  algorithm. For shallow cusps the float32 floor is ~1e-7, which is one ulp.
+  Likewise `agama.orbit` stores trajectories as float32 unless given
+  `dtype="float64"`, which caps an orbit comparison at ~5e-8.
 - **G.** agama's gravitational constant exceeds astropy's (CODATA 2018) by
   1.49e-10 relative, so closed forms agree to ~1.5e-10, not to machine
   precision. A constant 1.49e-10 offset is this, not a formula difference. Over

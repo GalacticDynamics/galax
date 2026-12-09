@@ -1,4 +1,4 @@
-__all__ = ["AbstractPotential", "eval_params"]
+__all__ = ["AbstractDensity", "AbstractPotential", "eval_params"]
 
 import abc
 import functools as ft
@@ -21,11 +21,11 @@ import unxt as u
 from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
+import galax.fields as gf
 import galax.potential.custom_types as gt
 from . import api
 from .io import AbstractInteroperableLibrary, GalaxLibrary, convert_potential
 from .plot import PlotPotentialDescriptor
-from .symmetry import Symmetry
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.attr import ParamObjsAttribute
 from galax.potential._src.params.field import ParameterField
@@ -89,65 +89,49 @@ DimT = u.dimension("time")
 ##############################################################################
 
 
-class AbstractPotential(eqx.Module, metaclass=ModuleMeta):
-    """Abstract Potential Class."""
+def _rebuild_param_objs(cls: type, /) -> None:
+    """Rebuild ``cls.param_objs`` around the class's `ParameterField` s."""
+    paramattr = replace(
+        all_vars(cls)["param_objs"],
+        param_objs=MappingProxyType(all_parameters(cls)),
+    )
+    paramattr.__set_name__(cls, "param_objs")
+    type(cls).__setattr__(cls, "param_objs", paramattr)
+
+
+class AbstractPotential(gf.AbstractScalarField, metaclass=ModuleMeta):
+    """Abstract Potential Class.
+
+    The symmetry a potential asserts about itself is `Symmetry.NONE` unless a
+    subclass declares more (see `galax.fields.AbstractScalarField`).
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> pot = gp.MiyamotoNagaiPotential(m_tot=u.Q(1e12, "Msun"),
+    ...     a=u.Q(5, "kpc"), b=u.Q(1, "kpc"), units="galactic")
+    >>> pot.symmetry
+    <Symmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
+
+    >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"),
+    ...                             r_s=u.Q(5, "kpc"), units="galactic")
+    >>> pot.symmetry
+    <Symmetry.SPHERICAL: 'spherical'>
+
+    """
 
     plot: ClassVar = PlotPotentialDescriptor()
 
     _: KW_ONLY
-    units: eqx.AbstractVar[u.AbstractUnitSystem]
-    """The unit system of the potential."""
-
     constants: eqx.AbstractVar[ImmutableMap[str, u.AbstractQuantity]]
     """The constants used by the potential."""
 
-    @property
-    def symmetry(self) -> Symmetry:
-        """The symmetry this potential asserts about itself.
-
-        Defaults to `Symmetry.NONE` -- no symmetry asserted. Subclasses
-        override this to declare more, which lets callers pass inputs that are
-        only well defined under that symmetry (e.g. a
-        `coordinax.vecs.RadialPos`). A class attribute may be written as a
-        plain string or `None`; it is converted to a `Symmetry` when the class
-        is defined, so a misspelling fails there.
-
-        Examples
-        --------
-        >>> import unxt as u
-        >>> import galax.potential as gp
-
-        >>> pot = gp.MiyamotoNagaiPotential(m_tot=u.Q(1e12, "Msun"),
-        ...     a=u.Q(5, "kpc"), b=u.Q(1, "kpc"), units="galactic")
-        >>> pot.symmetry
-        <Symmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
-
-        >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"),
-        ...                             r_s=u.Q(5, "kpc"), units="galactic")
-        >>> pot.symmetry
-        <Symmetry.SPHERICAL: 'spherical'>
-
-        """
-        return Symmetry.NONE
-
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Initialize the subclass."""
-        # Rebuild the ``param_objs`` descriptor around this class's ParameterFields
-        paramattr = replace(
-            all_vars(cls)["param_objs"],
-            param_objs=MappingProxyType(all_parameters(cls)),
-        )
-        paramattr.__set_name__(cls, "param_objs")
-        type(cls).__setattr__(cls, "param_objs", paramattr)
-
-        # A class-level ``symmetry`` written as a string (or the `None` alias)
-        # becomes a `Symmetry`, so a typo fails here rather than quietly
-        # comparing unequal later. Properties (here, composites, wrappers) and
-        # dataclass fields (`MultipoleProfilePotential`'s, with its own
-        # converter) are not strings and are left alone.
-        symmetry = cls.__dict__.get("symmetry", ...)
-        if symmetry is None or isinstance(symmetry, str):
-            type(cls).__setattr__(cls, "symmetry", Symmetry(symmetry))  # type: ignore[arg-type]
+        super().__init_subclass__(**kwargs)
+        _rebuild_param_objs(cls)
 
     ###########################################################################
     # Parsing
@@ -463,6 +447,85 @@ class AbstractPotential(eqx.Module, metaclass=ModuleMeta):
 ##############################################################################
 
 
+class AbstractDensity(gf.AbstractScalarField, metaclass=ModuleMeta):
+    """Abstract base class for mass densities.
+
+    A density is a scalar field with a unit system and parameters, like a
+    potential, but it has no potential, no gradient and no constants. Neither a
+    density nor a potential subclasses the other.
+
+    Subclasses implement `_density`. The public `density` method accepts the
+    same inputs as `galax.potential.AbstractPotential.density`.
+
+    Examples
+    --------
+    `galax.potential.DensityOf` is the density of any potential:
+
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"),
+    ...                             r_s=u.Q(5, "kpc"), units="galactic")
+    >>> rho = gp.DensityOf(pot)
+    >>> rho.density(u.Q([1.0, 2.0, 3.0], "kpc"), u.Q(0, "Gyr"))
+    Q(..., 'solMass / kpc3')
+
+    """
+
+    param_objs: ClassVar = ParamObjsAttribute(MappingProxyType({}))
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Initialize the subclass."""
+        super().__init_subclass__(**kwargs)
+        _rebuild_param_objs(cls)
+
+    def params(self, t: Any, /, *, ustrip: bool = True) -> dict[str, Any]:
+        """Evaluate the parameters at time ``t``.
+
+        See `galax.potential.params.eval_params`.
+        """
+        return eval_params(self, t, ustrip=ustrip)
+
+    @abc.abstractmethod
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        """Compute the density at the given position(s).
+
+        This method MUST be implemented by subclasses.
+
+        Parameters
+        ----------
+        xyz : Array[float, (*batch, 3)]
+            The Cartesian position(s), as a bare array in the unit system of
+            the density.
+        t : Array[float, (*batch,)]
+            The time(s), as a bare array in the unit system of the density.
+
+        Returns
+        -------
+        rho : Array[float, (*batch,)]
+            The density in the unit system of the density.
+        """
+        raise NotImplementedError
+
+    def density(self, *args: Any, **kwargs: Any) -> gt.BBtFloatSz0 | gt.BBtFloatQuSz0:
+        """Compute the density at the given position(s).
+
+        See :func:`~galax.potential.density` for details.
+        """
+        return api.density(self, *args, **kwargs)
+
+    @ft.partial(jax.jit)
+    def __call__(self, *args: Any) -> Any:
+        """Compute the density at the given position(s).
+
+        See :func:`~galax.potential.density` for details.
+        """
+        return self.density(*args)
+
+
+##############################################################################
+
+
 @dispatch
 def convert_potential(
     _: type[GalaxLibrary], from_: AbstractPotential, /
@@ -525,14 +588,14 @@ def from_(
 
 @dispatch
 def eval_params(
-    pot: AbstractPotential, t: Any, /, *, ustrip: bool = True
+    pot: AbstractPotential | AbstractDensity, t: Any, /, *, ustrip: bool = True
 ) -> dict[str, Any]:
-    """Evaluate the parameters of a potential at time ``t``.
+    """Evaluate the parameters of a potential or density at time ``t``.
 
     Parameters
     ----------
-    pot : `galax.potential.AbstractPotential`
-        The potential.
+    pot : `galax.potential.AbstractPotential` | `galax.potential.AbstractDensity`
+        The potential or density.
     t : Any
         The time(s), anything `unxt.Quantity.from_` accepts as a time. A bare
         number is taken to be in the potential's time unit.
@@ -546,7 +609,8 @@ def eval_params(
     dict[str, Any]
         One entry per `galax.potential.params.ParameterField` of the
         potential, plus ``"G"`` from the potential's constants when it has
-        one. For a composite potential, a dict of these for each component.
+        one (a density has no constants). For a composite potential, a dict of
+        these for each component.
         A wrapper potential (e.g. a translated or flattened one) reports only
         its own parameters; use ``pot.base_potential.params(t)`` for the
         wrapped potential's.
@@ -572,8 +636,10 @@ def eval_params(
         )
         for name, field in type(pot).param_objs.items()
     }
-    # `constants` need not hold G: not every potential uses it.
-    if "G" in pot.constants:
-        G = pot.constants["G"]
+    # `constants` need not hold G: not every potential uses it, and a density has
+    # no constants.
+    constants = getattr(pot, "constants", {})
+    if "G" in constants:
+        G = constants["G"]
         out["G"] = G.value if ustrip else G
     return out

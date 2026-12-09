@@ -17,7 +17,7 @@ import unxt as u
 import galax.coordinates as gc
 import galax.potential.custom_types as gt
 from . import api
-from .base import AbstractPotential
+from .base import AbstractDensity, AbstractPotential
 from .utils import parse_pot_to_xyz_t
 from galax.coordinates.utils import batched_shape
 from galax.potential._src.shape import expand_arr_dims, expand_batch_dims
@@ -226,7 +226,10 @@ def laplacian(
 @dispatch  # special-case Array input to not return Quantity
 @ft.partial(jax.jit, inline=True)
 def density(
-    pot: AbstractPotential, xyz: gt.XYZArrayLike, t: gt.BBtLikeSz0 | None, /
+    obj: AbstractDensity | AbstractPotential,
+    xyz: gt.XYZArrayLike,
+    t: gt.BBtLikeSz0 | None,
+    /,
 ) -> gt.BBtSz0:
     """Compute the density at the given position(s).
 
@@ -234,17 +237,21 @@ def density(
     be in the unit system of the potential.
 
     """
-    xyz, t = parse_pot_to_xyz_t(pot, xyz, t)
-    return pot._density(xyz, t)  # noqa: SLF001
+    xyz, t = parse_pot_to_xyz_t(obj, xyz, t)
+    return obj._density(xyz, t)  # noqa: SLF001
 
 
 # TODO: consider "*#batch 1" for t
 @dispatch  # special-case Array input to not return Quantity
 @ft.partial(jax.jit, inline=True)
 def density(
-    pot: AbstractPotential, xyz: gt.XYZArrayLike, /, *, t: gt.BBtLikeSz0 | None = None
+    obj: AbstractDensity | AbstractPotential,
+    xyz: gt.XYZArrayLike,
+    /,
+    *,
+    t: gt.BBtLikeSz0 | None = None,
 ) -> gt.BBtSz0:
-    return api.density(pot, xyz, t)
+    return api.density(obj, xyz, t)
 
 
 # ---------------------------
@@ -252,22 +259,22 @@ def density(
 
 @dispatch
 def density(
-    pot: AbstractPotential, tq: Any, /, *, t: Any = None
+    obj: AbstractDensity | AbstractPotential, tq: Any, /, *, t: Any = None
 ) -> Real[u.Quantity["mass density"], "*#batch"]:
     """Compute from a q + t object."""
-    xyz, t = parse_pot_to_xyz_t(pot, tq, t, ustrip=pot.units)
-    rho = pot._density(xyz, t)  # noqa: SLF001
-    return u.Q(rho, pot.units["mass density"])
+    xyz, t = parse_pot_to_xyz_t(obj, tq, t, ustrip=obj.units)
+    rho = obj._density(xyz, t)  # noqa: SLF001
+    return u.Q(rho, obj.units["mass density"])
 
 
 @dispatch
 def density(
-    pot: AbstractPotential, q: Any, t: Any, /
+    obj: AbstractDensity | AbstractPotential, q: Any, t: Any, /
 ) -> Real[u.Quantity["mass density"], "*#batch"]:
     """Compute the density at the given position(s)."""
-    xyz, t = parse_pot_to_xyz_t(pot, q, t, ustrip=pot.units)
-    rho = pot._density(xyz, t)  # noqa: SLF001
-    return u.Q(rho, pot.units["mass density"])
+    xyz, t = parse_pot_to_xyz_t(obj, q, t, ustrip=obj.units)
+    rho = obj._density(xyz, t)  # noqa: SLF001
+    return u.Q(rho, obj.units["mass density"])
 
 
 # =============================================================================

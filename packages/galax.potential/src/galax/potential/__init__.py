@@ -58,9 +58,12 @@ __all__ = [
     "vogelsberger08triaxialnfw",
     "zhao",
     # ABCs
+    "AbstractDensity",
     "AbstractPotential",
     "AbstractSinglePotential",
     "AbstractCompositePotential",
+    # density
+    "DensityOf",
     # symmetry
     "Symmetry",
     # composite
@@ -191,7 +194,7 @@ from ._src.api import (
     tidal_tensor,
     total_energy,
 )
-from ._src.base import AbstractPotential
+from ._src.base import AbstractDensity, AbstractPotential
 from ._src.base_multi import (
     AbstractCompositePotential,
     AbstractPreCompositedPotential,
@@ -247,6 +250,7 @@ from ._src.builtin import (
     gNFWPotential,
 )
 from ._src.composite import CompositePotential
+from ._src.density import DensityOf
 from ._src.symmetry import Symmetry
 from ._src.xfm import (
     AbstractTransformedPotential,

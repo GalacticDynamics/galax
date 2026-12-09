@@ -30,7 +30,7 @@ import galax.potential.custom_types as gt
 from .symmetry import Symmetry
 
 if TYPE_CHECKING:
-    from .base import AbstractPotential
+    from .base import AbstractDensity, AbstractPotential
 
 OptUSys: TypeAlias = u.AbstractUnitSystem | None
 
@@ -1023,13 +1023,13 @@ def parse_to_xyz_t(
 
 
 def parse_pot_to_xyz_t(
-    pot: "AbstractPotential", q: Any, /, *args: Any, **kwargs: Any
+    pot: "AbstractPotential | AbstractDensity", q: Any, /, *args: Any, **kwargs: Any
 ) -> tuple[Any, Any]:
-    """`parse_to_xyz_t`, with the potential supplying the parsing context.
+    """`parse_to_xyz_t`, with a potential or density supplying the parsing context.
 
-    Most inputs mean the same thing for every potential and are passed
-    straight through. A `coordinax.vecs.RadialPos` is the exception: a radius
-    only determines a position if the potential is spherically symmetric, so
+    Most inputs mean the same thing for every potential and density and are
+    passed straight through. A `coordinax.vecs.RadialPos` is the exception: a
+    radius only determines a position if the field is spherically symmetric, so
     it is resolved here, where `AbstractPotential.symmetry` is known.
 
     Examples
@@ -1061,7 +1061,7 @@ def parse_pot_to_xyz_t(
 
     """
     if isinstance(q, cxv.RadialPos):
-        # `pot.symmetry` is a `Symmetry`: `AbstractPotential` converts a
+        # `pot.symmetry` is a `Symmetry`: `AbstractScalarField` converts a
         # class-level string when the class is defined.
         if pot.symmetry != Symmetry.SPHERICAL:
             msg = (

@@ -5,7 +5,7 @@ __all__ = ["AbstractScalarField"]
 import abc
 from dataclasses import KW_ONLY
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import equinox as eqx
 
@@ -68,6 +68,13 @@ class AbstractScalarField(eqx.Module):
     _: KW_ONLY
     units: eqx.AbstractVar[u.AbstractUnitSystem]
     """The unit system of the field."""
+
+    if TYPE_CHECKING:
+        # mypy would make `__init__(*, units)` from the declaration above, and
+        # subclasses with another metaclass (`galax.potential.dataclasses.
+        # ModuleMeta`, which mypy does not see as a dataclass transform) would
+        # inherit that constructor instead of their own.
+        def __init__(self, *args: Any, **kwargs: Any) -> None: ...
 
     @abc.abstractmethod
     def __call__(self, *args: Any, **kwargs: Any) -> Any:

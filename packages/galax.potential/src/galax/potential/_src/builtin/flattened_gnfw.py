@@ -52,11 +52,25 @@ def log_density(p: dict[str, Any], xyz: gt.BBtSz3, t: gt.BBtSz0, /) -> gt.BBtSz0
     """
     del t
     r2 = jnp.sum(xyz**2, axis=-1)
-    safe_r2 = jnp.where(r2 > 0, r2, 1.0)
+
+    # The axis ratio q(r) = (q_in + q_out (r / r_q)^2) / (1 + (r / r_q)^2) written
+    # as q_in + (q_out - q_in) r^2 / (r^2 + r_q^2): q_in at the centre, q_out far
+    # out, and the halfway value at r = r_q.
     q = p["q_in"] + (p["q_out"] - p["q_in"]) * r2 / (r2 + p["r_q"] ** 2)
+
+    # ln mu = ln r + 1/2 ln[1 + (q^-2 - 1) z^2 / r^2], which is
+    # ln sqrt(x^2 + y^2 + z^2 / q^2). The ratio z^2 / r^2 is 0/0 at the origin, so
+    # it is set to 0 there. Dividing by safe_r2 instead of r2 keeps the unused
+    # branch of the where finite, so the gradient does not pick up a NaN from it.
+    safe_r2 = jnp.where(r2 > 0, r2, 1.0)
     log_m = 0.5 * jnp.log(r2) + 0.5 * jnp.log1p(
         (q**-2 - 1) * jnp.where(r2 > 0, xyz[..., 2] ** 2 / safe_r2, 0.0)
     )
+
+    # Work with s = mu / r_s and rho_0 = m / (4 pi r_s^3), all in logs:
+    #   ln rho = ln rho_0 - gamma ln s - (beta - gamma) ln(1 + s) - (mu / r_cut)^2.
+    # Summing logs keeps the large dynamic range of the density finite and
+    # differentiable; logaddexp(0, ln s) is ln(1 + s).
     log_s = log_m - jnp.log(p["r_s"])
     log_rho0 = jnp.log(p["m"]) - jnp.log(4 * jnp.pi) - 3 * jnp.log(p["r_s"])
     out: gt.BBtSz0 = (
@@ -97,7 +111,13 @@ def flattened_gnfw_halo(
     halo, wrap it in a `TransformedPotential` with a rotation, as
     `galax.potential.papers.doi_10_1093_mnras_stad551` does.
 
-    There is no closed-form potential. The density is expanded with
+    There is no closed-form potential in elementary functions. For a constant
+    axis ratio the potential is a one-dimensional integral over a family of
+    similar spheroids (Chandrasekhar's formula for a stratified spheroid, in
+    Binney & Tremaine, *Galactic Dynamics*), and the integrand involves the
+    density integrated inward, which has no elementary form for this cutoff. A
+    radius-dependent axis ratio has no such formula, because the surfaces of
+    constant density are not similar spheroids. So the density is expanded with
     `MultipoleProfilePotential.from_density`, keeping even :math:`l` and
     :math:`m = 0` (``Symmetry.ZROTATION_ZREFLECTION``). The returned
     potential's ``density`` is the expansion's reconstructed density, which is

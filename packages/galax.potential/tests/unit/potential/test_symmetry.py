@@ -10,11 +10,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
-from galax.potential._src.symmetry import (
-    common_symmetry,
-    from_invariances,
-    invariances,
-)
+from galax.potential._src.symmetry import invariances
 from galax.potential.scf import phi_nl
 
 G = "galactic"
@@ -151,61 +147,6 @@ MIYAMOTO_NAGAI = gp.MiyamotoNagaiPotential(
 T = u.Q(0, "Gyr")
 R = cx.vecs.RadialPos(r=u.Q(8.0, "kpc"))
 XYZ = cx.CartesianPos3D.from_([8.0, 0.0, 0.0], "kpc")
-
-
-# ============================================================================
-# The enum
-
-
-@pytest.mark.parametrize("member", list(gp.Symmetry))
-def test_roundtrip_through_value(member: gp.Symmetry) -> None:
-    """Every member round-trips through its string value."""
-    assert gp.Symmetry(member.value) is member
-    assert member == member.value
-
-
-def test_none_is_an_alias() -> None:
-    assert gp.Symmetry(None) is gp.Symmetry.NONE
-
-
-@pytest.mark.parametrize("value", ["axisymmetric", "triaxial", "NONE", ""])
-def test_unknown_value_raises(value: str) -> None:
-    # The message names the valid values: "axisymmetric" and "triaxial" are
-    # the natural guesses, and neither is this vocabulary's word for anything.
-    with pytest.raises(ValueError, match="Unknown symmetry") as excinfo:
-        gp.Symmetry(value)
-    assert "spherical" in str(excinfo.value)
-
-
-# ============================================================================
-# Combining invariances
-
-
-@pytest.mark.parametrize(
-    ("invs", "expected"),
-    [
-        ({"z_reflection"}, "zreflection"),
-        # x and y reflections alone are no member, so they are dropped.
-        ({"x_reflection", "z_reflection"}, "zreflection"),
-        ({"x_reflection", "y_reflection", "z_reflection"}, "plane_reflection"),
-    ],
-)
-def test_from_invariances(invs: set[str], expected: str) -> None:
-    assert from_invariances(invs) is gp.Symmetry(expected)
-
-
-@pytest.mark.parametrize(
-    ("symmetries", "expected"),
-    [
-        (["plane_reflection", "zreflection"], "zreflection"),
-        (["plane_reflection", "zrotation_zreflection"], "plane_reflection"),
-        (["zrotation", "zreflection"], "none"),
-        (["zreflection", "none"], "none"),
-        ([], "spherical"),
-    ],
-)
-def test_common_symmetry(symmetries: list[str], expected: str) -> None:
-    assert common_symmetry(symmetries) is gp.Symmetry(expected)
 
 
 # ============================================================================

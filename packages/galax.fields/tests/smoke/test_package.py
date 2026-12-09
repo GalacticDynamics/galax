@@ -8,11 +8,16 @@ def test_all() -> None:
     """Test the `galax.fields` API."""
     assert set(gf.__all__) == {
         "AbstractField",
+        "AbstractScalarField",
         "AbstractSolver",
         "CustomField",
         "Leapfrog",
         "SolveState",
+        "Symmetry",
+        "common_symmetry",
+        "from_invariances",
         "integrate_field",
+        "invariances",
         "parse_time_specification",
     }
     for name in gf.__all__:

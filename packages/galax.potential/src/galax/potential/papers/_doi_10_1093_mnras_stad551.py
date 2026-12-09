@@ -46,12 +46,12 @@ def doi_10_1093_mnras_stad551(
 
         m = \frac{M_\mathrm{NFW}}
                  {\ln(1 + c_\mathrm{NFW}) - c_\mathrm{NFW} / (1 + c_\mathrm{NFW})}
-          = M_\mathrm{NFW} / 1.8351.
+          \approx M_\mathrm{NFW} / 1.8351.
 
     **Axis.** ``axis`` is their :math:`(x_\mathrm{NFW}, y_\mathrm{NFW},
     z_\mathrm{NFW})`, as Cartesian components rather than the :math:`(l, b)`
-    of their Table 2; it need not be normalized but it must have shape ``(3,)``
-    and a finite, nonzero norm (otherwise it raises, also under ``jax.jit``),
+    of their Table 2; it need not be normalized, but it must have shape ``(3,)``
+    and be finite and nonzero (otherwise it raises, also under ``jax.jit``),
     and ``axis`` and ``-axis`` give the same halo. The returned
     `galax.potential.TransformedPotential` moves the z-aligned halo by the
     smallest active rotation (Rodrigues' formula) that turns its :math:`z`-axis
@@ -91,6 +91,18 @@ def doi_10_1093_mnras_stad551(
     >>> halo.potential(u.Q([8.0, 0.0, 1.0], "kpc"), u.Q(0.0, "Gyr")).round(5)
     Q(-0.1026, 'kpc2 / Myr2')
     """
+    n = asfloat(axis)
+    if n.shape != (3,):  # a static check, so it also holds under jit
+        msg = f"axis must be a 3-vector, got shape {n.shape}"
+        raise ValueError(msg)
+    # Scale by the largest component first, so a direction of any magnitude has
+    # a norm that neither overflows nor underflows.
+    scale = jnp.max(jnp.abs(n))
+    n = eqx.error_if(
+        n, ~(jnp.isfinite(scale) & (scale > 0)), "axis must be finite and nonzero"
+    )
+    n = n / scale
+
     c = 15.0
     halo = flattened_gnfw_halo(
         m_nfw / (jnp.log(1 + c) - c / (1 + c)),
@@ -104,17 +116,7 @@ def doi_10_1093_mnras_stad551(
         units=units,
         constants=constants,
     )
-    n = asfloat(axis)
-    if n.shape != (3,):  # a static check, so it also holds under jit
-        msg = f"axis must be a 3-vector, got shape {n.shape}"
-        raise ValueError(msg)
-    norm = jnp.linalg.norm(n)
-    n = eqx.error_if(
-        n,
-        ~(jnp.isfinite(norm) & (norm > 0)),
-        "the norm of axis must be finite and nonzero",
-    )
-    n = n / norm
+    n = n / jnp.linalg.norm(n)
     n = jnp.where(n[2] < 0, -n, n)  # same halo; keeps away from the pole at -z
     k = jnp.array([[0.0, 0.0, n[0]], [0.0, 0.0, n[1]], [-n[0], -n[1], 0.0]])
     rot = jnp.eye(3) + k + k @ k / (1.0 + n[2])  # active, takes z to n

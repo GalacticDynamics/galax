@@ -181,3 +181,10 @@ def test_koposov_axis_must_be_a_3_vector(axis: Any) -> None:
         _koposov(axis=axis)
     with pytest.raises(ValueError, match="axis must be a 3-vector"):
         jax.jit(lambda a: _koposov(axis=a).potential(X, 0))(jnp.asarray(axis))
+
+
+@pytest.mark.parametrize("scale", [1e-200, 1e200])
+def test_koposov_axis_of_any_magnitude(scale: float) -> None:
+    """Only the direction of ``axis`` matters, however large or small it is."""
+    got = _koposov(axis=scale * AXIS).potential(X, 0)
+    assert jnp.allclose(got, _koposov(axis=AXIS).potential(X, 0), rtol=1e-12, atol=0)

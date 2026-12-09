@@ -61,7 +61,8 @@ def log_density(p: dict[str, Any], xyz: gt.BBtSz3, t: gt.BBtSz0, /) -> gt.BBtSz0
     # ln mu = ln r + 1/2 ln[1 + (q^-2 - 1) z^2 / r^2], which is
     # ln sqrt(x^2 + y^2 + z^2 / q^2). The ratio z^2 / r^2 is 0/0 at the origin, so
     # it is set to 0 there. Dividing by safe_r2 instead of r2 keeps the unused
-    # branch of the where finite, so the gradient does not pick up a NaN from it.
+    # branch of the where finite, so the gradient of this ratio has no NaN. The
+    # ln r term is -inf at the origin, which the expansion never samples.
     safe_r2 = jnp.where(r2 > 0, r2, 1.0)
     log_m = 0.5 * jnp.log(r2) + 0.5 * jnp.log1p(
         (q**-2 - 1) * jnp.where(r2 > 0, xyz[..., 2] ** 2 / safe_r2, 0.0)
@@ -115,7 +116,8 @@ def flattened_gnfw_halo(
     axis ratio the potential is a one-dimensional integral over a family of
     similar spheroids (Chandrasekhar's formula for a stratified spheroid, in
     Binney & Tremaine, *Galactic Dynamics*), and the integrand involves the
-    density integrated inward, which has no elementary form for this cutoff. A
+    density integrated from the centre out to each spheroid, which has no
+    elementary form for this cutoff. A
     radius-dependent axis ratio has no such formula, because the surfaces of
     constant density are not similar spheroids. So the density is expanded with
     `MultipoleProfilePotential.from_density`, keeping even :math:`l` and

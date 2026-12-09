@@ -40,15 +40,15 @@ def _flat(l_max: int, **kw: Any) -> gp.MultipoleProfilePotential:
     )
 
 
-def _true_density(x: jax.Array = X, **kw: Any) -> jax.Array:
-    """Return the closed-form density of `_flat` (or with ``kw``), in Msun / kpc3."""
+def _true_density() -> jax.Array:
+    """Return the closed-form density of `_flat` at ``X``, in Msun / kpc3."""
     p = FLAT | {
         "m": FLAT_M.ustrip("Msun"),
         "r_s": FLAT_RS.ustrip("kpc"),
         "r_q": 30.0,
         "r_cut": 500.0,
     }
-    return jnp.exp(log_density(p | kw, x, 0.0))
+    return jnp.exp(log_density(p, X, 0.0))
 
 
 # ==============================================================================

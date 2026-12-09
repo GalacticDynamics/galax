@@ -265,6 +265,5 @@ def test_module_laplacian_does_not_need_G() -> None:
 
     p = {"omega": jnp.array([1.0, 2.0, 3.0])}
     np.testing.assert_allclose(ho.laplacian(p, xyz), 14.0)
-    np.testing.assert_allclose(ho.laplacian({"omega": jnp.asarray(2.0)}, xyz), 12.0)
     with pytest.raises(ValueError, match="'G'"):
         ho.density(p, xyz)

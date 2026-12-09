@@ -26,9 +26,11 @@ Poisson and Cartesian sections, `poisson_laplacian`, `poisson_density`,
 keyword-only parameters of the source function, such as the
 ``integration_order`` of a quadrature, keyword-only, forward them to the source
 and make them static under `jax.jit`. The radial and spherical factories take
-none. The built spherical `gradient` and `hessian` take one point of shape
-``(3,)``, because the radial derivatives they use are `jax.grad` of a scalar;
-use `jax.vmap` for many points.
+none. The `gradient` and `hessian` built from a `jax.grad` radial derivative take
+one point of shape ``(3,)``, so use `jax.vmap` for many points. A module with a
+hand-written radial derivative, such as Zhao, the gnfw `gradient` and Null, also
+accepts a leading batch without runtime typechecking, which is not part of the
+contract.
 
 `spherical_gradient` and `spherical_hessian` are tested in float32 with SI-scale
 values when the parameters are traced arguments, for example when ``p`` is an

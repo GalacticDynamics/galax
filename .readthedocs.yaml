@@ -13,6 +13,8 @@ build:
     build:
       html:
         - python -m zensical build --strict
+        # A markdown-exec block that raises puts its traceback in the page.
+        - "! grep -rl '&lt;code block:' site/"
         - mkdir -p $READTHEDOCS_OUTPUT/html
         - cp -a site/. $READTHEDOCS_OUTPUT/html/
 

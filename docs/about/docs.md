@@ -25,6 +25,10 @@ Build the site into `site/`, failing on any warning, as CI does:
 uv run zensical build --strict
 ```
 
+`--strict` does not catch a figure block that raises: its traceback goes into
+the page. CI also fails when the built site contains one, with
+`! grep -rl '&lt;code block:' site/`.
+
 Or serve it at <http://localhost:8000>, rebuilding as you edit:
 
 ```bash

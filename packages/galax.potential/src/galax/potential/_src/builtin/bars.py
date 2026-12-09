@@ -30,12 +30,21 @@ def _log_sech(x: gt.Sz0, /) -> gt.Sz0:
     return out
 
 
+# Every parameter is dimensionless except these.
+_DIMENSION = {
+    "rho0": "mass density",
+    **dict.fromkeys(
+        ("x0", "y0", "z0", "r_cut", "x_c", "y_c", "r_out", "r_in"), "length"
+    ),
+}
+
+
 def _abs_pow(x: gt.Sz0, p: gt.Sz0, /) -> gt.Sz0:
     """``|x| ** p`` for ``p > 0``, with a finite gradient at ``x = 0``.
 
-    For ``p < 1`` the slope of the power is infinite at 0. The gradient with
-    respect to ``p`` and to the length ``x`` is divided by is then NaN at the
-    nodes of the quadrature that lie on an axis.
+    For ``p < 1`` the slope of the power is infinite at 0, so the gradient with
+    respect to ``p``, and to the length that ``x`` is divided by, is NaN at the
+    quadrature nodes that lie on an axis.
     """
     ax = jnp.abs(x)
     pos = ax > 0
@@ -96,7 +105,7 @@ def _cut_bar_log_density(
     a = (_abs_pow(x / p["x0"], p["c_perp"]) + _abs_pow(y / p["y0"], p["c_perp"])) ** (
         1 / p["c_perp"]
     )
-    # At R = 0 the second cut is at its cap, so the density is 0.
+    # At R = 0 the cut is at its cap, so the density is 0.
     cut = _cut(R / p["r_out"], p["n_out"]) + _cut(p["r_in"] / R, p["n_in"])
     out: gt.BBtSz0 = jnp.log(p["rho0"]) - a ** p["n"] - cut + 2 * _log_sech(z / p["z0"])
     return out
@@ -104,7 +113,7 @@ def _cut_bar_log_density(
 
 def _expand(
     log_density: Callable[..., Any],
-    values: dict[str, tuple[str, Any]],
+    values: dict[str, Any],
     *,
     r_min: Any,
     r_max: Any,
@@ -115,9 +124,12 @@ def _expand(
     units: Any,
     constants: Any,
 ) -> MultipoleProfilePotential:
-    """Strip ``values`` (``name: (dimension, value)``) and expand the density."""
+    """Strip ``values`` (``name: value``) and expand the density."""
     usys = u.unitsystem(units)
-    p = {k: ustrip_float(usys, dim, v) for k, (dim, v) in values.items()}
+    p = {
+        k: ustrip_float(usys, _DIMENSION.get(k, "dimensionless"), v)
+        for k, v in values.items()
+    }
     out: MultipoleProfilePotential = MultipoleProfilePotential.from_density(
         log_rho=ft.partial(log_density, p),
         r_min=ustrip_float(usys, "length", r_min),
@@ -221,8 +233,7 @@ def x_shaped_bar(
         monopole.
     r_min, r_max : Quantity['length'], optional
         Radial range of the expansion (default 0.01 to 100 kpc). Beyond
-        ``r_max`` each mode continues as a power law, which is exact if the
-        bar has no mass out there.
+        ``r_max`` each mode continues as a power law.
     units : AbstractUnitSystem
         Unit system.
     constants : Mapping, optional
@@ -230,7 +241,8 @@ def x_shaped_bar(
 
     Every argument except ``l_max``, ``n_r``, ``n_theta``, ``n_phi``, ``units``
     and ``constants`` may be a `jax.jit` argument; those set array shapes or
-    are static.
+    are static. Inside `jax.jit`, a rebuild with new values reuses the compiled
+    expansion.
 
     References
     ----------
@@ -263,19 +275,19 @@ def x_shaped_bar(
     return _expand(
         _x_shaped_log_density,
         {
-            "rho0": ("mass density", rho0),
-            "x0": ("length", x0),
-            "y0": ("length", y0),
-            "z0": ("length", z0),
-            "c_par": ("dimensionless", c_par),
-            "c_perp": ("dimensionless", c_perp),
-            "m_sech": ("dimensionless", m_sech),
-            "r_cut": ("length", r_cut),
-            "alpha": ("dimensionless", alpha),
-            "c": ("dimensionless", c),
-            "n": ("dimensionless", n),
-            "x_c": ("length", x_c),
-            "y_c": ("length", y_c),
+            "rho0": rho0,
+            "x0": x0,
+            "y0": y0,
+            "z0": z0,
+            "c_par": c_par,
+            "c_perp": c_perp,
+            "m_sech": m_sech,
+            "r_cut": r_cut,
+            "alpha": alpha,
+            "c": c,
+            "n": n,
+            "x_c": x_c,
+            "y_c": y_c,
         },
         r_min=r_min,
         r_max=r_max,
@@ -370,8 +382,7 @@ def cylindrically_cut_bar(
         monopole.
     r_min, r_max : Quantity['length'], optional
         Radial range of the expansion (default 0.01 to 100 kpc). Beyond
-        ``r_max`` each mode continues as a power law, which is exact if the
-        bar has no mass out there.
+        ``r_max`` each mode continues as a power law.
     units : AbstractUnitSystem
         Unit system.
     constants : Mapping, optional
@@ -379,7 +390,8 @@ def cylindrically_cut_bar(
 
     Every argument except ``l_max``, ``n_r``, ``n_theta``, ``n_phi``, ``units``
     and ``constants`` may be a `jax.jit` argument; those set array shapes or
-    are static.
+    are static. Inside `jax.jit`, a rebuild with new values reuses the compiled
+    expansion.
 
     References
     ----------
@@ -411,16 +423,16 @@ def cylindrically_cut_bar(
     return _expand(
         _cut_bar_log_density,
         {
-            "rho0": ("mass density", rho0),
-            "x0": ("length", x0),
-            "y0": ("length", y0),
-            "z0": ("length", z0),
-            "c_perp": ("dimensionless", c_perp),
-            "n": ("dimensionless", n),
-            "r_out": ("length", r_out),
-            "n_out": ("dimensionless", n_out),
-            "r_in": ("length", r_in),
-            "n_in": ("dimensionless", n_in),
+            "rho0": rho0,
+            "x0": x0,
+            "y0": y0,
+            "z0": z0,
+            "c_perp": c_perp,
+            "n": n,
+            "r_out": r_out,
+            "n_out": n_out,
+            "r_in": r_in,
+            "n_in": n_in,
         },
         r_min=r_min,
         r_max=r_max,

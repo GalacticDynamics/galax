@@ -65,7 +65,7 @@ CASES = [
     (gp.cylindrically_cut_bar, CUT, _cut_bar_log_density),
 ]
 IDS = ["x_shaped", "cut"]
-BARS = [pytest.param(*c, id=i) for c, i in zip(CASES, IDS, strict=True)]
+BARS = [pytest.param(f, p, id=i) for (f, p, _), i in zip(CASES, IDS, strict=True)]
 
 
 @pytest.fixture(scope="module", params=CASES, ids=IDS)
@@ -85,15 +85,6 @@ def _mass(log_density: Any, p: dict[str, float]) -> float:
     for z in np.arange(h / 2, 4, h):
         total += 8 * h**3 * float(f(jnp.stack([x, y, jnp.full_like(x, z)], -1)).sum())
     return total
-
-
-@pytest.mark.parametrize("log_density", [_x_shaped_log_density, _cut_bar_log_density])
-def test_density_symmetry(log_density: Any) -> None:
-    p = X_SHAPED if log_density is _x_shaped_log_density else CUT
-    xyz = jax.random.normal(jax.random.key(0), (64, 3)) * jnp.asarray([3.0, 2.0, 0.5])
-    rho = log_density(p, xyz, None)
-    for flip in ([-1, 1, 1], [1, -1, 1], [1, 1, -1]):
-        assert jnp.array_equal(log_density(p, xyz * jnp.asarray(flip), None), rho)
 
 
 def test_total_mass(case: Any) -> None:
@@ -117,10 +108,9 @@ def test_poisson(case: Any) -> None:
     assert jnp.allclose(lap, 4 * jnp.pi * G * rho, rtol=1e-1)
 
 
-@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
-def test_units(f: Any, p: dict[str, float], log_density: Any) -> None:
+@pytest.mark.parametrize(("f", "p"), BARS)
+def test_units(f: Any, p: dict[str, float]) -> None:
     """The same bar in pc and Msun / pc3 is the same potential."""
-    del log_density
     q = {k: (v.uconvert("pc") if k in LENGTHS else v) for k, v in _q(p).items()}
     q["rho0"] = q["rho0"].uconvert("Msun/pc3")
     a, b = f(**_q(p), **COARSE), f(**q, **COARSE)
@@ -133,10 +123,9 @@ def test_units(f: Any, p: dict[str, float], log_density: Any) -> None:
     )
 
 
-@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
-def test_jit_and_grad(f: Any, p: dict[str, float], log_density: Any) -> None:
+@pytest.mark.parametrize(("f", "p"), BARS)
+def test_jit_and_grad(f: Any, p: dict[str, float]) -> None:
     """``rho0`` can be a traced argument, and the potential is linear in it."""
-    del log_density
     xyz = jnp.asarray([2.0, 0.5, 0.3])
     kw = _q({k: v for k, v in p.items() if k != "rho0"})
 

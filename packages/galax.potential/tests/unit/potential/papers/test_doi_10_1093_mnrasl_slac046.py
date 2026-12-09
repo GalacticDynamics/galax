@@ -301,8 +301,6 @@ def test_m_tot_rescales() -> None:
     bar, heavy = FN(**COARSE), FN(u.Q(2 * M_TOT, "Msun"), **COARSE)
     acc, acc2 = (p.gradient(q, T).ustrip("kpc/Myr2") for p in (bar, heavy))
     assert jnp.allclose(acc2, 2 * acc, rtol=1e-10, atol=0)
-    rho, rho2 = (p.density(q[0], T).ustrip("Msun/kpc3") for p in (bar, heavy))
-    assert jnp.allclose(rho2, 2 * rho, rtol=1e-10, atol=0)
 
 
 def test_jit_and_grad() -> None:

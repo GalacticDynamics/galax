@@ -17,12 +17,7 @@ from galax.potential.utils import ustrip_float
 
 
 def _ustrip(units: u.AbstractUnitSystem, dim: str, x: Any) -> Array:
-    """`ustrip_float`, but strongly typed; reject complex.
-
-    Ints and bools become the default float, half precision becomes float32
-    (the round-off tolerances assume >= float32). The result is strongly typed,
-    so a weakly typed input doesn't retrace the core.
-    """
+    """`ustrip_float`, strongly typed (no retrace on a weak ``t``); reject complex."""
     out = ustrip_float(units, dim, x)
     if jnp.iscomplexobj(out):
         msg = f"complex input is not supported, got dtype {out.dtype}"

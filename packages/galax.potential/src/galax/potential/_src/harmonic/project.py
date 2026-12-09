@@ -160,12 +160,13 @@ def default_angular_resolution(l_max: int, /) -> tuple[int, int]:
 
 
 def angular_grid(
-    n_theta: int, n_phi: int, /
+    n_theta: int, n_phi: int, /, dtype: Any = float
 ) -> tuple[Float[Array, "n_theta n_phi 3"], Float[Array, "n_theta n_phi"]]:
     r"""Gauss-Legendre :math:`\times` uniform-:math:`\phi` grid on the sphere.
 
     Returns Cartesian unit directions and quadrature weights such that
-    :math:`\int f \, d\Omega \approx \sum_{ij} w_{ij} f(\hat{u}_{ij})`.
+    :math:`\int f \, d\Omega \approx \sum_{ij} w_{ij} f(\hat{u}_{ij})`, in
+    ``dtype``.
 
     The GL rule is applied in :math:`\cos\theta` over :math:`[-1, 1]`, so its
     weights already carry the :math:`d(\cos\theta)` measure and no
@@ -189,7 +190,7 @@ def angular_grid(
     )
     w_scaled = w[:, None] * (2.0 * jnp.pi / n_phi)
     weights = jnp.broadcast_to(w_scaled, (n_theta, n_phi))
-    return uvec, weights
+    return uvec.astype(dtype), weights.astype(dtype)
 
 
 def _hoist_consts(
@@ -421,8 +422,7 @@ def harmonic_coeffs(
     ``rho_fn`` computes in lower precision than its parameters.
     """
     # The grid takes the precision of the radii and `t` (never an integer one).
-    dtype = jnp.result_type(r_knots, t, float)
-    uvec, weights = (a.astype(dtype) for a in angular_grid(n_theta, n_phi))
+    uvec, weights = angular_grid(n_theta, n_phi, jnp.result_type(r_knots, t, float))
     Y = real_ylm(l_max, keys, uvec)  # (n_modes, n_theta, n_phi)
 
     # Traced floats (an amplitude, a scale radius) get derivative columns;
@@ -533,8 +533,7 @@ def log_harmonic_coeffs(
     its derivative is never formed.
     """
     # The grid takes the precision of the radii and `t` (never an integer one).
-    dtype = jnp.result_type(r_knots, t, float)
-    uvec, weights = (a.astype(dtype) for a in angular_grid(n_theta, n_phi))
+    uvec, weights = angular_grid(n_theta, n_phi, jnp.result_type(r_knots, t, float))
     Yw = real_ylm(l_max, keys, uvec) * weights  # (n_modes, n_theta, n_phi)
 
     def on_grid(radii: Array) -> Array:

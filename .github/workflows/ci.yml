@@ -103,7 +103,7 @@ jobs:
       - name: Check the figure blocks ran
         # `--strict` does not fail when a markdown-exec block raises: the
         # traceback, which names the file `<code block: ...>`, goes into the page.
-        run: "! grep -rl '&lt;code block:' site/"
+        run: '! grep -rl "&lt;code block:" site/'
 
   install-shapes:
     name: Install shapes

@@ -89,6 +89,8 @@ def docs(session: nox.Session) -> None:
         session.run("zensical", "serve", *posargs)
     else:
         session.run("zensical", "build", "--strict", *posargs)
+        # `--strict` misses a figure block that raises; its traceback is in the page.
+        session.run("bash", "-c", '! grep -rl "&lt;code block:" site/', external=True)
 
 
 @nox.session

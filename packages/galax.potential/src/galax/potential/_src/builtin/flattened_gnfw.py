@@ -130,8 +130,10 @@ def flattened_gnfw_halo(
     check Poisson's equation against the closed-form density at a few
     positions between 0.37 and 180 kpc; the residual falls steeply with
     ``l_max``. The build is compiled once per grid shape, unit system and input
-    dtype (a Python float and an array count as different inputs); building
-    again with new parameter values of the same kind reuses it.
+    dtype. Inputs that are weakly typed (a Python float, or ``jnp.array(0.7)``)
+    and strongly typed (an array computed in float64, or a float32) count as
+    different inputs. Building again with new parameter values of the same kind
+    reuses the compiled build.
 
     Parameters
     ----------

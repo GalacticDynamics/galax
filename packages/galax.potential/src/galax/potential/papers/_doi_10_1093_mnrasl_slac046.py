@@ -107,12 +107,14 @@ def doi_10_1093_mnrasl_slac046(
         where these get it to within 3e-4.
         At the four points of the tests in the long bar, the in-plane force at
         ``l_max = 24`` is within 1% of direct summation of the density and the
-        total force is within 6%. At 40 sampled points over the long bar (x
+        total force is within 6%. At 200 random points over the long bar (x
         from 0.3 to 8.5 kpc, :math:`|y| < 1.6` kpc, :math:`|z| < 0.9` kpc) the
-        in-plane error was below 1% and the total error below 3%, mostly from
-        the vertical force. ``l_max = 16`` is less accurate there and builds in
-        about the same time, because the angular rule sets the cost. Outside the bar the
-        expansion converges quickly.
+        in-plane error was below 1% and the total error below 5%, mostly from
+        the vertical force. The direct summation changed by less than 1.5e-3
+        when its grid spacing was halved or its box enlarged. ``l_max = 16``
+        is less accurate there and builds in about the same time, because the
+        angular rule sets the cost. Outside the bar the expansion converges
+        quickly.
     units : AbstractUnitSystem
         Unit system.
     constants : Mapping, optional
@@ -121,8 +123,8 @@ def doi_10_1093_mnrasl_slac046(
     Notes
     -----
     The expansion's own density, the Laplacian of the potential, is close to
-    the analytic one inside about 2 kpc. At the origin itself the first
-    component's density is about 3 times too large and the Laplacian is NaN;
+    the analytic one from 0.03 to 2 kpc. At the origin itself the first
+    component's density is about 2.7 times too large and the Laplacian is NaN;
     from 1e-6 kpc outward the density is within 3%. Around the thin long bar
     it rings, by tens of percent at these ``l_max``. The components'
     ``density`` is only meaningful between 0.01 and 100 kpc.

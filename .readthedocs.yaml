@@ -7,9 +7,14 @@ build:
   os: ubuntu-24.04
   tools:
     python: "3.12"
-
-sphinx:
-  configuration: docs/conf.py
+  jobs:
+    # Read the Docs has no built-in Zensical builder, so the HTML step is
+    # overridden. It serves whatever is in $READTHEDOCS_OUTPUT/html.
+    build:
+      html:
+        - python -m zensical build --strict
+        - mkdir -p $READTHEDOCS_OUTPUT
+        - cp -a site $READTHEDOCS_OUTPUT/html
 
 # `uv`, not pip, and `groups`, not `extra_requirements`. Both halves are
 # load-bearing; the previous `method: pip` + `extra_requirements: [docs]` was
@@ -23,7 +28,7 @@ sphinx:
 #
 # And `galax` provides no `docs` extra: those dependencies live in
 # `[dependency-groups]`. pip only warns about an unknown extra, so the build
-# installed no sphinx, no furo and no myst-parser either.
+# installed none of the docs tools either.
 python:
   install:
     - method: uv

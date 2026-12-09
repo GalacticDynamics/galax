@@ -1,7 +1,7 @@
 """galax has no built-in runtime-typechecking hook.
 
 Runtime type checking is switched on from outside galax, with jaxtyping's import
-hook (see `docs/testing.rst`). A portion that wraps its own imports in a hook, or
+hook (see `docs/about/testing.md`). A portion that wraps its own imports in a hook, or
 reads `GALAX_ENABLE_RUNTIME_TYPECHECKING`, would be a second, undocumented way to
 do the same thing.
 """

@@ -118,7 +118,7 @@ repos:
     rev: "v2.3.0"
     hooks:
       - id: codespell
-        exclude: ^(notebooks|AUTHORS\.rst|graphify-out/graph\.json)$
+        exclude: ^(notebooks|AUTHORS\.md|graphify-out/graph\.json)$
         additional_dependencies:
           - tomli
 

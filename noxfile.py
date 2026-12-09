@@ -68,71 +68,26 @@ def tests_all(session: nox.Session) -> None:
 def doctests(session: nox.Session) -> None:
     """Run the regular tests and doctests."""
     session.install(".[test]")
-    session.run(
-        "pytest",
-        "--doctest-modules",
-        '--doctest-glob="*.rst"',
-        '--doctest-glob="*.md"',
-        '--doctest-glob="*.py"',
-        "docs",
-        "packages",
-        *session.posargs,
-    )
+    session.run("pytest", "docs", "packages", *session.posargs)
 
 
 @nox.session(reuse_venv=True)
 def docs(session: nox.Session) -> None:
-    """Build the docs. Pass "--serve" to serve. Pass "-b linkcheck" to check links."""
+    """Build the docs, failing on warnings. Pass "--serve" to serve them instead."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--serve", action="store_true", help="Serve after building")
-    parser.add_argument(
-        "-b", dest="builder", default="html", help="Build target (default: html)"
-    )
+    parser.add_argument("--serve", action="store_true", help="Serve while editing")
     args, posargs = parser.parse_known_args(session.posargs)
 
-    if args.builder != "html" and args.serve:
-        session.error("Must not specify non-HTML builder with --serve")
-
-    extra_installs = ["sphinx-autobuild"] if args.serve else []
-
-    session.install("-e.[docs]", *extra_installs)
-    session.chdir("docs")
-
-    if args.builder == "linkcheck":
-        session.run(
-            "sphinx-build", "-b", "linkcheck", ".", "_build/linkcheck", *posargs
-        )
-        return
-
-    shared_args = (
-        "-n",  # nitpicky mode
-        "-T",  # full tracebacks
-        f"-b={args.builder}",
-        ".",
-        f"_build/{args.builder}",
-        *posargs,
+    session.run_install(
+        "uv",
+        "sync",
+        "--group=docs",
+        env={"UV_PROJECT_ENVIRONMENT": session.virtualenv.location},
     )
-
     if args.serve:
-        session.run("sphinx-autobuild", *shared_args)
+        session.run("zensical", "serve", *posargs)
     else:
-        session.run("sphinx-build", "--keep-going", *shared_args)
-
-
-@nox.session
-def build_api_docs(session: nox.Session) -> None:
-    """Build (regenerate) API docs."""
-    session.install("sphinx")
-    session.chdir("docs")
-    session.run(
-        "sphinx-apidoc",
-        "-o",
-        "api/",
-        "--module-first",
-        "--no-toc",
-        "--force",
-        "../src/galax",
-    )
+        session.run("zensical", "build", "--strict", *posargs)
 
 
 @nox.session

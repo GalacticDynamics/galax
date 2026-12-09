@@ -102,7 +102,7 @@ see [CONTRIBUTING.md](.github/CONTRIBUTING.md#the-code-graph).
 ### Contributors
 
 See the
-[AUTHORS.rst](https://github.com/GalacticDynamics/galax/blob/main/AUTHORS.rst)
+[AUTHORS.md](https://github.com/GalacticDynamics/galax/blob/main/AUTHORS.md)
 file for a complete list of contributors to the project.
 
 The [`GalacticDynamics/galax`](https://github.com/GalacticDynamics/galax)

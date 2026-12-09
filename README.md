@@ -111,8 +111,6 @@ maintainers would like to thank
 `galax` project domain on [`PyPI`][pypi-link] for use by this package. Without
 his generosity this package would have had a worse name.
 
-<!-- SPHINX-START -->
-
 <!-- prettier-ignore-start -->
 [actions-badge]:            https://github.com/GalacticDynamics/galax/workflows/CI/badge.svg
 [actions-link]:             https://github.com/GalacticDynamics/galax/actions

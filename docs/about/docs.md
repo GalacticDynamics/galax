@@ -99,8 +99,7 @@ those pages, take it off the list, and add the page to `nav` in `zensical.toml`.
 ## Docstrings
 
 Docstrings are Markdown, with numpy-style sections (`Parameters`, `Returns`,
-`Examples`, ...). Use `$...$` for math, autorefs for cross-references,
-`!!! note` for notes, and pipe tables for tables. A docstring that contains a
-backslash is a raw string, `r"""..."""`. Some packages still have reST
-docstrings; they move to Markdown package by package, and their API pages are
-added then.
+`Examples`, ...), and follow the page rules above. Use `!!! note` for notes. A
+docstring that contains a backslash is a raw string, `r"""..."""`. Some packages
+still have reST docstrings; they move to Markdown package by package, and their
+API pages are added then.

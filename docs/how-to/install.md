@@ -44,15 +44,7 @@ uv installs and enforces these versions.
 
 ### Optional
 
-Some features need optional extras:
-
-| Extra             | Adds                            |
-| ----------------- | ------------------------------- |
-| `interop-gala`    | conversions to and from `gala`  |
-| `interop-galpy`   | conversions to and from `galpy` |
-| `interop-all`     | both of the above               |
-| `plot-matplotlib` | plotting with `matplotlib`      |
-| `plot-all`        | all plotting backends           |
-| `all`             | all of the above                |
-
-With uv, add them with `--extra`, for example `uv sync --extra plot-matplotlib`.
+Some features need optional extras, which are listed under
+`[project.optional-dependencies]` in `pyproject.toml`. Add them with `--extra`,
+for example `uv sync --extra plot-matplotlib`, or `uv sync --extra all` for all
+of them.

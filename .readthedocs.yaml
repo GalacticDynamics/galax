@@ -13,8 +13,8 @@ build:
     build:
       html:
         - python -m zensical build --strict
-        - mkdir -p $READTHEDOCS_OUTPUT
-        - cp -a site $READTHEDOCS_OUTPUT/html
+        - mkdir -p $READTHEDOCS_OUTPUT/html
+        - cp -a site/. $READTHEDOCS_OUTPUT/html/
 
 # `uv`, not pip, and `groups`, not `extra_requirements`. Both halves are
 # load-bearing; the previous `method: pip` + `extra_requirements: [docs]` was

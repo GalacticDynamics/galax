@@ -26,6 +26,7 @@ nav = [
   ] },
   { "Explanation" = [
     "explanation/index.md",
+    "explanation/precision.md",
   ] },
   { "Reference" = [
     "reference/index.md",
@@ -62,7 +63,6 @@ features = [
 tables = {}
 toc.permalink = true
 pymdownx.arithmatex.generic = true
-pymdownx.highlight = {}
 pymdownx.snippets.check_paths = true
 pymdownx.superfences = {}
 

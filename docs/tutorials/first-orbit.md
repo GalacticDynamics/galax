@@ -3,7 +3,7 @@ description:
   Build a Milky Way potential and integrate the orbit of a star near the Sun.
 ---
 
-# Getting Started
+# Your first orbit
 
 Welcome to the `galax` documentation!
 
@@ -226,42 +226,6 @@ Some other commonly-used functionality includes:
 
 ## Where to go from here
 
-The [tutorials](index.md) are narrative demonstrations of functionality that
-walk through simplified, real-world use cases for the tools available in
-`galax`. The [how-to guides](../how-to/index.md) give the steps for specific
-tasks, and the [reference](../reference/index.md) describes the API.
-
-## Precision
-
-`galax` follows the precision of its inputs. With `jax_enable_x64` on, float32
-positions and times give float32 results, and float64 inputs give float64. A
-potential that holds a strongly typed float64 array (a NumPy float64 parameter,
-or a `u.Q([1.5, 0, 0], "kpc")` built from a list of floats), or a float64 time,
-promotes the result to float64, as in JAX. Python numbers are weakly typed and
-do not promote. An integer array becomes the default float type (float64 with
-`jax_enable_x64` on), so an integer array time also promotes.
-
-The default `G` is weakly typed too, so it takes the dtype of what it meets.
-With float64 positions and parameters given as float32 arrays, `G * m` is
-rounded to float32, which moves a result by about 5e-8 relative (float64
-parameters and float64 positions are unchanged).
-
-Orbits follow the precision of the initial conditions and the times too: a
-float32 orbit needs float32 arrays for them. A time given as a Python number or
-a list (`ts`, or the end time) is made float64 by diffrax and promotes the orbit
-to float64. The default `galax.orbits.OrbitSolver` asks for
-`rtol = atol = 1e-8`, which is below the round-off of float32 (about 1e-7), so
-its step-size controller can take very many steps, or reach `max_steps`, for a
-float32 orbit. Use float64 initial conditions, or a looser controller:
-
-```python
-import diffrax
-import galax.orbits as go
-
-solver = go.OrbitSolver(stepsize_controller=diffrax.PIDController(rtol=1e-5, atol=1e-5))
-```
-
-Float32 is fine in `galax`'s default units (kpc, Myr and Msun). In SI or CGS
-units, masses such as `1e41` kg are outside the range of float32, so the
-potential functions overflow or underflow and return zero or NaN. Use float64
-inputs with those unit systems.
+The [home page](../index.md#where-to-go) lists the other parts of the
+documentation. If your orbits run in float32, read
+[Precision](../explanation/precision.md) first.

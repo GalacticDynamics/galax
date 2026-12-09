@@ -48,12 +48,11 @@ module-level tests (no potential class), so their files live in
 `q_out=0.9`, `l_max=8`) at its five points `X`, with the arrays in galactic
 units (kpc2 / Myr2, kpc / Myr2, Msun / kpc3). They use `rtol=1e-5, atol=0`, the
 rounded-up bound on the 6-figure text format, since no element is near zero.
-They were generated at galax commit `1ddf358d` with jax 0.8.0, numpy 2.3.5 and
-pytest-arraydiff 0.6.1, in float64 with
-`XLA_FLAGS=--xla_cpu_multi_thread_eigen=false`. To regenerate:
+They were generated at galax commit `1ddf358d`, in float64 (the test suite
+enables x64). To regenerate, from the repository root:
 
 ```console
-XLA_FLAGS=--xla_cpu_multi_thread_eigen=false uv run --frozen pytest \
+uv run --frozen pytest \
   packages/galax.potential/tests/unit/potential/builtin/test_flattened_gnfw.py \
   -k reference -n 0 -o filterwarnings= \
   --arraydiff-generate-path=packages/galax.potential/tests/unit/potential/builtin/reference/flattened_gnfw_halo

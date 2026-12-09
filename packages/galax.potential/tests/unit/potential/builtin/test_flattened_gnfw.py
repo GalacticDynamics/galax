@@ -80,25 +80,31 @@ def test_density_is_the_model() -> None:
     assert jnp.allclose(_flat(12).density(X, 0), _true_density(), rtol=1e-3, atol=0)
 
 
-# Regression against `reference/flattened_gnfw_halo/`; see `reference/README.md`.
-# The arrays are in the halo's galactic unit system. The tolerance is a
-# rounded-up bound on the text format's 6 significant figures (5e-6 relative).
-_REF = {"file_format": "text", "reference_dir": "reference/flattened_gnfw_halo"}
+# Regression against `reference/flattened_gnfw_halo/` at `l_max=8`; see
+# `reference/README.md`. The arrays are in the halo's galactic units. The
+# tolerance is the rounded-up bound on the text format's 6 significant
+# figures (5e-6 relative).
+_REF = {
+    "file_format": "text",
+    "reference_dir": "reference/flattened_gnfw_halo",
+    "rtol": 1e-5,
+    "atol": 0,
+}
 
 
-@pytest.mark.array_compare(**_REF, rtol=1e-5, atol=0)
+@pytest.mark.array_compare(**_REF)
 def test_potential_reference() -> jax.Array:
     """The flattened halo's potential at ``X``, in kpc2 / Myr2."""
     return _flat(8).potential(X, 0)
 
 
-@pytest.mark.array_compare(**_REF, rtol=1e-5, atol=0)
+@pytest.mark.array_compare(**_REF)
 def test_gradient_reference() -> jax.Array:
     """The flattened halo's gradient at ``X``, in kpc / Myr2."""
     return _flat(8).gradient(X, 0)
 
 
-@pytest.mark.array_compare(**_REF, rtol=1e-5, atol=0)
+@pytest.mark.array_compare(**_REF)
 def test_density_reference() -> jax.Array:
     """The flattened halo's density at ``X``, in Msun / kpc3."""
     return _flat(8).density(X, 0)

@@ -46,28 +46,31 @@ def _in_frame(x: jax.Array) -> jax.Array:
     return jnp.stack([across, jnp.zeros_like(along), along], axis=-1)
 
 
-# Regression against `reference/doi_10_1093_mnras_stad551/`; see
-# `reference/README.md`. The arrays are in galactic units. The tolerance is a
-# rounded-up bound on the text format's 6 significant figures (5e-6 relative).
+# Regression against `reference/doi_10_1093_mnras_stad551/` at `l_max=8`; see
+# `reference/README.md`. The arrays are in the halo's galactic units. The
+# tolerance is the rounded-up bound on the text format's 6 significant
+# figures (5e-6 relative).
 _REF = {
     "file_format": "text",
     "reference_dir": "reference/doi_10_1093_mnras_stad551",
+    "rtol": 1e-5,
+    "atol": 0,
 }
 
 
-@pytest.mark.array_compare(**_REF, rtol=1e-5, atol=0)
+@pytest.mark.array_compare(**_REF)
 def test_koposov_potential_reference() -> jax.Array:
     """The tilted oblate halo's potential at ``X``, in kpc2 / Myr2."""
     return _koposov().potential(X, 0)
 
 
-@pytest.mark.array_compare(**_REF, rtol=1e-5, atol=0)
+@pytest.mark.array_compare(**_REF)
 def test_koposov_gradient_reference() -> jax.Array:
     """The tilted oblate halo's gradient at ``X``, in kpc / Myr2."""
     return _koposov().gradient(X, 0)
 
 
-@pytest.mark.array_compare(**_REF, rtol=1e-5, atol=0)
+@pytest.mark.array_compare(**_REF)
 def test_koposov_density_reference() -> jax.Array:
     """The tilted oblate halo's density at ``X``, in Msun / kpc3."""
     return _koposov().density(X, 0)

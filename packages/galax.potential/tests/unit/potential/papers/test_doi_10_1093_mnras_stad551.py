@@ -116,9 +116,16 @@ def test_koposov_axis_scale_and_sign(axis: list[float]) -> None:
     assert jnp.allclose(got, exp, rtol=1e-12, atol=0)
 
 
+def test_koposov_defaults_are_the_oblate_fit() -> None:
+    """``q``, ``gamma`` and ``beta`` default to Table 2's oblate fit."""
+    got = koposov2023(M_NFW, R_S, units="galactic").potential(X, 0)
+    exp = koposov2023(M_NFW, R_S, units="galactic", **KOPOSOV).potential(X, 0)
+    assert jnp.allclose(got, exp, rtol=1e-12, atol=0)
+
+
 def test_koposov_mass() -> None:
     """``m_nfw`` is M_NFW at c_NFW = 15: NFW with ``m = M_NFW / 1.8351``, cut off."""
-    halo = koposov2023(M_NFW, R_S, units="galactic")
+    halo = koposov2023(M_NFW, R_S, q=1.0, gamma=1.0, beta=3.0, units="galactic")
     nfw = gp.NFWPotential(m=M_NFW / 1.8351, r_s=R_S, units="galactic")
     cutoff = jnp.exp(-jnp.sum(X**2, axis=-1) / 500.0**2)
     # 3e-5: the rounding of 1.8351 alone is 6e-6, the expansion adds the rest.

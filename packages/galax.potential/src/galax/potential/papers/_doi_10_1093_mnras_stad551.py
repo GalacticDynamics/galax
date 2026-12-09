@@ -21,9 +21,9 @@ def doi_10_1093_mnras_stad551(
     r_s: Any,
     /,
     *,
-    q: Any = 1.0,
-    gamma: Any = 1.0,
-    beta: Any = 3.0,
+    q: Any = 0.55,
+    gamma: Any = 1.27,
+    beta: Any = 2.97,
     axis: Any = (0.0, 0.0, 1.0),
     l_max: int = 12,
     n_r: int = 128,
@@ -38,6 +38,10 @@ def doi_10_1093_mnras_stad551(
     axis ratio ``q`` along a free symmetry axis. This returns
     `galax.potential.flattened_gnfw_halo` with ``q_in = q_out = q``, rotated so
     that its :math:`z`-axis points along ``axis``.
+
+    ``q``, ``gamma`` and ``beta`` default to the oblate fit of their Table 2
+    (0.55, 1.27 and 2.97). ``gamma = 1``, ``beta = 3`` and ``q = 1`` give an NFW
+    halo with the same cutoff.
 
     **Mass.** ``m_nfw`` is their :math:`M_\mathrm{NFW}` (Eq. 8), which fixes
     :math:`c_\mathrm{NFW} = 15`, so the characteristic mass of
@@ -84,12 +88,12 @@ def doi_10_1093_mnras_stad551(
     >>> import unxt as u
     >>> import galax.potential as gp
 
-    Their Table 2's oblate :math:`M_\mathrm{NFW}`, :math:`r_s`, ``q``,
-    ``gamma`` and ``beta``, with an illustrative axis:
+    Their Table 2's oblate :math:`M_\mathrm{NFW}` and :math:`r_s`, with the
+    default ``q``, ``gamma`` and ``beta`` and an illustrative axis:
 
     >>> halo = gp.papers.doi_10_1093_mnras_stad551(
-    ...     u.Q(11.22e11, "Msun"), u.Q(16.1, "kpc"), q=0.55, gamma=1.27,
-    ...     beta=2.97, axis=[0.2, 0.4, 0.9], units="galactic")
+    ...     u.Q(11.22e11, "Msun"), u.Q(16.1, "kpc"),
+    ...     axis=[0.2, 0.4, 0.9], units="galactic")
     >>> halo.potential(u.Q([8.0, 0.0, 1.0], "kpc"), u.Q(0.0, "Gyr")).round(5)
     Q(-0.1026, 'kpc2 / Myr2')
     """

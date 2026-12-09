@@ -49,6 +49,7 @@ expected_all = [
     # base
     "AbstractMassModel",
     "AbstractDensity",
+    "AbstractSingleDensity",
     "AbstractPotential",
     # core
     "AbstractSinglePotential",

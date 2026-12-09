@@ -60,6 +60,7 @@ __all__ = [
     # ABCs
     "AbstractMassModel",
     "AbstractDensity",
+    "AbstractSingleDensity",
     "AbstractPotential",
     "AbstractSinglePotential",
     "AbstractCompositePotential",
@@ -251,7 +252,7 @@ from ._src.builtin import (
     gNFWPotential,
 )
 from ._src.composite import CompositePotential
-from ._src.density import DensityOf
+from ._src.density import AbstractSingleDensity, DensityOf
 from ._src.mass_model import AbstractMassModel
 from ._src.symmetry import Symmetry
 from ._src.xfm import (

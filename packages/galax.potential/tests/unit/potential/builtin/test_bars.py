@@ -58,11 +58,21 @@ def _q(p: dict[str, float]) -> dict[str, Any]:
 
 # Moderate resolution: enough for the checks below, quick to build.
 RES = {"l_max": 8, "n_r": 64, "n_theta": 48, "n_phi": 48, "units": "galactic"}
+COARSE = {"l_max": 4, "n_r": 32, "n_theta": 24, "n_phi": 24, "units": "galactic"}
 
-BARS = [
-    pytest.param(gp.x_shaped_bar, X_SHAPED, _x_shaped_log_density, id="x_shaped"),
-    pytest.param(gp.cylindrically_cut_bar, CUT, _cut_bar_log_density, id="cut"),
+CASES = [
+    (gp.x_shaped_bar, X_SHAPED, _x_shaped_log_density),
+    (gp.cylindrically_cut_bar, CUT, _cut_bar_log_density),
 ]
+IDS = ["x_shaped", "cut"]
+BARS = [pytest.param(*c, id=i) for c, i in zip(CASES, IDS, strict=True)]
+
+
+@pytest.fixture(scope="module", params=CASES, ids=IDS)
+def case(request: pytest.FixtureRequest) -> tuple[Any, Any, dict[str, float], Any]:
+    """Return ``(function, bar, parameters, log_density)``, built once per bar."""
+    f, p, log_density = request.param
+    return f, f(**_q(p), **RES), p, log_density
 
 
 def _mass(log_density: Any, p: dict[str, float]) -> float:
@@ -77,32 +87,30 @@ def _mass(log_density: Any, p: dict[str, float]) -> float:
     return total
 
 
-@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
-def test_density_symmetry(f: Any, p: dict[str, float], log_density: Any) -> None:
-    del f
+@pytest.mark.parametrize("log_density", [_x_shaped_log_density, _cut_bar_log_density])
+def test_density_symmetry(log_density: Any) -> None:
+    p = X_SHAPED if log_density is _x_shaped_log_density else CUT
     xyz = jax.random.normal(jax.random.key(0), (64, 3)) * jnp.asarray([3.0, 2.0, 0.5])
     rho = log_density(p, xyz, None)
     for flip in ([-1, 1, 1], [1, -1, 1], [1, 1, -1]):
         assert jnp.array_equal(log_density(p, xyz * jnp.asarray(flip), None), rho)
 
 
-@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
-def test_total_mass(f: Any, p: dict[str, float], log_density: Any) -> None:
+def test_total_mass(case: Any) -> None:
     """The monopole far away carries the bar's mass, which is also the integral."""
-    bar = f(**_q(p), **RES)
+    _, bar, p, log_density = case
     r = 1e3
     phi = bar.potential(u.Q([r, 0.0, 0.0], KPC), T).ustrip("kpc2/Myr2")
     assert jnp.isclose(-phi * r / G, _mass(log_density, p), rtol=2e-3)
 
 
-@pytest.mark.parametrize(("f", "p", "log_density"), BARS)
-def test_poisson(f: Any, p: dict[str, float], log_density: Any) -> None:
+def test_poisson(case: Any) -> None:
     """The Laplacian of the potential is 4 pi G rho, inside the bar.
 
     The bars are thin, so at ``l_max = 8`` the series rings and the bound is
     loose.
     """
-    bar = f(**_q(p), **RES)
+    _, bar, p, log_density = case
     q = jnp.asarray([[0.3, 0.2, 0.1], [1.0, 0.3, 0.2], [0.6, 0.5, 0.3]])
     lap = bar.laplacian(u.Q(q, KPC), T).ustrip("1/Myr2")
     rho = jnp.exp(log_density(p, q, None))
@@ -115,8 +123,7 @@ def test_units(f: Any, p: dict[str, float], log_density: Any) -> None:
     del log_density
     q = {k: (v.uconvert("pc") if k in LENGTHS else v) for k, v in _q(p).items()}
     q["rho0"] = q["rho0"].uconvert("Msun/pc3")
-    a = f(**_q(p), **RES)
-    b = f(**q, **RES)
+    a, b = f(**_q(p), **COARSE), f(**q, **COARSE)
     x = u.Q([[2.0, 0.5, 0.3]], KPC)
     assert jnp.allclose(
         a.potential(x, T).ustrip("kpc2/Myr2"),
@@ -131,13 +138,34 @@ def test_jit_and_grad(f: Any, p: dict[str, float], log_density: Any) -> None:
     """``rho0`` can be a traced argument, and the potential is linear in it."""
     del log_density
     xyz = jnp.asarray([2.0, 0.5, 0.3])
-    res = RES | {"l_max": 4, "n_r": 32, "n_theta": 24, "n_phi": 24}
     kw = _q({k: v for k, v in p.items() if k != "rho0"})
 
     @jax.jit
     def phi(rho0: jax.Array) -> jax.Array:
-        pot = f(rho0=u.Q(rho0, "Msun/kpc3"), **kw, **res)
+        pot = f(rho0=u.Q(rho0, "Msun/kpc3"), **kw, **COARSE)
         return pot.potential(u.Q(xyz, KPC), T).ustrip("kpc2/Myr2")
 
     rho0 = p["rho0"]
     assert jnp.isclose(jax.grad(phi)(rho0), phi(rho0) / rho0, rtol=1e-8, atol=0)
+
+
+def test_gradient_through_a_power_below_one() -> None:
+    """The log density has a finite gradient on the axes, for ``c_perp < 1``."""
+
+    def log_rho(y0: jax.Array) -> jax.Array:
+        p = CUT | {"c_perp": 0.97, "y0": y0}
+        return _cut_bar_log_density(p, jnp.asarray([1.0, 0.0, 0.2]), None)
+
+    assert jnp.isfinite(jax.grad(log_rho)(0.5))
+
+
+def test_gradient_of_a_negative_power_in_float32() -> None:
+    """A large negative ``n_out`` overflows float32; the gradient is finite."""
+    p = {k: jnp.float32(v) for k, v in CUT.items()} | {"n_out": jnp.float32(-27.0)}
+    xyz = jnp.asarray([0.01, 0.0, 0.1], dtype=jnp.float32)
+
+    def log_rho(n_out: jax.Array, r_out: jax.Array) -> jax.Array:
+        return _cut_bar_log_density(p | {"n_out": n_out, "r_out": r_out}, xyz, None)
+
+    grads = jax.grad(log_rho, argnums=(0, 1))(p["n_out"], p["r_out"])
+    assert all(jnp.isfinite(g) for g in grads)

@@ -10,7 +10,9 @@ import galax.potential as gp
 
 def test_orbit_conserves_energy() -> None:
     """A bulge orbit in the static bar plus a halo conserves its energy."""
-    bar = gp.papers.doi_10_1093_mnrasl_slac046(l_max=8, units="galactic")
+    bar = gp.papers.doi_10_1093_mnrasl_slac046(
+        l_max=4, n_r=32, n_theta=24, n_phi=24, units="galactic"
+    )
     pot = gp.CompositePotential(
         bar=bar,
         halo=gp.NFWPotential(m=u.Q(5e11, "Msun"), r_s=u.Q(15, "kpc"), units="galactic"),

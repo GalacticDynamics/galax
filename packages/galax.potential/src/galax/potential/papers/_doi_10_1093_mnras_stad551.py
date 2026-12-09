@@ -97,10 +97,13 @@ def doi_10_1093_mnras_stad551(
         msg = f"axis must be a 3-vector, got shape {n.shape}"
         raise ValueError(msg)
     # Scale by the largest component first, so a direction of any magnitude has
-    # a norm that neither overflows nor underflows.
+    # a norm that neither overflows nor underflows. XLA reads a subnormal float as
+    # zero, so a component below the smallest normal float counts as zero here.
     scale = jnp.max(jnp.abs(n))
     n = eqx.error_if(
-        n, ~(jnp.isfinite(scale) & (scale > 0)), "axis must be finite and nonzero"
+        n,
+        ~(jnp.isfinite(scale) & (scale > 0)),
+        "axis must be finite and nonzero (a subnormal float counts as zero)",
     )
     n = n / scale
 

@@ -426,7 +426,7 @@ def build_expansion(
     """
     _check_enough_knots(r_knots.shape[0])
     log_r = jnp.log(r_knots)
-    l_per_mode = jnp.asarray([float(l) for l, _ in keys])
+    l_per_mode = jnp.asarray([float(l) for l, _ in keys], dtype=log_r.dtype)
 
     # Solve on a padded grid so the boundary tail models sit outside the range
     # the caller asked for, then keep only that range. See `_PAD_MULTIPLE`.

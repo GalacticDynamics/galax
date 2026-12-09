@@ -238,6 +238,11 @@ def _build(
     ``constants`` is static: galax builds its constants as static quantities,
     which cannot hold traced values.
     """
+    # The expansion takes the dtype of its radial bracket, and the default bracket
+    # is weakly typed: promote it with the parameters, so a float32 halo stays
+    # float32 under x64.
+    dtype = jnp.result_type(*p.values(), r_min, r_max)
+    r_min, r_max = jnp.asarray(r_min, dtype=dtype), jnp.asarray(r_max, dtype=dtype)
     return MultipoleProfilePotential.from_density(
         log_rho=ft.partial(log_density, p),
         r_min=r_min,

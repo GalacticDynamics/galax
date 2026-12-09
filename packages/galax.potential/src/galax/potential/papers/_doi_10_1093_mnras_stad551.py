@@ -50,9 +50,9 @@ def doi_10_1093_mnras_stad551(
 
     **Axis.** ``axis`` is their :math:`(x_\mathrm{NFW}, y_\mathrm{NFW},
     z_\mathrm{NFW})`, as Cartesian components rather than the :math:`(l, b)`
-    of their Table 2; it need not be normalized but its norm must be finite and
-    nonzero (otherwise it raises, also under ``jax.jit``), and ``axis`` and
-    ``-axis`` give the same halo. The returned
+    of their Table 2; it need not be normalized but it must have shape ``(3,)``
+    and a finite, nonzero norm (otherwise it raises, also under ``jax.jit``),
+    and ``axis`` and ``-axis`` give the same halo. The returned
     `galax.potential.TransformedPotential` moves the z-aligned halo by the
     smallest active rotation (Rodrigues' formula) that turns its :math:`z`-axis
     onto ``axis`` or ``-axis``, whichever has :math:`z \ge 0`. Its inverse,
@@ -105,6 +105,9 @@ def doi_10_1093_mnras_stad551(
         constants=constants,
     )
     n = asfloat(axis)
+    if n.shape != (3,):  # a static check, so it also holds under jit
+        msg = f"axis must be a 3-vector, got shape {n.shape}"
+        raise ValueError(msg)
     norm = jnp.linalg.norm(n)
     n = eqx.error_if(
         n,

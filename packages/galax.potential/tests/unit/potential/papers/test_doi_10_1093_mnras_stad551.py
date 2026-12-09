@@ -172,3 +172,12 @@ def test_koposov_axis_must_be_finite_and_nonzero(axis: list[float]) -> None:
         _koposov(axis=axis)
     with pytest.raises(Exception, match="finite and nonzero"):
         jax.jit(lambda a: _koposov(axis=a).potential(X, 0))(jnp.asarray(axis))
+
+
+@pytest.mark.parametrize("axis", [[0.0, 1.0], [[0.0, 0.0, 1.0]], 1.0])
+def test_koposov_axis_must_be_a_3_vector(axis: Any) -> None:
+    """An ``axis`` that is not a 3-vector raises a clear error, also under jit."""
+    with pytest.raises(ValueError, match="axis must be a 3-vector"):
+        _koposov(axis=axis)
+    with pytest.raises(ValueError, match="axis must be a 3-vector"):
+        jax.jit(lambda a: _koposov(axis=a).potential(X, 0))(jnp.asarray(axis))

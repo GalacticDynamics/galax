@@ -229,8 +229,7 @@ def x_shaped_bar(
         Number of log-spaced radial knots (default 128).
     n_theta, n_phi : int, optional
         Angular quadrature nodes (default: the expansion's own rule for
-        ``l_max``). A thin bar needs more than that rule gives, even for the
-        monopole.
+        ``l_max``). A thin bar may need more nodes than that rule gives.
     r_min, r_max : Quantity['length'], optional
         Radial range of the expansion (default 0.01 to 100 kpc). Beyond
         ``r_max`` each mode continues as a power law.
@@ -378,8 +377,8 @@ def cylindrically_cut_bar(
         Number of log-spaced radial knots (default 128).
     n_theta, n_phi : int, optional
         Angular quadrature nodes (default: the expansion's own rule for
-        ``l_max``). A thin bar needs more than that rule gives, even for the
-        monopole.
+        ``l_max``). A thin bar may need more nodes than that rule gives: at
+        ``l_max = 4`` it gets the mass of the paper's long bar about 75% short.
     r_min, r_max : Quantity['length'], optional
         Radial range of the expansion (default 0.01 to 100 kpc). Beyond
         ``r_max`` each mode continues as a power law.

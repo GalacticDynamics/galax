@@ -87,6 +87,16 @@ def _mass(log_density: Any, p: dict[str, float]) -> float:
     return total
 
 
+@pytest.mark.parametrize(("f", "p", "log_density"), CASES, ids=IDS)
+def test_density_symmetry(f: Any, p: dict[str, float], log_density: Any) -> None:
+    """The density is symmetric under each reflection, as the docstrings say."""
+    del f
+    xyz = jax.random.normal(jax.random.key(0), (64, 3)) * jnp.asarray([3.0, 2.0, 0.5])
+    rho = log_density(p, xyz, None)
+    for flip in ([-1, 1, 1], [1, -1, 1], [1, 1, -1]):
+        assert jnp.array_equal(log_density(p, xyz * jnp.asarray(flip), None), rho)
+
+
 def test_total_mass(case: Any) -> None:
     """The monopole far away carries the bar's mass, which is also the integral."""
     _, bar, p, log_density = case

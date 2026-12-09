@@ -187,8 +187,8 @@ True
 `galax.fields.parse_time_specification` builds `ts` from a start time, an end
 time and a number of times, or from other combinations that its docstring lists.
 The result is a Quantity, and when its values are floats it goes straight into
-`galax.fields.integrate_field`. Integer times break the integration, so the
-example gives the start and end times as floats:
+`galax.fields.integrate_field`. Integer times from a `dt` specification raise a
+`TypeError` in the integration, so this example uses floats throughout:
 
 ```pycon
 >>> ts = gf.parse_time_specification(

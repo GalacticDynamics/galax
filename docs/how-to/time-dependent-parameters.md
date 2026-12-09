@@ -180,10 +180,10 @@ Q(2.1e+12, 'solMass')
 
 Swap `method` for a different rule -- `"akima"` or `"monotonic"` when the table
 should not overshoot between knots, `"linear"` when a kink is acceptable -- or
-drop `extrap` to extrapolate. Because the table travels in `args` it stays a
-pytree leaf throughout, so the parameter still serialises, still avoids a
-recompile per rebuild, and is still differentiable with respect to the tabulated
-values:
+pass `extrap=True` to extrapolate. Without `extrap`, times past the table give
+NaN. Because the table travels in `args` it stays a pytree leaf throughout, so
+the parameter still serialises, still avoids a recompile per rebuild, and is
+still differentiable with respect to the tabulated values:
 
 ```pycon
 >>> import jax

@@ -38,3 +38,23 @@ Note that `--arraydiff-generate-path` writes every generated file as
 more than one potential's files in a single invocation makes same-named tests
 (`test_gradient` in every file) collide. Generate one potential (one
 `reference_dir`) at a time.
+
+## `flattened_gnfw_halo`
+
+`test_{potential,gradient,density}_reference` in `test_flattened_gnfw.py` are
+module-level tests (no potential class), so their files live in
+`flattened_gnfw_halo/`. The model is `_flat(8)` of that file
+(`m=10**12.05 Msun`, `r_s=16.1 kpc`, `gamma=1.27`, `beta=2.97`, `q_in=0.55`,
+`q_out=0.9`, `l_max=8`) at its five points `X`, with the arrays in galactic
+units (kpc2 / Myr2, kpc / Myr2, Msun / kpc3). They use `rtol=1e-5, atol=0`, the
+rounded-up bound on the 6-figure text format, since no element is near zero.
+They were generated at galax commit `1ddf358d` with jax 0.8.0, numpy 2.3.5 and
+pytest-arraydiff 0.6.1, in float64 with
+`XLA_FLAGS=--xla_cpu_multi_thread_eigen=false`. To regenerate:
+
+```console
+XLA_FLAGS=--xla_cpu_multi_thread_eigen=false uv run --frozen pytest \
+  packages/galax.potential/tests/unit/potential/builtin/test_flattened_gnfw.py \
+  -k reference -n 0 -o filterwarnings= \
+  --arraydiff-generate-path=packages/galax.potential/tests/unit/potential/builtin/reference/flattened_gnfw_halo
+```

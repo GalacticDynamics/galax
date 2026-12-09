@@ -22,7 +22,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import Final, final
+from typing import Any, Final, final
 
 import equinox as eqx
 import jax
@@ -291,7 +291,7 @@ class NFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def rho0_of_m(p: gt.Params, /) -> gt.Sz0:
+def rho0_of_m(p: dict[str, Any], /) -> Any:
     r"""Characteristic density for the NFW model.
 
     The NFW profile is parametrized by a characteristic mass :math:`m` and a
@@ -313,7 +313,7 @@ def rho0_of_m(p: gt.Params, /) -> gt.Sz0:
     Array(0., dtype=float64, weak_type=True)
 
     """
-    return p["m"] / (4 * jnp.pi * p["r_s"] ** 3)  # type: ignore[no-any-return]
+    return p["m"] / (4 * jnp.pi * p["r_s"] ** 3)
 
 
 @ft.partial(jax.jit)

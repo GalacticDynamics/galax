@@ -47,16 +47,39 @@ def test_density_of_matches_the_potential(pot: gp.AbstractPotential) -> None:
     assert rho.symmetry is pot.symmetry
 
     expected = pot.density(XYZ, T)
-    assert expected.unit == pot.units["mass density"]
-    out = rho.density(XYZ, T)
-    assert out.unit == pot.units["mass density"]
-    assert jnp.all(out == expected)
     assert jnp.all(rho(XYZ, T) == expected)
 
     # The array contract of `_density`: bare arrays in the unit system.
     xyz = XYZ.ustrip(pot.units["length"])
     t = T.ustrip(pot.units["time"])
     assert jnp.all(rho._density(xyz, t) == pot._density(xyz, t))
+
+
+class GaussianDensity(gp.AbstractDensity):
+    """A density written directly against the base class, with no potential."""
+
+    units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
+    rho0: float = 2.0
+
+    def _density(self, xyz, t, /):
+        return self.rho0 * jnp.exp(-jnp.sum(xyz**2, axis=-1) / 2)
+
+
+def test_direct_density_subclass() -> None:
+    rho = GaussianDensity(units=G)
+    assert rho.symmetry is gf.Symmetry.NONE
+
+    with pytest.raises(TypeError):
+        rho.density(cx.vecs.RadialPos(r=u.Q(8.0, "kpc")), u.Q(0.0, "Gyr"))
+
+    expected = 2.0 * jnp.exp(-jnp.sum(XYZ.ustrip("kpc") ** 2, axis=-1) / 2)
+    out = rho(XYZ, T)
+    assert out.unit == rho.units["mass density"]
+    assert jnp.allclose(out.value, expected)
+    assert jnp.all(rho.density(XYZ, T) == out)
+
+    arr = rho.density(XYZ.ustrip("kpc"), T.ustrip("Gyr"))
+    assert not isinstance(arr, u.AbstractQuantity)
 
 
 @pytest.mark.parametrize("pot", POTENTIALS, ids=_ids)

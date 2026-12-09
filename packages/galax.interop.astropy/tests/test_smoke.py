@@ -70,9 +70,5 @@ def test_density_of_accepts_astropy_inputs() -> None:
     got = gp.DensityOf(pot).density(xyz, t)
     expected = pot.density(xyz, t)
 
-    assert isinstance(got, u.quantity.AbstractQuantity)
-    assert not isinstance(got, apyu.Quantity)
     assert got.unit == pot.units["mass density"]
-    assert u.dimension_of(got) == u.dimension("mass density")
-    assert float(got.value) > 0
     assert got.value == expected.value

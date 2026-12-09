@@ -28,7 +28,6 @@ from unxt.quantity import AllowValue, Quantity
 import galax.coordinates as gc
 import galax.fields as gf
 import galax.potential.custom_types as gt
-from .symmetry import Symmetry
 
 OptUSys: TypeAlias = u.AbstractUnitSystem | None
 
@@ -1061,10 +1060,10 @@ def parse_pot_to_xyz_t(
     if isinstance(q, cxv.RadialPos):
         # `pot.symmetry` is a `Symmetry`: `AbstractScalarField` converts a
         # class-level string when the class is defined.
-        if pot.symmetry != Symmetry.SPHERICAL:
+        if pot.symmetry != gf.Symmetry.SPHERICAL:
             msg = (
                 f"{type(pot).__name__} declares symmetry '{pot.symmetry}'; a "
-                f"RadialPos needs '{Symmetry.SPHERICAL}'. Pass a 3D position "
+                f"RadialPos needs '{gf.Symmetry.SPHERICAL}'. Pass a 3D position "
                 "instead, e.g. coordinax.vecs.SphericalPos."
             )
             raise TypeError(msg)

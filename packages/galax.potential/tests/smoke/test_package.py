@@ -111,6 +111,8 @@ expected_all = [
     "gNFWPotential",
     "gNFWDensity",
     "flattened_gnfw_halo",
+    "x_shaped_bar",
+    "cylindrically_cut_bar",
     "ZhaoPotential",
     "ZhaoDensity",
     "SCFPotential",

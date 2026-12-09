@@ -167,6 +167,24 @@ def test_from_potential_inherits_units_and_constants() -> None:
 _SMALL_BUILD = {"r_min": u.Q(1e-1, "kpc"), "r_max": u.Q(1e3, "kpc"), "n_r": 16}
 
 
+def test_a_half_precision_bracket_builds_in_float32() -> None:
+    """Half precision cannot hold the build, so it is promoted to float32."""
+    hern = _reference()
+    half = jnp.float16
+    pot = MultipoleProfilePotential.from_potential(
+        hern,
+        r_min=u.Q(jnp.asarray(0.5, dtype=half), "kpc"),
+        r_max=u.Q(jnp.asarray(100.0, dtype=half), "kpc"),
+        n_r=32,
+        l_max=0,
+        symmetry="spherical",
+    )
+    assert pot.phi_lm.value.dtype == jnp.float32
+    x = u.Q(jnp.asarray([1.0, 2.0, 3.0], dtype=jnp.float32), "kpc")
+    got, exp = pot.potential(x, 0), hern.potential(x, 0)
+    assert jnp.isclose(got, exp, rtol=1e-2, atol=u.Q(0.0, exp.unit))
+
+
 @pytest.mark.parametrize(
     "src",
     [_reference(), gp.MilkyWayPotential()],

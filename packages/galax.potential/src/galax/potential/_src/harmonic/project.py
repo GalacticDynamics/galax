@@ -426,7 +426,6 @@ def harmonic_coeffs(
     radius, ~2% for an exponent over tens of decades in radius, and ~1e-2 if
     ``rho_fn`` computes in lower precision than its parameters.
     """
-    # The grid takes the precision of the radii and `t` (never an integer one).
     uvec, weights = angular_grid(n_theta, n_phi, _grid_dtype(r_knots, t))
     Y = real_ylm(l_max, keys, uvec)  # (n_modes, n_theta, n_phi)
 

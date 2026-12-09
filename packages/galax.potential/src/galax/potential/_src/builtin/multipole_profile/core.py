@@ -736,7 +736,10 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         r_lo = _check_bracket(r_lo, r_hi)
         _warn_if_padding_is_capped(r_lo, r_hi)
 
-        r_knots = jnp.geomspace(r_lo, r_hi, n_r)
+        # Half precision cannot hold the build: at least float32.
+        r_knots = jnp.geomspace(
+            r_lo, r_hi, n_r, dtype=jnp.promote_types(r_lo.dtype, jnp.float32)
+        )
         t_ = jnp.asarray(
             u.ustrip(
                 usys["time"],

@@ -39,9 +39,9 @@ def doi_10_1093_mnras_stad551(
     `galax.potential.flattened_gnfw_halo` with ``q_in = q_out = q``, rotated so
     that its :math:`z`-axis points along ``axis``.
 
-    ``q``, ``gamma`` and ``beta`` default to the oblate fit of their Table 2
-    (0.55, 1.27 and 2.97). ``gamma = 1``, ``beta = 3`` and ``q = 1`` give an NFW
-    halo with the same cutoff.
+    ``q``, ``gamma`` and ``beta`` default to the oblate fit of their Table 2.
+    ``gamma = 1``, ``beta = 3`` and ``q = 1`` give an NFW halo with the same
+    cutoff.
 
     **Mass.** ``m_nfw`` is their :math:`M_\mathrm{NFW}` (Eq. 8), which fixes
     :math:`c_\mathrm{NFW} = 15`, so the characteristic mass of
@@ -58,7 +58,9 @@ def doi_10_1093_mnras_stad551(
     of their Table 2; it need not be normalized, but it must have shape ``(3,)``
     and be finite and nonzero (otherwise it raises, also under ``jax.jit``). Its
     components may have any magnitude down to the smallest normal float, since
-    XLA flushes smaller ones to zero. ``axis`` and ``-axis`` give the same halo.
+    XLA flushes smaller ones to zero; a smaller component next to a normal one
+    is treated as zero without an error. ``axis`` and ``-axis`` give the same
+    halo.
     The returned `galax.potential.TransformedPotential` moves the z-aligned halo by the
     smallest active rotation (Rodrigues' formula) that turns its :math:`z`-axis
     onto ``axis`` or ``-axis``, whichever has :math:`z \ge 0`. Its inverse,

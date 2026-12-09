@@ -134,11 +134,11 @@ def flattened_gnfw_halo(
     although the potential there is much better. The tests
     check Poisson's equation against the closed-form density at a few
     positions between 0.37 and 180 kpc; the residual falls steeply with
-    ``l_max``. The build is compiled once per grid shape, unit system and input
-    dtype. Inputs that are weakly typed (a Python float, or ``jnp.array(0.7)``)
-    and strongly typed (an array computed in float64, or a float32) count as
-    different inputs. Building again with new parameter values of the same kind
-    reuses the compiled build.
+    ``l_max``. The build is compiled once per ``l_max``, grid shape, unit system,
+    constants and input dtype. Inputs that are weakly typed (a Python float, or
+    ``jnp.array(0.7)``) and strongly typed (an array computed in float64, or a
+    float32) count as different inputs. Building again with new parameter values
+    of the same kind reuses the compiled build.
 
     Parameters
     ----------
@@ -153,7 +153,8 @@ def flattened_gnfw_halo(
         Positive axis ratio along :math:`z` well inside and well outside ``r_q``
         (default 1, spherical).
     r_q : Quantity['length'], optional
-        Radius where the axis ratio changes over (default 30 kpc).
+        Radius where the axis ratio is halfway between ``q_in`` and ``q_out``
+        (default 30 kpc).
     r_cut : Quantity['length'], optional
         Gaussian cutoff radius (default 500 kpc).
     l_max : int, optional

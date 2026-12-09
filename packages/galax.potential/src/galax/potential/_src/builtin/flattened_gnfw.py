@@ -105,8 +105,9 @@ def flattened_gnfw_halo(
 
     The density is `log_density`: a generalized NFW with a Gaussian cutoff,
     flattened in the *density* along :math:`z` with an axis ratio that changes
-    with radius as in Vasiliev, Belokurov & Erkal (2021, Eq. 8). ``q < 1`` is
-    oblate and ``q > 1`` prolate; ``q_in == q_out`` is a constant flattening.
+    with radius by the changeover of Vasiliev, Belokurov & Erkal (2021, Eq. 8)
+    (only the changeover, not their density). ``q < 1`` is oblate and ``q > 1``
+    prolate; ``q_in == q_out`` is a constant flattening.
     With ``gamma = 1``, ``beta = 3``, ``q_in = q_out = 1`` and ``r_cut ->
     inf`` it is `NFWPotential` with the same ``m`` and ``r_s``. To tilt the
     halo, wrap it in a `TransformedPotential` with a rotation, as
@@ -128,8 +129,9 @@ def flattened_gnfw_halo(
     Accuracy is set mostly by ``l_max``, and ``n_r`` matters much less. The
     expansion is least accurate where the flattening is strongest, which for a
     constant axis ratio is near the symmetry axis at large radii, so raise
-    ``l_max`` for a strongly flattened halo: at ``q = 0.3`` the default 12 is
-    far from converged on the axis at large radii. The tests
+    ``l_max`` for a strongly flattened halo: at ``q = 0.3`` the default 12 leaves
+    the reconstructed density far from converged on the axis at large radii,
+    although the potential there is much better. The tests
     check Poisson's equation against the closed-form density at a few
     positions between 0.37 and 180 kpc; the residual falls steeply with
     ``l_max``. The build is compiled once per grid shape, unit system and input

@@ -171,7 +171,8 @@ def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.
     """
-    return jnp.broadcast_to(2 / p["timescale"] ** 2, xyz.shape[:-1])  # type: ignore[no-any-return]
+    # `xyz` sets the shape and the dtype of a float32 position.
+    return 2 / p["timescale"] ** 2 * jnp.ones_like(xyz[..., 0])  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

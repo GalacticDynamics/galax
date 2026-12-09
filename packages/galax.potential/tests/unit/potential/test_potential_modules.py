@@ -82,7 +82,7 @@ INSTANCES: list[gp.AbstractSinglePotential] = [
     gp.HarmonicOscillatorPotential(omega=u.Q([1.0, 2.0, 3.0], "1/Myr"), units=G),
     gp.HarmonicOscillatorPotential(omega=u.Q(2.0, "1/Myr"), units=G),
     gp.HenonHeilesPotential(
-        coeff=u.Q(1.0, "1/kpc"), timescale=u.Q(1.5, "Myr"), units=G
+        coeff=u.Q(0.7, "1/kpc"), timescale=u.Q(1.5, "Myr"), units=G
     ),
     gp.NullPotential(units=G),
     gp.LogarithmicPotential(v_c=u.Q(220.0, "km/s"), r_s=RS, units=G),

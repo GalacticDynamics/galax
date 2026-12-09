@@ -143,7 +143,7 @@ class TestHenonHeilesPotential(
 def test_module_closed_forms() -> None:
     """`galax.potential.henonheiles` equals the derivatives written out by hand."""
     hh = gp.henonheiles
-    lam, ts, G = 1.0, 1.5, 3.0
+    lam, ts, G = 0.7, 1.5, 3.0
     p = {"coeff": lam, "timescale": ts, "G": G}
     x, y, z = 1.0, 2.0, 3.0
     xyz = jnp.array([x, y, z])

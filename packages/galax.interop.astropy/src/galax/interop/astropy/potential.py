@@ -81,7 +81,7 @@ def gradient(
 
 @dispatch(precedence=1)  # type: ignore[call-overload,misc]
 def density(
-    pot: gp.AbstractPotential,
+    pot: gp.AbstractDensity | gp.AbstractPotential,
     xyz: Real[APYQuantity, "*#batch 3"],
     t: Real[APYQuantity, "*#batch"],
     /,

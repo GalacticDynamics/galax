@@ -1027,7 +1027,7 @@ def parse_pot_to_xyz_t(
     Most inputs mean the same thing for every potential and density and are
     passed straight through. A `coordinax.vecs.RadialPos` is the exception: a
     radius only determines a position if the field is spherically symmetric, so
-    it is resolved here, where `AbstractPotential.symmetry` is known.
+    it is resolved here, where `galax.fields.AbstractScalarField.symmetry` is known.
 
     Examples
     --------

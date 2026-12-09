@@ -69,7 +69,7 @@ def test_direct_density_subclass() -> None:
     rho = GaussianDensity(units=G)
     assert rho.symmetry is gf.Symmetry.NONE
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="RadialPos needs 'spherical'"):
         rho.density(cx.vecs.RadialPos(r=u.Q(8.0, "kpc")), u.Q(0.0, "Gyr"))
 
     expected = 2.0 * jnp.exp(-jnp.sum(XYZ.ustrip("kpc") ** 2, axis=-1) / 2)

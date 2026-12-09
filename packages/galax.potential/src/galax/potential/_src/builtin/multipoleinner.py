@@ -92,14 +92,17 @@ class MultipoleInnerPotential(AbstractMultipolePotential):
     :math:`l_\mathrm{max}`, so its value is smooth everywhere, including the
     origin and the :math:`z` axis. The gradient and the Hessian are by automatic
     differentiation, and they are exact and finite on the :math:`z` axis. At the
-    exact origin they are not the limits of the polynomial: the direction
-    :math:`\vec{q}/r` is floored there, so with an :math:`l = 1` term the
-    gradient is about zero instead of the uniform field, and the Hessian loses
-    accuracy as :math:`r \to 0`. Evaluate them away from the origin.
+    exact origin they are not the derivatives of the polynomial, because the
+    direction :math:`\vec{q}/r` is floored there. The gradient of an
+    :math:`l = 1` term is zero instead of the uniform field, the Hessian of an
+    :math:`l = 2, m = 0` term is about half the correct tidal tensor, and the
+    Hessian of an :math:`l = 2, m = 1` term is exactly zero, with no warning.
+    The tidal field at the centre of a host is the main use of this class, so
+    evaluate the gradient and the Hessian at a small offset from the origin.
 
     For :math:`l_\mathrm{max} \ge 1` the potential generically grows without
-    bound at large radius, so it models the field in a region and not an
-    isolated system.
+    bound at large radius, so it models the field in a limited region around the
+    origin. It is not the potential of an isolated system.
 
     For the field outside the sources use
     :class:`~galax.potential.MultipoleOuterPotential`, and for both together

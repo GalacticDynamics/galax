@@ -4,8 +4,8 @@
 Per-potential function modules
 *******************************
 
-Each built-in potential has a module of plain functions next to its class. The
-module is named for the class in lower case, without ``Potential``, so
+Most built-in potentials have a module of plain functions next to their class.
+The module is named for the class in lower case, without ``Potential``, so
 ``PlummerPotential`` has ``galax.potential.plummer``.
 The functions compute the same quantities as the class methods. They take bare
 arrays instead of quantities, so they can be used inside a ``jax.jit`` or
@@ -188,8 +188,8 @@ The three multipole expansions, ``MultipoleInnerPotential``,
 functions. They are used through the classes, ``gp.MultipoleInnerPotential``
 and the others. Every term of an expansion is a solid harmonic, so each
 potential solves Laplace's equation and its density is exactly zero. The
-classes describe a field and not a source: they carry no mass that produces the
-field, and ``density`` and ``laplacian`` return zero.
+classes describe a field. They carry no mass that produces it, and ``density``
+and ``laplacian`` return zero.
 
 The inner expansion, with terms that grow as :math:`s^l` with :math:`s = r /
 r_s`, is the field in a region that is produced by mass outside the region. For

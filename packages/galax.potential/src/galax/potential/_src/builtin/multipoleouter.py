@@ -93,8 +93,10 @@ class MultipoleOuterPotential(AbstractMultipolePotential):
     -----
     Every term falls to zero at large radius, so the potential is that of an
     isolated source. It diverges at the origin whenever a coefficient is
-    non-zero, because :math:`s^{-(l+1)} \to \infty` there; evaluate it away
-    from :math:`r = 0`. The gradient and Hessian are finite on the :math:`z`
+    non-zero, because :math:`s^{-(l+1)} \to \infty` there. At the exact origin
+    the potential, the gradient and the Hessian are not meaningful and can be
+    NaN (they are for :math:`l_\mathrm{max} = 2`), so evaluate them away from
+    :math:`r = 0`. The gradient and Hessian are finite on the :math:`z`
     axis. For the field inside the sources use
     :class:`~galax.potential.MultipoleInnerPotential`, and for both together
     :class:`~galax.potential.MultipolePotential`.

@@ -8,9 +8,9 @@ in `multipoleinner` and `multipoleouter`; they share the base class, the zero
 `solid_harmonic_sum` defined here.
 
 Every term of the expansions is a solid harmonic, so each potential solves
-Laplace's equation and its density is exactly zero. The classes describe a field
-and not a source: they carry no mass that produces the field, and ``density``
-and ``laplacian`` return zero. The inner expansion, with terms that grow as
+Laplace's equation and its density is exactly zero. The classes describe a field.
+They carry no mass that produces it, and ``density`` and ``laplacian`` return
+zero. The inner expansion, with terms that grow as
 :math:`s^l`, is the field in a region that is produced by mass outside the
 region. For a distant perturber its :math:`l = 2` terms are the tidal field, its
 :math:`l = 1` terms a uniform acceleration and its :math:`l = 0` term a
@@ -157,7 +157,10 @@ class MultipolePotential(AbstractMultipolePotential):
     Notes
     -----
     The potential is not defined at the origin when any outer coefficient is
-    non-zero, because :math:`s^{-(l+1)}` diverges there. With only inner terms
+    non-zero, because :math:`s^{-(l+1)}` diverges there, and at the exact origin
+    the result can be NaN. With only inner terms the gradient and the Hessian at
+    the exact origin are not the derivatives of the polynomial; see
+    :class:`~galax.potential.MultipoleInnerPotential`. With only inner terms
     it is a polynomial in :math:`x, y, z`.
 
     The direction is carried by the Cartesian unit vector rather than by

@@ -51,9 +51,10 @@ def doi_10_1093_mnras_stad551(
     **Axis.** ``axis`` is their :math:`(x_\mathrm{NFW}, y_\mathrm{NFW},
     z_\mathrm{NFW})`, as Cartesian components rather than the :math:`(l, b)`
     of their Table 2; it need not be normalized, but it must have shape ``(3,)``
-    and be finite and nonzero (otherwise it raises, also under ``jax.jit``),
-    and ``axis`` and ``-axis`` give the same halo. The returned
-    `galax.potential.TransformedPotential` moves the z-aligned halo by the
+    and be finite and nonzero (otherwise it raises, also under ``jax.jit``). Its
+    components may have any magnitude down to the smallest normal float, since
+    XLA flushes smaller ones to zero. ``axis`` and ``-axis`` give the same halo.
+    The returned `galax.potential.TransformedPotential` moves the z-aligned halo by the
     smallest active rotation (Rodrigues' formula) that turns its :math:`z`-axis
     onto ``axis`` or ``-axis``, whichever has :math:`z \ge 0`. Its inverse,
     like their :math:`R` (Eq. 12, :math:`\mathbf{x}' = R\,\mathbf{x}` in Eq. 9,
@@ -68,8 +69,8 @@ def doi_10_1093_mnras_stad551(
     it is a multipole expansion (see `galax.potential.flattened_gnfw_halo` for
     its accuracy).
 
-    Every argument except ``l_max``, ``n_r``, ``units`` and ``constants`` may
-    be traced by `jax.jit` or differentiated through.
+    The arguments that can be traced by `jax.jit` or differentiated through are
+    those of `galax.potential.flattened_gnfw_halo`, and ``axis``.
 
     References
     ----------

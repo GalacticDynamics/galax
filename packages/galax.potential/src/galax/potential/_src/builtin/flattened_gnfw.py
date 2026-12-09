@@ -128,7 +128,8 @@ def flattened_gnfw_halo(
     Accuracy is set mostly by ``l_max``, and ``n_r`` matters much less. The
     expansion is least accurate where the flattening is strongest, which for a
     constant axis ratio is near the symmetry axis at large radii, so raise
-    ``l_max`` for a strongly flattened halo. The tests
+    ``l_max`` for a strongly flattened halo: at ``q = 0.3`` the default 12 is
+    far from converged on the axis at large radii. The tests
     check Poisson's equation against the closed-form density at a few
     positions between 0.37 and 180 kpc; the residual falls steeply with
     ``l_max``. The build is compiled once per grid shape, unit system and input
@@ -147,7 +148,7 @@ def flattened_gnfw_halo(
     gamma, beta : float, optional
         Inner and outer slopes (defaults 1 and 3, the NFW values).
     q_in, q_out : float, optional
-        Axis ratio along :math:`z` well inside and well outside ``r_q``
+        Positive axis ratio along :math:`z` well inside and well outside ``r_q``
         (default 1, spherical).
     r_q : Quantity['length'], optional
         Radius where the axis ratio changes over (default 30 kpc).

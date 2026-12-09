@@ -277,8 +277,7 @@ assert importlib.util.find_spec("unxts.parametric") is not None
 
 # and the dynamics portion must NOT have come along. `diffrax` and `optimistix`
 # did, through `galax.fields`.
-for absent in ("galax.dynamics",):
-    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
+assert importlib.util.find_spec("galax.dynamics") is None, "galax.dynamics is importable"
 
 print("potential-only install OK")
 PY

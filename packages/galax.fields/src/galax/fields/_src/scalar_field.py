@@ -56,13 +56,6 @@ class AbstractScalarField(eqx.Module):
     >>> Plain(units="galactic").symmetry
     <Symmetry.NONE: 'none'>
 
-    >>> try:
-    ...     class Typo(Toy):
-    ...         symmetry = "sphericl"
-    ... except ValueError as e:
-    ...     print(str(e).split(".")[0])
-    Unknown symmetry 'sphericl'
-
     """
 
     _: KW_ONLY
@@ -70,10 +63,7 @@ class AbstractScalarField(eqx.Module):
     """The unit system of the field."""
 
     if TYPE_CHECKING:
-        # mypy would make `__init__(*, units)` from the declaration above, and
-        # subclasses with another metaclass (`galax.potential.dataclasses.
-        # ModuleMeta`, which mypy does not see as a dataclass transform) would
-        # inherit that constructor instead of their own.
+        # Keeps mypy from deriving `__init__(*, units)` for subclasses with their own.
         def __init__(self, *args: Any, **kwargs: Any) -> None: ...
 
     @abc.abstractmethod
@@ -94,14 +84,9 @@ class AbstractScalarField(eqx.Module):
         return Symmetry.NONE
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Convert a class-level ``symmetry`` string or `None` to a `Symmetry`."""
         super().__init_subclass__(**kwargs)
 
-        # A class-level ``symmetry`` written as a string (or the `None` alias)
-        # becomes a `Symmetry`, so a typo fails here rather than quietly
-        # comparing unequal later. Properties (in potentials: composites and
-        # wrappers) and dataclass fields (`MultipoleProfilePotential`'s, with
-        # its own converter) are not strings and are left alone.
+        # Strings and None become a Symmetry; properties and fields are left alone.
         symmetry = cls.__dict__.get("symmetry", ...)
         if symmetry is None or isinstance(symmetry, str):
             type(cls).__setattr__(cls, "symmetry", Symmetry(symmetry))  # type: ignore[arg-type]

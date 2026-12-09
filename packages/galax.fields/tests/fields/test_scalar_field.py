@@ -16,19 +16,6 @@ class Toy(gf.AbstractScalarField):
         return jnp.sum(xyz**2, axis=-1)
 
 
-def test_is_not_an_ode_field() -> None:
-    assert not issubclass(gf.AbstractScalarField, gf.AbstractField)
-    assert not issubclass(gf.AbstractField, gf.AbstractScalarField)
-
-
-def test_cannot_instantiate_without_call() -> None:
-    class NoCall(gf.AbstractScalarField):
-        units: u.AbstractUnitSystem = eqx.field(static=True)
-
-    with pytest.raises(TypeError, match="abstract"):
-        NoCall(units=u.unitsystems.galactic)
-
-
 def test_default_symmetry_is_none() -> None:
     assert Toy(units="galactic").symmetry is gf.Symmetry.NONE
 

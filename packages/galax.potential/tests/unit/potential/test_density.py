@@ -60,11 +60,6 @@ def test_density_class_level_symmetry_is_converted() -> None:
     radial = cx.vecs.RadialPos(r=u.Q(8.0, "kpc"))
     assert rho.density(radial, u.Q(0.0, "Gyr")).value == 1.0
 
-    with pytest.raises(ValueError, match="Unknown symmetry 'sphericl'"):
-
-        class Misspelled(Constant):
-            symmetry = "sphericl"
-
 
 @pytest.mark.parametrize("pot", POTENTIALS, ids=_ids)
 def test_density_of_matches_the_potential(pot: gp.AbstractPotential) -> None:

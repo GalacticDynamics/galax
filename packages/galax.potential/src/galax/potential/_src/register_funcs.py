@@ -218,6 +218,8 @@ def laplacian(
 # =============================================================================
 # Density
 
+_DensityLike = AbstractDensity | AbstractPotential
+
 # ---------------------------
 # Arrays
 
@@ -226,7 +228,7 @@ def laplacian(
 @dispatch  # special-case Array input to not return Quantity
 @ft.partial(jax.jit, inline=True)
 def density(
-    obj: AbstractDensity | AbstractPotential,
+    pot: _DensityLike,
     xyz: gt.XYZArrayLike,
     t: gt.BBtLikeSz0 | None,
     /,
@@ -237,21 +239,21 @@ def density(
     be in the unit system of the potential.
 
     """
-    xyz, t = parse_pot_to_xyz_t(obj, xyz, t)
-    return obj._density(xyz, t)  # noqa: SLF001
+    xyz, t = parse_pot_to_xyz_t(pot, xyz, t)
+    return pot._density(xyz, t)  # noqa: SLF001
 
 
 # TODO: consider "*#batch 1" for t
 @dispatch  # special-case Array input to not return Quantity
 @ft.partial(jax.jit, inline=True)
 def density(
-    obj: AbstractDensity | AbstractPotential,
+    pot: _DensityLike,
     xyz: gt.XYZArrayLike,
     /,
     *,
     t: gt.BBtLikeSz0 | None = None,
 ) -> gt.BBtSz0:
-    return api.density(obj, xyz, t)
+    return api.density(pot, xyz, t)
 
 
 # ---------------------------
@@ -259,22 +261,22 @@ def density(
 
 @dispatch
 def density(
-    obj: AbstractDensity | AbstractPotential, tq: Any, /, *, t: Any = None
+    pot: _DensityLike, tq: Any, /, *, t: Any = None
 ) -> Real[u.Quantity["mass density"], "*#batch"]:
     """Compute from a q + t object."""
-    xyz, t = parse_pot_to_xyz_t(obj, tq, t, ustrip=obj.units)
-    rho = obj._density(xyz, t)  # noqa: SLF001
-    return u.Q(rho, obj.units["mass density"])
+    xyz, t = parse_pot_to_xyz_t(pot, tq, t, ustrip=pot.units)
+    rho = pot._density(xyz, t)  # noqa: SLF001
+    return u.Q(rho, pot.units["mass density"])
 
 
 @dispatch
 def density(
-    obj: AbstractDensity | AbstractPotential, q: Any, t: Any, /
+    pot: _DensityLike, q: Any, t: Any, /
 ) -> Real[u.Quantity["mass density"], "*#batch"]:
     """Compute the density at the given position(s)."""
-    xyz, t = parse_pot_to_xyz_t(obj, q, t, ustrip=obj.units)
-    rho = obj._density(xyz, t)  # noqa: SLF001
-    return u.Q(rho, obj.units["mass density"])
+    xyz, t = parse_pot_to_xyz_t(pot, q, t, ustrip=pot.units)
+    rho = pot._density(xyz, t)  # noqa: SLF001
+    return u.Q(rho, pot.units["mass density"])
 
 
 # =============================================================================

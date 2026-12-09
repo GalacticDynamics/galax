@@ -3,6 +3,7 @@
 import pytest
 
 import galax.fields as gf
+from galax.fields._src.symmetry import common_symmetry, from_invariances
 
 
 @pytest.mark.parametrize("member", list(gf.Symmetry))
@@ -35,7 +36,7 @@ def test_unknown_value_raises(value: str) -> None:
     ],
 )
 def test_from_invariances(invs: set[str], expected: str) -> None:
-    assert gf.from_invariances(invs) is gf.Symmetry(expected)
+    assert from_invariances(invs) is gf.Symmetry(expected)
 
 
 @pytest.mark.parametrize(
@@ -49,4 +50,4 @@ def test_from_invariances(invs: set[str], expected: str) -> None:
     ],
 )
 def test_common_symmetry(symmetries: list[str], expected: str) -> None:
-    assert gf.common_symmetry(symmetries) is gf.Symmetry(expected)
+    assert common_symmetry(symmetries) is gf.Symmetry(expected)

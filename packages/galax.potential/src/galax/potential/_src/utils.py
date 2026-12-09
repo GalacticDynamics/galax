@@ -7,7 +7,7 @@ import math
 
 from collections.abc import Callable, Iterable
 from jaxtyping import Array, Bool, Shaped
-from typing import TYPE_CHECKING, Any, Final, TypeAlias, cast
+from typing import Any, Final, TypeAlias, cast
 
 import equinox as eqx
 import jax
@@ -26,11 +26,9 @@ from spexial import incomplete_beta
 from unxt.quantity import AllowValue, Quantity
 
 import galax.coordinates as gc
+import galax.fields as gf
 import galax.potential.custom_types as gt
 from .symmetry import Symmetry
-
-if TYPE_CHECKING:
-    from .base import AbstractDensity, AbstractPotential
 
 OptUSys: TypeAlias = u.AbstractUnitSystem | None
 
@@ -1023,7 +1021,7 @@ def parse_to_xyz_t(
 
 
 def parse_pot_to_xyz_t(
-    pot: "AbstractPotential | AbstractDensity", q: Any, /, *args: Any, **kwargs: Any
+    pot: gf.AbstractScalarField, q: Any, /, *args: Any, **kwargs: Any
 ) -> tuple[Any, Any]:
     """`parse_to_xyz_t`, with a potential or density supplying the parsing context.
 

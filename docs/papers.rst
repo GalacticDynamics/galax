@@ -19,6 +19,5 @@ docstring describes the paper's model and the parameters it takes.
       - Koposov, Erkal, Li et al. 2023, MNRAS 521, 4936
         (`doi:10.1093/mnras/stad551 <https://doi.org/10.1093/mnras/stad551>`_,
         `arXiv:2211.04495 <https://arxiv.org/abs/2211.04495>`_)
-      - Milky Way dark-matter halo: a flattened generalized NFW with a
-        Gaussian cutoff and a tilted symmetry axis, as a
-        ``TransformedPotential`` of ``flattened_gnfw_halo``
+      - A ``TransformedPotential`` of ``flattened_gnfw_halo``, the paper's
+        Milky Way dark-matter halo with a tilted symmetry axis

@@ -172,20 +172,19 @@ def test_koposov_no_torque_about_axis() -> None:
 
 
 @pytest.mark.parametrize(
-    "axis", [[0.0, 0.0, 0.0], [jnp.nan, 0.0, 1.0], [jnp.inf, 0.0, 1.0]]
+    ("axis", "exc", "match"),
+    [
+        ([0.0, 0.0, 0.0], Exception, "finite and nonzero"),
+        ([jnp.nan, 0.0, 1.0], Exception, "finite and nonzero"),
+        ([jnp.inf, 0.0, 1.0], Exception, "finite and nonzero"),
+        ([0.0, 1.0], ValueError, "axis must be a 3-vector"),
+        ([[0.0, 0.0, 1.0]], ValueError, "axis must be a 3-vector"),
+        (1.0, ValueError, "axis must be a 3-vector"),
+    ],
 )
-def test_koposov_axis_must_be_finite_and_nonzero(axis: list[float]) -> None:
-    """A zero or non-finite ``axis`` raises instead of giving NaNs."""
-    with pytest.raises(Exception, match="finite and nonzero"):
+def test_koposov_bad_axis_raises(axis: Any, exc: type[Exception], match: str) -> None:
+    """A zero, non-finite or wrongly shaped ``axis`` raises, also under jit."""
+    with pytest.raises(exc, match=match):
         _koposov(axis=axis)
-    with pytest.raises(Exception, match="finite and nonzero"):
-        jax.jit(lambda a: _koposov(axis=a).potential(X, 0))(jnp.asarray(axis))
-
-
-@pytest.mark.parametrize("axis", [[0.0, 1.0], [[0.0, 0.0, 1.0]], 1.0])
-def test_koposov_axis_must_be_a_3_vector(axis: Any) -> None:
-    """An ``axis`` that is not a 3-vector raises a clear error, also under jit."""
-    with pytest.raises(ValueError, match="axis must be a 3-vector"):
-        _koposov(axis=axis)
-    with pytest.raises(ValueError, match="axis must be a 3-vector"):
+    with pytest.raises(exc, match=match):
         jax.jit(lambda a: _koposov(axis=a).potential(X, 0))(jnp.asarray(axis))

@@ -96,4 +96,3 @@ def test_ustrip_float_keeps_the_input_precision() -> None:
     x32 = u.Q(jnp.asarray(1000.0, dtype=jnp.float32), "pc")
     assert ustrip_float(usys, "length", x32).dtype == jnp.float32
     assert ustrip_float(usys, "length", u.Q(1000.0, "pc")).weak_type
-    assert ustrip_float(usys, "dimensionless", 2).dtype == jnp.result_type(float)

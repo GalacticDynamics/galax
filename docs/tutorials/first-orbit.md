@@ -132,13 +132,12 @@ which takes the potential as its first argument:
 
 ```pycon
 >>> import galax.dynamics as gd
->>> t = jnp.arange(0.0, 2.0, step=1 / 1000)  # Gyr
+>>> t = u.Q(jnp.arange(0.0, 2_000.0, step=1.0), "Myr")
 >>> orbit = gd.evaluate_orbit(mw, psp.w(units=mw.units), t=t)
 ```
 
-By default, this uses Leapfrog integration, which is a fast, symplectic
-integration scheme. The returned object is an instance of the
-`galax.dynamics.Orbit` class, which is similar to the
+By default, this uses an adaptive Dopri8 solver. The returned object is an
+instance of the `galax.dynamics.Orbit` class, which is similar to the
 `galax.coordinates.PhaseSpacePosition` but represents a collection of
 phase-space positions at times:
 
@@ -207,10 +206,6 @@ buffer = io.StringIO()
 ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
 print(buffer.getvalue())
 ```
-
-`galax.potential` `Potential` objects and `galax.dynamics.Orbit` objects have
-many more possibilities, so please do check out the narrative documentation for
-`galax.potential` and `galax.dynamics` if you would like to learn more!
 
 ## What else can `galax` do?
 

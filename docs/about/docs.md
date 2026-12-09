@@ -79,7 +79,8 @@ those pages, take it off the list, and add the page to `nav` in `zensical.toml`.
   page, link to it instead of repeating it.
 - Make the examples runnable. Write them as ` ```pycon ` blocks with `>>>`
   prompts, and paste the output from a real run. Sybil runs them with the tests.
-  To skip one, put `<!-- skip: next -->` on the line before it.
+  To skip a statement, put it in a block of its own with `<!-- skip: next -->`
+  on the line before; the marker skips one `>>>` statement, not the whole block.
 - Make figures from code. A ` ```python exec="on" html="on" ` block runs when
   the site is built (with
   [markdown-exec](https://pawamoy.github.io/markdown-exec/)) and puts what it

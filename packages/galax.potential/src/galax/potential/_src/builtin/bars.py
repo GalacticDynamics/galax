@@ -3,6 +3,7 @@ r"""Two analytic bar densities, as multipole expansions."""
 __all__ = ["cylindrically_cut_bar", "x_shaped_bar"]
 
 import functools as ft
+import math
 
 from collections.abc import Callable
 from typing import Any, Final
@@ -19,13 +20,36 @@ from galax.potential._src.utils import ustrip_float
 DEFAULT_R_MIN: Final = u.Q(1e-2, "kpc")
 DEFAULT_R_MAX: Final = u.Q(100.0, "kpc")
 
-_LOG_2: Final = 0.6931471805599453
+# exp(80) is finite in float32. A cut this large already makes the density 0.
+_MAX_LOG_CUT: Final = 80.0
 
 
 def _log_sech(x: gt.Sz0, /) -> gt.Sz0:
     """Log of ``sech`` that does not overflow at large ``|x|``."""
+    out: gt.Sz0 = math.log(2.0) - jnp.logaddexp(x, -x)
+    return out
+
+
+def _abs_pow(x: gt.Sz0, p: gt.Sz0, /) -> gt.Sz0:
+    """``|x| ** p`` for ``p > 0``, with a finite gradient at ``x = 0``.
+
+    For ``p < 1`` the slope of the power is infinite at 0. The gradient with
+    respect to ``p`` and to the length ``x`` is divided by is then NaN at the
+    nodes of the quadrature that lie on an axis.
+    """
     ax = jnp.abs(x)
-    out: gt.Sz0 = _LOG_2 - ax - jnp.log1p(jnp.exp(-2 * ax))
+    pos = ax > 0
+    out: gt.Sz0 = jnp.where(pos, jnp.where(pos, ax, 1.0) ** p, 0.0)
+    return out
+
+
+def _cut(ratio: gt.Sz0, p: gt.Sz0, /) -> gt.Sz0:
+    """``ratio ** p`` for ``ratio >= 0``, capped so it cannot overflow.
+
+    The cap keeps the gradient finite in float32, where a large power of a small
+    ratio is ``inf``. The density is ``exp(-cut)``, which is 0 at the cap.
+    """
+    out: gt.Sz0 = jnp.exp(jnp.minimum(p * jnp.log(ratio), _MAX_LOG_CUT))
     return out
 
 
@@ -41,9 +65,9 @@ def _x_shaped_log_density(
     x, y, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
     r2 = x**2 + y**2 + z**2
     a = (
-        ((jnp.abs(x) / p["x0"]) ** p["c_perp"] + (jnp.abs(y) / p["y0"]) ** p["c_perp"])
+        (_abs_pow(x / p["x0"], p["c_perp"]) + _abs_pow(y / p["y0"], p["c_perp"]))
         ** (p["c_par"] / p["c_perp"])
-        + (jnp.abs(z) / p["z0"]) ** p["c_par"]
+        + _abs_pow(z / p["z0"], p["c_par"])
     ) ** (1 / p["c_par"])
     a_p = jnp.hypot((x + p["c"] * z) / p["x_c"], y / p["y_c"])
     a_m = jnp.hypot((x - p["c"] * z) / p["x_c"], y / p["y_c"])
@@ -69,11 +93,11 @@ def _cut_bar_log_density(
     del t
     x, y, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
     R = jnp.hypot(x, y)
-    a = (
-        (jnp.abs(x) / p["x0"]) ** p["c_perp"] + (jnp.abs(y) / p["y0"]) ** p["c_perp"]
-    ) ** (1 / p["c_perp"])
-    # At R = 0 the cut is inf, so the density is 0 and its log -inf.
-    cut = (R / p["r_out"]) ** p["n_out"] + (p["r_in"] / R) ** p["n_in"]
+    a = (_abs_pow(x / p["x0"], p["c_perp"]) + _abs_pow(y / p["y0"], p["c_perp"])) ** (
+        1 / p["c_perp"]
+    )
+    # At R = 0 the second cut is at its cap, so the density is 0.
+    cut = _cut(R / p["r_out"], p["n_out"]) + _cut(p["r_in"] / R, p["n_in"])
     out: gt.BBtSz0 = jnp.log(p["rho0"]) - a ** p["n"] - cut + 2 * _log_sech(z / p["z0"])
     return out
 

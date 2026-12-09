@@ -7,12 +7,7 @@ from typing import Any, Final
 import unxt as u
 
 from galax.potential._src.base import default_constants
-from galax.potential._src.builtin.bars import (
-    DEFAULT_R_MAX,
-    DEFAULT_R_MIN,
-    cylindrically_cut_bar,
-    x_shaped_bar,
-)
+from galax.potential._src.builtin.bars import cylindrically_cut_bar, x_shaped_bar
 from galax.potential._src.composite import CompositePotential
 
 _KPC: Final = "kpc"
@@ -65,15 +60,13 @@ _M_TOT: Final = u.Q(1.8252e10, "Msun")
 
 
 def doi_10_1093_mnrasl_slac046(
-    m_tot: Any = None,
+    m_tot: Any = _M_TOT,
     /,
     *,
     l_max: int = 24,
     n_r: int = 128,
     n_theta: int = 96,
     n_phi: int = 128,
-    r_min: Any = DEFAULT_R_MIN,
-    r_max: Any = DEFAULT_R_MAX,
     units: Any,
     constants: Any = default_constants,
 ) -> CompositePotential:
@@ -111,13 +104,13 @@ def doi_10_1093_mnrasl_slac046(
         128, 96 and 128). The thin long bar sets them: even for the monopole,
         galax's default angular rule for ``l_max = 4`` has 10 x 18 nodes and
         gets the total mass about 8% short, where these get it to within 3e-4.
-        The in-plane force in the long bar is within about 1% of direct
-        summation of the density at ``l_max = 24``. The vertical force there
-        is worse, off by up to several percent of the total force.
-        ``l_max = 16`` is cheaper and less accurate there. Outside the bar the
+        At the four points of the tests in the long bar, the in-plane force at
+        ``l_max = 24`` is within 1% of direct summation of the density and the
+        total force is within 6%. Over the long bar the in-plane error reaches
+        about 2% and the total error about 10%, mostly from the vertical
+        force. ``l_max = 16`` is less accurate there and builds in about the
+        same time, because the angular rule sets the cost. Outside the bar the
         expansion converges quickly.
-    r_min, r_max : Quantity['length'], optional
-        Radial range of the expansions (default 0.01 to 100 kpc).
     units : AbstractUnitSystem
         Unit system.
     constants : Mapping, optional
@@ -126,9 +119,10 @@ def doi_10_1093_mnrasl_slac046(
     Notes
     -----
     The expansion's own density, the Laplacian of the potential, is close to
-    the analytic one inside about 2 kpc, except at the origin itself. Around
-    the thin long bar it rings, by tens of percent at these ``l_max``. The
-    components' ``density`` is only meaningful between ``r_min`` and ``r_max``.
+    the analytic one inside about 2 kpc, except very near the origin, where it
+    is several times too large for the first component. Around the thin long
+    bar it rings, by tens of percent at these ``l_max``. The components'
+    ``density`` is only meaningful between 0.01 and 100 kpc.
 
     The three expansions at the default ``l_max = 24`` take under a minute to
     build, and the first gradient takes under 20 s more to compile.
@@ -171,14 +165,12 @@ def doi_10_1093_mnrasl_slac046(
     ...     u.Q(2e10, "Msun"), l_max=2, n_r=16, n_theta=16, n_phi=16,
     ...     units="galactic")
     """
-    scale = 1.0 if m_tot is None else u.ustrip("Msun", m_tot) / u.ustrip("Msun", _M_TOT)
+    scale = u.ustrip("Msun", m_tot) / u.ustrip("Msun", _M_TOT)
     kw = {
         "l_max": l_max,
         "n_r": n_r,
         "n_theta": n_theta,
         "n_phi": n_phi,
-        "r_min": r_min,
-        "r_max": r_max,
         "units": units,
         "constants": constants,
     }

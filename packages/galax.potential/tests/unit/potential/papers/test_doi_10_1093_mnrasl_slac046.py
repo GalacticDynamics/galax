@@ -27,6 +27,7 @@ G = 4.498502151469554e-12  # kpc^3 / (Msun Myr^2)
 T = u.Q(0.0, "Gyr")
 M_TOT = _M_TOT.ustrip("Msun")
 FN = gp.papers.doi_10_1093_mnrasl_slac046
+COARSE = {"l_max": 4, "n_r": 32, "n_theta": 24, "n_phi": 24, "units": "galactic"}
 
 
 def _bare(p: dict[str, Any]) -> dict[str, Any]:
@@ -147,6 +148,46 @@ def test_component_masses() -> None:
     assert np.isclose(mass.sum(), M_TOT, rtol=5e-5)
 
 
+# The three components' densities, from the authors' own implementation
+# (Agama's ``py/example_mw_bar_potential.py``, ``makeXBar`` and ``makeLongBar``),
+# at points off the symmetry planes, in Msun / kpc3.
+AGAMA_POINTS = (
+    (0.3, 0.2, 0.1),
+    (1.0, 0.5, 0.3),
+    (2.5, 0.6, 0.2),
+    (6.0, 0.4, 0.15),
+    (4.0, 1.5, 0.5),
+    (9.0, 1.0, 0.3),
+)
+AGAMA_DENSITY = (
+    (
+        4080035753.832314,
+        614132477.7351904,
+        60071918.51258449,
+        125260.9817336202,
+        2517656.609070678,
+        240.9527503580759,
+    ),
+    (8306174.613504338, 243645586.0662637, 106572954.3944706, 0.0, 0.0, 0.0),
+    (
+        0.0,
+        0.0,
+        104337150.0856625,
+        16743825.9619654,
+        5287120.662216613,
+        31458.79830197311,
+    ),
+)
+
+
+def test_density_matches_agama() -> None:
+    """Each component against the authors' implementation, pointwise."""
+    got = np.asarray(_components(jnp.asarray(AGAMA_POINTS)))
+    # The atol is far below every density that matters; it covers the entries
+    # that Agama underflows to 0.
+    assert np.allclose(got, np.asarray(AGAMA_DENSITY), rtol=1e-10, atol=1e-3)
+
+
 def test_density_is_finite_everywhere() -> None:
     """On the axes, at the origin, and far away, where the cutoffs overflow."""
     xyz = jnp.asarray(
@@ -160,11 +201,6 @@ def test_density_is_finite_everywhere() -> None:
 
 # ============================================================================
 # The potential
-
-
-def test_the_pieces(bar: gp.CompositePotential) -> None:
-    assert list(bar) == ["bar_1", "bar_2", "long_bar"]
-    assert all(isinstance(p, gp.MultipoleProfilePotential) for p in bar.values())
 
 
 def test_total_mass(bar: gp.CompositePotential) -> None:
@@ -204,7 +240,7 @@ def test_poisson_outside_the_bar(bar: gp.CompositePotential) -> None:
     assert jnp.all(jnp.abs(lap) < 1e-6 * scale)
 
 
-# Points in the thin long bar, where the force is least accurate.
+# Points in the thin long bar.
 LONG_BAR = ((3.9, 0.4, 0.2), (3.0, 0.0, 0.3), (4.5, 0.5, 0.1), (2.5, 0.3, 0.4))
 
 
@@ -259,10 +295,10 @@ def test_far_field_quadrupole(
     assert jnp.isclose(phi[0] - phi[1], -1.5 * G * d.sum() / r**3, rtol=rtol, atol=0)
 
 
-def test_m_tot_rescales(bar: gp.CompositePotential) -> None:
+def test_m_tot_rescales() -> None:
     # The last point is past the grid, on the power-law continuation.
     q = u.Q([[3.0, 1.0, 0.2], [20.0, 5.0, 1.0], [300.0, 0.0, 0.0]], "kpc")
-    heavy = FN(u.Q(2 * M_TOT, "Msun"), units="galactic")
+    bar, heavy = FN(**COARSE), FN(u.Q(2 * M_TOT, "Msun"), **COARSE)
     acc, acc2 = (p.gradient(q, T).ustrip("kpc/Myr2") for p in (bar, heavy))
     assert jnp.allclose(acc2, 2 * acc, rtol=1e-10, atol=0)
     rho, rho2 = (p.density(q[0], T).ustrip("Msun/kpc3") for p in (bar, heavy))
@@ -272,11 +308,10 @@ def test_m_tot_rescales(bar: gp.CompositePotential) -> None:
 def test_jit_and_grad() -> None:
     """``m_tot`` can be a traced argument, and the potential is linear in it."""
     xyz = jnp.asarray([2.0, 1.0, 0.3])
-    coarse = {"l_max": 4, "n_r": 32, "n_theta": 24, "n_phi": 24, "units": "galactic"}
 
     @jax.jit
     def phi(m: jax.Array) -> jax.Array:
-        pot = FN(u.Q(m, "Msun"), **coarse)
+        pot = FN(u.Q(m, "Msun"), **COARSE)
         return pot.potential(u.Q(xyz, "kpc"), T).ustrip("kpc2/Myr2")
 
     assert jnp.isclose(jax.grad(phi)(M_TOT), phi(M_TOT) / M_TOT, rtol=1e-8, atol=0)

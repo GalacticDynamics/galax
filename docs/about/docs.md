@@ -4,9 +4,10 @@ description: How to build the galax docs, and where a new feature's docs go.
 
 # Writing the docs
 
-The documentation is built by [Zensical](https://zensical.org). The API
-reference comes from the docstrings, through
-[mkdocstrings](https://mkdocstrings.github.io/python/). The configuration is
+The documentation is built by [Zensical](https://zensical.org). Its
+[mkdocstrings](https://mkdocstrings.github.io/python/) plugin resolves the links
+into other projects' API docs, and the API reference pages will come from the
+docstrings through it as each package's pages are added. The configuration is
 `zensical.toml` at the root of the repository, and the pages are the Markdown
 files under `docs/`.
 
@@ -15,7 +16,7 @@ files under `docs/`.
 Install the docs dependencies with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv sync --group docs
+uv sync --group docs --extra plot-matplotlib
 ```
 
 Build the site into `site/`, failing on any warning, as CI does:

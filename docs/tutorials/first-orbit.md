@@ -108,13 +108,11 @@ is close to the Sun's Galactocentric position and velocity:
 ... )
 ```
 
-By convention, I typically use the variable `w` to represent phase-space
-positions, so here `psp` is meant to imply "initial conditions." Note that, when
-passing in Cartesian position and velocity values, we typically have to pass
-them in as [`Quantity`][unxt.quantity.Quantity] objects (i.e., with units). This
-is required whenever the potential class you are using has a unit system, which
-you can check by calling the `galax.potential.AbstractPotential.units` attribute
-of your potential object:
+Note that, when passing in Cartesian position and velocity values, we typically
+have to pass them in as [`Quantity`][unxt.quantity.Quantity] objects (i.e., with
+units). This is required whenever the potential class you are using has a unit
+system, which you can check by calling the
+`galax.potential.AbstractPotential.units` attribute of your potential object:
 
 ```pycon
 >>> mw.units

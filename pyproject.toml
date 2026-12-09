@@ -100,12 +100,7 @@ dev = [
   { include-group = "test-all" },
 ]
 # Documentation dependencies
-docs = [
-  "galax.interop.matplotlib", # the figures in the docs call `Orbit.plot`
-  "markdown-exec>=1.12",
-  "mkdocstrings-python>=2.0",
-  "zensical>=0.1.6",
-]
+docs = ["markdown-exec>=1.12", "mkdocstrings-python>=2.0", "zensical>=0.1.6"]
 # Test dependencies
 test-all = [{ include-group = "test" }, { include-group = "test-mpl" }]
 test = [

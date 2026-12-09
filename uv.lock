@@ -798,7 +798,6 @@ plot-matplotlib = [
 [package.dev-dependencies]
 dev = [
     { name = "cz-conventional-gitmoji" },
-    { name = "galax-interop-matplotlib" },
     { name = "ipykernel" },
     { name = "markdown-exec" },
     { name = "mkdocstrings-python" },
@@ -818,7 +817,6 @@ dev = [
     { name = "zensical" },
 ]
 docs = [
-    { name = "galax-interop-matplotlib" },
     { name = "markdown-exec" },
     { name = "mkdocstrings-python" },
     { name = "zensical" },
@@ -883,7 +881,6 @@ provides-extras = ["all", "interop-all", "interop-astropy", "interop-gala", "int
 [package.metadata.requires-dev]
 dev = [
     { name = "cz-conventional-gitmoji", specifier = ">=0.6.1" },
-    { name = "galax-interop-matplotlib", editable = "packages/galax.interop.matplotlib" },
     { name = "ipykernel", specifier = ">=6.29.5" },
     { name = "markdown-exec", specifier = ">=1.12" },
     { name = "mkdocstrings-python", specifier = ">=2.0" },
@@ -903,7 +900,6 @@ dev = [
     { name = "zensical", specifier = ">=0.1.6" },
 ]
 docs = [
-    { name = "galax-interop-matplotlib", editable = "packages/galax.interop.matplotlib" },
     { name = "markdown-exec", specifier = ">=1.12" },
     { name = "mkdocstrings-python", specifier = ">=2.0" },
     { name = "zensical", specifier = ">=0.1.6" },

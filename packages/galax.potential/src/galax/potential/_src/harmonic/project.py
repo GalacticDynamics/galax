@@ -420,7 +420,9 @@ def harmonic_coeffs(
     radius, ~2% for an exponent over tens of decades in radius, and ~1e-2 if
     ``rho_fn`` computes in lower precision than its parameters.
     """
-    uvec, weights = (a.astype(r_knots.dtype) for a in angular_grid(n_theta, n_phi))
+    # The grid takes the precision of the radii and `t` (never an integer one).
+    dtype = jnp.result_type(r_knots, t, float)
+    uvec, weights = (a.astype(dtype) for a in angular_grid(n_theta, n_phi))
     Y = real_ylm(l_max, keys, uvec)  # (n_modes, n_theta, n_phi)
 
     # Traced floats (an amplitude, a scale radius) get derivative columns;
@@ -530,7 +532,9 @@ def log_harmonic_coeffs(
     A row it cannot represent is evaluated at the middle radius instead, so
     its derivative is never formed.
     """
-    uvec, weights = (a.astype(r_knots.dtype) for a in angular_grid(n_theta, n_phi))
+    # The grid takes the precision of the radii and `t` (never an integer one).
+    dtype = jnp.result_type(r_knots, t, float)
+    uvec, weights = (a.astype(dtype) for a in angular_grid(n_theta, n_phi))
     Yw = real_ylm(l_max, keys, uvec) * weights  # (n_modes, n_theta, n_phi)
 
     def on_grid(radii: Array) -> Array:

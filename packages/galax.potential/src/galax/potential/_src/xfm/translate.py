@@ -102,7 +102,8 @@ class TranslatedPotential(AbstractTransformedPotential):
 
         # Translate the position.
         delta = self.translation(t)
-        delta = ustrip_float(self.units, "length", delta)
+        # Not `ustrip_float`: an integer translation must not promote a float32 `xyz`.
+        delta = u.ustrip(AllowValue, self.units["length"], delta)
         xyz = xyz - delta
 
         # Evaluate the potential energy at the transformed position, time.

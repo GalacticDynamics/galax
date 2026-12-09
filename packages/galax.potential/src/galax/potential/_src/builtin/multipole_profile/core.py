@@ -19,6 +19,7 @@ from equinox import field
 
 import quaxed.numpy as jnp
 import unxt as u
+from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -876,7 +877,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         """
         # Only a single-time build cannot track a varying source; a time grid
         # is precisely how one is tracked, so the check is conditional on it.
-        if t is None or jnp.ndim(ustrip_float(pot.units, "time", t)) == 0:
+        if t is None or jnp.ndim(u.ustrip(AllowValue, pot.units["time"], t)) == 0:
             _check_time_independent(pot)
         # Passed through unwrapped: `from_density` wraps it if it is unhashable,
         # which a bound `_density` generally is.

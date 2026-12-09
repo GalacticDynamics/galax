@@ -75,7 +75,7 @@ class HenonHeilesPotential(AbstractSinglePotential):
     ...                               units="galactic")
     >>> pot
     HenonHeilesPotential(
-      units=LTMAUnitSystem( ... ),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       coeff=Constant(...),
       timescale=Constant(...)

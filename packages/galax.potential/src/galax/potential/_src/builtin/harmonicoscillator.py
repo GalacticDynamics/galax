@@ -70,7 +70,7 @@ class HarmonicOscillatorPotential(AbstractSinglePotential):
     ...                                      units="galactic")
     >>> pot
     HarmonicOscillatorPotential(
-      units=LTMAUnitSystem( ... ),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       omega=Constant(value=Quantity(weak_i64[], unit='1 / Myr'))
     )

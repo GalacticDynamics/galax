@@ -38,7 +38,7 @@ dependencies = [
   "plum>=2.8.0; python_version < '3.14'",
   "plum>=2.9.0; python_version >= '3.14'",
   "quaxed>=0.10.5",
-  "unxt>=2.0.5,<3",
+  "unxt>=2.2,<3",
   "xmmutablemap>=0.3.1",
 ]
 description = "Orbits and orbit integration for galax"

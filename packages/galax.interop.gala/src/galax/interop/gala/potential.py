@@ -50,7 +50,7 @@ def convert_potential(
     >>> pot = galap.KeplerPotential(m=1e11, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     KeplerPotential(
-      units=LTMAUnitSystem( ... ),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(value=Quantity(f64[], unit='solMass'))
     )
@@ -380,7 +380,7 @@ def gala_to_galax(
     >>> pot = galap.BurkertPotential(rho=4, r0=20, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     BurkertPotential(
-    units=LTMAUnitSystem( length=Unit("kpc"), ...),
+    units=unitsystem(...),
     constants=ImmutableMap({'G': ...}),
     m=Constant(...),
     r_s=Constant(...)
@@ -436,7 +436,7 @@ def gala_to_galax(
     >>> pot = galap.HarmonicOscillatorPotential(omega=1, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     HarmonicOscillatorPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       omega=Constant(...)
     )
@@ -492,7 +492,7 @@ def gala_to_galax(
     >>> pot = galap.HernquistPotential(m=1e11, c=20, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     HernquistPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(...),
       r_s=Constant(...)
@@ -547,7 +547,7 @@ def gala_to_galax(
     >>> pot = galap.IsochronePotential(m=1e11, b=10, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     IsochronePotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(...),
       r_s=Constant(...)
@@ -608,7 +608,7 @@ def gala_to_galax(
     >>> pot = galap.JaffePotential(m=1e11, c=20, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     JaffePotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(...),
       r_s=Constant(...)
@@ -663,7 +663,7 @@ def gala_to_galax(
     >>> pot = galap.KeplerPotential(m=1e11, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     KeplerPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(value=Quantity(f64[], unit='solMass'))
     )
@@ -720,7 +720,7 @@ def gala_to_galax(
     >>> pot = galap.KuzminPotential(m=1e11, a=20, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     KuzminPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=...,
       r_s=...
@@ -782,7 +782,7 @@ def gala_to_galax(
     >>> pot = galap.LongMuraliBarPotential(m=1e11, a=20, b=10, c=5, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     LongMuraliBarPotential(
-      units=LTMAUnitSystem(...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': Q(4.49850215e-12, 'kpc3 / (solMass Myr2)')}),
       m_tot=Constant(value=Quantity(f64[], unit='solMass')),
       a=Constant(value=Quantity(f64[], unit='kpc')),
@@ -849,7 +849,7 @@ def gala_to_galax(
     >>> pot = galap.MiyamotoNagaiPotential(m=1e11, a=6.5, b=0.26, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     MiyamotoNagaiPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(...),
       a=Constant(...),
@@ -909,7 +909,7 @@ def gala_to_galax(
     >>> pot = galap.MN3ExponentialDiskPotential(m=1e11, h_R=3., h_z=0.2, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     MN3Sech2Potential(
-      units=LTMAUnitSystem( ... ),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(...),
       h_R=Constant(...),
@@ -978,7 +978,7 @@ def gala_to_galax(pot: galap.NullPotential, /) -> gp.NullPotential:
     >>> pot = galap.NullPotential(units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     NullPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...})
     )
 
@@ -1023,7 +1023,7 @@ def gala_to_galax(
     >>> pot = galap.PlummerPotential(m=1e11, b=1, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     PlummerPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(...),
       r_s=Constant(...)
@@ -1090,7 +1090,7 @@ def gala_to_galax(
     >>> pot = galap.PowerLawCutoffPotential(m=1e11, alpha=1.8, r_c=20, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     PowerLawCutoffPotential(
-        units=LTMAUnitSystem( length=Unit("kpc"), ...),
+        units=unitsystem(...),
         constants=ImmutableMap({'G': ...}),
         m_tot=Constant(...),
         alpha=Constant(...),
@@ -1161,7 +1161,7 @@ def gala_to_galax(
     >>> pot = galap.SatohPotential(m=1e11, a=20, b=10, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     SatohPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(...),
       a=Constant(...),
@@ -1221,7 +1221,7 @@ def gala_to_galax(
     >>> pot = galap.StonePotential(m=1e11, r_c=20, r_h=10, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     StoneOstriker15Potential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m_tot=Constant(...),
       r_c=Constant(...),
@@ -1287,7 +1287,7 @@ def gala_to_galax(
     >>> pot = galap.LogarithmicPotential(v_c=220, r_h=20, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     LogarithmicPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       v_c=Constant(...),
       r_s=Constant(...)
@@ -1489,7 +1489,7 @@ def gala_to_galax(
     >>> pot = galap.NFWPotential(m=1e12, r_s=20, units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     NFWPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m=Constant(value=Quantity(f64[], unit='solMass')),
       r_s=Constant(value=Quantity(f64[], unit='kpc'))
@@ -1543,7 +1543,7 @@ def gala_to_galax(
     ...     v_c=220, r_s=20, a=1, b=0.9, c=0.8, units=galactic )
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     LeeSutoTriaxialNFWPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       m=Constant(...),
       r_s=Constant(...),

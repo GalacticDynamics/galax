@@ -31,7 +31,7 @@ dependencies = [
   "numpy>=2.0",
   "plum>=2.8.0; python_version < '3.14'",
   "plum>=2.9.0; python_version >= '3.14'",
-  "unxt>=2.0.5,<3",
+  "unxt>=2.2,<3",
 ]
 description = "N-body dynamics for galax"
 dynamic = ["version"]

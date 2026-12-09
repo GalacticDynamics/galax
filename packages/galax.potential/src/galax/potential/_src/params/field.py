@@ -113,7 +113,7 @@ class ParameterField:
     >>> potential = KeplerPotential(mass=u.Q(1e12, "Msun"), units="galactic")
     >>> potential
     KeplerPotential(
-      units=LTMAUnitSystem( length=Unit("kpc"), ...),
+      units=unitsystem(...),
       constants=ImmutableMap({'G': ...}),
       mass=Constant(value=Quantity(weak_f64[], unit='solMass'))
     )

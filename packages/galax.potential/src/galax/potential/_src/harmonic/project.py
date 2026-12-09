@@ -532,7 +532,6 @@ def log_harmonic_coeffs(
     A row it cannot represent is evaluated at the middle radius instead, so
     its derivative is never formed.
     """
-    # The grid takes the precision of the radii and `t` (never an integer one).
     uvec, weights = angular_grid(n_theta, n_phi, jnp.result_type(r_knots, t, float))
     Yw = real_ylm(l_max, keys, uvec) * weights  # (n_modes, n_theta, n_phi)
 

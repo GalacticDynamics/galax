@@ -129,11 +129,7 @@ def test_ustrip_float_keeps_the_input_precision() -> None:
 
 
 def test_float32_halo_stays_float32() -> None:
-    """A float32 halo is built and evaluated in float32 under x64.
-
-    The radial bracket is the default one, and the halo matches the NFW limit to
-    float32 accuracy.
-    """
+    """A float32 halo, with the default bracket, stays float32 under x64."""
     f32 = jnp.float32
     halo = gp.flattened_gnfw_halo(
         u.Q(jnp.asarray(5.4e11, dtype=f32), "Msun"),

@@ -175,7 +175,7 @@ class TimeDependentTranslationParameter(AbstractParameter):
         ustrip: u.AbstractUnit | None = None,
         **_: Any,
     ) -> gt.BBtQorVSz3:
-        t = ustrip_float(self.units, "time", t)
+        t = u.ustrip(u.quantity.AllowValue, self.units["time"], t)
         out = u.Q.from_(self.translation(t), self.units["length"])
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 

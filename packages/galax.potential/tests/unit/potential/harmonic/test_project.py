@@ -250,6 +250,11 @@ def test_angular_grid_vectors_are_unit_and_weights_sum_to_4pi() -> None:
     assert jnp.isclose(jnp.sum(w), 4.0 * jnp.pi, atol=1e-12)
 
 
+def test_angular_grid_follows_the_requested_dtype() -> None:
+    uvec, w = angular_grid(10, 17, jnp.float32)
+    assert uvec.dtype == w.dtype == jnp.float32
+
+
 def test_harmonic_coeffs_monopole_of_a_spherical_profile() -> None:
     """For spherical rho, rho_00(r) = sqrt(4 pi) rho(r), since Y_00 = 1/sqrt(4 pi)."""
 

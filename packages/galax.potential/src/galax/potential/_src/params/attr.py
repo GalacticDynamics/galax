@@ -16,10 +16,6 @@ from .field import ParameterField
 if TYPE_CHECKING:
     import galax.potential  # noqa: ICN001
 
-    _PotentialOrDensity = (
-        galax.potential.AbstractPotential | galax.potential.AbstractDensity
-    )
-
 
 @dataclass(frozen=True, slots=True)
 class AbstractParamObjsAttribute:
@@ -87,8 +83,8 @@ class ParamObjsAttribute(AbstractParamObjsAttribute):
 
     def __get__(
         self,
-        instance: "_PotentialOrDensity | None",
-        owner: "type[_PotentialOrDensity] | None",
+        instance: "galax.potential.AbstractPotential | None",
+        owner: "type[galax.potential.AbstractPotential] | None",
     ) -> (
         "MappingProxyType[str, ParameterField]"
         " | MappingProxyType[str, galax.potential.AbstractParameter]"

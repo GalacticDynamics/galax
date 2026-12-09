@@ -97,9 +97,11 @@ class AbstractScalarField(eqx.Module):
         """Convert a class-level ``symmetry`` string or `None` to a `Symmetry`."""
         super().__init_subclass__(**kwargs)
 
-        # A string (or the `None` alias) becomes a `Symmetry`, so a typo fails
-        # composites, wrappers) and dataclass fields (`MultipoleProfilePotential`'s,
-        # with its own converter) are not strings and are left alone.
+        # A class-level ``symmetry`` written as a string (or the `None` alias)
+        # becomes a `Symmetry`, so a typo fails here rather than quietly
+        # comparing unequal later. Properties (in potentials: composites and
+        # wrappers) and dataclass fields (`MultipoleProfilePotential`'s, with
+        # its own converter) are not strings and are left alone.
         symmetry = cls.__dict__.get("symmetry", ...)
         if symmetry is None or isinstance(symmetry, str):
             type(cls).__setattr__(cls, "symmetry", Symmetry(symmetry))  # type: ignore[arg-type]

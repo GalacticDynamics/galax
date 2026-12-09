@@ -55,7 +55,6 @@ def test_density_class_level_symmetry_is_converted() -> None:
     assert Constant.symmetry is gp.Symmetry.SPHERICAL
     rho = Constant(units=G)
     assert rho.symmetry is gp.Symmetry.SPHERICAL
-    assert rho.params(0.0) == {}  # a density has no `G`
 
     # So a `RadialPos` is accepted, as for a spherical potential.
     radial = cx.vecs.RadialPos(r=u.Q(8.0, "kpc"))
@@ -67,25 +66,6 @@ def test_density_class_level_symmetry_is_converted() -> None:
             symmetry = "sphericl"
 
 
-def test_density_params_follow_the_parameter_fields() -> None:
-    """`params(t)` evaluates a density's `ParameterField` s, and adds no ``G``."""
-
-    class Scaled(gp.AbstractDensity):
-        units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
-        scale: gp.params.ParameterField = gp.params.ParameterField(  # type: ignore[assignment]
-            dimensions="mass density"
-        )
-
-        def _density(self, xyz, t, /):
-            return self.params(t)["scale"] * jnp.ones(jnp.shape(t))
-
-    assert tuple(Scaled.param_objs) == ("scale",)
-    rho = Scaled(units=G, scale=gp.params.ConstantParameter(u.Q(2.0, "Msun / kpc3")))
-    assert tuple(rho.param_objs) == ("scale",)
-    assert tuple(rho.params(0.0)) == ("scale",)
-    assert rho.density(u.Q([1.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr")).value == 2.0
-
-
 @pytest.mark.parametrize("pot", POTENTIALS, ids=_ids)
 def test_density_of_matches_the_potential(pot: gp.AbstractPotential) -> None:
     rho = gp.DensityOf(pot)
@@ -93,7 +73,6 @@ def test_density_of_matches_the_potential(pot: gp.AbstractPotential) -> None:
     assert rho.potential is pot
     assert rho.units == pot.units
     assert rho.symmetry is pot.symmetry
-    assert rho.params(0.0) == {}
 
     expected = pot.density(XYZ, T)
     assert expected.unit == pot.units["mass density"]

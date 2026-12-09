@@ -89,16 +89,6 @@ DimT = u.dimension("time")
 ##############################################################################
 
 
-def _rebuild_param_objs(cls: type, /) -> None:
-    """Rebuild ``cls.param_objs`` around the class's `ParameterField` s."""
-    paramattr = replace(
-        all_vars(cls)["param_objs"],
-        param_objs=MappingProxyType(all_parameters(cls)),
-    )
-    paramattr.__set_name__(cls, "param_objs")
-    type(cls).__setattr__(cls, "param_objs", paramattr)
-
-
 class AbstractPotential(gf.AbstractScalarField, metaclass=ModuleMeta):
     """Abstract Potential Class.
 
@@ -131,7 +121,14 @@ class AbstractPotential(gf.AbstractScalarField, metaclass=ModuleMeta):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Initialize the subclass."""
         super().__init_subclass__(**kwargs)
-        _rebuild_param_objs(cls)
+
+        # Rebuild the ``param_objs`` descriptor around this class's ParameterFields
+        paramattr = replace(
+            all_vars(cls)["param_objs"],
+            param_objs=MappingProxyType(all_parameters(cls)),
+        )
+        paramattr.__set_name__(cls, "param_objs")
+        type(cls).__setattr__(cls, "param_objs", paramattr)
 
     ###########################################################################
     # Parsing
@@ -450,9 +447,9 @@ class AbstractPotential(gf.AbstractScalarField, metaclass=ModuleMeta):
 class AbstractDensity(gf.AbstractScalarField, metaclass=ModuleMeta):
     """Abstract base class for mass densities.
 
-    A density is a scalar field with a unit system and parameters, like a
-    potential, but it has no potential, no gradient and no constants. Neither a
-    density nor a potential subclasses the other.
+    A density is a scalar field with a unit system, like a potential, but it
+    has no potential, no gradient and no constants. Neither a density nor a
+    potential subclasses the other.
 
     Subclasses implement `_density`. The public `density` method accepts the
     same inputs as `galax.potential.AbstractPotential.density`.
@@ -471,20 +468,6 @@ class AbstractDensity(gf.AbstractScalarField, metaclass=ModuleMeta):
     Q(..., 'solMass / kpc3')
 
     """
-
-    param_objs: ClassVar = ParamObjsAttribute(MappingProxyType({}))
-
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Initialize the subclass."""
-        super().__init_subclass__(**kwargs)
-        _rebuild_param_objs(cls)
-
-    def params(self, t: Any, /, *, ustrip: bool = True) -> dict[str, Any]:
-        """Evaluate the parameters at time ``t``.
-
-        See `galax.potential.params.eval_params`.
-        """
-        return eval_params(self, t, ustrip=ustrip)
 
     @abc.abstractmethod
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
@@ -588,14 +571,14 @@ def from_(
 
 @dispatch
 def eval_params(
-    pot: AbstractPotential | AbstractDensity, t: Any, /, *, ustrip: bool = True
+    pot: AbstractPotential, t: Any, /, *, ustrip: bool = True
 ) -> dict[str, Any]:
-    """Evaluate the parameters of a potential or density at time ``t``.
+    """Evaluate the parameters of a potential at time ``t``.
 
     Parameters
     ----------
-    pot : `galax.potential.AbstractPotential` | `galax.potential.AbstractDensity`
-        The potential or density.
+    pot : `galax.potential.AbstractPotential`
+        The potential.
     t : Any
         The time(s), anything `unxt.Quantity.from_` accepts as a time. A bare
         number is taken to be in the potential's time unit.
@@ -609,8 +592,7 @@ def eval_params(
     dict[str, Any]
         One entry per `galax.potential.params.ParameterField` of the
         potential, plus ``"G"`` from the potential's constants when it has
-        one (a density has no constants). For a composite potential, a dict of
-        these for each component.
+        one. For a composite potential, a dict of these for each component.
         A wrapper potential (e.g. a translated or flattened one) reports only
         its own parameters; use ``pot.base_potential.params(t)`` for the
         wrapped potential's.
@@ -636,10 +618,8 @@ def eval_params(
         )
         for name, field in type(pot).param_objs.items()
     }
-    # `constants` need not hold G: not every potential uses it, and a density has
-    # no constants.
-    constants = getattr(pot, "constants", {})
-    if "G" in constants:
-        G = constants["G"]
+    # `constants` need not hold G: not every potential uses it.
+    if "G" in pot.constants:
+        G = pot.constants["G"]
         out["G"] = G.value if ustrip else G
     return out

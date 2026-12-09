@@ -673,14 +673,14 @@ def _F_np(pot, name, w6s, D2s):
     return lambda t: np.asarray(f(w6s, D2s, jnp.asarray(t)))
 
 
-def _limit_row(pot, key="lam_max"):
-    """``w7 = (w6, D2) -> (out, out)``, ``out`` the live limit ``key`` as a (1,) row.
+def _limit_row(pot):
+    """``w7 = (w6, D2) -> (out, out)``, ``out`` the live ``lam_max`` as a (1,) row.
 
     The function form `_jac_both` takes.
     """
 
     def row(w7):
-        out = getattr(_live_limits(pot, w7[:6], w7[6])[0], key)[None]
+        out = _live_limits(pot, w7[:6], w7[6])[0].lam_max[None]
         return out, out
 
     return row
@@ -693,17 +693,13 @@ def _lam_roots(pot, w6s, D2s, span=2e-2):
     (F <= 0 there) returns the maximum for both.
     """
     phi = _phi(pot)
-
-    def on_F(name):  # tau (per row) -> F.<name>(tau), all rows at once
-        f = _F_rows(pot, name)
-        return lambda t: np.asarray(f(w6s, D2s, jnp.asarray(t)))
-
     lam = jax.vmap(lambda w, d: integrals_of_motion(phi, w, d).lam)(w6s, D2s)
     lam = np.asarray(lam)
-    ts = bisect(on_F("dF_lam"), (1 - span) * lam, (1 + span) * lam)
-    dbl = ~(on_F("F_lam")(ts) > 0)
-    lo = bisect(on_F("F_lam"), (1 - span) * lam, ts)
-    hi = bisect(on_F("F_lam"), ts, (1 + span) * lam)
+    F, dF = (_F_np(pot, name, w6s, D2s) for name in ("F_lam", "dF_lam"))
+    ts = bisect(dF, (1 - span) * lam, (1 + span) * lam)
+    dbl = ~(F(ts) > 0)
+    lo = bisect(F, (1 - span) * lam, ts)
+    hi = bisect(F, ts, (1 + span) * lam)
     return np.where(dbl, ts, lo), np.where(dbl, ts, hi)
 
 

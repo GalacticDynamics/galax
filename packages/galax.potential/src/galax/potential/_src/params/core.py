@@ -77,8 +77,7 @@ class Linear(AbstractParameter):
     Notes
     -----
     When ``point_value`` is an angle, the ``slope`` must be an angular rate such
-    as ``deg/Myr`` or ``rad/Myr``. A frequency such as ``km/(s kpc)`` is refused
-    when the parameter is built, with a ``ValueError``.
+    as ``deg/Myr`` or ``rad/Myr``. A frequency such as ``km/(s kpc)`` is refused.
 
     Examples
     --------

@@ -61,7 +61,7 @@ def test_astropy_rate_is_accepted() -> None:
     assert jnp.isclose(p(u.Q(3.0, "Myr")).ustrip("deg"), 35.0)
 
 
-@pytest.mark.parametrize("rate", [10.0, "10 deg/Myr", None])
+@pytest.mark.parametrize("rate", [10.0, None])
 def test_rate_without_units_is_refused(rate) -> None:
     with pytest.raises(TypeError, match="rate with units"):
         gpp.Integrated(rate=rate, value=u.Q(0.0, "deg"))

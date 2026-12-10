@@ -249,9 +249,10 @@ def _direct_force() -> np.ndarray:
     """Return the force at `LONG_BAR` by direct summation of the density.
 
     Midpoint rule on a 0.05 kpc grid, skipping the cell at the point itself.
-    The skipped cell makes this reference unreliable at points near a cell
-    centre, which can be off by several percent. At the four points used here
-    it agrees with a finer grid to about 1e-3.
+    The skipped cell makes this reference unreliable at points that sit off a
+    cell centre, where it can be off by several percent. The four points used
+    here are all at cell centres, and it agrees with a finer grid there to
+    about 1e-3.
     """
     h = 0.05
     g = jnp.arange(-200, 201) * h

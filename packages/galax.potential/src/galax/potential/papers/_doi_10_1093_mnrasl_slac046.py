@@ -110,8 +110,12 @@ def doi_10_1093_mnrasl_slac046(
         total force is within 6%. At 200 random points over the long bar (x
         from 0.3 to 8.5 kpc, :math:`|y| < 1.6` kpc, :math:`|z| < 0.9` kpc) the
         in-plane error was below 1% and the total error below 5%, mostly from
-        the vertical force. The direct summation changed by less than 1.5e-3
-        when its grid spacing was halved or its box enlarged. ``l_max = 16``
+        the vertical force. The total error is largest on a thin ridge near
+        x = 4 to 4.4 kpc, :math:`|y| < 0.25` kpc, z = 0.1 to 0.2 kpc, where
+        the series rings: 48 points there reached 5.8%, with the in-plane
+        error still below 1%. The direct summation changed by less than
+        1.5e-3 when its grid spacing was halved or its box enlarged.
+        ``l_max = 16``
         is less accurate there and builds in about the same time, because the
         angular rule sets the cost. Outside the bar the expansion converges
         quickly.

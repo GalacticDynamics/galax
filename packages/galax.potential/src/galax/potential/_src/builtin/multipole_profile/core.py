@@ -413,7 +413,8 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
 
     The expansion is built in the precision of the radial bracket and ``t``,
     at least float32: a float32 ``r_min``/``r_max`` gives float32 coefficients,
-    even for a float64 density, unless ``t`` is strongly typed float64.
+    even for a float64 density, unless ``t`` or a custom ``G`` is strongly
+    typed float64.
 
     The origin is covered by the same continuation: the inner tail is
     evaluated on a clamped :math:`\log r`, so :math:`\Phi(0)` is finite (a

@@ -152,9 +152,9 @@ the quantity itself as a :class:`~galax.potential.params.Custom`.
 1 between two times, with a vanishing first and second derivative at both ends
 (Dehnen 2000). Multiplying a mass by it switches the mass on smoothly:
 
-    >>> ramp = gp.params.QuinticRamp(t_start=u.Q(1.0, "Gyr"), t_end=u.Q(3.0, "Gyr"))
+    >>> quintic = gp.params.QuinticRamp(t_start=u.Q(1.0, "Gyr"), t_end=u.Q(3.0, "Gyr"))
     >>> m_of_t = gp.params.Custom(
-    ...     func=lambda t, m, s: m * s(t), args=(u.Q(1e12, "Msun"), ramp))
+    ...     func=lambda t, m, s: m * s(t), args=(u.Q(1e12, "Msun"), quintic))
     >>> [float(u.ustrip("Msun", m_of_t(u.Q(t, "Gyr")))) / 1e12 for t in (0.0, 2.0, 4.0)]
     [0.0, 0.5, 1.0]
 

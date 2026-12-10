@@ -43,16 +43,16 @@ def _check_rate_dimension(rate: Any, value: Any) -> None:
 
 
 def _as_rate(x: Any) -> AbstractParameter:
-    """Convert a Quantity to a `Constant` rate; pass a parameter through."""
+    """Convert a Quantity (or the dict `Constant` takes) to a `Constant` rate."""
     if isinstance(x, AbstractParameter):
         return x
-    if isinstance(x, u.AbstractQuantity | au.Quantity):
-        return Constant(x)
-    msg = (
-        "Integrated needs a rate with units: a Quantity such as "
-        f"u.Q(10.0, 'deg/Myr'), a Constant or a Linear, not {type(x).__name__}."
-    )
-    raise TypeError(msg)
+    if not isinstance(x, u.AbstractQuantity | au.Quantity | dict):
+        msg = (  # type: ignore[unreachable]
+            "Integrated needs a rate with units: a Quantity such as "
+            f"u.Q(10.0, 'deg/Myr'), a Constant or a Linear, not {type(x).__name__}."
+        )
+        raise TypeError(msg)
+    return Constant(x)
 
 
 class Linear(AbstractParameter):
@@ -213,7 +213,6 @@ class Integrated(AbstractParameter):
                 "itself as params.Custom."
             )
             raise TypeError(msg)
-        # The type check above leaves a Constant or a Linear.
         rate_value = (
             self.rate.value if type(self.rate) is Constant else self.rate.point_value  # type: ignore[attr-defined]
         )

@@ -3,6 +3,8 @@
 import math
 from fractions import Fraction
 
+from types import MappingProxyType
+
 import astropy.units as au
 import jax
 import pytest
@@ -56,19 +58,23 @@ def test_linear_rate_with_wrong_dimension_is_refused() -> None:
         gpp.Integrated(rate=rate, value=u.Q(0.0, "deg"))
 
 
-def test_astropy_rate_is_accepted() -> None:
-    p = gpp.Integrated(rate=10 * au.deg / au.Myr, value=u.Q(5.0, "deg"))
+@pytest.mark.parametrize(
+    "rate",
+    [
+        10 * au.deg / au.Myr,
+        {"value": 10.0, "unit": "deg/Myr"},
+        MappingProxyType({"value": 10.0, "unit": "deg/Myr"}),
+    ],
+    ids=["astropy", "dict", "mapping"],
+)
+def test_whatever_constant_takes_is_a_rate(rate) -> None:
+    p = gpp.Integrated(rate=rate, value=u.Q(5.0, "deg"))
     assert jnp.isclose(p(u.Q(3.0, "Myr")).ustrip("deg"), 35.0)
 
 
 def test_rate_without_units_is_refused() -> None:
     with pytest.raises(TypeError, match="rate with units"):
         gpp.Integrated(rate=10.0, value=u.Q(0.0, "deg"))
-
-
-def test_dict_rate_is_accepted() -> None:
-    p = gpp.Integrated(rate={"value": 10.0, "unit": "deg/Myr"}, value=u.Q(5.0, "deg"))
-    assert jnp.isclose(p(u.Q(3.0, "Myr")).ustrip("deg"), 35.0)
 
 
 def test_linear_rate_batch_and_jit_with_mixed_time_units() -> None:

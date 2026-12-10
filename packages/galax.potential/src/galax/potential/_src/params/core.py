@@ -12,11 +12,11 @@ import functools as ft
 from collections.abc import Callable
 from typing import Any, final
 
-import astropy.units as au
 import equinox as eqx
 import jax
 import jax.core
 import jax.numpy as jnp
+from plum import NotFoundLookupError
 
 import unxt as u
 from unxt.quantity import AllowValue
@@ -43,16 +43,17 @@ def _check_rate_dimension(rate: Any, value: Any) -> None:
 
 
 def _as_rate(x: Any) -> AbstractParameter:
-    """Convert a Quantity (or the dict `Constant` takes) to a `Constant` rate."""
+    """Convert whatever `Constant` takes to a `Constant` rate."""
     if isinstance(x, AbstractParameter):
         return x
-    if not isinstance(x, u.AbstractQuantity | au.Quantity | dict):
-        msg = (  # type: ignore[unreachable]
+    try:
+        return Constant(x)
+    except (TypeError, NotFoundLookupError) as e:
+        msg = (
             "Integrated needs a rate with units: a Quantity such as "
             f"u.Q(10.0, 'deg/Myr'), a Constant or a Linear, not {type(x).__name__}."
         )
-        raise TypeError(msg)
-    return Constant(x)
+        raise TypeError(msg) from e
 
 
 class Linear(AbstractParameter):

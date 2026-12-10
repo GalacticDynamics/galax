@@ -217,8 +217,8 @@ def r2_spherical(xyz: gt.BBtQorVSz3, unit: Any) -> gt.BBtFloatSz0:
 def scaled_r2(xyz: gt.BBtSz3, a: gt.BBtSz0, /) -> gt.BBtFloatSz0:
     """``(|xyz| / a)**2``, scaled before it is squared.
 
-    ``r**2 / a**2`` overflows float32 in SI units, and so does its derivative
-    ``1 / a**2``, which underflows: dividing ``xyz`` first keeps both in range.
+    In float32 SI units ``r**2`` overflows and the derivative ``1 / a**2``
+    underflows; dividing ``xyz`` first keeps both in range.
     """
     return jnp.sum(jnp.square(xyz / jnp.expand_dims(a, -1)), axis=-1)  # type: ignore[no-any-return]
 

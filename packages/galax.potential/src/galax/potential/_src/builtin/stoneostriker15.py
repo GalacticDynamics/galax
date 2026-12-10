@@ -206,11 +206,8 @@ def mass_enclosed(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     return A * _atan_difference(p, r)  # type: ignore[no-any-return]
 
 
-_ATAN_SERIES: Final = tuple((-1) ** k / (2 * k + 3) for k in range(24, -1, -1))
+_ATAN_TAIL: Final = tuple((-1) ** k / (2 * k + 3) for k in range(16, -1, -1))
 """(y - atan(y)) / y^3 as a polynomial in y^2, highest degree first."""
-
-_ATAN_TAIL: Final = _ATAN_SERIES[-17:]
-"""The 17 lowest-degree terms of `_ATAN_SERIES`, enough for `_x_minus_atan`."""
 
 
 def _x_minus_atan(x: gt.Sz0, atan_x: gt.Sz0, /) -> gt.FloatSz0:
@@ -291,27 +288,33 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     return A * (atan_term + log_term)  # type: ignore[no-any-return]
 
 
+_Q: Final = tuple((-1) ** m / ((2 * m + 2) * (2 * m + 3)) for m in range(24, -1, -1))
+r"""$\sum_m (-u)^m / ((2m+2)(2m+3))$ for `_potential_xyz`, highest degree first."""
+
+
 def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""`potential` at a position: smooth, to every order, at the origin.
 
-    With $u_c = r^2 / r_c^2$ and $u_h = r^2 / r_h^2$, the arctangent terms
-    of `potential` are $u_c P(u_c) - u_h P(u_h)$, where
-    $P(u) = (y - \tan^{-1}y) / y^3$ at $y^2 = u$ is the series of
-    `_x_minus_atan`, to 25 terms, enough for derivatives to 8th order at
-    the switch. It is summed while both $u_c$ and $u_h$ are at most $0.1$
-    (either radius may be the smaller); beyond, `potential`.
+    With $u_c = r^2 / r_c^2$ and $u_h = r^2 / r_h^2$, the series of the
+    arctangent and log terms of `potential`, added term by term, are
+
+    $$ \Phi = A \left[ \ln\frac{r_h}{r_c} + u_h Q(u_h) - u_c Q(u_c) \right],
+       \qquad Q(u) = \sum_{m \geq 0} \frac{(-u)^m}{(2m+2)(2m+3)}, $$
+
+    with $A$ as in `potential`. Summed separately, the two would cancel by a
+    factor 3 already at $r^2$. 25 terms are enough for derivatives to 8th
+    order at the switch, which is where the larger of $u_c$, $u_h$ (either
+    radius may be the smaller) reaches 0.1; beyond, `potential`.
     """
     r_c, r_h = p["r_c"], p["r_h"]
-    small = scaled_r2(xyz, jnp.minimum(r_c, r_h)) <= 0.1
-    xyz_s = jnp.where(small[..., None], xyz, 0.0)
-    uc, uh = scaled_r2(xyz_s, r_c), scaled_r2(xyz_s, r_h)
-    atan_term = uc * horner(_ATAN_SERIES, uc) - uh * horner(_ATAN_SERIES, uh)
-    k = r_c / r_h
-    log_term = 0.5 * jnp.log1p((1 - k) * (1 + k) / (uh + k**2))
+    uc, uh = scaled_r2(xyz, r_c), scaled_r2(xyz, r_h)
+    small = jnp.maximum(uc, uh) <= 0.1
+    uc, uh = jnp.where(small, uc, 0.0), jnp.where(small, uh, 0.0)
+    series = jnp.log1p((r_h - r_c) / r_c) + uh * horner(_Q, uh) - uc * horner(_Q, uc)
     A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
     # Where `small` this branch is discarded: any positive value keeps it finite.
     r = jnp.sqrt(jnp.where(small, 1.0, jnp.sum(jnp.square(xyz), axis=-1)))
-    return jnp.where(small, A * (atan_term + log_term), potential(p, r))  # type: ignore[no-any-return]
+    return jnp.where(small, A * series, potential(p, r))  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

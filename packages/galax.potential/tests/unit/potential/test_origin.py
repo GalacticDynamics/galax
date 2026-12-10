@@ -159,7 +159,6 @@ def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]
         G = mp.mpf(float(gp.PlummerPotential(**galactic).constants["G"].value))
         GM, b = G * mp.mpf(1e12), mp.mpf(5)
         v = mp.mpf(float(u.ustrip("kpc/Myr", V_C)))
-        five, ten = mp.mpf(5), mp.mpf(10)
         return {
             "Plummer": (
                 gp.PlummerPotential(**galactic),
@@ -177,8 +176,8 @@ def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]
                 gp.GaussianPotential(**galactic),
                 lambda r: -GM / r * mp.erf(r / (mp.sqrt(2) * b)),
             ),
-            "StoneOstriker15": (_so15(5.0, 10.0), _mp_so15(GM, five, ten)),
-            "StoneOstriker15-rc>rh": (_so15(10.0, 5.0), _mp_so15(GM, ten, five)),
+            "StoneOstriker15": (_so15(5.0, 10.0), _mp_so15(GM, b, 2 * b)),
+            "StoneOstriker15-rc>rh": (_so15(10.0, 5.0), _mp_so15(GM, 2 * b, b)),
         }
 
 

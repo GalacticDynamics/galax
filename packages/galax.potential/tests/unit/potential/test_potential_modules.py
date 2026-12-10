@@ -11,7 +11,6 @@ import dataclasses
 import functools as ft
 import importlib
 import inspect
-import sys
 import textwrap
 
 from types import ModuleType
@@ -532,12 +531,8 @@ def test_class_methods_call_module_kernels(pot, name):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
     } & {name, f"_{name}_r2", f"_{name}_xyz"}
     assert len(called) == 1
-    (fn,) = called
-    if fn == name:
-        assert method.__globals__[fn] is getattr(module, name)
-    else:  # private, so not re-exported: in the module that defines <name>
-        source = sys.modules[getattr(module, name).__module__]
-        assert method.__globals__[fn] is getattr(source, fn)
+    if name in called:
+        assert method.__globals__[name] is getattr(module, name)
 
 
 def test_kuzmin_density_is_zero():

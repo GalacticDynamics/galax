@@ -1,12 +1,12 @@
 # Per-potential function modules
 
-Many built-in potentials have a module of plain functions next to their class;
-the list is at the end of this page. The module is named for the class in lower
-case, without `Potential`, so `PlummerPotential` has `galax.potential.plummer`.
-The functions compute the same quantities as the class methods. They take bare
-arrays instead of quantities, so they can be used inside a `jax.jit` or
-`jax.vmap` of your own code. This page calls these functions kernels, and
-"function" and "kernel" mean the same thing here.
+Many built-in potentials have a module of plain functions next to their class,
+listed under [The modules](#the-modules). The module is named for the class in
+lower case, without `Potential`, so `PlummerPotential` has
+`galax.potential.plummer`. The functions compute the same quantities as the
+class methods. They take bare arrays instead of quantities, so they can be used
+inside a `jax.jit` or `jax.vmap` of your own code. This page calls these
+functions kernels, and "function" and "kernel" mean the same thing here.
 
 For these examples:
 
@@ -165,13 +165,13 @@ NFW and Hernquist among them, return NaN for `laplacian(p, 0)` there.
 
 ### Classes without a module
 
-The modules listed above are the ones that exist. Some other built-in classes
-have no module yet. The three multipole expansions, `MultipoleInnerPotential`,
-`MultipoleOuterPotential` and `MultipolePotential`, have none by design: they
-are used through the classes, `gp.MultipoleInnerPotential` and the others. Every
-term of an expansion is a solid harmonic, so each potential solves Laplace's
-equation and its density is exactly zero. The classes describe a field. They
-carry no mass that produces it, and `density` and `laplacian` return zero.
+Some other built-in classes have no module yet. The three multipole expansions,
+`MultipoleInnerPotential`, `MultipoleOuterPotential` and `MultipolePotential`,
+have none by design: they are used through the classes,
+`gp.MultipoleInnerPotential` and the others. Every term of an expansion is a
+solid harmonic, so each potential solves Laplace's equation and its density is
+exactly zero. The classes describe a field. They carry no mass that produces it,
+and `density` and `laplacian` return zero.
 
 The inner expansion, with terms that grow as $s^l$ with $s = r / r_s$, is the
 field in a region that is produced by mass outside the region. For a distant

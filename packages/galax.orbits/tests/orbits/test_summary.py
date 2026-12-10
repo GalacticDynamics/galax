@@ -188,14 +188,8 @@ def test_jit_vmap_grad():
 
     close(jax.jit(peri)(2.0), peri(2.0), 1e-12)
     close(jax.vmap(peri)(jnp.array([1.0, 2.0])), [peri(1.0), peri(2.0)], 1e-12)
-    assert jnp.isfinite(jax.grad(peri)(2.0))
-
-
-def test_method_calls_function():
-    assert ROSETTE.pericenter(approximate=True) == go.pericenter(
-        ROSETTE, approximate=True
-    )
-    assert ROSETTE.eccentricity() == go.eccentricity(ROSETTE)
+    h = 1e-5
+    close(jax.grad(peri)(2.0), (peri(2.0 + h) - peri(2.0 - h)) / (2 * h), 1e-6)
 
 
 # ===================================================================

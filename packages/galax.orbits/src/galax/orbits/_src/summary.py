@@ -96,10 +96,6 @@ def _extremum(t: Any, f: Any, *, sign: int, reduce: Reduce, approximate: bool) -
     return _wrap(reduce(vals, axis=-1), funit)
 
 
-def _abs_z(orbit: AbstractOrbit) -> Any:
-    return jnp.abs(cx.vconvert(cx.CartesianPos3D, orbit.q).z)
-
-
 # ===================================================================
 # pericenter, apocenter, zmax
 
@@ -122,8 +118,11 @@ def pericenter(
 
     Unlike gala, ties count as minima. A circular orbit, whose $r$ is the same at
     every sample, therefore has a pericenter equal to its radius, where gala
-    finds no minimum. An orbit with no local minimum (an unbound orbit, or one
-    shorter than a radial period) gives NaN.
+    finds no minimum. In the same way a planar orbit has `zmax` 0 where gala
+    gives NaN. Every interior sample of a stretch of exactly equal values
+    counts, so such a stretch weighs on the mean once per sample. An orbit
+    with no local minimum (an unbound orbit, or one shorter than a radial
+    period) gives NaN.
 
     Args:
         orbit: The orbit, with positions of shape `(*batch, T)` and times of
@@ -151,7 +150,7 @@ def pericenter(
 
         An orbit in a Kepler potential, started at its apocenter of 10 kpc. Its
         semi-major axis is $a = 7.119$ kpc, so its pericenter is
-        $2a - 10 = 4.237$ kpc and its eccentricity is $10/a - 1 = 0.405$:
+        $2a - 10 = 4.237$ kpc:
 
         >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
         >>> w0 = gc.PhaseSpaceCoordinate(
@@ -161,10 +160,6 @@ def pericenter(
 
         >>> go.pericenter(orbit).round(3)
         Q(4.237, 'kpc')
-        >>> go.apocenter(orbit).round(3)
-        Q(10., 'kpc')
-        >>> go.eccentricity(orbit).round(3)
-        Array(0.405, dtype=float64)
 
         The method calls this function:
 
@@ -264,9 +259,8 @@ def zmax(
         Q(4., 'kpc')
 
     """
-    return _extremum(
-        orbit.t, _abs_z(orbit), sign=1, reduce=reduce, approximate=approximate
-    )
+    z = jnp.abs(cx.vconvert(cx.CartesianPos3D, orbit.q).z)
+    return _extremum(orbit.t, z, sign=1, reduce=reduce, approximate=approximate)
 
 
 def eccentricity(orbit: AbstractOrbit, /, *, approximate: bool = False) -> Array:
@@ -294,11 +288,16 @@ def eccentricity(orbit: AbstractOrbit, /, *, approximate: bool = False) -> Array
         >>> import galax.potential as gp
         >>> import galax.orbits as go
 
+        The Kepler orbit of `pericenter`'s example has apocenter 10 kpc and
+        semi-major axis $a = 7.119$ kpc, so $e = 10/a - 1 = 0.405$:
+
         >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
         >>> w0 = gc.PhaseSpaceCoordinate(
         ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
         ...     t=u.Q(0.0, "Gyr"))
         >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+        >>> go.apocenter(orbit).round(3)
+        Q(10., 'kpc')
         >>> go.eccentricity(orbit).round(3)
         Array(0.405, dtype=float64)
         >>> orbit.eccentricity().round(3)

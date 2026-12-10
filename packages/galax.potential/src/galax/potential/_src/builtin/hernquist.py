@@ -152,19 +152,6 @@ class HernquistDensity(AbstractSingleDensity):
     The profile and the references are in the docstring of
     :class:`~galax.potential.HernquistPotential`.
 
-    Examples
-    --------
-    >>> import unxt as u
-    >>> import galax.potential as gp
-
-    >>> kw = dict(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"), units="galactic")
-    >>> rho = gp.HernquistDensity(**kw)
-
-    >>> xyz = u.Q([8.0, 0.0, 0.0], "kpc")
-    >>> t = u.Q(0, "Gyr")
-    >>> bool(rho.density(xyz, t) == gp.HernquistPotential(**kw).density(xyz, t))
-    True
-
     """
 
     m_tot: AbstractParameter = ParameterField(  # type: ignore[assignment]

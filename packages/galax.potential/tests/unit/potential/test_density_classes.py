@@ -111,11 +111,6 @@ def test_equals_density_of_float32(pair):
         assert np.array_equal(got, gp.DensityOf(pot)._density(xyz, t))
 
 
-def test_symmetry_is_spherical(pair):
-    _, rho = build(pair)
-    assert rho.symmetry is gp.Symmetry.SPHERICAL
-
-
 def test_parameters_are_those_of_the_potential(pair):
     pot_cls, dens_cls, _ = pair
     pot, rho = build(pair)
@@ -135,6 +130,7 @@ def test_parameters_are_those_of_the_potential(pair):
         assert np.array_equal(value, pot.params(0.0)[name])
 
     assert not hasattr(rho, "constants")
+    assert rho.symmetry is gp.Symmetry.SPHERICAL
 
 
 def test_parameters_in_other_units_are_converted(pair):
@@ -202,3 +198,20 @@ def test_time_dependent_parameter():
 def test_eval_params_dispatches_on_a_density():
     rho = gp.HernquistDensity(m_tot=u.Q(*M), r_s=u.Q(*RS), units=G)
     assert gp.params.eval_params(rho, 0.0) == rho.params(0.0)
+
+
+def test_user_subclass():
+    class Uniform(gp.AbstractSingleDensity):
+        rho0: gp.params.AbstractParameter = gp.params.ParameterField(  # type: ignore[assignment]
+            dimensions="mass density"
+        )
+        q: gp.params.AbstractParameter = gp.params.ParameterField(  # type: ignore[assignment]
+            dimensions="dimensionless", default=u.StaticQuantity(2.0, "")
+        )
+
+        def _density(self, xyz, t, /):
+            return self.params(t)["q"] * self.params(t)["rho0"] * jnp.ones(len(xyz))
+
+    assert list(Uniform.param_objs) == ["rho0", "q"]
+    rho = Uniform(rho0=u.Q(1e7, "Msun/kpc3"), units=G)
+    np.testing.assert_allclose(rho._density(XYZ, T), 2e7, rtol=1e-12)

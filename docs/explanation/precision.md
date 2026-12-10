@@ -10,7 +10,9 @@ positions and times give float32 results, and float64 inputs give float64. A
 potential that holds a strongly typed float64 array (a NumPy float64 parameter,
 or a `u.Q([1.5, 0, 0], "kpc")` built from a list of floats), or a float64 time,
 promotes the result to float64, as in JAX. Python numbers are weakly typed and
-do not promote, and neither does an integer array time.
+do not promote, and neither does a weakly typed array such as `jnp.array(0)`. A
+strongly typed integer array time, such as one from `jnp.arange`, becomes the
+default float type (float64 with `jax_enable_x64` on), so it promotes.
 
 The default `G` is weakly typed too, so it takes the dtype of what it meets.
 With float64 positions and parameters given as float32 arrays, `G * m` is

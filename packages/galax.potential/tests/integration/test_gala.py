@@ -26,7 +26,7 @@ def test_offset_hernquist() -> None:
     assert gxpot.xop.delta_q == cx.CartesianPos3D.from_([1.0, 2, 3], "kpc")
 
     assert isinstance(gxpot.base_potential, gp.HernquistPotential)
-    assert set(gxpot.units.base_units) == set(galactic._core_units)
+    assert gxpot.units == u.unitsystem("galactic")
 
 
 @pytest.mark.skipif(not OptDeps.GALA.installed, reason="requires gala")

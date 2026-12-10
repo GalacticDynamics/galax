@@ -114,7 +114,7 @@ attribute:
 
 ```pycon
 >>> mw.units
-unitsystem(kpc, Myr, solMass, rad)
+unitsystem(['kpc', 'Myr', 'solMass', 'rad', 'K'])
 ```
 
 Note that we could have used any length unit for the position and any velocity

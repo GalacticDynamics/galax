@@ -978,7 +978,6 @@ def gala_to_galax(pot: galap.NullPotential, /) -> gp.NullPotential:
     >>> pot = galap.NullPotential(units=galactic)
     >>> gp.io.convert_potential(gp.io.GalaxLibrary, pot)
     NullPotential(
-      units=unitsystem(...),
       constants=ImmutableMap({'G': ...})
     )
 

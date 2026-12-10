@@ -31,10 +31,15 @@ one at a time. These are still to come:
 - An orbit in a rotating bar, from gala's "Integrating orbits in a barred galaxy
   potential".
 - The orbit of the Milky Way satellite galaxy Draco from its measurement errors,
-  and the orbit of the star Kepler-444 next to the Sun's. Both need the
-  pericenter, apocenter and eccentricity of an orbit, which `galax` does not
-  compute yet.
+  and the orbit of the star Kepler-444 next to the Sun's. Draco needs the
+  pericenter, apocenter and eccentricity of an orbit, and Kepler-444 needs the
+  eccentricity and the greatest height above the disk; `galax` computes none of
+  these yet.
 - A first stellar stream, from gala's mock-stream tutorials, once
   `galax.streams` lands.
 - The circular restricted three-body problem, once `galax` can integrate orbits
   in a rotating frame.
+- A potential from a density, with spherical splines and with SCF, once
+  densities and solvers land.
+- Diffusion of orbits and the phase spiral, once `galax` has stochastic
+  integration.

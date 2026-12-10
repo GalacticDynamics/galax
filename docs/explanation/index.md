@@ -25,3 +25,5 @@ the [reference](../reference/index.md).
 - What an orbit holds, once `galax` computes pericenters, apocenters and
   eccentricities.
 - The conventions `galax` follows.
+- Hamiltonians in rotating reference frames, once `galax` can integrate orbits
+  in them.

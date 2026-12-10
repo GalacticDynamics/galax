@@ -4,17 +4,14 @@ description: galax is a JAX library for galactic dynamics.
 
 # galax
 
-`galax` computes gravitational potentials and orbits for galactic dynamics, in
-JAX. It is for people who study the orbits of stars, star clusters, dark matter
-and galaxies. It has the common mass models for galaxies, a Milky Way model, and
-the tools to integrate orbits in them. Every quantity carries its units, through
-[unxt](https://unxt.readthedocs.io). Because `galax` is written in
+`galax` computes gravitational potentials and the orbits of stars, star clusters
+and galaxies in them. Its classes and functions take quantities with units,
+through [unxt](https://unxt.readthedocs.io). Because `galax` is written in
 [JAX](https://docs.jax.dev), the same code runs on a CPU or a GPU, and you can
 integrate a whole batch of orbits in one call. `galax` is planned as the
 successor to [gala](https://gala.adrian.pw/en/latest/).
 
-Install it with `pip install galax`; [How to install galax](how-to/install.md)
-has the other ways.
+[How to install galax](how-to/install.md) has the steps to install it.
 
 Here is the orbit of a star near the Sun, integrated for 2 Gyr in the Milky Way
 model:
@@ -71,9 +68,7 @@ print(buffer.getvalue())
 - If you are looking up a function or a term, it is in the
   [reference](reference/index.md).
 
-If you have used gala, the tutorials will look familiar. We are porting gala's
-tutorials to `galax` one at a time, and each ported page names the gala page it
-came from.
+If you have used gala, the [tutorials](tutorials/index.md) port its lessons.
 
 ## Contributing
 

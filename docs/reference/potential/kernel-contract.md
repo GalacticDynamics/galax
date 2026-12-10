@@ -162,3 +162,53 @@ NFW and Hernquist among them, return NaN for `laplacian(p, 0)` there.
 `axisymmetricgaussian`, `kuzmin`, `kuzminkutuzov`, `leesutotriaxialnfw`,
 `longmuralibar`, `miyamotonagai`, `monarietal2016bar`, `satoh`,
 `triaxialgaussian`, `triaxialnfw`.
+
+### Classes without a module
+
+The modules listed above are the ones that exist. Some other built-in classes
+have no module yet. The three multipole expansions, `MultipoleInnerPotential`,
+`MultipoleOuterPotential` and `MultipolePotential`, have none by design: they
+are used through the classes, `gp.MultipoleInnerPotential` and the others. Every
+term of an expansion is a solid harmonic, so each potential solves Laplace's
+equation and its density is exactly zero. The classes describe a field. They
+carry no mass that produces it, and `density` and `laplacian` return zero.
+
+The inner expansion, with terms that grow as $s^l$ with $s = r / r_s$, is the
+field in a region that is produced by mass outside the region. For a distant
+perturber its $l = 2$ terms are the tidal field, its $l = 1$ terms a uniform
+acceleration and its $l = 0$ term a constant. The outer expansion, with terms
+that fall as $s^{-(l+1)}$, is the field outside a bounded source, with the
+monopole, the dipole and the higher moments of the source as its
+$l = 0, 1, 2, \ldots$ terms. The combined class holds both and describes the
+shell between the mass inside it and the mass outside it. Both parts are
+expansions about the origin of the coordinate frame. The coefficient tables are
+dimensionless arrays of shape `(l_max + 1, l_max + 1)`, and the class checks
+that shape when it is built.
+
+To use an expansion, add it to a host potential that carries the mass. The sum
+is a `CompositePotential`. If the host already carries the monopole of the
+source, leave the $l = 0$ outer coefficient zero, or the monopole is counted
+twice. The coefficients usually come from the perturber's own potential,
+expanded about the region of interest. Describing the perturber through its own
+potential is generally the better formalism, and these classes hold the
+resulting expansion. For example, a host with an inner quadrupole:
+
+```pycon
+>>> import numpy as np
+>>> host = gp.HernquistPotential(
+...     m_tot=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"), units="galactic"
+... )
+>>> S = np.zeros((3, 3))
+>>> S[2, 0] = 1.0
+>>> tide = gp.MultipoleInnerPotential(
+...     m_tot=u.Q(1e11, "Msun"),
+...     r_s=u.Q(50, "kpc"),
+...     l_max=2,
+...     Slm=S,
+...     Tlm=np.zeros((3, 3)),
+...     units="galactic",
+... )
+>>> pot = host + tide
+>>> type(pot).__name__
+'CompositePotential'
+```

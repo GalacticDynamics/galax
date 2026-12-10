@@ -49,7 +49,12 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import r2_spherical, r_spherical, radial_derivatives
+from galax.potential._src.utils import (
+    horner,
+    r2_spherical,
+    r_spherical,
+    radial_derivatives,
+)
 
 
 @final
@@ -374,8 +379,7 @@ def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
     z = r2 / r_s**2 / 2
     small = z <= 0.5
     zc = jnp.where(small, z, 0.5)
-    c = jnp.asarray(_GAMMA_SERIES, dtype=zc.dtype)
-    series = 1 + zc * jnp.polyval(c, zc, unroll=len(_GAMMA_SERIES))
+    series = 1 + zc * horner(_GAMMA_SERIES, zc)
     phi0 = -p["G"] * p["m_tot"] * math.sqrt(2 / math.pi) / r_s
     r = jnp.sqrt(jnp.where(small, r_s**2, r2))
     return jnp.where(small, phi0 * jnp.exp(-zc) * series, potential(p, r))  # type: ignore[no-any-return]

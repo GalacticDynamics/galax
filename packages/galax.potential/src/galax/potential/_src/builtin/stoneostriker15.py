@@ -40,7 +40,12 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import r2_spherical, r_spherical, radial_derivatives
+from galax.potential._src.utils import (
+    horner,
+    r2_spherical,
+    r_spherical,
+    radial_derivatives,
+)
 
 
 class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
@@ -295,9 +300,7 @@ def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
     uc = jnp.where(small, u_c, 0.1)
     k = r_c / r_h
     uh = uc * k**2
-    c = jnp.asarray(_ATAN_TAIL, dtype=uc.dtype)
-    n = len(_ATAN_TAIL)
-    atan_term = uc * jnp.polyval(c, uc, unroll=n) - uh * jnp.polyval(c, uh, unroll=n)
+    atan_term = uc * horner(_ATAN_TAIL, uc) - uh * horner(_ATAN_TAIL, uh)
     log_term = 0.5 * jnp.log1p((1 - k) * (1 + k) / (uh + k**2))
     A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
     r = jnp.sqrt(jnp.where(small, r_c**2, r2))

@@ -205,17 +205,15 @@ def test_analytic_core_derivatives_at_origin(
 def test_analytic_core_values_to_a_few_ulp(name: str) -> None:
     """Off the origin the potential is within 4 ulp of a 50-digit reference.
 
-    The code before the r**2 forms reached 2.1 ulp here, so this shows they
-    lose nothing, including across the Gaussian and Stone-Ostriker series
-    switches at r = r_s and r = 0.1**0.5 r_c.
+    The radii span the Gaussian and Stone-Ostriker series switches, at
+    r = r_s and r = 0.1**0.5 r_c.
     """
     pot, phi = MP_POTENTIALS[name]
     scales = np.concatenate([10.0 ** np.arange(-8, 9), np.linspace(0.05, 3, 60)])
-    rhat = np.asarray([0.48, -0.6, 0.64])
+    xyz = 5.0 * scales[:, None] * np.asarray([0.48, -0.6, 0.64])
+    want = np.asarray(
+        [float(phi(mp.sqrt(mp.fsum(mp.mpf(c) ** 2 for c in x)))) for x in xyz]
+    )
+    got = np.asarray(pot.potential(jnp.asarray(xyz), 0.0))
     eps = float(np.finfo(np.float64).eps)
-    for s in scales:
-        xyz = jnp.asarray(5.0 * s * rhat)
-        r = mp.sqrt(mp.fsum(mp.mpf(float(c)) ** 2 for c in xyz))
-        want = float(phi(r))
-        got = float(pot.potential(xyz, 0.0))
-        assert abs(got - want) <= 4 * eps * abs(want), (s, got, want)
+    np.testing.assert_array_less(np.abs(got - want), 4 * eps * np.abs(want))

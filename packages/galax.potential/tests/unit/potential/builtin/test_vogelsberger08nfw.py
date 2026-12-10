@@ -2,6 +2,7 @@
 
 from typing import Any, ClassVar
 
+import mpmath as mp
 import numpy as np
 import pytest
 from unxts.parametric import ParametricQuantity
@@ -156,3 +157,41 @@ def test_q1_and_a_r_default_to_one() -> None:
     )
     assert default.q1(0.0) == u.Q(1.0, "")
     assert default.a_r(0.0) == u.Q(1.0, "")
+
+
+@pytest.mark.parametrize("a_r", [3.0, 0.8])
+@pytest.mark.parametrize("xyz", [(4.0, -3.0, 5.0), (0.5, 1.0, -0.4)])
+def test_potential_and_gradient_match_mpmath(a_r, xyz):
+    """With ``a_r != 1`` and ``r_s != 1`` the potential and gradient match mpmath.
+
+    The reference writes out ``r_tilde`` and the NFW potential independently.
+    """
+    q1, rs = 1.1, 2.0
+    pot = gp.Vogelsberger08TriaxialNFWPotential(
+        m=u.Q(1e12, "Msun"),
+        r_s=u.Q(rs, "kpc"),
+        q1=q1,
+        a_r=u.Q(a_r, ""),
+        units="galactic",
+    )
+    p = pot.params(0.0)
+    gm = mp.mpf(float(p["G"])) * mp.mpf(float(p["m"]))
+
+    def phi(x, y, z):
+        q2sq = 3 - mp.mpf(q1) ** 2
+        r_e = mp.sqrt(x**2 + y**2 / mp.mpf(q1) ** 2 + z**2 / q2sq)
+        r_a = mp.mpf(a_r) * mp.mpf(rs)
+        r_tilde = (r_a + mp.sqrt(x**2 + y**2 + z**2)) * r_e / (r_a + r_e)
+        return -gm * mp.log(1 + r_tilde / mp.mpf(rs)) / r_tilde
+
+    x = [mp.mpf(v) for v in xyz]
+    want_grad = [
+        mp.diff(phi, x, tuple(int(i == k) for i in range(3))) for k in range(3)
+    ]
+    v08 = gp.vogelsberger08triaxialnfw
+    point = jnp.array(xyz)
+
+    np.testing.assert_allclose(v08.potential(p, point), float(phi(*x)), rtol=1e-12)
+    np.testing.assert_allclose(
+        v08.gradient(p, point), [float(g) for g in want_grad], rtol=1e-11
+    )

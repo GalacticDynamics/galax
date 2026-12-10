@@ -24,7 +24,7 @@ What derives from Agama:
 | `galax.potential.Symmetry` — the symmetry vocabulary                                                                                                                                                               | `SymmetryType` in `src/coord.h`                                                      |
 | the real spherical-harmonic basis convention                                                                                                                                                                       | Agama's convention, shared with [`scipy`][scipy]                                     |
 | `galax.dynamics` Milky-Way/LMC interaction example                                                                                                                                                                 | `py/example_lmc_mw_interaction.py`                                                   |
-| [`galax.potential.papers.doi_10_1093_mnrasl_slac046`][bar] — the parameter values of the Sormani et al. (2022) bar, at full precision (they round to the paper's Table 1) | `makeBarDensity` in `py/example_mw_bar_potential.py` |
+| `galax.potential.papers.doi_10_1093_mnrasl_slac046` — the parameter values of the Sormani et al. (2022) bar, at full precision (they round to the paper's Table 1)                                                 | `makeBarDensity` in `py/example_mw_bar_potential.py`                                 |
 
 Agama was also the numerical reference while this machinery was developed: it is
 what established that the boundary tail was the dominant error source, and that

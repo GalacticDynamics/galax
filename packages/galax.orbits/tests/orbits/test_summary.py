@@ -132,6 +132,15 @@ def test_exactly_flat_radius():
     assert go.eccentricity(orbit) == 0
 
 
+def test_shoulder_is_not_an_extremum():
+    """Two equal samples on a rising stretch are neither a peri nor an apo."""
+    t = jnp.linspace(0.0, 1.0, 5)
+    x = jnp.array([1.0, 2.0, 2.0, 3.0, 4.0])
+    orbit = make_orbit(t, jnp.stack([x, 0 * t, 0 * t], axis=-1))
+    assert jnp.isnan(go.pericenter(orbit))
+    assert jnp.isnan(go.apocenter(orbit))
+
+
 def test_unbound_is_nan():
     orbit = kepler_orbit(10.0, 500.0)  # above the escape speed
     assert jnp.isnan(go.pericenter(orbit))

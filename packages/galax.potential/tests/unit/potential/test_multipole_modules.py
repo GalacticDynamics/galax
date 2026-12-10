@@ -290,9 +290,7 @@ def test_class_follows_a_time_dependent_table(kind):
     """The class passes the parameters at ``t``, not at 0, to the kernel."""
     slope = u.Q(table(2, 1, 0.1), "1 / Myr")
     start = u.Q(table(2, 1), "")
-    lin = gp.params.LinearParameter(
-        slope=slope, point_time=u.Q(0, "Myr"), point_value=start
-    )
+    lin = gp.params.Linear(slope=slope, point_time=u.Q(0, "Myr"), point_value=start)
     ones = table(1, 1)
     pot = make(kind, lin, ones, lin, ones)
     module = KERNELS[kind]

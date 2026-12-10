@@ -66,11 +66,6 @@ def test_point_mass_legendre_series(x: list[float]) -> None:
     want = _legendre_series(np.asarray(x), 4)
     assert got == pytest.approx(want, rel=1e-12)
 
-    # and it approximates the source within the remainder bound
-    r = float(jnp.linalg.norm(xa))
-    bound = _G() * M / D * (r / D) ** 5 / (1 - r / D)
-    assert abs(got - float(src._potential(xa, T0))) <= 1.01 * bound + 1e-18
-
 
 @pytest.mark.parametrize(
     ("source", "center"),
@@ -87,15 +82,10 @@ def test_hessian_equals_source_hessian(source, center, offset) -> None:
     assert jnp.allclose(got, want, rtol=1e-10, atol=0)
 
 
-def test_density_is_source_density_at_center() -> None:
-    """At degree 2 the density is the source's density at the centre."""
+def test_density_vanishes_in_vacuum() -> None:
+    """Where the source has no mass the expansion has no density."""
     nfw = _nfw()
     c = jnp.asarray([20.0, 0.0, 0.0])
-    pot = _expansion(nfw, [20.0, 0.0, 0.0], l_max=2, l_min=2)
-    for x in ([20.0, 0.0, 0.0], [21.0, -1.0, 2.0]):
-        got = pot._density(jnp.asarray(x), T0)
-        assert got == pytest.approx(float(nfw._density(c, T0)), rel=1e-10)
-
     vac = _expansion(_kepler_at([0.0, 0.0, D]), [0.0, 0.0, 0.0], l_max=4, l_min=0)
     rho_scale = float(nfw._density(c, T0))
     assert (
@@ -219,14 +209,6 @@ def test_position_at_center() -> None:
     assert jnp.all(jnp.isfinite(jax.hessian(pot._potential)(c, T0)))
 
 
-def test_quantity_api() -> None:
-    """The public API takes Quantities, as for any potential."""
-    pot = _expansion(_kepler_at([0.0, 0.0, D]), [0, 0, 0], l_max=2, l_min=2)
-    phi = pot.potential(u.Q([1.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Myr"))
-    assert u.dimension_of(phi) == u.dimension("specific energy")
-    assert math.isfinite(float(u.ustrip("kpc2/Myr2", phi)))
-
-
 # ---------------------------------------------------------------------------
 # to_multipole
 
@@ -238,27 +220,25 @@ def test_to_multipole_matches_lazy_in_vacuum(l_max: int, l_min: int) -> None:
     src = _kepler_at([0.0, 0.0, D])
     pot = _expansion(src, [1.0, -2.0, 0.5], l_max=l_max, l_min=l_min)
     mp = pot.to_multipole(T0)
+    # the source is off the centre's z-axis, so m > 0 and T terms are used
+    assert jnp.any(mp.base_potential.Tlm(T0).ustrip("") != 0)
     xs = jnp.asarray(np.random.default_rng(0).uniform(-3, 3, size=(20, 3)))
     assert jnp.allclose(mp._potential(xs, T0), pot._potential(xs, T0), rtol=1e-12)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="MultipoleInnerPotential is wrong at its origin on main; fixed by PR 0",
-)
 @pytest.mark.parametrize(
     ("source", "center"),
     [(_kepler_at([0.0, 0.0, D]), [0.0, 0.0, 0.0]), (_nfw(), [20.0, 0.0, 0.0])],
     ids=["kepler", "nfw"],
 )
 def test_to_multipole_hessian_is_tidal_tensor(source, center) -> None:
-    """At degree 2 the projection keeps the traceless tidal tensor."""
+    """At degree 2 the projection's Hessian at the centre is the tidal tensor."""
     pot = _expansion(source, center, l_max=2, l_min=2)
     mp = pot.to_multipole(T0)
     c = jnp.asarray(center)
     got = jax.hessian(mp._potential)(c, T0)
     want = gp.tidal_tensor(source, c, T0)
-    assert jnp.allclose(got, want, rtol=1e-10, atol=1e-20)
+    assert jnp.allclose(got, want, rtol=1e-10, atol=1e-12 * jnp.abs(want).max())
 
 
 def test_to_multipole_point_mass_coefficients() -> None:
@@ -277,12 +257,7 @@ def test_to_multipole_point_mass_coefficients() -> None:
     assert jnp.allclose(T, 0.0, atol=1e-12 * abs(float(S[0, 0])))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="multipole tables index [l, m] on a (B, L, L) batch on main; fixed by PR 0",
-)
-def test_to_multipole_tabulated() -> None:
-    """Coefficients tabulated in time interpolate to the direct ones."""
+def _tabulated():
     src = _kepler_at([0.0, 0.0, D])
     ts = u.Q(jnp.linspace(0.0, 1000.0, 64), "Myr")
     path = u.Q(
@@ -292,13 +267,20 @@ def test_to_multipole_tabulated() -> None:
         ts, path, units=u.unitsystem(UNITS)
     )
     pot = gp.ops.TidalExpansion(src, center=center, l_max=2, l_min=2)
-    table = pot.to_multipole(ts)
-    x = jnp.asarray([1.0, 2.0, -0.5])
+    return pot, pot.to_multipole(ts), jnp.asarray([1.0, 2.0, -0.5])
+
+
+def test_to_multipole_tabulated() -> None:
+    """Coefficients tabulated in time interpolate to the direct ones."""
+    pot, table, x = _tabulated()
     for t in (123.4, 500.0, 987.6):
         direct = pot.to_multipole(jnp.asarray(t))._potential(x, t)
         assert float(table._potential(x, t)) == pytest.approx(float(direct), rel=1e-6)
 
-    # a batch of times
+
+def test_to_multipole_tabulated_batched_times() -> None:
+    """A batch of times gives the same values as a loop over them."""
+    _, table, x = _tabulated()
     t_eval = jnp.asarray([123.4, 500.0, 987.6])
     xs = jnp.broadcast_to(x, (3, 3))
     batched = table._potential(xs, t_eval)

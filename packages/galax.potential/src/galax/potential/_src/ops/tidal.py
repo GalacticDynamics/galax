@@ -11,7 +11,6 @@ from jaxtyping import Array
 from typing import cast, final
 
 import equinox as eqx
-import interpax
 import jax
 
 import quaxed.numpy as jnp
@@ -21,11 +20,13 @@ from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base import AbstractPotential
+from galax.potential._src.builtin.multipole_profile.interp import (
+    time_interpolated_parameter,
+)
 from galax.potential._src.builtin.multipoleinner import MultipoleInnerPotential
 from galax.potential._src.harmonic.project import angular_grid
 from galax.potential._src.harmonic.ylm import iter_Ylm
 from galax.potential._src.params.base import AbstractParameter
-from galax.potential._src.params.core import CustomParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.xfm import TranslatedPotential
 
@@ -90,17 +91,6 @@ def inner_coefficients(
     return S, T
 
 
-def _interp_table(
-    t: Array, ts: Array, table: Array, /, *, time_unit: u.AbstractUnit, **_: object
-) -> u.Quantity:
-    """Cubic interpolation of a coefficient table in time; constant outside it."""
-    tq = u.ustrip(AllowValue, time_unit, t)
-    # Clamped to the table's range, so it is held constant outside it.
-    tq_in = jnp.clip(jnp.ravel(tq), ts[0], ts[-1])
-    out = interpax.interp1d(tq_in, ts, table, method="cubic2")
-    return u.Q(out.reshape(*jnp.shape(tq), *table.shape[1:]), "")
-
-
 @final
 class TidalExpansion(AbstractPotential):
     r"""The Taylor expansion of a potential about a centre.
@@ -133,8 +123,8 @@ class TidalExpansion(AbstractPotential):
     - ``l_min=0`` also keeps the constant, so the expansion tends to the
       source as ``l_max`` grows.
 
-    For the centre's own frame, where positions are :math:`d`, wrap it:
-    ``TranslatedPotential(TidalExpansion(...), translation=-center)``.
+    For a fixed centre, the centre's own frame, where positions are
+    :math:`d`, is ``TranslatedPotential(TidalExpansion(...), translation=-center)``.
 
     It is computed lazily on every call, at about :math:`2^{l_\max}`
     evaluations of the source per position.
@@ -222,7 +212,9 @@ class TidalExpansion(AbstractPotential):
         translation=center)``, with ``m_tot`` and ``r_s`` equal to 1 in the unit
         system. For a scalar ``t`` the coefficients are constants at :math:`c(t)`.
         For a 1D array of times they are computed at each time and interpolated
-        between them with a cubic, held constant outside.
+        between them with a cubic. Outside the table the coefficients are held
+        at its end values, while the translation still follows :math:`c(t)`, so
+        ``t`` must stay inside the range where ``center`` is defined.
 
         It is exact only where the source has no mass near the centre. Where it
         has, each degree keeps only its harmonic part: at :math:`l = 2` the
@@ -243,15 +235,15 @@ class TidalExpansion(AbstractPotential):
                 p["G"],
             )
 
-        Slm: Array | CustomParameter
-        Tlm: Array | CustomParameter
+        Slm: Array | AbstractParameter
+        Tlm: Array | AbstractParameter
         if jnp.ndim(t) == 0:
             Slm, Tlm = coeffs(t)
         else:
             S, T = jax.vmap(coeffs)(t)
-            interp = ft.partial(_interp_table, time_unit=tu)
-            Slm = CustomParameter(func=interp, args=(t, S))
-            Tlm = CustomParameter(func=interp, args=(t, T))
+            ts = u.Q(t, tu)
+            Slm = time_interpolated_parameter(ts, u.Q(S, ""))
+            Tlm = time_interpolated_parameter(ts, u.Q(T, ""))
         inner = MultipoleInnerPotential(
             m_tot=u.Q(1.0, self.units["mass"]),
             r_s=u.Q(1.0, self.units["length"]),

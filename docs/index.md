@@ -30,7 +30,7 @@ model:
 Q(5.29, 'kpc')
 ```
 
-```python exec="on" html="on" session="index"
+```python exec="on" html="on"
 import io
 
 import jax.numpy as jnp

@@ -242,10 +242,10 @@ R_MAX = {
     "StoneOstriker15-rc~rh": 1.5,
     "StoneOstriker15-rc>>rh": 1.5,
 }
-"""Radii to test up to, in kpc: the series switch of these cases. Beyond
-it they use the closed form of `potential`, unchanged here, which cancels by
-up to ~100 ulp (near r = r_c, and by r_c / |r_h - r_c| for nearly equal
-radii)."""
+"""Radii to test up to, in kpc: just inside the series switch of these
+cases. Beyond it they use the closed form of `potential`, unchanged here,
+which loses up to ~100 ulp to cancellation near r = r_c and for nearly equal
+radii."""
 
 
 @pytest.mark.parametrize("name", MP_POTENTIALS)
@@ -253,7 +253,7 @@ def test_analytic_core_values_to_a_few_ulp(name: str) -> None:
     """Off the origin the potential is within 4 ulp of a 50-digit reference.
 
     The radii span the Gaussian and Stone-Ostriker series switches, at
-    r = r_s and r = 0.1**0.5 min(r_c, r_h).
+    r = r_s and r = 0.1**0.5 min(r_c, r_h), except for the cases in `R_MAX`.
     """
     pot, phi = MP_POTENTIALS[name]
     scales = np.concatenate([10.0 ** np.arange(-8, 9), np.linspace(0.05, 3, 60)])

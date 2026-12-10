@@ -300,9 +300,9 @@ def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 
     with $A$ as in `potential`. No term cancels: summed apart, the two series
     cancel by a factor 3 at $r^2$, and their difference
-    $(r/r_h)^{2n} - (r/r_c)^{2n} = (q^n - 1) w^n$ by $r_c / |r_h - r_c|$.
+    $(r/r_h)^{2n} - (r/r_c)^{2n} = (q^n - 1) w^n$ by $1 / |1 - q|$.
     The switch is where the larger of $w$ and $q w$ reaches 0.1; there 25 terms
-    keep the 8th derivative within 2e-14 relative. Beyond, `potential`.
+    keep the 8th derivative within 3e-14 relative. Beyond, `potential`.
     """
     r_c, r_h = p["r_c"], p["r_h"]
     q = (r_c / r_h) ** 2
@@ -323,7 +323,8 @@ def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
         r_c < r_h, jnp.log1p((r_h - r_c) / r_c), -jnp.log1p((r_c - r_h) / r_h)
     )
     series = A * log_ratio + B * total
-    # Where `small` this branch is discarded: any positive value keeps it finite.
+    # Where `small` this branch is discarded; r = 1 keeps it finite unless
+    # r_c / r_h is so large that `potential` itself overflows.
     r = jnp.sqrt(jnp.where(small, 1.0, jnp.sum(jnp.square(xyz), axis=-1)))
     return jnp.where(small, series, potential(p, r))  # type: ignore[no-any-return]
 

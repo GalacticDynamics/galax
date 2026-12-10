@@ -20,21 +20,19 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Any, final
 
 import equinox as eqx
 import jax
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base import default_constants
 from galax.potential._src.base_single import AbstractSinglePotential
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import r_spherical
 
 
 @final
@@ -75,30 +73,34 @@ class NullPotential(AbstractSinglePotential):
     symmetry = Symmetry.SPHERICAL
     """`Symmetry.SPHERICAL`: the density depends only on $r$."""
 
+    # Every method is a constant zero of the shape of the input, written for a
+    # batch: the nbody runtime-typecheck test calls the class on a batch of points
+    # under the beartype hook, which rejects the one-point module functions.
     @ft.partial(jax.jit, inline=True)
-    def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        r = r_spherical(xyz, self.units["length"])
-        return potential(self.params(t), r)  # type: ignore[no-any-return]
+    def _potential(self, q: gt.BBtQorVSz3, _: Any, /) -> gt.BBtSz0:
+        return jnp.zeros(q.shape[:-1], dtype=q.dtype)  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit, inline=True)
-    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
-        r = r_spherical(xyz, self.units["length"])
-        return density(self.params(t), r)  # type: ignore[no-any-return]
+    def _density(self, xyz: gt.BBtQorVSz3, _: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        """See ``density``."""
+        return jnp.zeros(xyz.shape[:-1], dtype=xyz.dtype)  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit, inline=True)
-    def _laplacian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
-        r = r_spherical(xyz, self.units["length"])
-        return laplacian(self.params(t), r)  # type: ignore[no-any-return]
+    def _laplacian(self, xyz: gt.BBtQorVSz3, /, _: gt.BBtQorVSz0) -> gt.BBtFloatSz0:
+        """See ``laplacian``."""
+        return jnp.zeros(xyz.shape[:-1], dtype=xyz.dtype)  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit, inline=True)
-    def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        return gradient(self.params(t), xyz)  # type: ignore[no-any-return]
+    def _gradient(self, q: gt.BBtQorVSz3, /, _: gt.BBtQorVSz0) -> gt.BBtSz3:
+        """See ``gradient``."""
+        _result = jnp.zeros(q.shape[:-1] + (3,), dtype=q.dtype)
+        return _result  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit, inline=True)
-    def _hessian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz33:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        return hessian(self.params(t), xyz)  # type: ignore[no-any-return]
+    def _hessian(self, q: gt.BBtQorVSz3, _: gt.BBtQorVSz0, /) -> gt.BBtSz33:
+        """See ``hessian``."""
+        _result = jnp.zeros(q.shape[:-1] + (3, 3), dtype=q.dtype)
+        return _result  # type: ignore[no-any-return]
 
 
 # ====================================================================

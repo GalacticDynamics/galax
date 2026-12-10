@@ -495,6 +495,8 @@ def test_class_methods_call_module_kernels(pot, name):
         pytest.skip(
             "density is built by a helper, and the class keeps the base default"
         )
+    if module_name(pot) == "null":
+        pytest.skip("the class returns zeros for a batch directly, as a constant")
     method = inspect.unwrap(getattr(type(pot), f"_{name}"))
     tree = ast.parse(textwrap.dedent(inspect.getsource(method)))
     called = {

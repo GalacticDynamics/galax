@@ -110,7 +110,13 @@ class TidalExpansion(AbstractPotential):
     the polynomial is harmonic and equals the source's interior multipole
     expansion term by term. It converges to the source only inside the
     Taylor series' radius of convergence, which the nearest singularity of
-    the source sets (a point mass, or a cusp such as the NFW centre).
+    the source sets: a point mass, a cusp such as the NFW centre, or a
+    complex one at about the core radius of a cored profile such as Plummer.
+
+    A centre exactly at the origin of a source whose kernel takes
+    :math:`r = |x|` (Plummer, isochrone, ...) gives NaN from degree 3, since
+    the derivatives pass through :math:`\sqrt{r^2}` at 0. Move the centre
+    off that point by a small fraction of the source's scale radius.
 
     ``l_min`` sets the lowest degree kept, and has no default because the
     right value depends on the frame:

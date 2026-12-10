@@ -113,13 +113,17 @@ form. The ``point_time`` defaults to 0:
     >>> m_of_t(u.Q(2.0, "Gyr")).uconvert("Msun")
     Q(9.8e+11, 'solMass')
 
-When the value is an angle and the slope is a frequency, the slope is an
-angular rate, so a bar angle that grows with a pattern speed is a ``Linear``:
+When the value is an angle, the slope is an angular rate with the angle's units
+spelled out, so a bar angle that grows with a pattern speed is a ``Linear``:
 
     >>> bar = gp.params.Linear(
-    ...     slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25.0, "deg"))
-    >>> jnp.round(bar(u.Q(100.0, "Myr")).uconvert("deg"), 1)
-    Q(330.9, 'deg')
+    ...     slope=u.Q(3.0, "deg/Myr"), point_value=u.Q(25.0, "deg"))
+    >>> bar(u.Q(100.0, "Myr")).uconvert("deg")
+    Q(325., 'deg')
+
+A frequency such as ``km/(s kpc)`` is not an angular rate, since a frequency
+times a time is dimensionless and cannot be added to an angle. It raises, so
+write the slope in ``deg/Myr`` or ``rad/Myr``.
 
 :class:`~galax.potential.params.Integrated` is a quantity defined by its rate.
 It returns the starting value plus the integral of the rate, in closed form.

@@ -5,6 +5,7 @@ from fractions import Fraction
 
 import jax
 import pytest
+from astropy.units import UnitConversionError
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -37,13 +38,17 @@ def test_point_time_shifts_the_lower_limit() -> None:
     assert jnp.isclose(p(u.Q(3, "Myr")).ustrip("deg"), 25)
 
 
-def test_frequency_rate_on_angle_value_is_radians() -> None:
-    omega = u.Q(52.2, "km/(s kpc)")
-    p = gpp.Integrated(rate=omega, value=u.Q(25, "deg"))
-    t = u.Q(100, "Myr")
-    expected = u.Q(25, "deg") + u.Q(u.ustrip("", omega * t), "rad")
-    assert jnp.isclose(p(t).ustrip("rad"), expected.ustrip("rad"))
-    assert u.dimension_of(p(t)) == u.dimension("angle")
+def test_angle_needs_an_angular_rate() -> None:
+    p = gpp.Integrated(rate=u.Q(0.05, "rad/Myr"), value=u.Q(25, "deg"))
+    out = p(u.Q(100, "Myr"))
+    assert jnp.isclose(out.ustrip("rad"), u.ustrip("rad", u.Q(25, "deg")) + 5.0)
+    assert u.dimension_of(out) == u.dimension("angle")
+
+
+def test_frequency_rate_on_angle_value_is_refused() -> None:
+    p = gpp.Integrated(rate=u.Q(52.2, "km/(s kpc)"), value=u.Q(25, "deg"))
+    with pytest.raises(UnitConversionError, match="angle"):
+        p(u.Q(100, "Myr"))
 
 
 def test_linear_rate_batch_and_jit_with_mixed_time_units() -> None:

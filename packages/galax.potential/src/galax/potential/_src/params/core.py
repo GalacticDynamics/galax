@@ -28,30 +28,6 @@ from .constant import Constant
 t0 = u.Q(0, "Myr")
 
 
-def _increment_as_angle(
-    increment: u.AbstractQuantity, value: u.AbstractQuantity, /
-) -> u.AbstractQuantity:
-    """Read a dimensionless ``increment`` as radians when ``value`` is an angle.
-
-    A frequency (e.g. km/s/kpc) times a time is dimensionless, but added to an
-    angle it is a rotation in radians.
-
-    Examples
-    --------
-    >>> import unxt as u
-    >>> from galax.potential._src.params.core import _increment_as_angle
-
-    >>> _increment_as_angle(u.Q(2.0, ""), u.Q(1.0, "deg"))
-    Q(2., 'rad')
-
-    """
-    if u.dimension_of(value) == u.dimension("angle") and u.dimension_of(
-        increment
-    ) == u.dimension("dimensionless"):
-        return u.Q(u.ustrip(AllowValue, "", increment), "rad")
-    return increment
-
-
 class Linear(AbstractParameter):
     """Linear time dependence Parameter.
 
@@ -73,9 +49,9 @@ class Linear(AbstractParameter):
 
     Notes
     -----
-    When ``point_value`` is an angle and ``slope`` is a frequency, such as a
-    pattern speed in km/s/kpc, then ``slope * (t - point_time)`` is
-    dimensionless and is read as radians.
+    When ``point_value`` is an angle, the ``slope`` must be an angular rate such
+    as ``deg/Myr`` or ``rad/Myr``. A frequency such as ``km/(s kpc)`` gives a
+    dimensionless increment, which cannot be added to an angle, so it raises.
 
     Examples
     --------
@@ -138,10 +114,7 @@ class Linear(AbstractParameter):
         Q(0., 'Gyr solMass / yr')
 
         """
-        increment = _increment_as_angle(
-            self.slope * (t - self.point_time), self.point_value
-        )
-        out = increment + self.point_value
+        out = self.slope * (t - self.point_time) + self.point_value
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 
 
@@ -175,8 +148,8 @@ class Integrated(AbstractParameter):
 
     Notes
     -----
-    As for `~galax.potential.params.Linear`, a frequency rate on an angle is read
-    as radians.
+    As for `~galax.potential.params.Linear`, the rate of an angle must be an
+    angular rate such as ``deg/Myr`` or ``rad/Myr``.
 
     Examples
     --------
@@ -229,7 +202,6 @@ class Integrated(AbstractParameter):
         increment = (
             (t - self.point_time) * (self.rate(t) + self.rate(self.point_time)) / 2
         )
-        increment = _increment_as_angle(increment, self.value)
         out = (increment + self.value).uconvert(self.value.unit)
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 

@@ -8,6 +8,7 @@ from typing import Any, Generic, TypeVar
 import equinox as eqx
 import jax
 import pytest
+from astropy.units import UnitConversionError
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -220,13 +221,18 @@ def test_linear_point_time_defaults_to_zero() -> None:
     assert jnp.isclose(lp(u.Q(3, "Myr")).ustrip("kpc"), 7)
 
 
-def test_linear_frequency_slope_on_angle_is_radians_per_time() -> None:
-    omega = u.Q(52.2, "km/(s kpc)")
-    lp = gpp.Linear(slope=omega, point_value=u.Q(25, "deg"))
-    t = u.Q(100, "Myr")
-    expected = u.Q(25, "deg") + u.Q(u.ustrip("", omega * t), "rad")
-    assert jnp.isclose(lp(t).ustrip("rad"), expected.ustrip("rad"))
-    assert u.dimension_of(lp(t)) == u.dimension("angle")
+def test_linear_angle_needs_an_angular_rate() -> None:
+    start = u.ustrip("rad", u.Q(25, "deg"))
+    lp = gpp.Linear(slope=u.Q(3.0, "deg/Myr"), point_value=u.Q(25, "deg"))
+    assert jnp.isclose(lp(u.Q(100, "Myr")).ustrip("deg"), 325.0)
+    lp = gpp.Linear(slope=u.Q(0.05, "rad/Myr"), point_value=u.Q(25, "deg"))
+    assert jnp.isclose(lp(u.Q(100, "Myr")).ustrip("rad"), start + 5.0)
+
+
+def test_linear_frequency_slope_on_angle_is_refused() -> None:
+    lp = gpp.Linear(slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25, "deg"))
+    with pytest.raises(UnitConversionError, match="angle"):
+        lp(u.Q(100, "Myr"))
 
 
 def test_linear_frequency_slope_on_non_angle_stays_dimensionless() -> None:
@@ -234,9 +240,8 @@ def test_linear_frequency_slope_on_non_angle_stays_dimensionless() -> None:
     assert jnp.isclose(lp(u.Q(2, "Myr")).ustrip(""), 3)
 
 
-def test_linear_angle_rule_batch_and_jit() -> None:
-    lp = gpp.Linear(slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25, "deg"))
-    ts = u.Q(jnp.asarray([0.0, 50.0, 100.0]), "Myr")
-    out = jax.jit(lambda t: lp(t, ustrip=u.unit("rad")))(ts)
-    rad = u.ustrip("", u.Q(52.2, "km/(s kpc)") * ts)
-    assert jnp.allclose(out, u.ustrip("rad", u.Q(25, "deg")) + rad)
+def test_linear_angle_batch_and_jit() -> None:
+    lp = gpp.Linear(slope=u.Q(0.05, "rad/Myr"), point_value=u.Q(25, "deg"))
+    ms = jnp.asarray([0.0, 50.0, 100.0])
+    out = jax.jit(lambda t: lp(t, ustrip=u.unit("rad")))(u.Q(ms, "Myr"))
+    assert jnp.allclose(out, u.ustrip("rad", u.Q(25, "deg")) + 0.05 * ms)

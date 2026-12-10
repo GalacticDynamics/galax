@@ -142,9 +142,8 @@ spelled out, so a bar angle that grows with a pattern speed is a `Linear`:
 Q(325., 'deg')
 ```
 
-A frequency such as `km/(s kpc)` is not an angular rate, since a frequency times
-a time is dimensionless and cannot be added to an angle. It raises, so write the
-slope in `deg/Myr` or `rad/Myr`.
+A frequency such as `km/(s kpc)` is not an angular rate, so building the
+parameter raises a `ValueError`; write the slope in `deg/Myr` or `rad/Myr`.
 
 `galax.potential.params.Integrated` is a quantity defined by its rate. It
 returns the starting value plus the integral of the rate, in closed form. Here a

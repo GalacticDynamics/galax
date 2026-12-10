@@ -40,6 +40,11 @@ def test_all() -> None:
         "ChenStreamDF",
         # functions
         "specific_angular_momentum",
+        "pericenter",
+        "apocenter",
+        "eccentricity",
+        "zmax",
+        "estimate_period",
         "lagrange_points",
         "tidal_radius",
         "angular_speed",

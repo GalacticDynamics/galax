@@ -75,6 +75,39 @@ class AbstractOrbit(gc.AbstractBasicPhaseSpaceCoordinate):
         return cast("Bool[Array, '*batch 3']", out)
 
     # ==========================================================================
+    # Summaries
+
+    def pericenter(self, **kwargs: Any) -> Any:
+        """Return the pericenter; calls `galax.orbits.pericenter`."""
+        from .summary import pericenter
+
+        return pericenter(self, **kwargs)
+
+    def apocenter(self, **kwargs: Any) -> Any:
+        """Return the apocenter; calls `galax.orbits.apocenter`."""
+        from .summary import apocenter
+
+        return apocenter(self, **kwargs)
+
+    def zmax(self, **kwargs: Any) -> Any:
+        """Return the mean maximum |z|; calls `galax.orbits.zmax`."""
+        from .summary import zmax
+
+        return zmax(self, **kwargs)
+
+    def eccentricity(self, **kwargs: Any) -> Array:
+        """Return the eccentricity; calls `galax.orbits.eccentricity`."""
+        from .summary import eccentricity
+
+        return eccentricity(self, **kwargs)
+
+    def estimate_period(self, **kwargs: Any) -> Any:
+        """Estimate the x, y, z periods; calls `galax.orbits.estimate_period`."""
+        from .summary import estimate_period
+
+        return estimate_period(self, **kwargs)
+
+    # ==========================================================================
     # Array properties
 
     @property

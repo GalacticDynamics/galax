@@ -1,0 +1,433 @@
+"""Orbit summaries: pericenter, apocenter, zmax, eccentricity and period.
+
+This is private API.
+
+"""
+
+__all__ = ["apocenter", "eccentricity", "estimate_period", "pericenter", "zmax"]
+
+from collections.abc import Callable
+from jaxtyping import Array
+from typing import Any, Final
+
+from plum import dispatch
+
+import coordinax as cx
+import quaxed.numpy as jnp
+import unxt as u
+from unxt.quantity import AllowValue
+
+from .base import AbstractOrbit
+
+Reduce = Callable[..., Array] | None
+
+# gala's `peak_to_peak_period` default, which gala applies in the orbit's units.
+_AMPLITUDE_THRESHOLD: Final = u.Q(0.01, "kpc")
+
+# ===================================================================
+# Array cores
+
+
+def _value(x: Any) -> tuple[Array, Any]:
+    """Return the values of ``x`` in its own unit, and that unit (or `None`)."""
+    unit = u.unit_of(x)
+    return (jnp.asarray(x), None) if unit is None else (u.ustrip(unit, x), unit)
+
+
+def _wrap(x: Array, unit: Any) -> Any:
+    return x if unit is None else u.Q(x, unit)
+
+
+def _neighbours(t: Array, f: Array) -> tuple[Array, ...]:
+    """Each interior sample of ``f`` (..., T) and ``t`` (T,) with its neighbours."""
+    t = jnp.broadcast_to(t, f.shape)
+    return (
+        f[..., :-2],
+        f[..., 1:-1],
+        f[..., 2:],
+        t[..., :-2],
+        t[..., 1:-1],
+        t[..., 2:],
+    )
+
+
+def _pad(x: Array) -> Array:
+    """Pad the time axis of ``x`` with NaN at both ends, back to length T."""
+    nan = jnp.full((*x.shape[:-1], 1), jnp.nan, dtype=x.dtype)
+    return jnp.concat([nan, x, nan], axis=-1)  # type: ignore[no-any-return]
+
+
+def _maxima(t: Array, f: Array, *, approximate: bool) -> tuple[Array, Array]:
+    """Return the local maxima of ``f`` and their times, NaN elsewhere.
+
+    A sample is a maximum when it is not below either neighbour, so a flat
+    series counts at every interior sample. Unless ``approximate``, each maximum
+    moves to the vertex of the parabola through it and its two neighbours.
+    """
+    f0, f1, f2, t0, t1, t2 = _neighbours(t, f)
+    is_max = (f1 >= f0) & (f1 >= f2)
+    if approximate:
+        val, tmax = f1, t1
+    else:
+        # The parabola through the three samples, about t1:
+        # f(t) = f1 + b (t - t1) + a (t - t1)^2, from divided differences, so
+        # uneven or decreasing times work. At a maximum a <= 0, and a = 0 only
+        # when the three samples are equal; then the sample is kept.
+        h0, h1 = t1 - t0, t2 - t1
+        d0, d1 = (f1 - f0) / h0, (f2 - f1) / h1
+        a = (d1 - d0) / (h0 + h1)
+        b = (d0 * h1 + d1 * h0) / (h0 + h1)
+        flat = a == 0
+        dt = jnp.where(flat, 0, -b / (2 * jnp.where(flat, 1, a)))
+        val, tmax = f1 + b * dt / 2, t1 + dt
+    return _pad(jnp.where(is_max, val, jnp.nan)), _pad(jnp.where(is_max, tmax, jnp.nan))
+
+
+def _extremum(t: Any, f: Any, *, sign: int, reduce: Reduce, approximate: bool) -> Any:
+    """Reduce the local maxima of ``sign * f``; see `pericenter`."""
+    if jnp.ndim(t) != 1:
+        msg = f"orbit summaries need an orbit with t of shape (T,), not {jnp.shape(t)}."
+        raise ValueError(msg)
+    (tv, tunit), (fv, funit) = _value(t), _value(f)
+    vals, times = _maxima(tv, sign * fv, approximate=approximate)
+    vals = sign * vals
+    if reduce is None:
+        return _wrap(vals, funit), _wrap(times, tunit)
+    return _wrap(reduce(vals, axis=-1), funit)
+
+
+def _abs_z(orbit: AbstractOrbit) -> Any:
+    return jnp.abs(cx.vconvert(cx.CartesianPos3D, orbit.q).z)
+
+
+# ===================================================================
+# pericenter, apocenter, zmax
+
+
+def pericenter(
+    orbit: AbstractOrbit,
+    /,
+    *,
+    reduce: Reduce = jnp.nanmean,
+    approximate: bool = False,
+) -> Any:
+    r"""Return the pericenter of an orbit: the mean of the local minima of $r$.
+
+    This follows `gala.dynamics.Orbit.pericenter`. A local minimum is an
+    interior sample of the spherical radius $r$ that is not above either
+    neighbour; the first and last samples never count. Each minimum is moved to
+    the vertex of the parabola through it and its two neighbouring samples,
+    unless `approximate=True`. The time samples may be unevenly spaced or
+    decreasing.
+
+    Unlike gala, ties count as minima. A circular orbit, whose $r$ is the same at
+    every sample, therefore has a pericenter equal to its radius, where gala
+    finds no minimum. An orbit with no local minimum (an unbound orbit, or one
+    shorter than a radial period) gives NaN.
+
+    Args:
+        orbit: The orbit, with positions of shape `(*batch, T)` and times of
+            shape `(T,)`.
+        reduce: Called as `reduce(values, axis=-1)` on the minima, with NaN at
+            the other samples, in the unit of the orbit's positions. The default
+            `jnp.nanmean` gives gala's default; `jnp.nanmin` gives the smallest
+            pericenter. `None` returns every minimum instead.
+        approximate: Skip the parabola and use the sampled minima, as gala's
+            `approximate=True` does.
+
+    Returns
+    -------
+        A length Quantity of shape `(*batch,)`. With `reduce=None`, a tuple
+        `(pericenters, times)` of Quantities with shape `(*batch, T)`, NaN at the
+        samples that are not minima.
+
+    Examples
+    --------
+        >>> import quaxed.numpy as jnp
+        >>> import unxt as u
+        >>> import galax.coordinates as gc
+        >>> import galax.potential as gp
+        >>> import galax.orbits as go
+
+        An orbit in a Kepler potential, started at its apocenter of 10 kpc. Its
+        semi-major axis is $a = 7.119$ kpc, so its pericenter is
+        $2a - 10 = 4.237$ kpc and its eccentricity is $10/a - 1 = 0.405$:
+
+        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+        >>> w0 = gc.PhaseSpaceCoordinate(
+        ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
+        ...     t=u.Q(0.0, "Gyr"))
+        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+
+        >>> go.pericenter(orbit).round(3)
+        Q(4.237, 'kpc')
+        >>> go.apocenter(orbit).round(3)
+        Q(10., 'kpc')
+        >>> go.eccentricity(orbit).round(3)
+        Array(0.405, dtype=float64)
+
+        The method calls this function:
+
+        >>> orbit.pericenter().round(3)
+        Q(4.237, 'kpc')
+
+        `reduce=None` gives every pericenter and its time, with NaN at the
+        other samples:
+
+        >>> peris, times = go.pericenter(orbit, reduce=None)
+        >>> times[~jnp.isnan(times)][:3].round(1)
+        Q([ 89. , 266.9, 444.8], 'Myr')
+
+        The first pericenter is half a radial period, $\pi \sqrt{a^3 / G M}$
+        = 89.0 Myr, after the start.
+
+    """
+    return _extremum(
+        orbit.t, orbit.q.norm(), sign=-1, reduce=reduce, approximate=approximate
+    )
+
+
+def apocenter(
+    orbit: AbstractOrbit,
+    /,
+    *,
+    reduce: Reduce = jnp.nanmean,
+    approximate: bool = False,
+) -> Any:
+    r"""Return the apocenter of an orbit: the mean of the local maxima of $r$.
+
+    This is `pericenter` with maxima in place of minima; see it for the
+    arguments and the details. A circular orbit has an apocenter equal to its
+    radius, and an orbit with no local maximum gives NaN.
+
+    Examples
+    --------
+        >>> import quaxed.numpy as jnp
+        >>> import unxt as u
+        >>> import galax.coordinates as gc
+        >>> import galax.potential as gp
+        >>> import galax.orbits as go
+
+        A circular orbit of radius 8 kpc:
+
+        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+        >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
+        >>> w0 = gc.PhaseSpaceCoordinate(
+        ...     q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0, 1, 0], "") * v,
+        ...     t=u.Q(0.0, "Gyr"))
+        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 1, 101), "Gyr"))
+        >>> go.apocenter(orbit).round(6)
+        Q(8., 'kpc')
+        >>> orbit.apocenter().round(6)
+        Q(8., 'kpc')
+
+    """
+    return _extremum(
+        orbit.t, orbit.q.norm(), sign=1, reduce=reduce, approximate=approximate
+    )
+
+
+def zmax(
+    orbit: AbstractOrbit,
+    /,
+    *,
+    reduce: Reduce = jnp.nanmean,
+    approximate: bool = False,
+) -> Any:
+    r"""Return the mean of the local maxima of $|z|$ over an orbit.
+
+    This follows `gala.dynamics.Orbit.zmax` and works as `pericenter` does, with
+    the local maxima of $|z|$ in place of the local minima of $r$; see it for
+    the arguments and the details.
+
+    Examples
+    --------
+        >>> import quaxed.numpy as jnp
+        >>> import unxt as u
+        >>> import galax.coordinates as gc
+        >>> import galax.potential as gp
+        >>> import galax.orbits as go
+
+        A circular orbit of radius 8 kpc tilted 30 degrees out of the xy plane
+        reaches $|z| = 8 \sin 30^\circ = 4$ kpc:
+
+        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+        >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
+        >>> w0 = gc.PhaseSpaceCoordinate(
+        ...     q=u.Q([8.0, 0, 0], "kpc"),
+        ...     p=u.Q([0, jnp.cos(jnp.pi / 6), jnp.sin(jnp.pi / 6)], "") * v,
+        ...     t=u.Q(0.0, "Gyr"))
+        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+        >>> go.zmax(orbit).round(4)
+        Q(4., 'kpc')
+        >>> orbit.zmax().round(4)
+        Q(4., 'kpc')
+
+    """
+    return _extremum(
+        orbit.t, _abs_z(orbit), sign=1, reduce=reduce, approximate=approximate
+    )
+
+
+def eccentricity(orbit: AbstractOrbit, /, *, approximate: bool = False) -> Array:
+    r"""Return the eccentricity of an orbit from its apocenter and pericenter.
+
+    $$ e = \frac{r_\mathrm{apo} - r_\mathrm{peri}}{r_\mathrm{apo} + r_\mathrm{peri}} $$
+
+    with the mean apocenter and pericenter from `apocenter` and `pericenter`,
+    as in `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0, and an
+    orbit without both a local minimum and a local maximum of $r$ gives NaN.
+
+    Args:
+        orbit: The orbit, with positions of shape `(*batch, T)`.
+        approximate: Passed on to `apocenter` and `pericenter`.
+
+    Returns
+    -------
+        An array of shape `(*batch,)`.
+
+    Examples
+    --------
+        >>> import quaxed.numpy as jnp
+        >>> import unxt as u
+        >>> import galax.coordinates as gc
+        >>> import galax.potential as gp
+        >>> import galax.orbits as go
+
+        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+        >>> w0 = gc.PhaseSpaceCoordinate(
+        ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
+        ...     t=u.Q(0.0, "Gyr"))
+        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+        >>> go.eccentricity(orbit).round(3)
+        Array(0.405, dtype=float64)
+        >>> orbit.eccentricity().round(3)
+        Array(0.405, dtype=float64)
+
+    """
+    apo = apocenter(orbit, approximate=approximate)
+    peri = pericenter(orbit, approximate=approximate)
+    return u.ustrip("", (apo - peri) / (apo + peri))  # type: ignore[no-any-return]
+
+
+# ===================================================================
+# estimate_period
+
+
+def _period(t: Array, f: Array, threshold: Array) -> Array:
+    """Peak-to-peak period of ``f`` (..., T) at times ``t`` (T,), as gala's."""
+    f0, f1, f2, _, tt, _ = _neighbours(t, f)
+
+    def spacing(m: Array) -> tuple[Array, Array]:
+        # The mean spacing of consecutive peaks telescopes to
+        # (last - first) / (n - 1). Using max - min makes it positive for
+        # decreasing times too.
+        n = m.sum(axis=-1)
+        span = jnp.max(jnp.where(m, tt, -jnp.inf), axis=-1) - jnp.min(
+            jnp.where(m, tt, jnp.inf), axis=-1
+        )
+        mean_f = jnp.where(m, f1, 0).sum(axis=-1) / n
+        return jnp.where(n >= 2, span / jnp.maximum(n - 1, 1), jnp.nan), mean_f
+
+    t_max, f_max = spacing((f1 > f0) & (f1 > f2))
+    t_min, f_min = spacing((f1 < f0) & (f1 < f2))
+    # gala neglects oscillations whose mean peak minus mean dip is below threshold.
+    period = (t_max + t_min) / 2
+    return jnp.where(jnp.abs(f_max - f_min) < threshold, jnp.nan, period)  # type: ignore[no-any-return]
+
+
+@dispatch.abstract
+def estimate_period(*args: Any, **kwargs: Any) -> Any:
+    r"""Estimate the period of an orbit from the spacing of its peaks.
+
+    This follows `gala.dynamics.Orbit.estimate_period` and
+    `gala.dynamics.util.peak_to_peak_period`. A peak (dip) is an interior
+    sample that is above (below) both neighbours. The period is the mean of
+    the mean time between consecutive peaks and the mean time between
+    consecutive dips. It is NaN when there are fewer than two peaks or two
+    dips, or when the mean peak value minus the mean dip value is below
+    `amplitude_threshold`, which keeps round-off wiggles from counting as an
+    oscillation. Unlike gala, an orbit integrated backwards in time gives a
+    positive period.
+
+    The overloads are:
+
+    - `estimate_period(orbit, *, amplitude_threshold=Q(0.01, "kpc"))` returns
+      the periods in Cartesian $x$, $y$ and $z$, a time Quantity of shape
+      `(*batch, 3)`.
+    - `estimate_period(t, f, *, amplitude_threshold=Q(0.01, "kpc"))` returns
+      the period of one series `f` of shape `(*batch, T)` sampled at times `t`
+      of shape `(T,)`, with shape `(*batch,)`. Use it for, say, the radial
+      period. `amplitude_threshold` must be in the units of `f`: for a plain
+      array `f`, pass a plain number.
+
+    Examples
+    --------
+        >>> import quaxed.numpy as jnp
+        >>> import unxt as u
+        >>> import galax.coordinates as gc
+        >>> import galax.potential as gp
+        >>> import galax.orbits as go
+
+        A circular orbit of radius 8 kpc in the xy plane has the period
+        $2 \pi R / v$ in $x$ and $y$, and no oscillation in $z$:
+
+        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+        >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
+        >>> w0 = gc.PhaseSpaceCoordinate(
+        ...     q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0, 1, 0], "") * v,
+        ...     t=u.Q(0.0, "Gyr"))
+        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+        >>> go.estimate_period(orbit).round(1)
+        Q([212., 212.,  nan], 'Myr')
+        >>> (2 * jnp.pi * u.Q(8, "kpc") / v).uconvert("Myr").round(1)
+        Q(212., 'Myr')
+
+        The method calls this function:
+
+        >>> orbit.estimate_period().round(1)
+        Q([212., 212.,  nan], 'Myr')
+
+        The radial period of the eccentric orbit in `pericenter`'s example, from
+        $r(t)$, is $2 \pi \sqrt{a^3 / G M} = 177.9$ Myr:
+
+        >>> w0 = gc.PhaseSpaceCoordinate(
+        ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
+        ...     t=u.Q(0.0, "Gyr"))
+        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+        >>> go.estimate_period(orbit.t, orbit.q.norm()).round(1)
+        Q(177.9, 'Myr')
+
+    """
+    raise NotImplementedError  # pragma: no cover
+
+
+@dispatch
+def estimate_period(
+    t: Any, f: Any, /, *, amplitude_threshold: Any = _AMPLITUDE_THRESHOLD
+) -> Any:
+    if jnp.ndim(t) != 1:
+        msg = f"estimate_period needs t of shape (T,), not {jnp.shape(t)}."
+        raise ValueError(msg)
+    (tv, tunit), (fv, funit) = _value(t), _value(f)
+    if funit is None and u.unit_of(amplitude_threshold) is not None:
+        msg = (
+            "estimate_period(t, f) with a plain array f needs a plain "
+            "amplitude_threshold."
+        )
+        raise TypeError(msg)
+    threshold = (
+        amplitude_threshold
+        if funit is None
+        else u.ustrip(AllowValue, funit, amplitude_threshold)
+    )
+    return _wrap(_period(tv, fv, threshold), tunit)
+
+
+@dispatch
+def estimate_period(
+    orbit: AbstractOrbit, /, *, amplitude_threshold: Any = _AMPLITUDE_THRESHOLD
+) -> Any:
+    q = cx.vconvert(cx.CartesianPos3D, orbit.q)
+    xyz = jnp.stack([q.x, q.y, q.z], axis=-2)  # (*batch, 3, T)
+    return estimate_period(orbit.t, xyz, amplitude_threshold=amplitude_threshold)

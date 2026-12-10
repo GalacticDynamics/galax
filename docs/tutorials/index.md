@@ -22,4 +22,19 @@ material that is not covered here, please
 
 ## Not yet written
 
-- A first stellar stream, once `galax.streams` lands.
+We are porting
+[gala's tutorials](https://gala.adrian.pw/en/latest/tutorials.html) to `galax`,
+one at a time. These are still to come:
+
+- Orbits in an NFW halo, from gala's "Integrating and plotting an orbit in an
+  NFW potential".
+- An orbit in a rotating bar, from gala's "Integrating orbits in a barred galaxy
+  potential".
+- The orbit of the Milky Way satellite galaxy Draco from its measurement errors,
+  and the orbit of the star Kepler-444 next to the Sun's. Both need the
+  pericenter, apocenter and eccentricity of an orbit, which `galax` does not
+  compute yet.
+- A first stellar stream, from gala's mock-stream tutorials, once
+  `galax.streams` lands.
+- The circular restricted three-body problem, once `galax` can integrate orbits
+  in a rotating frame.

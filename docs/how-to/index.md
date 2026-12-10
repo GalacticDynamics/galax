@@ -29,7 +29,11 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Not yet written
 
-- How to choose a solver for a field.
+- How to choose a solver for orbits and fields.
+- How to combine potentials.
+- How to define your own potential, as functions first and then a class that
+  calls them.
+- How to run an N-body integration.
 - How to solve a density for its potential, once densities and solvers land.
 - How to place and rotate a potential with transforms.
 - How to choose the solve options for orbits and streams, once `galax.streams`

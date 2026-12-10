@@ -389,27 +389,23 @@ def test_inner_hessian_at_the_exact_origin_is_wrong_for_now():
 def test_outer_and_combined_are_not_meaningful_at_the_exact_origin():
     """Document the current behaviour at r = 0, which is not a contract.
 
-    The radius is floored, so the values are huge or NaN. The vacuum-multipoles
-    fix changes this, and then this test changes with it.
+    The radius is floored, so the value, gradient and Hessian are NaN or huge.
+    Which of them are NaN depends on `l_max` and `r_s`; at `l_max = 2` all
+    three are NaN. The vacuum-multipoles fix changes this, and then this test
+    changes with it.
     """
     with jax.enable_x64(True):  # noqa: FBT003
         x0 = jnp.zeros(3)
-        for l_max in (0, 1, 2):
-            s = np.zeros((l_max + 1, l_max + 1))
-            s[0, 0] = 1.0
-            z = np.zeros_like(s)
-            outer = make("outer", s, z, l_max=l_max).params(0.0)
-            value = multipoleouter.potential(outer, x0)
-            assert jnp.isnan(value) or value > 1e100
-            assert jnp.all(jnp.isnan(multipoleouter.gradient(outer, x0)))
-            assert jnp.all(jnp.isnan(multipoleouter.hessian(outer, x0)))
-            # Inner tables only: the zero outer tables still give NaN, except
-            # for the value at l_max = 0, the l = 0 constant.
-            inner = make("", z, z, s, z, l_max=l_max).params(0.0)
-            value = multipole.potential(inner, x0)
-            assert jnp.isnan(value) == (l_max > 0)
-            assert jnp.all(jnp.isnan(multipole.gradient(inner, x0)))
-            assert jnp.all(jnp.isnan(multipole.hessian(inner, x0)))
+        s = np.zeros((3, 3))
+        s[0, 0] = 1.0
+        z = np.zeros_like(s)
+        outer = make("outer", s, z, l_max=2).params(0.0)
+        # Inner tables only: the zero outer tables still give NaN.
+        inner = make("", z, z, s, z, l_max=2).params(0.0)
+        for kernels, p in ((multipoleouter, outer), (multipole, inner)):
+            assert jnp.isnan(kernels.potential(p, x0))
+            assert jnp.all(jnp.isnan(kernels.gradient(p, x0)))
+            assert jnp.all(jnp.isnan(kernels.hessian(p, x0)))
 
 
 @pytest.mark.parametrize("name", ["gradient", "hessian"])

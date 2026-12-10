@@ -199,11 +199,8 @@ def r_spherical(xyz: gt.BBtQorVSz3, unit: Any) -> gt.BBtFloatSz0:
 def r2_spherical(xyz: gt.BBtQorVSz3, unit: Any) -> gt.BBtFloatSz0:
     """Squared spherical radius, for potentials analytic at the origin.
 
-    A potential that is a function of ``r**2`` has finite derivatives of every
-    order at ``r = 0``. Written in terms of `r_spherical` instead, its third
-    and higher derivatives there are NaN, because each derivative of ``r``
-    divides by ``r`` once more and the offset of `safe_sqrt` cannot keep that
-    finite past the second.
+    A function of ``r**2`` has finite derivatives of every order at
+    ``r = 0``; through `r_spherical` they are NaN from the third on.
 
     Potentials that are not analytic at the origin keep `r_spherical`: those
     with a cusp (Kepler, Hernquist, NFW, ...) and those whose density has an

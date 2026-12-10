@@ -43,7 +43,6 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
 from galax.potential._src.utils import (
-    horner,
     r_spherical,
     radial_derivatives,
     scaled_r2,
@@ -288,33 +287,39 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     return A * (atan_term + log_term)  # type: ignore[no-any-return]
 
 
-_Q: Final = tuple((-1) ** m / ((2 * m + 2) * (2 * m + 3)) for m in range(24, -1, -1))
-r"""$\sum_m (-u)^m / ((2m+2)(2m+3))$ for `_potential_xyz`, highest degree first."""
-
-
 def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""`potential` at a position: smooth, to every order, at the origin.
 
-    With $u_c = r^2 / r_c^2$ and $u_h = r^2 / r_h^2$, the series of the
-    arctangent and log terms of `potential`, added term by term, are
+    With $u = r^2 / r_c^2$, $q = (r_c / r_h)^2$ and
+    $S_n = 1 + q + \dots + q^{n-1}$, the series of the arctangent and log
+    terms of `potential`, added term by term, are
 
-    $$ \Phi = A \left[ \ln\frac{r_h}{r_c} + u_h Q(u_h) - u_c Q(u_c) \right],
-       \qquad Q(u) = \sum_{m \geq 0} \frac{(-u)^m}{(2m+2)(2m+3)}, $$
+    $$ \Phi = A \ln\frac{r_h}{r_c}
+        + B \sum_{n \geq 1} \frac{(-1)^{n+1} S_n u^n}{2n (2n+1)},
+       \qquad B = A (q - 1) = \frac{2 G m_{\mathrm{tot}} (1 + r_c/r_h)}{\pi r_h}, $$
 
-    with $A$ as in `potential`. Summed separately, the two would cancel by a
-    factor 3 already at $r^2$. 25 terms are enough for derivatives to 8th
-    order at the switch, which is where the larger of $u_c$, $u_h$ (either
-    radius may be the smaller) reaches 0.1; beyond, `potential`.
+    with $A$ as in `potential`. No term cancels: summed apart, the two series
+    cancel by a factor 3 at $r^2$, and their difference
+    $(r/r_h)^{2n} - (r/r_c)^{2n} = (q^n - 1) u^n$ by $r_c / |r_h - r_c|$.
+    25 terms are enough for derivatives to 8th order at the switch, where the
+    larger of $u$ and $q u$ reaches 0.1; beyond, `potential`.
     """
     r_c, r_h = p["r_c"], p["r_h"]
-    uc, uh = scaled_r2(xyz, r_c), scaled_r2(xyz, r_h)
-    small = jnp.maximum(uc, uh) <= 0.1
-    uc, uh = jnp.where(small, uc, 0.0), jnp.where(small, uh, 0.0)
-    series = jnp.log1p((r_h - r_c) / r_c) + uh * horner(_Q, uh) - uc * horner(_Q, uc)
+    q = (r_c / r_h) ** 2
+    u = scaled_r2(xyz, r_c)
+    small = u * jnp.maximum(q, 1.0) <= 0.1
+    u = jnp.where(small, u, 0.0)
+    total = s_n = jnp.zeros_like(u)
+    u_n = jnp.ones_like(u)
+    for n in range(1, 26):
+        s_n, u_n = s_n * q + 1, u_n * u
+        total = total + (-1) ** (n + 1) / (2 * n * (2 * n + 1)) * s_n * u_n
     A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
+    B = 2 * p["G"] * p["m_tot"] * (1 + r_c / r_h) / (jnp.pi * r_h)
+    series = A * jnp.log1p((r_h - r_c) / r_c) + B * total
     # Where `small` this branch is discarded: any positive value keeps it finite.
     r = jnp.sqrt(jnp.where(small, 1.0, jnp.sum(jnp.square(xyz), axis=-1)))
-    return jnp.where(small, A * series, potential(p, r))  # type: ignore[no-any-return]
+    return jnp.where(small, series, potential(p, r))  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

@@ -151,17 +151,18 @@ def _mp_so15(GM: mp.mpf, rc: mp.mpf, rh: mp.mpf) -> Callable[[mp.mpf], mp.mpf]:
 def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]]]:
     """Each analytic-core potential with its Phi(r) transcribed into mpmath.
 
-    Stone-Ostriker is taken both ways round: either of its radii can be the
-    smaller.
+    Stone-Ostriker is taken both ways round, since either of its radii can be
+    the smaller, and with nearly equal radii.
     """
     galactic = {"m_tot": M_TOT, "r_s": R_S, "units": "galactic"}
-    with mp.workdps(50):
-        G = mp.mpf(float(gp.PlummerPotential(**galactic).constants["G"].value))
+    plummer = gp.PlummerPotential(**galactic)
+    with mp.workdps(MP_DPS):
+        G = mp.mpf(float(plummer.constants["G"].value))
         GM, b = G * mp.mpf(1e12), mp.mpf(5)
         v = mp.mpf(float(u.ustrip("kpc/Myr", V_C)))
         return {
             "Plummer": (
-                gp.PlummerPotential(**galactic),
+                plummer,
                 lambda r: -GM / mp.sqrt(r**2 + b**2),
             ),
             "Isochrone": (
@@ -178,6 +179,10 @@ def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]
             ),
             "StoneOstriker15": (_so15(5.0, 10.0), _mp_so15(GM, b, 2 * b)),
             "StoneOstriker15-rc>rh": (_so15(10.0, 5.0), _mp_so15(GM, 2 * b, b)),
+            "StoneOstriker15-rc~rh": (
+                _so15(5.0, 5.05),
+                _mp_so15(GM, b, b * mp.mpf("1.01")),
+            ),
         }
 
 
@@ -223,9 +228,11 @@ def test_analytic_core_derivatives_at_origin(
         )
 
 
-ULP_OVERRIDE = {"StoneOstriker15-rc>rh": 40}
-"""Stone-Ostriker with r_c > r_h reaches ~35 ulp near r = r_c, in the closed
-form that `potential` has always used there, not in the r**2 series."""
+R_MAX = {"StoneOstriker15-rc>rh": 1.5, "StoneOstriker15-rc~rh": 1.5}
+"""Radii to test up to, in kpc: the series switch of these two cases. Beyond
+it they use the closed form of `potential`, unchanged here, which cancels by
+up to ~100 ulp (near r = r_c, and by r_c / |r_h - r_c| for nearly equal
+radii)."""
 
 
 @pytest.mark.parametrize("name", MP_POTENTIALS)
@@ -237,11 +244,30 @@ def test_analytic_core_values_to_a_few_ulp(name: str) -> None:
     """
     pot, phi = MP_POTENTIALS[name]
     scales = np.concatenate([10.0 ** np.arange(-8, 9), np.linspace(0.05, 3, 60)])
+    scales = scales[5.0 * scales <= R_MAX.get(name, np.inf)]
     xyz = 5.0 * scales[:, None] * np.asarray([0.48, -0.6, 0.64])
     want = np.asarray(
         [float(phi(mp.sqrt(mp.fsum(mp.mpf(c) ** 2 for c in x)))) for x in xyz]
     )
     got = np.asarray(pot.potential(jnp.asarray(xyz), 0.0))
     eps = float(np.finfo(np.float64).eps)
-    ulp = ULP_OVERRIDE.get(name, 4)
-    np.testing.assert_array_less(np.abs(got - want), ulp * eps * np.abs(want))
+    np.testing.assert_array_less(np.abs(got - want), 4 * eps * np.abs(want))
+
+
+@pytest.mark.parametrize("name", MP_POTENTIALS)
+def test_analytic_core_gradient_to_a_few_ulp(name: str) -> None:
+    """The radial gradient is within 8 ulp of a 50-digit reference.
+
+    The radii run from deep inside the series regions to well outside them,
+    except for the cases in `R_MAX`.
+    """
+    pot, phi = MP_POTENTIALS[name]
+    rhat = np.asarray([0.48, -0.6, 0.64])
+    xyz = np.geomspace(1e-6, R_MAX.get(name, 15.0), 60)[:, None] * rhat
+    want = np.asarray(
+        [float(mp.diff(phi, mp.sqrt(mp.fsum(mp.mpf(c) ** 2 for c in x)))) for x in xyz]
+    )
+    grad = jax.vmap(jax.grad(lambda x: pot.potential(x, 0.0)))
+    got = np.asarray(grad(jnp.asarray(xyz))) @ rhat
+    eps = float(np.finfo(np.float64).eps)
+    np.testing.assert_array_less(np.abs(got - want), 8 * eps * np.abs(want))

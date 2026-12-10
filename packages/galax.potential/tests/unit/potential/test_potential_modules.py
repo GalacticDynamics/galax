@@ -512,9 +512,7 @@ def test_float32_si_series_class_gradient(pot):
 def test_class_methods_call_module_kernels(pot, name):
     """``_<name>`` of the class calls the module-level ``<name>``: no formula twice.
 
-    A potential analytic at the origin may call the module's ``_<name>_r2``
-    or ``_<name>_xyz`` instead, which keep every derivative finite at r = 0:
-    they take ``r**2`` or the position rather than ``r``.
+    One analytic at the origin may call ``_<name>_r2`` or ``_<name>_xyz``.
     """
     module = module_for(pot)
     if name == "density" and module_name(pot) in HELPER_DENSITY:

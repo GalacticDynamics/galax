@@ -190,6 +190,10 @@ def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]
 MP_POTENTIALS = _mp_potentials()
 
 
+def _mp_r(x: np.ndarray) -> mp.mpf:
+    return mp.sqrt(mp.fsum(mp.mpf(c) ** 2 for c in x))
+
+
 @pytest.mark.parametrize("name", MP_POTENTIALS)
 @pytest.mark.parametrize(("dtype", "rtol"), [(jnp.float64, 1e-13), (jnp.float32, 2e-5)])
 def test_analytic_core_derivatives_at_origin(
@@ -204,6 +208,10 @@ def test_analytic_core_derivatives_at_origin(
     the Gaussian and Stone-Ostriker forms.
     """
     pot, phi = MP_POTENTIALS[name]
+    # Parameters in `dtype` too, so float32 runs the kernel's arithmetic in it.
+    pot = jax.tree.map(
+        lambda a: a.astype(dtype) if jnp.issubdtype(a.dtype, jnp.floating) else a, pot
+    )
     taylor = mp.taylor(phi, mp.mpf("1e-30"), 4)
     c1, c2 = float(taylor[2]), float(taylor[4])
 
@@ -251,9 +259,7 @@ def test_analytic_core_values_to_a_few_ulp(name: str) -> None:
     scales = np.concatenate([10.0 ** np.arange(-8, 9), np.linspace(0.05, 3, 60)])
     scales = scales[5.0 * scales <= R_MAX.get(name, np.inf)]
     xyz = 5.0 * scales[:, None] * np.asarray([0.48, -0.6, 0.64])
-    want = np.asarray(
-        [float(phi(mp.sqrt(mp.fsum(mp.mpf(c) ** 2 for c in x)))) for x in xyz]
-    )
+    want = np.asarray([float(phi(_mp_r(x))) for x in xyz])
     got = np.asarray(pot.potential(jnp.asarray(xyz), 0.0))
     eps = float(np.finfo(np.float64).eps)
     np.testing.assert_array_less(np.abs(got - want), 4 * eps * np.abs(want))
@@ -269,9 +275,7 @@ def test_analytic_core_gradient_to_a_few_ulp(name: str) -> None:
     pot, phi = MP_POTENTIALS[name]
     rhat = np.asarray([0.48, -0.6, 0.64])
     xyz = np.geomspace(1e-6, R_MAX.get(name, 15.0), 60)[:, None] * rhat
-    want = np.asarray(
-        [float(mp.diff(phi, mp.sqrt(mp.fsum(mp.mpf(c) ** 2 for c in x)))) for x in xyz]
-    )
+    want = np.asarray([float(mp.diff(phi, _mp_r(x))) for x in xyz])
     grad = jax.vmap(jax.grad(lambda x: pot.potential(x, 0.0)))
     got = np.asarray(grad(jnp.asarray(xyz))) @ rhat
     eps = float(np.finfo(np.float64).eps)

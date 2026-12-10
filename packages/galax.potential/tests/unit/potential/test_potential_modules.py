@@ -496,11 +496,7 @@ def test_float32_si_zhao_class_gradient():
     ids=lambda p: type(p).__name__,
 )
 def test_float32_si_series_class_gradient(pot):
-    """The small-r series of the class path does not overflow float32 in SI.
-
-    It divides ``r**2`` by the scale radius twice rather than by its square,
-    which overflows float32 for radii above ~0.6 kpc in metres.
-    """
+    """The class path's small-r series stays finite in float32 SI."""
     xyz = jnp.array([3.0857e18, 0.0, 0.0])  # 0.1 kpc
     got = as_float32(pot)._gradient(xyz.astype(jnp.float32), jnp.float32(0.0))
     want = pot._gradient(xyz, 0.0)

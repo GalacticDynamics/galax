@@ -290,31 +290,31 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""`potential` at a position: smooth, to every order, at the origin.
 
-    With $u = r^2 / r_c^2$, $q = (r_c / r_h)^2$ and
+    With $w = r^2 / r_c^2$, $q = (r_c / r_h)^2$ and
     $S_n = 1 + q + \dots + q^{n-1}$, the series of the arctangent and log
     terms of `potential`, added term by term, are
 
     $$ \Phi = A \ln\frac{r_h}{r_c}
-        + B \sum_{n \geq 1} \frac{(-1)^{n+1} S_n u^n}{2n (2n+1)},
+        + B \sum_{n \geq 1} \frac{(-1)^{n+1} S_n w^n}{2n (2n+1)},
        \qquad B = A (q - 1) = \frac{2 G m_{\mathrm{tot}} (1 + r_c/r_h)}{\pi r_h}, $$
 
     with $A$ as in `potential`. No term cancels: summed apart, the two series
     cancel by a factor 3 at $r^2$, and their difference
-    $(r/r_h)^{2n} - (r/r_c)^{2n} = (q^n - 1) u^n$ by $r_c / |r_h - r_c|$.
-    25 terms are enough for derivatives to 8th order at the switch, where the
-    larger of $u$ and $q u$ reaches 0.1; beyond, `potential`.
+    $(r/r_h)^{2n} - (r/r_c)^{2n} = (q^n - 1) w^n$ by $r_c / |r_h - r_c|$.
+    The switch is where the larger of $w$ and $q w$ reaches 0.1; there 25 terms
+    keep the 8th derivative within 2e-14 relative. Beyond, `potential`.
     """
     r_c, r_h = p["r_c"], p["r_h"]
     q = (r_c / r_h) ** 2
-    u = scaled_r2(xyz, r_c)
-    small = u * jnp.maximum(q, 1.0) <= 0.1
-    u = jnp.where(small, u, 0.0)
-    # t_n = S_n u^n, carried whole: S_n alone overflows for large q.
-    total = t_n = jnp.zeros_like(u)
-    u_n = jnp.ones_like(u)
+    w = scaled_r2(xyz, r_c)
+    small = w * jnp.maximum(q, 1.0) <= 0.1
+    w = jnp.where(small, w, 0.0)
+    # t_n = S_n w^n, carried whole: S_n alone overflows for large q.
+    total = t_n = jnp.zeros_like(w)
+    w_n = jnp.ones_like(w)
     for n in range(1, 26):
-        u_n = u_n * u
-        t_n = q * u * t_n + u_n
+        w_n = w_n * w
+        t_n = q * w * t_n + w_n
         total = total + (-1) ** (n + 1) / (2 * n * (2 * n + 1)) * t_n
     A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
     B = 2 * p["G"] * p["m_tot"] * (1 + r_c / r_h) / (jnp.pi * r_h)

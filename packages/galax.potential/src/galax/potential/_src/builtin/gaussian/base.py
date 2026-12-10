@@ -380,8 +380,8 @@ def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
         \Phi = -\sqrt{\frac{2}{\pi}} \frac{G m_{\mathrm{tot}}}{r_s}\, e^{-z}
             \sum_{k \geq 0} \frac{z^k}{(3/2)(5/2) \cdots (k + 1/2)},
 
-    with 21 terms, enough for derivatives to 8th order at the switch. Beyond,
-    `potential`.
+    with 21 terms, which keep the 8th derivative within 1e-15 relative at the
+    switch. Beyond, `potential`.
     """
     r_s = p["r_s"]
     z = scaled_r2(xyz, r_s) / 2

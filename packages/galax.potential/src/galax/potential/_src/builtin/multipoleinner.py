@@ -28,7 +28,6 @@ import jax
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from .multipole import (
@@ -43,6 +42,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.utils import ustrip_float
 
 
 @final
@@ -168,7 +168,7 @@ class MultipoleInnerPotential(AbstractMultipolePotential):
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
         # Parse inputs
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units, "length", xyz)
 
         # Compute
         params = self.params(t)

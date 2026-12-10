@@ -74,8 +74,7 @@ def inner_coefficients(
 
     zero for ``l < l_min``. :math:`D^l_{\hat u} f(c)` is a degree-:math:`l`
     polynomial in :math:`\hat u`, so the ``(l_max + 1, 2 l_max + 1)`` grid is
-    exact. It keeps only the harmonic part of each degree: where ``f`` has
-    sources near ``c``, the rest is dropped.
+    exact.
     """
     uvec, w = angular_grid(l_max + 1, 2 * l_max + 1)
     uvec, w = uvec.reshape(-1, 3), w.reshape(-1)
@@ -111,12 +110,20 @@ class TidalExpansion(AbstractPotential):
     expansion term by term. It converges to the source only inside the
     Taylor series' radius of convergence, which the nearest singularity of
     the source sets: a point mass, a cusp such as the NFW centre, or a
-    complex one at about the core radius of a cored profile such as Plummer.
+    complex one for a cored profile. A Plummer sphere of scale radius
+    :math:`b` has one at imaginary distance :math:`b` from its centre, so
+    about a point at distance :math:`R` from that centre the radius of
+    convergence is :math:`\sqrt{R^2 + b^2}`.
 
-    A centre exactly at the origin of a source whose kernel takes
-    :math:`r = |x|` (Plummer, isochrone, ...) gives NaN from degree 3, since
-    the derivatives pass through :math:`\sqrt{r^2}` at 0. Move the centre
-    off that point by a small fraction of the source's scale radius.
+    Near the origin of a source whose kernel takes :math:`r = |x|` (Plummer,
+    isochrone, ...) the derivatives lose digits through :math:`\sqrt{r^2}`,
+    more at higher degree and closer in, with no NaN to show it. Exactly at
+    the origin they give NaN from degree 3. For a Plummer sphere, a centre
+    :math:`10^{-3} b` from the origin leaves the degree-6 term good to only
+    about :math:`3 \times 10^{-4}`, and the error grows as the fourth power
+    of the inverse distance. ``to_multipole`` inherits it, so its high-degree
+    coefficients there are rounding noise. Keep such a centre well away from
+    the origin, or use a lower ``l_max``.
 
     ``l_min`` sets the lowest degree kept, and has no default because the
     right value depends on the frame:

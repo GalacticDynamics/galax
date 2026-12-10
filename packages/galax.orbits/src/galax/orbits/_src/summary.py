@@ -60,12 +60,14 @@ def _pad(x: Array) -> Array:
 def _maxima(t: Array, f: Array, *, approximate: bool) -> tuple[Array, Array]:
     """Return the local maxima of ``f`` and their times, NaN elsewhere.
 
-    A sample is a maximum when it is not below either neighbour, so a flat
-    series counts at every interior sample. Unless ``approximate``, each maximum
-    moves to the vertex of the parabola through it and its two neighbours.
+    A sample is a maximum when it is above both neighbours or equal to both,
+    so a flat series counts at every interior sample. A sample equal to only
+    one neighbour does not count: it may be a shoulder of a rising stretch.
+    Unless ``approximate``, each maximum moves to the vertex of the parabola
+    through it and its two neighbours.
     """
     f0, f1, f2, t0, t1, t2 = _neighbours(t, f)
-    is_max = (f1 >= f0) & (f1 >= f2)
+    is_max = ((f1 > f0) & (f1 > f2)) | ((f1 == f0) & (f1 == f2))
     if approximate:
         val, tmax = f1, t1
     else:
@@ -110,19 +112,20 @@ def pericenter(
     r"""Return the pericenter of an orbit: the mean of the local minima of $r$.
 
     This follows `gala.dynamics.Orbit.pericenter`. A local minimum is an
-    interior sample of the spherical radius $r$ that is not above either
-    neighbour; the first and last samples never count. Each minimum is moved to
+    interior sample of the spherical radius $r$ that is below both neighbours;
+    the first and last samples never count. Each minimum is moved to
     the vertex of the parabola through it and its two neighbouring samples,
     unless `approximate=True`. The time samples may be unevenly spaced or
     decreasing.
 
-    Unlike gala, ties count as minima. A circular orbit, whose $r$ is the same at
-    every sample, therefore has a pericenter equal to its radius, where gala
-    finds no minimum. In the same way a planar orbit has `zmax` 0 where gala
-    gives NaN. Every interior sample of a stretch of exactly equal values
-    counts, so such a stretch weighs on the mean once per sample. An orbit
-    with no local minimum (an unbound orbit, or one shorter than a radial
-    period) gives NaN.
+    Unlike gala, a sample equal to both neighbours also counts. A circular
+    orbit, whose $r$ is the same at every sample, therefore has a pericenter
+    equal to its radius, where gala finds no minimum. In the same way a planar
+    orbit in Cartesian or cylindrical positions has `zmax` 0 where gala gives
+    NaN (other position types may leave round-off in $z$). A sample equal to
+    only one neighbour does not count, so a minimum exactly two samples wide is
+    missed, as in gala. An orbit with no local minimum (an unbound orbit, or
+    one shorter than a radial period) gives NaN.
 
     Args:
         orbit: The orbit, with positions of shape `(*batch, T)` and times of

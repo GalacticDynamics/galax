@@ -27,15 +27,17 @@ from .constant import Constant
 t0 = u.Q(0, "Myr")
 
 
-def _check_rate_dimension(name: str, rate: Any, time: Any, value: Any) -> None:
+def _check_rate_dimension(rate: Any, time: Any, value: Any) -> None:
     """Raise if ``rate * time`` does not have the dimension of ``value``."""
+    want = u.dimension_of(value)
     got = u.dimension_of(rate) * u.dimension_of(time)
-    if got != u.dimension_of(value):
+    if got != want:
         msg = (
-            f"{name}: a rate of {u.dimension_of(rate)} over a time gives "
-            f"{got}, not {u.dimension_of(value)}, the dimension of the value. "
-            "An angle needs an angular rate such as deg/Myr or rad/Myr."
+            f"A rate of {u.dimension_of(rate)} over a time gives {got}, not "
+            f"{want}, the dimension of the value."
         )
+        if want == u.dimension("angle"):
+            msg += " An angle needs an angular rate such as deg/Myr or rad/Myr."
         raise ValueError(msg)
 
 
@@ -43,7 +45,7 @@ def _as_rate(x: Any) -> AbstractParameter:
     """Convert a Quantity to a `Constant` rate; pass a parameter through."""
     if isinstance(x, AbstractParameter):
         return x
-    if isinstance(x, u.AbstractQuantity):
+    if hasattr(x, "unit"):  # a unxt or an astropy Quantity
         return Constant(x)
     msg = (
         "Integrated needs a rate with units: a Quantity such as "
@@ -105,7 +107,7 @@ class Linear(AbstractParameter):
 
     def __check_init__(self) -> None:
         """Check that ``slope * time`` has the dimension of ``point_value``."""
-        _check_rate_dimension("Linear", self.slope, self.point_time, self.point_value)
+        _check_rate_dimension(self.slope, self.point_time, self.point_value)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(
@@ -216,7 +218,7 @@ class Integrated(AbstractParameter):
         rate_value = (
             self.rate.value if type(self.rate) is Constant else self.rate.point_value  # type: ignore[attr-defined]
         )
-        _check_rate_dimension("Integrated", rate_value, self.point_time, self.value)
+        _check_rate_dimension(rate_value, self.point_time, self.value)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(

@@ -3,6 +3,7 @@
 import math
 from fractions import Fraction
 
+import astropy.units as au
 import jax
 import pytest
 
@@ -53,6 +54,11 @@ def test_linear_rate_with_wrong_dimension_is_refused() -> None:
     rate = gpp.Linear(slope=u.Q(1.0, "kpc/Myr2"), point_value=u.Q(1.0, "kpc/Myr"))
     with pytest.raises(ValueError, match="dimension of the value"):
         gpp.Integrated(rate=rate, value=u.Q(0.0, "deg"))
+
+
+def test_astropy_rate_is_accepted() -> None:
+    p = gpp.Integrated(rate=10 * au.deg / au.Myr, value=u.Q(5.0, "deg"))
+    assert jnp.isclose(p(u.Q(3.0, "Myr")).ustrip("deg"), 35.0)
 
 
 @pytest.mark.parametrize("rate", [10.0, "10 deg/Myr", None])

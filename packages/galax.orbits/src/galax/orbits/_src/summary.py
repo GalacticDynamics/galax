@@ -75,6 +75,13 @@ def _maxima(t: Array, f: Array, *, approximate: bool) -> tuple[Array, Array]:
         # f(t) = f1 + b (t - t1) + a (t - t1)^2, from divided differences, so
         # uneven or decreasing times work. At a maximum a <= 0, and a = 0 only
         # when the three samples are equal; then the sample is kept.
+        # Samples that are not maxima get the parabola -(t)^2 instead, so a
+        # NaN or repeated time there can't make the gradient NaN.
+        def safe(x: Array, other: float) -> Array:
+            return jnp.where(is_max, x, other)  # type: ignore[no-any-return]
+
+        f0, f1, f2 = safe(f0, -1.0), safe(f1, 0.0), safe(f2, -1.0)
+        t0, t1, t2 = safe(t0, -1.0), safe(t1, 0.0), safe(t2, 1.0)
         h0, h1 = t1 - t0, t2 - t1
         d0, d1 = (f1 - f0) / h0, (f2 - f1) / h1
         a = (d1 - d0) / (h0 + h1)

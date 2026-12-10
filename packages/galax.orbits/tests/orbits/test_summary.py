@@ -168,11 +168,21 @@ def test_reversed_time():
     close(go.estimate_period(back), go.estimate_period(ROSETTE), 1e-12)
 
 
-def test_nan_sample():
-    t, q = samples()
-    orbit = make_orbit(t, q.at[500].set(jnp.nan))
-    assert jnp.isfinite(go.pericenter(orbit))
-    assert jnp.isfinite(go.eccentricity(orbit))
+def test_nan_sample_or_repeated_time():
+    """A NaN sample or a repeated time leaves the value and gradient finite."""
+    t = samples()[0]
+
+    def peri(amp, t=t, bad=500):
+        q = samples(amp)[1].at[bad].set(jnp.nan)
+        return u.ustrip("kpc", go.pericenter(make_orbit(t, q)))
+
+    assert jnp.isfinite(peri(2.0))
+    assert jnp.isfinite(
+        go.eccentricity(make_orbit(t, samples()[1].at[500].set(jnp.nan)))
+    )
+    assert jnp.isfinite(jax.grad(peri)(2.0))
+    t_rep = t.at[10].set(t[11])
+    assert jnp.isfinite(jax.grad(lambda a: peri(a, t_rep, 0))(2.0))
 
 
 # ===================================================================

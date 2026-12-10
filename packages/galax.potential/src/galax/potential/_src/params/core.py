@@ -12,6 +12,7 @@ import functools as ft
 from collections.abc import Callable
 from typing import Any, final
 
+import astropy.units as au
 import equinox as eqx
 import jax
 import jax.core
@@ -27,14 +28,14 @@ from .constant import Constant
 t0 = u.Q(0, "Myr")
 
 
-def _check_rate_dimension(rate: Any, time: Any, value: Any) -> None:
-    """Raise if ``rate * time`` does not have the dimension of ``value``."""
-    want = u.dimension_of(value)
-    got = u.dimension_of(rate) * u.dimension_of(time)
+def _check_rate_dimension(rate: Any, value: Any) -> None:
+    """Raise if ``rate`` times a time does not have the dimension of ``value``."""
+    rate_dim, want = u.dimension_of(rate), u.dimension_of(value)
+    got = rate_dim * u.dimension("time")
     if got != want:
         msg = (
-            f"A rate of {u.dimension_of(rate)} over a time gives {got}, not "
-            f"{want}, the dimension of the value."
+            f"A rate of {rate_dim} over a time gives {got}, not {want}, "
+            "the dimension of the value."
         )
         if want == u.dimension("angle"):
             msg += " An angle needs an angular rate such as deg/Myr or rad/Myr."
@@ -45,7 +46,7 @@ def _as_rate(x: Any) -> AbstractParameter:
     """Convert a Quantity to a `Constant` rate; pass a parameter through."""
     if isinstance(x, AbstractParameter):
         return x
-    if hasattr(x, "unit"):  # a unxt or an astropy Quantity
+    if isinstance(x, u.AbstractQuantity | au.Quantity):
         return Constant(x)
     msg = (
         "Integrated needs a rate with units: a Quantity such as "
@@ -76,9 +77,8 @@ class Linear(AbstractParameter):
     Notes
     -----
     When ``point_value`` is an angle, the ``slope`` must be an angular rate such
-    as ``deg/Myr`` or ``rad/Myr``. A frequency such as ``km/(s kpc)`` gives a
-    dimensionless increment, which cannot be added to an angle, so building the
-    parameter raises a ``ValueError``.
+    as ``deg/Myr`` or ``rad/Myr``. A frequency such as ``km/(s kpc)`` is refused
+    when the parameter is built, with a ``ValueError``.
 
     Examples
     --------
@@ -107,7 +107,7 @@ class Linear(AbstractParameter):
 
     def __check_init__(self) -> None:
         """Check that ``slope * time`` has the dimension of ``point_value``."""
-        _check_rate_dimension(self.slope, self.point_time, self.point_value)
+        _check_rate_dimension(self.slope, self.point_value)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(
@@ -218,7 +218,7 @@ class Integrated(AbstractParameter):
         rate_value = (
             self.rate.value if type(self.rate) is Constant else self.rate.point_value  # type: ignore[attr-defined]
         )
-        _check_rate_dimension(rate_value, self.point_time, self.value)
+        _check_rate_dimension(rate_value, self.value)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(

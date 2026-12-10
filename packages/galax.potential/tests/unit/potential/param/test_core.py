@@ -228,18 +228,9 @@ def test_linear_angle_needs_an_angular_rate() -> None:
     assert jnp.isclose(lp(u.Q(100, "Myr")).ustrip("rad"), start + 5.0)
 
 
-@pytest.mark.parametrize(
-    ("slope", "point_value", "match"),
-    [
-        (u.Q(52.2, "km/(s kpc)"), u.Q(25, "deg"), "angular rate"),
-        (u.Q(1.0, "kpc"), u.Q(1e9, "Msun"), "dimension of the value"),
-    ],
-)
-def test_linear_slope_with_wrong_dimension_is_refused(
-    slope, point_value, match
-) -> None:
-    with pytest.raises(ValueError, match=match):
-        gpp.Linear(slope=slope, point_value=point_value)
+def test_linear_frequency_slope_on_angle_is_refused() -> None:
+    with pytest.raises(ValueError, match="angular rate"):
+        gpp.Linear(slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25, "deg"))
 
 
 def test_only_an_angle_gets_the_angular_rate_hint() -> None:

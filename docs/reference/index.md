@@ -1,0 +1,27 @@
+---
+description: Technical description of the galax API.
+---
+
+# Reference
+
+This section describes `galax` as it is: the contracts, the tables, and the API.
+It does not teach; for that, see the [tutorials](../tutorials/index.md).
+
+## Potentials
+
+- [Kernel module contract](potential/kernel-contract.md): the plain-function
+  modules next to each potential class.
+- [Potentials from papers](potential/papers.md): `galax.potential.papers`.
+
+## General
+
+- [Glossary](glossary.md): terms used in the documentation.
+
+## Not yet written
+
+The API reference is generated from the docstrings, one page per public module.
+It is added package by package, as each package's docstrings move from reST to
+Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
+`galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`,
+`galax.interop.gala`, `galax.orbits`, `galax.actionangle`, `galax.dynamics`, and
+`galax.potential`.

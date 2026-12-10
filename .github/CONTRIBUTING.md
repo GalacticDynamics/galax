@@ -160,9 +160,6 @@ Day to day:
 - A conflict in `graph.json` from a merge or rebase before this clone's first
   commit means the merge driver was not registered yet (the hook does it): run
   the three `git config` lines above, then redo the merge.
-- If a rebuild is ever refused because the graph would shrink — you deleted code
-  — use `GRAPHIFY_FORCE=1 git commit ...`. It usually just shrinks and says
-  nothing.
 - If the graph ever conflicts in a merge, rebuild rather than edit it:
   `rm graphify-out/graph.json && PYTHONHASHSEED=0 graphify update . --force && git add graphify-out/graph.json`
   (POSIX shell).

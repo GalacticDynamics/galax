@@ -1,6 +1,6 @@
 r"""Shared kernel factories for the per-potential modules.
 
-The contract (see ``docs/potential_modules.rst``)
+The contract (see ``docs/reference/potential/kernel-contract.md``)
 is that positions and parameters are bare arrays in the potential's unit system,
 and ``p`` is the dict returned by ``pot.params(t)``. Kernels are single-point:
 ``r`` is a scalar, ``xyz`` has shape ``(3,)``, ``t`` is a scalar, and results are

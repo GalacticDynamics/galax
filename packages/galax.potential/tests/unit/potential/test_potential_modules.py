@@ -1,7 +1,7 @@
 """Conformance tests for the public per-potential modules.
 
 Each module ``galax.potential.<name>`` must follow the contract in
-``docs/potential_modules.rst``: bare arrays in the potential's unit
+``docs/reference/potential/kernel-contract.md``: bare arrays in the potential's unit
 system, ``p = pot.params(t)``, single-point kernels. To add
 a module, append one instance to `INSTANCES`.
 """

@@ -102,7 +102,7 @@ see [CONTRIBUTING.md](.github/CONTRIBUTING.md#the-code-graph).
 ### Contributors
 
 See the
-[AUTHORS.rst](https://github.com/GalacticDynamics/galax/blob/main/AUTHORS.rst)
+[AUTHORS.md](https://github.com/GalacticDynamics/galax/blob/main/AUTHORS.md)
 file for a complete list of contributors to the project.
 
 The [`GalacticDynamics/galax`](https://github.com/GalacticDynamics/galax)
@@ -110,8 +110,6 @@ maintainers would like to thank
 [@Michael Anckaert](https://github.com/MichaelAnckaert) for transferring the
 `galax` project domain on [`PyPI`][pypi-link] for use by this package. Without
 his generosity this package would have had a worse name.
-
-<!-- SPHINX-START -->
 
 <!-- prettier-ignore-start -->
 [actions-badge]:            https://github.com/GalacticDynamics/galax/workflows/CI/badge.svg

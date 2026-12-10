@@ -1,6 +1,6 @@
 """Runtime type checking is switched on from outside galax.
 
-`docs/testing.rst` documents wrapping the first galax import in
+`docs/about/testing.md` documents wrapping the first galax import in
 `jaxtyping.install_import_hook("galax", "beartype.beartype")`. A hint beartype
 cannot handle makes the import itself fail. Only modules imported inside the
 hook are checked, so the seven portions are imported in a fresh interpreter.

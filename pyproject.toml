@@ -57,7 +57,7 @@ interop-astropy = ["galax.interop.astropy>0.0.3"]
 interop-gala = ["galax.interop.gala>0.0.3"]
 interop-galpy = ["galax.interop.galpy>0.0.3"]
 # No agama extra: it has no wheels and its build is interactive, so it
-# cannot be resolved as a dependency. `docs/testing.rst` has the recipe
+# cannot be resolved as a dependency. `docs/about/testing.md` has the recipe
 # for building it by hand; the comparison tests run with `--run-agama`.
 plot-all = ["galax[plot-matplotlib]"]
 plot-matplotlib = ["galax.interop.matplotlib>0.0.3"]
@@ -100,13 +100,7 @@ dev = [
   { include-group = "test-all" },
 ]
 # Documentation dependencies
-docs = [
-  "furo>=2024.8.6",
-  "myst_parser>=4.0",
-  "sphinx>=8.1",
-  "sphinx_autodoc_typehints>=2.5",
-  "sphinx_copybutton>=0.5.2",
-]
+docs = ["markdown-exec>=1.12", "mkdocstrings-python>=2.0", "zensical>=0.1.6"]
 # Test dependencies
 test-all = [{ include-group = "test" }, { include-group = "test-mpl" }]
 test = [
@@ -417,10 +411,6 @@ ignore = [
 ]
 "scripts/**" = [
   "T20", # CLI scripts report results via print; that is the point
-]
-"docs/conf.py" = [
-  "A001",   # Variable `copyright` is shadowing a Python builtin
-  "INP001", # implicit namespace package
 ]
 # `galax` and `galax.interop` are PEP 420 namespace directories, so any
 # loose module in them is correctly "part of an implicit namespace

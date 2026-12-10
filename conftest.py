@@ -76,9 +76,22 @@ class NamespacePackageDocument(PythonDocStringDocument):
 
 optionflags = ELLIPSIS | NORMALIZE_WHITESPACE
 
+
+class PyconCodeBlockParser(myst.PythonCodeBlockParser):
+    """Doctests in ```` ```pycon ```` blocks, the docs pages' interactive sessions.
+
+    Sybil's parser reads only ```` ```python ```` blocks. The pages use `pycon`,
+    the lexer for an interpreter session, which `blacken-docs` also formats.
+    """
+
+    codeblock_parser_class = staticmethod(
+        lambda _, evaluator: myst.CodeBlockParser("pycon", evaluator)
+    )
+
+
 parsers = [
-    myst.DocTestDirectiveParser(optionflags=optionflags),
     myst.PythonCodeBlockParser(doctest_optionflags=optionflags),
+    PyconCodeBlockParser(doctest_optionflags=optionflags),
     myst.SkipParser(),
 ]
 
@@ -92,16 +105,8 @@ python = Sybil(  # TODO: get working with myst parsers
     patterns=["*.py"],
     document_types={".py": NamespacePackageDocument},
 )
-rst_docs = Sybil(  # TODO: deprecate
-    parsers=[
-        rest.DocTestParser(optionflags=optionflags),
-        rest.PythonCodeBlockParser(),
-        rest.SkipParser(),
-    ],
-    patterns=["*.rst"],  # `.py` is collected by `python` above
-)
 
-pytest_collect_file = SybilCollection((docs, python, rst_docs)).pytest()
+pytest_collect_file = SybilCollection((docs, python)).pytest()
 
 
 class OptDeps(OptionalDependencyEnum):
@@ -161,7 +166,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:  # noqa: D103
         "--run-agama",
         action="store_true",
         help="run tests that compare against agama "
-        "(agama must be built by hand; see docs/testing.rst)",
+        "(agama must be built by hand; see docs/about/testing.md)",
     )
 
 

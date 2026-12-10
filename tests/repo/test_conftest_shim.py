@@ -70,4 +70,4 @@ def test_resolves_against_every_source_root(
 
 def test_returns_none_outside_any_source_root() -> None:
     """Sybil's own behaviour must still apply to docs and tests."""
-    assert _module_name_for(ROOT / "docs" / "getting_started.rst") is None
+    assert _module_name_for(ROOT / "docs" / "tutorials" / "first-orbit.md") is None

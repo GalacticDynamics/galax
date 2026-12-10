@@ -1,0 +1,83 @@
+[project]
+site_name = "galax"
+site_description = "Galactic dynamics in JAX"
+site_url = "https://galax.readthedocs.io/en/latest/"
+repo_url = "https://github.com/GalacticDynamics/galax"
+repo_name = "GalacticDynamics/galax"
+edit_uri = "edit/main/docs/"
+copyright = "Copyright &copy; 2023 galax maintainers"
+extra_javascript = [
+  "assets/mathjax.js",
+  "https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js",
+]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Tutorials" = [
+    "tutorials/index.md",
+    "tutorials/first-orbit.md",
+    "tutorials/integrate-a-field.md",
+  ] },
+  { "How-to guides" = [
+    "how-to/index.md",
+    "how-to/install.md",
+    "how-to/time-dependent-parameters.md",
+    "how-to/variational-equations.md",
+  ] },
+  { "Explanation" = [
+    "explanation/index.md",
+    "explanation/precision.md",
+  ] },
+  { "Reference" = [
+    "reference/index.md",
+    "reference/potential/kernel-contract.md",
+    "reference/potential/papers.md",
+    "reference/glossary.md",
+  ] },
+  { "About" = [
+    "about/index.md",
+    "about/contributing.md",
+    "about/testing.md",
+    "about/docs.md",
+    "about/citation.md",
+    "about/authors.md",
+    { "Changelog" = "https://github.com/GalacticDynamics/galax/releases" },
+  ] },
+]
+
+[project.theme]
+logo = "assets/favicon.svg"
+favicon = "assets/favicon.svg"
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+]
+
+[project.markdown_extensions]
+tables = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.snippets.check_paths = true
+pymdownx.superfences = {}
+
+[project.plugins.exclude]
+glob = ["superpowers/*"]
+
+[project.plugins.markdown-exec]
+
+[project.plugins.mkdocstrings.handlers.python]
+inventories = [
+  "https://numpy.org/doc/stable/objects.inv",
+  "https://docs.jax.dev/en/latest/objects.inv",
+  "https://docs.kidger.site/equinox/objects.inv",
+  "https://docs.kidger.site/diffrax/objects.inv",
+  "https://unxt.readthedocs.io/en/latest/objects.inv",
+  "https://docs.astropy.org/en/stable/objects.inv",
+  "https://docs.scipy.org/doc/scipy/objects.inv",
+]

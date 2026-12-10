@@ -4,7 +4,7 @@
 One orbit in a static triaxial NFW halo and the same orbit while the halo flattens
 (``q1`` goes from 1 to 0.6 over 0.7 Gyr, a
 :class:`~galax.potential.params.Custom`), drawn on a canvas as they are
-integrated. The page, ``docs/_static/flattening_orbit.html``, is
+integrated. The page, ``docs/assets/flattening_orbit.html``, is
 ``scripts/flattening_orbit.template.html`` with the orbits embedded: it needs no
 network.
 
@@ -23,7 +23,7 @@ import galax.dynamics as gd
 import galax.potential as gp
 
 HERE = Path(__file__).parent
-OUT = HERE.parent / "docs" / "_static" / "flattening_orbit.html"
+OUT = HERE.parent / "docs" / "assets" / "flattening_orbit.html"
 PLACEHOLDER = '"__DATA__"'
 M, R_S, Q_END, T_END, V_Y, N = 5.4e11, 15.0, 0.6, 0.7, 135.0, 400
 

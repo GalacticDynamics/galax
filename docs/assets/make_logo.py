@@ -10,8 +10,8 @@ the galaxy is painted over them, its brush strokes from a fixed seed, so every
 run draws the same logo. The docs use it as an SVG, sharp at any size; for a
 bitmap, name a .png and give its size::
 
-    uv run docs/_static/make_logo.py                     # favicon.svg
-    uv run docs/_static/make_logo.py --size 2048 big.png
+    uv run docs/assets/make_logo.py                     # favicon.svg
+    uv run docs/assets/make_logo.py --size 2048 big.png
 """
 
 import argparse

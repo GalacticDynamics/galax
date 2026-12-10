@@ -214,6 +214,6 @@ Some other commonly-used functionality includes:
 
 ## Where to go from here
 
-The [home page](../index.md#where-to-go) lists the other parts of the
+The [home page](../index.md#where-to-start) lists the other parts of the
 documentation. If your orbits run in float32, read
 [Precision](../explanation/precision.md) first.

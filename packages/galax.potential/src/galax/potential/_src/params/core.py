@@ -214,10 +214,7 @@ class Integrated(AbstractParameter):
                 "itself as params.Custom."
             )
             raise TypeError(msg)
-        rate_value = (
-            self.rate.value if type(self.rate) is Constant else self.rate.point_value  # type: ignore[attr-defined]
-        )
-        _check_rate_dimension(rate_value, self.value)
+        _check_rate_dimension(self.rate(self.point_time), self.value)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(

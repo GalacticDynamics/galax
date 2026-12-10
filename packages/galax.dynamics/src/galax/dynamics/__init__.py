@@ -37,6 +37,11 @@ __all__ = [
     "lagrange_points",
     "tidal_radius",
     "angular_speed",
+    "pericenter",
+    "apocenter",
+    "eccentricity",
+    "zmax",
+    "estimate_period",
     "parse_time_specification",
     # ========================
     # Diffraxtra compat
@@ -63,7 +68,15 @@ from .mockstream import (
 from .orbit import AbstractSolver, Orbit, OrbitSolver, compute_orbit
 from .setup_package import load_interop_plugins
 from galax.fields import SolveState, integrate_field, parse_time_specification
-from galax.orbits import angular_speed, specific_angular_momentum
+from galax.orbits import (
+    angular_speed,
+    apocenter,
+    eccentricity,
+    estimate_period,
+    pericenter,
+    specific_angular_momentum,
+    zmax,
+)
 
 # isort: split
 from ._src import experimental  # noqa: F401

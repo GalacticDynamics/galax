@@ -309,14 +309,20 @@ def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     u = scaled_r2(xyz, r_c)
     small = u * jnp.maximum(q, 1.0) <= 0.1
     u = jnp.where(small, u, 0.0)
-    total = s_n = jnp.zeros_like(u)
+    # t_n = S_n u^n, carried whole: S_n alone overflows for large q.
+    total = t_n = jnp.zeros_like(u)
     u_n = jnp.ones_like(u)
     for n in range(1, 26):
-        s_n, u_n = s_n * q + 1, u_n * u
-        total = total + (-1) ** (n + 1) / (2 * n * (2 * n + 1)) * s_n * u_n
+        u_n = u_n * u
+        t_n = q * u * t_n + u_n
+        total = total + (-1) ** (n + 1) / (2 * n * (2 * n + 1)) * t_n
     A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
     B = 2 * p["G"] * p["m_tot"] * (1 + r_c / r_h) / (jnp.pi * r_h)
-    series = A * jnp.log1p((r_h - r_c) / r_c) + B * total
+    # ln(r_h / r_c), with log1p's argument kept positive.
+    log_ratio = jnp.where(
+        r_c < r_h, jnp.log1p((r_h - r_c) / r_c), -jnp.log1p((r_c - r_h) / r_h)
+    )
+    series = A * log_ratio + B * total
     # Where `small` this branch is discarded: any positive value keeps it finite.
     r = jnp.sqrt(jnp.where(small, 1.0, jnp.sum(jnp.square(xyz), axis=-1)))
     return jnp.where(small, series, potential(p, r))  # type: ignore[no-any-return]

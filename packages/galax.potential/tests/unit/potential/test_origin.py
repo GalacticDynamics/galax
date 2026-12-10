@@ -152,7 +152,7 @@ def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]
     """Each analytic-core potential with its Phi(r) transcribed into mpmath.
 
     Stone-Ostriker is taken both ways round, since either of its radii can be
-    the smaller, and with nearly equal radii.
+    the smaller, with nearly equal radii, and with r_c = 10 r_h.
     """
     galactic = {"m_tot": M_TOT, "r_s": R_S, "units": "galactic"}
     plummer = gp.PlummerPotential(**galactic)
@@ -183,6 +183,7 @@ def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]
                 _so15(5.0, 5.05),
                 _mp_so15(GM, b, b * mp.mpf("1.01")),
             ),
+            "StoneOstriker15-rc>>rh": (_so15(50.0, 5.0), _mp_so15(GM, 10 * b, b)),
         }
 
 
@@ -228,8 +229,12 @@ def test_analytic_core_derivatives_at_origin(
         )
 
 
-R_MAX = {"StoneOstriker15-rc>rh": 1.5, "StoneOstriker15-rc~rh": 1.5}
-"""Radii to test up to, in kpc: the series switch of these two cases. Beyond
+R_MAX = {
+    "StoneOstriker15-rc>rh": 1.5,
+    "StoneOstriker15-rc~rh": 1.5,
+    "StoneOstriker15-rc>>rh": 1.5,
+}
+"""Radii to test up to, in kpc: the series switch of these cases. Beyond
 it they use the closed form of `potential`, unchanged here, which cancels by
 up to ~100 ulp (near r = r_c, and by r_c / |r_h - r_c| for nearly equal
 radii)."""

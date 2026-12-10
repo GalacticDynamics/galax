@@ -40,11 +40,11 @@ parametrized gravitational potential models introduced in Binney & Tremaine,
 _Galactic Dynamics_ (2nd ed., Princeton University Press, 2008) are available as
 classes in the `galax.potential` module. The standard Milky Way model
 recommended for use in `galax` is the `galax.potential.MilkyWayPotential`, which
-is a pre-defined, multi-component mass model with parameters set to fiducial
-values that match the rotation curve of the Galactic disk and the mass profile
-of the dark matter halo. We can create an instance of this model with the
-fiducial parameters by instantiating the `galax.potential.MilkyWayPotential`
-class without any input:
+is a pre-defined, multi-component mass model with parameters fitted to a
+compilation of Milky Way mass measurements from 10 pc to about 150 kpc (the disk
+follows Bovy 2015). We can create an instance of this model with the fiducial
+parameters by instantiating the `galax.potential.MilkyWayPotential` class
+without any input:
 
 ```pycon
 >>> import galax.potential as gp
@@ -108,11 +108,10 @@ is close to the Sun's Galactocentric position and velocity:
 ... )
 ```
 
-Note that, when passing in Cartesian position and velocity values, we typically
-have to pass them in as [`Quantity`][unxt.quantity.Quantity] objects (i.e., with
-units). This is required whenever the potential class you are using has a unit
-system, which you can check by calling the
-`galax.potential.AbstractPotential.units` attribute of your potential object:
+`galax.coordinates.PhaseSpacePosition` needs the Cartesian position and velocity
+as [`Quantity`][unxt.quantity.Quantity] objects, that is, with units. A
+potential\'s unit system is in its `galax.potential.AbstractPotential.units`
+attribute:
 
 ```pycon
 >>> mw.units
@@ -124,9 +123,9 @@ Note that we could have used any length unit for the position and any velocity
 unit for the velocity, because `galax` handles the unit conversions internally.
 
 Now with a potential model defined and a set of initial conditions, we are set
-to compute an orbit! To do this, we use the numerical integration system defined
-in `galax.dynamics.integrate`, via the `galax.dynamics.evaluate_orbit` function,
-which takes the potential as its first argument:
+to compute an orbit! To do this, we use the `galax.dynamics.evaluate_orbit`
+function, which takes the potential as its first argument (the integration
+itself lives in `galax.orbits`):
 
 ```pycon
 >>> import galax.dynamics as gd

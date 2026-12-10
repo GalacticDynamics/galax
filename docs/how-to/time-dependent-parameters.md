@@ -128,8 +128,9 @@ The grid and the table are _data_, so they go in `args` exactly like anything
 else; nothing about this case is special.
 
 [`interpax`](https://interpax.readthedocs.io) provides the interpolators, and
-which one you want is your choice rather than `galax`'s. A cubic is the usual
-answer because it is $C^1$, so an integrator sees no kink at a knot:
+which one you want is your choice rather than `galax`'s. A natural cubic spline
+(`"cubic2"`) is the usual answer because it is $C^2$, so an integrator sees no
+kink at a knot:
 
 ```pycon
 >>> import interpax
@@ -178,12 +179,13 @@ something -- for a quantity feeding a potential, fast and silently.
 Q(2.1e+12, 'solMass')
 ```
 
-Swap `method` for a different rule -- `"akima"` or `"monotonic"` when the table
-should not overshoot between knots, `"linear"` when a kink is acceptable -- or
-pass `extrap=True` to extrapolate. Without `extrap`, times past the table give
-NaN. Because the table travels in `args` it stays a pytree leaf throughout, so
-the parameter still serialises, still avoids a recompile per rebuild, and is
-still differentiable with respect to the tabulated values:
+Swap `method` for a different rule -- `"monotonic"` when the table should not
+overshoot between knots, `"akima"` for fewer wiggles than a cubic, though it can
+still overshoot near a peak, `"linear"` when a kink is acceptable -- or pass
+`extrap=True` to extrapolate. Without `extrap`, times past the table give NaN.
+Because the table travels in `args` it stays a pytree leaf throughout, so the
+parameter still serialises, still avoids a recompile per rebuild, and is still
+differentiable with respect to the tabulated values:
 
 ```pycon
 >>> import jax

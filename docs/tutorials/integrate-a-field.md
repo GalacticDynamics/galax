@@ -18,9 +18,10 @@ For these examples:
 >>> import galax.fields as gf
 ```
 
-The default unit system of a field is "galactic", so times are in Myr and
-lengths in kpc. The default solver is Dopri8 with a minimum step of 0.05 Myr, so
-the examples below use rates and frequencies that are slow on that scale.
+The default unit system of a `CustomField` is "galactic", so times are in Myr
+and lengths in kpc. The default solver is Dopri8 with a minimum step of 0.05
+Myr, so the examples below use rates and frequencies that are slow on that
+scale.
 
 ## Exponential decay
 

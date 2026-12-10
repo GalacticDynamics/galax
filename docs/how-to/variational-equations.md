@@ -14,8 +14,8 @@ state-transition matrix $M(t) = \partial w(t) / \partial w_0$ solves the same
 equations with $M = I$ at the start. `galax` integrates these deviations
 together with the orbit, under the same solver and the same error control. It
 takes the Jacobian from the field with automatic differentiation, so every
-potential works without extra code, and so do single-particle fields with
-velocity-dependent forces such as dynamical friction. N-body fields are not
+potential works without extra code, and so does a single-particle field you
+write with a velocity-dependent force, such as a drag. N-body fields are not
 supported yet.
 
 For these examples:

@@ -73,8 +73,9 @@ give different answers, split the page in two.
 | a potential from a paper (`galax.potential.papers.doi_*`) |                                         |                                                      |                                                     | a row in [Potentials from papers](../reference/potential/papers.md), and the function's docstring                      |
 | a potential kernel module                                 |                                         |                                                      |                                                     | its module docstring; the shared rules stay in the [kernel module contract](../reference/potential/kernel-contract.md) |
 
-Each section's landing page has a "Not yet written" list. When you write one of
-those pages, take it off the list, and add the page to `nav` in `zensical.toml`.
+The landing pages of the tutorials, how-to, explanation and reference sections
+have a "Not yet written" list. When you write one of those pages, take it off
+the list, and add the page to `nav` in `zensical.toml`.
 
 ## Rules for every page
 

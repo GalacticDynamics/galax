@@ -7,8 +7,8 @@
 All contributors to `galax` (alphabetical last name):
 
 - Jacob Nibauer
-- Nathaniel Starkman
 - Adrian Price-Whelan
+- Nathaniel Starkman
 
 All contributors to `gala` (alphabetical last name):
 

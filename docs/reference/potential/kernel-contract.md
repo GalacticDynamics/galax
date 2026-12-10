@@ -1,12 +1,12 @@
 # Per-potential function modules
 
-Each built-in potential has a module of plain functions next to its class. The
-module is named for the class in lower case, without `Potential`, so
-`PlummerPotential` has `galax.potential.plummer`. The functions compute the same
-quantities as the class methods. They take bare arrays instead of quantities, so
-they can be used inside a `jax.jit` or `jax.vmap` of your own code. This page
-calls these functions kernels, and "function" and "kernel" mean the same thing
-here.
+Many built-in potentials have a module of plain functions next to their class;
+the list is at the end of this page. The module is named for the class in lower
+case, without `Potential`, so `PlummerPotential` has `galax.potential.plummer`.
+The functions compute the same quantities as the class methods. They take bare
+arrays instead of quantities, so they can be used inside a `jax.jit` or
+`jax.vmap` of your own code. This page calls these functions kernels, and
+"function" and "kernel" mean the same thing here.
 
 For these examples:
 

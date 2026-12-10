@@ -9,12 +9,8 @@ description: Terms used in the galax documentation.
   parenthesized `n`. This is from NumPy; see
   <https://numpy.org/doc/stable/glossary.html>.
 - **number**: Any numeric type. eg float or int or any of the `numpy.number`.
-- **-like**: Used to indicate on object of that type or that can instantiate the
-  type. E.g. [`Quantity`][astropy.units.Quantity]-like includes `"2 km"` because
-  `astropy.units.Quantity("2 km")` works.
-- **quantity-like**: Must be an [`Quantity`][astropy.units.Quantity] (or
-  subclass) instance or a string parseable by
-  [`Quantity`][astropy.units.Quantity]. Note that the interpretation of units in
-  strings depends on the class -- `Quantity("180d")` is 180 **days**, while
-  `Angle("180d")` is 180 **degrees** -- so check the string parses as intended
-  for `Quantity`.
+- **-like**: Used to indicate an object of that type or one that can instantiate
+  the type.
+- **quantity-like**: A [`Quantity`][unxt.quantity.Quantity], or a value that
+  `unxt.Quantity.from_` accepts together with a unit. Strings such as `"2 km"`
+  are not accepted.

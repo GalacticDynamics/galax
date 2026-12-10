@@ -185,6 +185,18 @@ def test_a_half_precision_bracket_builds_in_float32() -> None:
     assert jnp.isclose(got, exp, rtol=1e-2, atol=u.Q(0.0, exp.unit))
 
 
+def test_an_integer_bracket_builds_in_the_default_float() -> None:
+    pot = MultipoleProfilePotential.from_potential(
+        _reference(),
+        r_min=u.Q(jnp.asarray(1), "kpc"),
+        r_max=u.Q(jnp.asarray(100), "kpc"),
+        n_r=32,
+        l_max=0,
+        symmetry="spherical",
+    )
+    assert pot.phi_lm.value.dtype == jnp.zeros(()).dtype
+
+
 @pytest.mark.parametrize(
     "src",
     [_reference(), gp.MilkyWayPotential()],

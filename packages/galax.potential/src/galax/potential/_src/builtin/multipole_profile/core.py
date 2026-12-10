@@ -43,7 +43,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import ustrip_float
+from galax.potential._src.utils import asfloat, ustrip_float
 
 
 class MultipoleProfileMixin(AbstractSinglePotential):
@@ -730,16 +730,13 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
                 raise ValueError(msg)
 
         r_lo, r_hi = (
-            jnp.asarray(u.ustrip(usys["length"], u.Q.from_(r, usys["length"])))
+            asfloat(u.ustrip(usys["length"], u.Q.from_(r, usys["length"])))
             for r in (r_min, r_max)
         )
         r_lo = _check_bracket(r_lo, r_hi)
         _warn_if_padding_is_capped(r_lo, r_hi)
 
-        # Half precision cannot hold the build: at least float32.
-        r_knots = jnp.geomspace(
-            r_lo, r_hi, n_r, dtype=jnp.promote_types(r_lo.dtype, jnp.float32)
-        )
+        r_knots = jnp.geomspace(r_lo, r_hi, n_r)
         t_ = jnp.asarray(
             u.ustrip(
                 usys["time"],

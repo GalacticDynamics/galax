@@ -11,6 +11,7 @@ import dataclasses
 import functools as ft
 import importlib
 import inspect
+import sys
 import textwrap
 
 from types import ModuleType
@@ -487,12 +488,34 @@ def test_float32_si_zhao_class_gradient():
     np.testing.assert_allclose(got, [9.5148315e-14, 0.0, 0.0], rtol=1e-4)
 
 
+@pytest.mark.parametrize(
+    "pot",
+    [
+        gp.GaussianPotential(m_tot=M_SI, r_s=RS, units="si"),
+        gp.StoneOstriker15Potential(m_tot=M_SI, r_c=RS, r_h=u.Q(10, "kpc"), units="si"),
+    ],
+    ids=lambda p: type(p).__name__,
+)
+def test_float32_si_series_class_gradient(pot):
+    """The small-r series of the class path does not overflow float32 in SI.
+
+    It divides ``r**2`` by the scale radius twice rather than by its square,
+    which overflows float32 for radii above ~0.6 kpc in metres.
+    """
+    xyz = jnp.array([3.0857e18, 0.0, 0.0])  # 0.1 kpc
+    got = as_float32(pot)._gradient(xyz.astype(jnp.float32), jnp.float32(0.0))
+    want = pot._gradient(xyz, 0.0)
+    assert got.dtype == jnp.float32
+    np.testing.assert_allclose(got, want, rtol=1e-4, atol=1e-4 * abs(want[0]))
+
+
 @pytest.mark.parametrize("name", ["potential", "density"])
 def test_class_methods_call_module_kernels(pot, name):
     """``_<name>`` of the class calls the module-level ``<name>``: no formula twice.
 
-    A potential analytic at the origin may call ``_<name>_r2`` instead, the
-    module's form in ``r**2`` that ``<name>`` itself is built on.
+    A potential analytic at the origin may call the module's ``_<name>_r2``
+    or ``_<name>_xyz`` instead, which keep every derivative finite at r = 0:
+    they take ``r**2`` or the position rather than ``r``.
     """
     module = module_for(pot)
     if name == "density" and module_name(pot) in HELPER_DENSITY:
@@ -507,10 +530,14 @@ def test_class_methods_call_module_kernels(pot, name):
         node.func.id
         for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-    } & {name, f"_{name}_r2"}
+    } & {name, f"_{name}_r2", f"_{name}_xyz"}
     assert len(called) == 1
-    if name in called:
-        assert method.__globals__[name] is getattr(module, name)
+    (fn,) = called
+    if fn == name:
+        assert method.__globals__[fn] is getattr(module, name)
+    else:  # private, so not re-exported: in the module that defines <name>
+        source = sys.modules[getattr(module, name).__module__]
+        assert method.__globals__[fn] is getattr(source, fn)
 
 
 def test_kuzmin_density_is_zero():

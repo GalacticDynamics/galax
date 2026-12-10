@@ -24,6 +24,8 @@ from typing import Final
 import jax
 
 import quaxed.numpy as jnp
+import unxt as u
+from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base_single import (
@@ -42,9 +44,9 @@ from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
 from galax.potential._src.utils import (
     horner,
-    r2_spherical,
     r_spherical,
     radial_derivatives,
+    scaled_r2,
 )
 
 
@@ -145,8 +147,8 @@ class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotentia
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQuSz3, t: gt.BBtQuSz0, /) -> gt.BtSz0:
-        r2 = r2_spherical(xyz, self.units["length"])
-        return _potential_r2(self.params(t), r2)
+        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        return _potential_xyz(self.params(t), xyz)
 
 
 # ===================================================================
@@ -204,8 +206,11 @@ def mass_enclosed(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     return A * _atan_difference(p, r)  # type: ignore[no-any-return]
 
 
-_ATAN_TAIL: Final = tuple((-1) ** k / (2 * k + 3) for k in range(16, -1, -1))
+_ATAN_SERIES: Final = tuple((-1) ** k / (2 * k + 3) for k in range(24, -1, -1))
 """(y - atan(y)) / y^3 as a polynomial in y^2, highest degree first."""
+
+_ATAN_TAIL: Final = _ATAN_SERIES[-17:]
+"""The 17 lowest-degree terms of `_ATAN_SERIES`, enough for `_x_minus_atan`."""
 
 
 def _x_minus_atan(x: gt.Sz0, atan_x: gt.Sz0, /) -> gt.FloatSz0:
@@ -286,24 +291,26 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     return A * (atan_term + log_term)  # type: ignore[no-any-return]
 
 
-def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
-    r"""`potential` from ``r**2``: smooth, to every order, at the origin.
+def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
+    r"""`potential` at a position: smooth, to every order, at the origin.
 
     With $u_c = r^2 / r_c^2$ and $u_h = r^2 / r_h^2$, the arctangent terms
     of `potential` are $u_c P(u_c) - u_h P(u_h)$, where
     $P(u) = (y - \tan^{-1}y) / y^3$ at $y^2 = u$ is the series of
-    `_x_minus_atan`. It is summed for $u_c \leq 0.1$; beyond, `potential`.
+    `_x_minus_atan`, to 25 terms, enough for derivatives to 8th order at
+    the switch. It is summed while both $u_c$ and $u_h$ are at most $0.1$
+    (either radius may be the smaller); beyond, `potential`.
     """
     r_c, r_h = p["r_c"], p["r_h"]
-    u_c = r2 / r_c**2
-    small = u_c <= 0.1
-    uc = jnp.where(small, u_c, 0.1)
+    small = scaled_r2(xyz, jnp.minimum(r_c, r_h)) <= 0.1
+    xyz_s = jnp.where(small[..., None], xyz, 0.0)
+    uc, uh = scaled_r2(xyz_s, r_c), scaled_r2(xyz_s, r_h)
+    atan_term = uc * horner(_ATAN_SERIES, uc) - uh * horner(_ATAN_SERIES, uh)
     k = r_c / r_h
-    uh = uc * k**2
-    atan_term = uc * horner(_ATAN_TAIL, uc) - uh * horner(_ATAN_TAIL, uh)
     log_term = 0.5 * jnp.log1p((1 - k) * (1 + k) / (uh + k**2))
     A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
-    r = jnp.sqrt(jnp.where(small, r_c**2, r2))
+    # Where `small` this branch is discarded: any positive value keeps it finite.
+    r = jnp.sqrt(jnp.where(small, 1.0, jnp.sum(jnp.square(xyz), axis=-1)))
     return jnp.where(small, A * (atan_term + log_term), potential(p, r))  # type: ignore[no-any-return]
 
 

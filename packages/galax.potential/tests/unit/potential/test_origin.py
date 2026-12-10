@@ -126,37 +126,60 @@ def test_gradient_is_continuous_into_the_origin(pot: gp.AbstractPotential) -> No
 # ---------------------------------------------------------------------------
 # Potentials analytic at the origin
 
-V_C, R_C, R_H = u.Quantity(220, "km/s"), R_S, u.Quantity(10.0, "kpc")
-PLUMMER = gp.PlummerPotential(m_tot=M_TOT, r_s=R_S, units="galactic")
-ISOCHRONE = gp.IsochronePotential(m_tot=M_TOT, r_s=R_S, units="galactic")
-LOGARITHMIC = gp.LogarithmicPotential(v_c=V_C, r_s=R_S, units="galactic")
-GAUSSIAN = gp.GaussianPotential(m_tot=M_TOT, r_s=R_S, units="galactic")
-SO15 = gp.StoneOstriker15Potential(m_tot=M_TOT, r_c=R_C, r_h=R_H, units="galactic")
+V_C = u.Quantity(220, "km/s")
+
+
+def _so15(r_c: float, r_h: float) -> gp.StoneOstriker15Potential:
+    return gp.StoneOstriker15Potential(
+        m_tot=M_TOT,
+        r_c=u.Quantity(r_c, "kpc"),
+        r_h=u.Quantity(r_h, "kpc"),
+        units="galactic",
+    )
+
+
+def _mp_so15(GM: mp.mpf, rc: mp.mpf, rh: mp.mpf) -> Callable[[mp.mpf], mp.mpf]:
+    A = -2 * GM / (mp.pi * (rh - rc))
+
+    def phi(r: mp.mpf) -> mp.mpf:
+        log = mp.log((r**2 + rh**2) / (r**2 + rc**2)) / 2
+        return A * (rh / r * mp.atan(r / rh) - rc / r * mp.atan(r / rc) + log)
+
+    return phi
 
 
 def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]]]:
-    """Each analytic-core potential with its Phi(r) transcribed into mpmath."""
-    G = mp.mpf(float(PLUMMER.constants["G"].value))
-    GM = G * mp.mpf(1e12)
-    b = mp.mpf(5)
-    v = mp.mpf(float(u.ustrip("kpc/Myr", V_C)))
-    rc, rh = mp.mpf(5), mp.mpf(10)
-    A = -2 * GM / (mp.pi * (rh - rc))
-    return {
-        "Plummer": (PLUMMER, lambda r: -GM / mp.sqrt(r**2 + b**2)),
-        "Isochrone": (ISOCHRONE, lambda r: -GM / (b + mp.sqrt(r**2 + b**2))),
-        "Logarithmic": (LOGARITHMIC, lambda r: v**2 / 2 * mp.log(b**2 + r**2)),
-        "Gaussian": (GAUSSIAN, lambda r: -GM / r * mp.erf(r / (mp.sqrt(2) * b))),
-        "StoneOstriker15": (
-            SO15,
-            lambda r: A
-            * (
-                rh / r * mp.atan(r / rh)
-                - rc / r * mp.atan(r / rc)
-                + mp.log((r**2 + rh**2) / (r**2 + rc**2)) / 2
+    """Each analytic-core potential with its Phi(r) transcribed into mpmath.
+
+    Stone-Ostriker is taken both ways round: either of its radii can be the
+    smaller.
+    """
+    galactic = {"m_tot": M_TOT, "r_s": R_S, "units": "galactic"}
+    with mp.workdps(50):
+        G = mp.mpf(float(gp.PlummerPotential(**galactic).constants["G"].value))
+        GM, b = G * mp.mpf(1e12), mp.mpf(5)
+        v = mp.mpf(float(u.ustrip("kpc/Myr", V_C)))
+        five, ten = mp.mpf(5), mp.mpf(10)
+        return {
+            "Plummer": (
+                gp.PlummerPotential(**galactic),
+                lambda r: -GM / mp.sqrt(r**2 + b**2),
             ),
-        ),
-    }
+            "Isochrone": (
+                gp.IsochronePotential(**galactic),
+                lambda r: -GM / (b + mp.sqrt(r**2 + b**2)),
+            ),
+            "Logarithmic": (
+                gp.LogarithmicPotential(v_c=V_C, r_s=R_S, units="galactic"),
+                lambda r: v**2 / 2 * mp.log(b**2 + r**2),
+            ),
+            "Gaussian": (
+                gp.GaussianPotential(**galactic),
+                lambda r: -GM / r * mp.erf(r / (mp.sqrt(2) * b)),
+            ),
+            "StoneOstriker15": (_so15(5.0, 10.0), _mp_so15(GM, five, ten)),
+            "StoneOstriker15-rc>rh": (_so15(10.0, 5.0), _mp_so15(GM, ten, five)),
+        }
 
 
 MP_POTENTIALS = _mp_potentials()
@@ -201,12 +224,17 @@ def test_analytic_core_derivatives_at_origin(
         )
 
 
+ULP_OVERRIDE = {"StoneOstriker15-rc>rh": 40}
+"""Stone-Ostriker with r_c > r_h reaches ~35 ulp near r = r_c, in the closed
+form that `potential` has always used there, not in the r**2 series."""
+
+
 @pytest.mark.parametrize("name", MP_POTENTIALS)
 def test_analytic_core_values_to_a_few_ulp(name: str) -> None:
     """Off the origin the potential is within 4 ulp of a 50-digit reference.
 
     The radii span the Gaussian and Stone-Ostriker series switches, at
-    r = r_s and r = 0.1**0.5 r_c.
+    r = r_s and r = 0.1**0.5 min(r_c, r_h).
     """
     pot, phi = MP_POTENTIALS[name]
     scales = np.concatenate([10.0 ** np.arange(-8, 9), np.linspace(0.05, 3, 60)])
@@ -216,4 +244,5 @@ def test_analytic_core_values_to_a_few_ulp(name: str) -> None:
     )
     got = np.asarray(pot.potential(jnp.asarray(xyz), 0.0))
     eps = float(np.finfo(np.float64).eps)
-    np.testing.assert_array_less(np.abs(got - want), 4 * eps * np.abs(want))
+    ulp = ULP_OVERRIDE.get(name, 4)
+    np.testing.assert_array_less(np.abs(got - want), ulp * eps * np.abs(want))

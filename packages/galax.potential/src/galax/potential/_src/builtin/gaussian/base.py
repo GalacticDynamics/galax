@@ -49,7 +49,7 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import r_spherical, radial_derivatives
+from galax.potential._src.utils import r2_spherical, r_spherical, radial_derivatives
 
 
 @final
@@ -139,11 +139,8 @@ class GaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
             \Phi(r) = -\frac{G m_\mathrm{tot}}{r} \mathrm{erf}\left(\frac{r}{\sqrt{2}
             r_s}\right)
         """
-        # Parse inputs
-        r = r_spherical(xyz, self.units["length"])
-
-        params = self.params(t)
-        return potential(params, r)  # type: ignore[no-any-return]
+        r2 = r2_spherical(xyz, self.units["length"])
+        return _potential_r2(self.params(t), r2)
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BtFloatSz0:
@@ -358,6 +355,30 @@ def potential(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
     phi = phi0 * jsp.erf(x / jnp.sqrt(2.0))
     phi_origin = -p["G"] * p["m_tot"] * jnp.sqrt(2.0 / jnp.pi) / r_s
     return jnp.where(r == 0, phi_origin, phi)  # type: ignore[no-any-return]
+
+
+def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
+    r"""`potential` from ``r**2``: smooth, to every order, at the origin.
+
+    With :math:`z = r^2 / (2 r_s^2)`, up to :math:`r = r_s` it is the series
+    of positive terms
+
+    .. math::
+
+        \Phi = -\sqrt{\frac{2}{\pi}} \frac{G m_{\mathrm{tot}}}{r_s}\, e^{-z}
+            \sum_{k \geq 0} \frac{z^k}{(3/2)(5/2) \cdots (k + 1/2)},
+
+    the one `mass_enclosed` sums, with one more term. Beyond, `potential`.
+    """
+    r_s = p["r_s"]
+    z = r2 / r_s**2 / 2
+    small = z <= 0.5
+    zc = jnp.where(small, z, 0.5)
+    c = jnp.asarray(_GAMMA_SERIES, dtype=zc.dtype)
+    series = 1 + zc * jnp.polyval(c, zc, unroll=len(_GAMMA_SERIES))
+    phi0 = -p["G"] * p["m_tot"] * math.sqrt(2 / math.pi) / r_s
+    r = jnp.sqrt(jnp.where(small, r_s**2, r2))
+    return jnp.where(small, phi0 * jnp.exp(-zc) * series, potential(p, r))  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

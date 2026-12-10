@@ -195,6 +195,25 @@ def r_spherical(xyz: gt.BBtQorVSz3, unit: Any) -> gt.BBtFloatSz0:
     return r  # type: ignore[no-any-return]
 
 
+@ft.partial(jax.jit, inline=True, static_argnames=("unit",))
+def r2_spherical(xyz: gt.BBtQorVSz3, unit: Any) -> gt.BBtFloatSz0:
+    """Squared spherical radius, for potentials analytic at the origin.
+
+    A potential that is a function of ``r**2`` has finite derivatives of every
+    order at ``r = 0``. Written in terms of `r_spherical` instead, its third
+    and higher derivatives there are NaN, because each derivative of ``r``
+    divides by ``r`` once more and the offset of `safe_sqrt` cannot keep that
+    finite past the second.
+
+    Potentials that are not analytic at the origin keep `r_spherical`: those
+    with a cusp (Kepler, Hernquist, NFW, ...) and those whose density has an
+    odd power of ``r`` in its series there (Burkert). Their higher derivatives
+    at ``r = 0`` do not exist, so NaN is the right answer for them.
+    """
+    xyz = u.ustrip(AllowValue, unit, xyz)
+    return jnp.sum(jnp.square(xyz), axis=-1)  # type: ignore[no-any-return]
+
+
 # ==============================================================================
 
 RadialFn: TypeAlias = Callable[[gt.Params, gt.BBtSz0], gt.BBtSz0]

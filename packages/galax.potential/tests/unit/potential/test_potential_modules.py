@@ -11,6 +11,7 @@ import dataclasses
 import functools as ft
 import importlib
 import inspect
+import sys
 import textwrap
 
 from types import ModuleType
@@ -489,7 +490,11 @@ def test_float32_si_zhao_class_gradient():
 
 @pytest.mark.parametrize("name", ["potential", "density"])
 def test_class_methods_call_module_kernels(pot, name):
-    """``_<name>`` of the class calls the module-level ``<name>``: no formula twice."""
+    """``_<name>`` of the class calls the module-level ``<name>``: no formula twice.
+
+    A potential analytic at the origin may call ``_<name>_r2`` instead, the
+    module's form in ``r**2`` that ``<name>`` itself is built on.
+    """
     module = module_for(pot)
     if name == "density" and module_name(pot) in HELPER_DENSITY:
         pytest.skip(
@@ -503,9 +508,14 @@ def test_class_methods_call_module_kernels(pot, name):
         node.func.id
         for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-    }
-    assert name in called
-    assert method.__globals__[name] is getattr(module, name)
+    } & {name, f"_{name}_r2"}
+    assert len(called) == 1
+    (fn,) = called
+    if fn == name:
+        assert method.__globals__[fn] is getattr(module, name)
+    else:  # private, so not re-exported: in the module that defines <name>
+        source = sys.modules[getattr(module, name).__module__]
+        assert method.__globals__[fn] is getattr(source, fn)
 
 
 def test_kuzmin_density_is_zero():

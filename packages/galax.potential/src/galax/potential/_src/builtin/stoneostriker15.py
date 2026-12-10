@@ -40,7 +40,7 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import r_spherical, radial_derivatives
+from galax.potential._src.utils import r2_spherical, r_spherical, radial_derivatives
 
 
 class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
@@ -140,12 +140,8 @@ class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotentia
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQuSz3, t: gt.BBtQuSz0, /) -> gt.BtSz0:
-        # Parse inputs
-        ul = self.units["length"]
-        r = r_spherical(xyz, ul)
-
-        params = self.params(t)
-        return potential(params, r)  # type: ignore[no-any-return]
+        r2 = r2_spherical(xyz, self.units["length"])
+        return _potential_r2(self.params(t), r2)
 
 
 # ===================================================================
@@ -283,6 +279,29 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     k = r_c / r_h
     log_term = 0.5 * jnp.log1p((1 - k) * (1 + k) / ((r / r_h) ** 2 + k**2))
     return A * (atan_term + log_term)  # type: ignore[no-any-return]
+
+
+def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
+    r"""`potential` from ``r**2``: smooth, to every order, at the origin.
+
+    With $u_c = r^2 / r_c^2$ and $u_h = r^2 / r_h^2$, the arctangent terms
+    of `potential` are $u_c P(u_c) - u_h P(u_h)$, where
+    $P(u) = (y - \tan^{-1}y) / y^3$ at $y^2 = u$ is the series of
+    `_x_minus_atan`. It is summed for $u_c \leq 0.1$; beyond, `potential`.
+    """
+    r_c, r_h = p["r_c"], p["r_h"]
+    u_c = r2 / r_c**2
+    small = u_c <= 0.1
+    uc = jnp.where(small, u_c, 0.1)
+    k = r_c / r_h
+    uh = uc * k**2
+    c = jnp.asarray(_ATAN_TAIL, dtype=uc.dtype)
+    n = len(_ATAN_TAIL)
+    atan_term = uc * jnp.polyval(c, uc, unroll=n) - uh * jnp.polyval(c, uh, unroll=n)
+    log_term = 0.5 * jnp.log1p((1 - k) * (1 + k) / (uh + k**2))
+    A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
+    r = jnp.sqrt(jnp.where(small, r_c**2, r2))
+    return jnp.where(small, A * (atan_term + log_term), potential(p, r))  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

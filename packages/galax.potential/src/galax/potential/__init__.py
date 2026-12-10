@@ -1,6 +1,6 @@
 """:mod:`galax.potential`.
 
-Each built-in potential has a module of plain functions named for its class in
+Most built-in potentials have a module of plain functions named for the class in
 lower case without ``Potential``, e.g. :mod:`galax.potential.plummer` for
 ``PlummerPotential``. The functions take the parameters ``p = pot.params(t)``
 and bare arrays in the unit system of the potential. They work on one point at

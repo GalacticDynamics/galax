@@ -50,6 +50,7 @@ CUSPY = [
 
 ORIGIN = jnp.zeros(3)
 MP_DPS = 50  # read by the autouse fixture in conftest.py
+EPS = float(np.finfo(np.float64).eps)
 
 
 def test_safe_sqrt_value_is_exact() -> None:
@@ -190,10 +191,6 @@ def _mp_potentials() -> dict[str, tuple[gp.AbstractPotential, Callable[..., Any]
 MP_POTENTIALS = _mp_potentials()
 
 
-def _mp_r(x: np.ndarray) -> mp.mpf:
-    return mp.sqrt(mp.fsum(mp.mpf(c) ** 2 for c in x))
-
-
 @pytest.mark.parametrize("name", MP_POTENTIALS)
 @pytest.mark.parametrize(("dtype", "rtol"), [(jnp.float64, 1e-13), (jnp.float32, 2e-5)])
 def test_analytic_core_derivatives_at_origin(
@@ -244,8 +241,8 @@ R_MAX = {
 }
 """Radii to test up to, in kpc: just inside the series switch of these
 cases. Beyond it they use the closed form of `potential`, unchanged here,
-which loses up to ~100 ulp to cancellation near r = r_c and for nearly equal
-radii."""
+which loses a few hundred ulp to cancellation near r = r_c and for nearly
+equal radii."""
 
 
 @pytest.mark.parametrize("name", MP_POTENTIALS)
@@ -259,10 +256,9 @@ def test_analytic_core_values_to_a_few_ulp(name: str) -> None:
     scales = np.concatenate([10.0 ** np.arange(-8, 9), np.linspace(0.05, 3, 60)])
     scales = scales[5.0 * scales <= R_MAX.get(name, np.inf)]
     xyz = 5.0 * scales[:, None] * np.asarray([0.48, -0.6, 0.64])
-    want = np.asarray([float(phi(_mp_r(x))) for x in xyz])
+    want = np.asarray([float(phi(mp.norm(x))) for x in xyz])
     got = np.asarray(pot.potential(jnp.asarray(xyz), 0.0))
-    eps = float(np.finfo(np.float64).eps)
-    np.testing.assert_array_less(np.abs(got - want), 4 * eps * np.abs(want))
+    np.testing.assert_array_less(np.abs(got - want), 4 * EPS * np.abs(want))
 
 
 @pytest.mark.parametrize("name", MP_POTENTIALS)
@@ -275,8 +271,7 @@ def test_analytic_core_gradient_to_a_few_ulp(name: str) -> None:
     pot, phi = MP_POTENTIALS[name]
     rhat = np.asarray([0.48, -0.6, 0.64])
     xyz = np.geomspace(1e-6, R_MAX.get(name, 15.0), 60)[:, None] * rhat
-    want = np.asarray([float(mp.diff(phi, _mp_r(x))) for x in xyz])
+    want = np.asarray([float(mp.diff(phi, mp.norm(x))) for x in xyz])
     grad = jax.vmap(jax.grad(lambda x: pot.potential(x, 0.0)))
     got = np.asarray(grad(jnp.asarray(xyz))) @ rhat
-    eps = float(np.finfo(np.float64).eps)
-    np.testing.assert_array_less(np.abs(got - want), 8 * eps * np.abs(want))
+    np.testing.assert_array_less(np.abs(got - want), 8 * EPS * np.abs(want))

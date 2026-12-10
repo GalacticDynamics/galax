@@ -495,9 +495,14 @@ def test_float32_si_zhao_class_gradient():
     ],
     ids=lambda p: type(p).__name__,
 )
-def test_float32_si_series_class_gradient(pot):
-    """The class path's small-r series stays finite in float32 SI."""
-    xyz = jnp.array([3.0857e18, 0.0, 0.0])  # 0.1 kpc
+@pytest.mark.parametrize("x", [1.0, 3.0857e18], ids=["1m", "0.1kpc"])
+def test_float32_si_series_class_gradient(pot, x):
+    """The class path's small-r series is accurate in float32 SI.
+
+    At 1 m the gradient through ``r`` underflows to 0; a series in the
+    unscaled ``r**2`` would lose it everywhere.
+    """
+    xyz = jnp.array([x, 0.0, 0.0])
     got = as_float32(pot)._gradient(xyz.astype(jnp.float32), jnp.float32(0.0))
     want = pot._gradient(xyz, 0.0)
     assert got.dtype == jnp.float32

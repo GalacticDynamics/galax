@@ -300,7 +300,7 @@ def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 
     with $A$ as in `potential`. No term cancels: summed apart, the two series
     cancel by a factor 3 at $r^2$, and their difference
-    $(r/r_h)^{2n} - (r/r_c)^{2n} = (q^n - 1) w^n$ by $1 / |1 - q|$.
+    $(r/r_h)^{2n} - (r/r_c)^{2n} = (q^n - 1) w^n$ by $\max(1, q) / |1 - q|$.
     The switch is where the larger of $w$ and $q w$ reaches 0.1; there 25 terms
     keep the 8th derivative within 3e-14 relative. Beyond, `potential`.
     """

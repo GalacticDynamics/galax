@@ -64,13 +64,14 @@ print(buffer.getvalue())
   [time-dependent parameters](how-to/time-dependent-parameters.md).
 - If you want to know why `galax` works the way it does, read the
   [explanation](explanation/index.md) pages.
-- If you are looking up a function or a term, it is in the
-  [reference](reference/index.md).
+- If you are looking up a term, or the contracts and tables `galax` follows,
+  they are in the [reference](reference/index.md). Its API pages are being added
+  package by package.
 
 `galax` is planned as the successor to
-[gala](https://gala.adrian.pw/en/latest/). If you have used gala,
-[Your first orbit](tutorials/first-orbit.md) follows gala's Getting started, and
-the [tutorials](tutorials/index.md) page lists the gala lessons still to come.
+[gala](https://gala.adrian.pw/en/latest/). If you have used gala, the
+[tutorials](tutorials/index.md) page lists which gala lessons are here and which
+are still to come.
 
 ## Contributing
 

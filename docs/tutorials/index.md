@@ -34,7 +34,7 @@ one at a time. These are still to come:
   `galax.streams` lands.
 - The circular restricted three-body problem, once `galax` can integrate orbits
   in a rotating frame.
-- A potential from a density, with spherical splines and with SCF, once
-  densities and solvers land.
+- A potential from a density, with spherical splines and with SCF, once `galax`
+  has spherical-spline potentials and SCF coefficients from a density function.
 - Diffusion of orbits and the phase spiral, once `galax` has stochastic
   integration.

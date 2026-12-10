@@ -225,3 +225,82 @@ def test_quantity_api() -> None:
     phi = pot.potential(u.Q([1.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Myr"))
     assert u.dimension_of(phi) == u.dimension("specific energy")
     assert math.isfinite(float(u.ustrip("kpc2/Myr2", phi)))
+
+
+# ---------------------------------------------------------------------------
+# to_multipole
+
+
+@pytest.mark.parametrize("l_max", [2, 4])
+@pytest.mark.parametrize("l_min", [0, 1, 2])
+def test_to_multipole_matches_lazy_in_vacuum(l_max: int, l_min: int) -> None:
+    """Where the region is empty the coefficients reproduce the lazy operator."""
+    src = _kepler_at([0.0, 0.0, D])
+    pot = _expansion(src, [1.0, -2.0, 0.5], l_max=l_max, l_min=l_min)
+    mp = pot.to_multipole(T0)
+    xs = jnp.asarray(np.random.default_rng(0).uniform(-3, 3, size=(20, 3)))
+    assert jnp.allclose(mp._potential(xs, T0), pot._potential(xs, T0), rtol=1e-12)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="MultipoleInnerPotential is wrong at its origin on main; fixed by PR 0",
+)
+@pytest.mark.parametrize(
+    ("source", "center"),
+    [(_kepler_at([0.0, 0.0, D]), [0.0, 0.0, 0.0]), (_nfw(), [20.0, 0.0, 0.0])],
+    ids=["kepler", "nfw"],
+)
+def test_to_multipole_hessian_is_tidal_tensor(source, center) -> None:
+    """At degree 2 the projection keeps the traceless tidal tensor."""
+    pot = _expansion(source, center, l_max=2, l_min=2)
+    mp = pot.to_multipole(T0)
+    c = jnp.asarray(center)
+    got = jax.hessian(mp._potential)(c, T0)
+    want = gp.tidal_tensor(source, c, T0)
+    assert jnp.allclose(got, want, rtol=1e-10, atol=1e-20)
+
+
+def test_to_multipole_point_mass_coefficients() -> None:
+    """A mass on the z-axis gives only m = 0 terms.
+
+    They are S_l0 = -M sqrt(4 pi / (2l + 1)) / D^(l + 1).
+    """
+    pot = _expansion(_kepler_at([0.0, 0.0, D]), [0, 0, 0], l_max=4, l_min=0)
+    inner = pot.to_multipole(T0).base_potential
+    S = inner.Slm(T0).ustrip("")
+    T = inner.Tlm(T0).ustrip("")
+    for l in range(5):
+        want = -M * math.sqrt(4 * math.pi / (2 * l + 1)) / D ** (l + 1)
+        assert float(S[l, 0]) == pytest.approx(want, rel=1e-12)
+    assert jnp.allclose(S[:, 1:], 0.0, atol=1e-12 * abs(float(S[0, 0])))
+    assert jnp.allclose(T, 0.0, atol=1e-12 * abs(float(S[0, 0])))
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="multipole tables index [l, m] on a (B, L, L) batch on main; fixed by PR 0",
+)
+def test_to_multipole_tabulated() -> None:
+    """Coefficients tabulated in time interpolate to the direct ones."""
+    src = _kepler_at([0.0, 0.0, D])
+    ts = u.Q(jnp.linspace(0.0, 1000.0, 64), "Myr")
+    path = u.Q(
+        jnp.stack([0.01 * ts.ustrip("Myr"), jnp.zeros(64), jnp.zeros(64)], -1), "kpc"
+    )
+    center = gp.params.TimeDependentTranslationParameter.from_(
+        ts, path, units=u.unitsystem(UNITS)
+    )
+    pot = gp.ops.TidalExpansion(src, center=center, l_max=2, l_min=2)
+    table = pot.to_multipole(ts)
+    x = jnp.asarray([1.0, 2.0, -0.5])
+    for t in (123.4, 500.0, 987.6):
+        direct = pot.to_multipole(jnp.asarray(t))._potential(x, t)
+        assert float(table._potential(x, t)) == pytest.approx(float(direct), rel=1e-6)
+
+    # a batch of times
+    t_eval = jnp.asarray([123.4, 500.0, 987.6])
+    xs = jnp.broadcast_to(x, (3, 3))
+    batched = table._potential(xs, t_eval)
+    loop = jnp.stack([table._potential(x, t) for t in t_eval])
+    assert jnp.allclose(batched, loop, rtol=1e-12)

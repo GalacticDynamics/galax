@@ -11,6 +11,7 @@ from jaxtyping import Array
 from typing import cast, final
 
 import equinox as eqx
+import interpax
 import jax
 
 import quaxed.numpy as jnp
@@ -20,8 +21,13 @@ from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base import AbstractPotential
+from galax.potential._src.builtin.multipoleinner import MultipoleInnerPotential
+from galax.potential._src.harmonic.project import angular_grid
+from galax.potential._src.harmonic.ylm import iter_Ylm
 from galax.potential._src.params.base import AbstractParameter
+from galax.potential._src.params.core import CustomParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.xfm import TranslatedPotential
 
 
 def taylor_terms(
@@ -50,6 +56,49 @@ def taylor_terms(
         return h
 
     return chain(l_max)(c)
+
+
+def inner_coefficients(
+    f: Callable[[Array], Array], c: Array, l_max: int, l_min: int, G: Array, /
+) -> tuple[Array, Array]:
+    r"""Return the inner multipole coefficients of ``f`` about ``c``.
+
+    They are for ``m_tot = r_s = 1``:
+
+    .. math::
+
+        S_{lm}, T_{lm} = \frac{\epsilon_m}{l!\,G}
+            \int D^l_{\hat u} f(c)\, \{\Re, \Im\} Y_l^m(\hat u)\, d\Omega,
+        \qquad \epsilon_0 = 1,\ \epsilon_{m>0} = 2,
+
+    zero for ``l < l_min``. :math:`D^l_{\hat u} f(c)` is a degree-:math:`l`
+    polynomial in :math:`\hat u`, so the ``(l_max + 1, 2 l_max + 1)`` grid is
+    exact. It keeps only the harmonic part of each degree: where ``f`` has
+    sources near ``c``, the rest is dropped.
+    """
+    uvec, w = angular_grid(l_max + 1, 2 * l_max + 1)
+    uvec, w = uvec.reshape(-1, 3), w.reshape(-1)
+    derivs = taylor_terms(f, c, uvec, l_max)
+    S = jnp.zeros((l_max + 1, l_max + 1), dtype=derivs[0].dtype)
+    T = jnp.zeros_like(S)
+    for l, m, cY, sY in iter_Ylm(l_max, uvec):
+        if l < l_min:
+            continue
+        k = (1.0 if m == 0 else 2.0) / (math.factorial(l) * G)
+        S = S.at[l, m].set(k * jnp.sum(w * derivs[l] * cY))
+        T = T.at[l, m].set(k * jnp.sum(w * derivs[l] * sY))
+    return S, T
+
+
+def _interp_table(
+    t: Array, ts: Array, table: Array, /, *, time_unit: u.AbstractUnit, **_: object
+) -> u.Quantity:
+    """Cubic interpolation of a coefficient table in time; constant outside it."""
+    tq = u.ustrip(AllowValue, time_unit, t)
+    # Clamped to the table's range, so it is held constant outside it.
+    tq_in = jnp.clip(jnp.ravel(tq), ts[0], ts[-1])
+    out = interpax.interp1d(tq_in, ts, table, method="cubic2")
+    return u.Q(out.reshape(*jnp.shape(tq), *table.shape[1:]), "")
 
 
 @final
@@ -165,3 +214,51 @@ class TidalExpansion(AbstractPotential):
         return sum(  # type: ignore[return-value]
             terms[k] / math.factorial(k) for k in range(self.l_min, self.l_max + 1)
         )
+
+    def to_multipole(self, t: gt.BBtQorVSz0, /) -> TranslatedPotential:
+        r"""Project onto the inner multipole coefficients, at a time or tabulated.
+
+        Returns ``TranslatedPotential(MultipoleInnerPotential(...),
+        translation=center)``, with ``m_tot`` and ``r_s`` equal to 1 in the unit
+        system. For a scalar ``t`` the coefficients are constants at :math:`c(t)`.
+        For a 1D array of times they are computed at each time and interpolated
+        between them with a cubic, held constant outside.
+
+        It is exact only where the source has no mass near the centre. Where it
+        has, each degree keeps only its harmonic part: at :math:`l = 2` the
+        traceless tidal tensor, `galax.potential.tidal_tensor`, without the
+        :math:`4\pi G\rho(c)` trace. Add that mass back as its own potential,
+        or use the operator itself, which keeps it.
+        """
+        tu = self.units["time"]
+        t = u.ustrip(AllowValue, tu, t)
+
+        def coeffs(ti: Array) -> tuple[Array, Array]:
+            p = self.params(ti)
+            return inner_coefficients(
+                lambda y: self.source._potential(y, ti),  # noqa: SLF001
+                p["center"],
+                self.l_max,
+                self.l_min,
+                p["G"],
+            )
+
+        Slm: Array | CustomParameter
+        Tlm: Array | CustomParameter
+        if jnp.ndim(t) == 0:
+            Slm, Tlm = coeffs(t)
+        else:
+            S, T = jax.vmap(coeffs)(t)
+            interp = ft.partial(_interp_table, time_unit=tu)
+            Slm = CustomParameter(func=interp, args=(t, S))
+            Tlm = CustomParameter(func=interp, args=(t, T))
+        inner = MultipoleInnerPotential(
+            m_tot=u.Q(1.0, self.units["mass"]),
+            r_s=u.Q(1.0, self.units["length"]),
+            l_max=self.l_max,
+            Slm=Slm,
+            Tlm=Tlm,
+            units=self.units,
+            constants=self.constants,
+        )
+        return TranslatedPotential(inner, translation=self.center)

@@ -43,8 +43,10 @@ Q(1.e+12, 'solMass')
 ## A function of time
 
 For a parameter you can write in closed form, use
-`galax.potential.params.Custom`. The function takes the time first, and any data
-it needs after that:
+`galax.potential.params.Custom`. The straight line used here is also built in,
+as `galax.potential.params.Linear` (below); it serves as an example of a rule
+you write yourself. The function takes the time first, and any data it needs
+after that:
 
 ```pycon
 >>> def growing(t, m0, rate):

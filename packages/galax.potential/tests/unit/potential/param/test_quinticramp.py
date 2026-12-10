@@ -1,4 +1,4 @@
-"""Tests for `galax.potential.params.SmoothSwitch`."""
+"""Tests for `galax.potential.params.QuinticRamp`."""
 
 import jax
 import pytest
@@ -8,7 +8,7 @@ import unxt as u
 
 import galax.potential.params as gpp
 
-S = gpp.SmoothSwitch(t_start=u.Q(1, "Gyr"), t_end=u.Q(3, "Gyr"))
+S = gpp.QuinticRamp(t_start=u.Q(1, "Gyr"), t_end=u.Q(3, "Gyr"))
 
 
 def f(t_gyr: float) -> float:
@@ -45,7 +45,7 @@ def test_batch_and_jit() -> None:
 @pytest.mark.parametrize(("t_start", "t_end"), [(3.0, 1.0), (1.0, 1.0)])
 def test_end_not_after_start_is_an_error(t_start: float, t_end: float) -> None:
     with pytest.raises(Exception, match="needs t_end > t_start"):
-        gpp.SmoothSwitch(t_start=u.Q(t_start, "Gyr"), t_end=u.Q(t_end, "Gyr"))
+        gpp.QuinticRamp(t_start=u.Q(t_start, "Gyr"), t_end=u.Q(t_end, "Gyr"))
 
 
 @pytest.mark.parametrize(("t_start", "t_end"), [(3.0, 1.0), (1.0, 1.0)])
@@ -53,7 +53,7 @@ def test_end_not_after_start_is_an_error_under_jit(
     t_start: float, t_end: float
 ) -> None:
     def mk(start: float, end: float) -> float:
-        s = gpp.SmoothSwitch(t_start=u.Q(start, "Gyr"), t_end=u.Q(end, "Gyr"))
+        s = gpp.QuinticRamp(t_start=u.Q(start, "Gyr"), t_end=u.Q(end, "Gyr"))
         return s(u.Q(2.0, "Gyr"), ustrip=u.unit(""))
 
     with pytest.raises(Exception, match="needs t_end > t_start"):

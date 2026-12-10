@@ -9,7 +9,7 @@ __all__ = [
     "Constant",
     "Linear",
     "Integrated",
-    "SmoothSwitch",
+    "QuinticRamp",
     "Custom",
     "TimeDependentTranslationParameter",
     # Attributes
@@ -36,7 +36,7 @@ from ._src.params import (
     ParameterCallable,
     ParameterField,
     ParamObjsAttribute,
-    SmoothSwitch,
+    QuinticRamp,
 )
 from ._src.xfm.translate import TimeDependentTranslationParameter
 

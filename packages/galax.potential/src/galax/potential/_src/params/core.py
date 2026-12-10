@@ -3,7 +3,7 @@
 __all__ = [
     "Linear",
     "Integrated",
-    "SmoothSwitch",
+    "QuinticRamp",
     "Custom",
 ]
 
@@ -207,11 +207,11 @@ class Integrated(AbstractParameter):
 
 
 #####################################################################
-# Smooth switch
+# Quintic ramp
 
 
 @final
-class SmoothSwitch(AbstractParameter):
+class QuinticRamp(AbstractParameter):
     r"""A dimensionless ramp from 0 to 1, smooth at both ends.
 
     With :math:`\xi = \mathrm{clip}(2 (t - t_{start}) / (t_{end} - t_{start})
@@ -240,7 +240,7 @@ class SmoothSwitch(AbstractParameter):
     >>> import galax.potential as gp
     >>> import unxt as u
 
-    >>> s = gp.params.SmoothSwitch(t_start=u.Q(1, "Gyr"), t_end=u.Q(3, "Gyr"))
+    >>> s = gp.params.QuinticRamp(t_start=u.Q(1, "Gyr"), t_end=u.Q(3, "Gyr"))
     >>> s(u.Q(0, "Gyr"))
     Q(0., '')
     >>> s(u.Q(2, "Gyr"))
@@ -263,7 +263,7 @@ class SmoothSwitch(AbstractParameter):
         return eqx.error_if(
             dt,
             ~(u.ustrip(AllowValue, dt.unit, dt) > 0),
-            "SmoothSwitch needs t_end > t_start.",
+            "QuinticRamp needs t_end > t_start.",
         )
 
     def __check_init__(self) -> None:

@@ -100,8 +100,8 @@ type: arrays, :class:`~unxt.Quantity`, ``None``, Python scalars, and nested
 tuples or dicts of those. A string, a function, or a unit object belongs in a
 closure over ``func`` instead -- which is what the static field is still for.
 
-Linear in time, integrated rates, and switches
-==============================================
+Linear in time, integrated rates, and ramps
+===========================================
 
 Three classes cover time dependence of a known shape.
 
@@ -148,13 +148,13 @@ Myr:
 Only ``Constant`` and ``Linear`` rates are accepted; for any other rate, write
 the quantity itself as a :class:`~galax.potential.params.Custom`.
 
-:class:`~galax.potential.params.SmoothSwitch` is a dimensionless ramp from 0 to
+:class:`~galax.potential.params.QuinticRamp` is a dimensionless ramp from 0 to
 1 between two times, with a vanishing first and second derivative at both ends
 (Dehnen 2000). Multiplying a mass by it switches the mass on smoothly:
 
-    >>> switch = gp.params.SmoothSwitch(t_start=u.Q(1.0, "Gyr"), t_end=u.Q(3.0, "Gyr"))
+    >>> ramp = gp.params.QuinticRamp(t_start=u.Q(1.0, "Gyr"), t_end=u.Q(3.0, "Gyr"))
     >>> m_of_t = gp.params.Custom(
-    ...     func=lambda t, m, s: m * s(t), args=(u.Q(1e12, "Msun"), switch))
+    ...     func=lambda t, m, s: m * s(t), args=(u.Q(1e12, "Msun"), ramp))
     >>> [float(u.ustrip("Msun", m_of_t(u.Q(t, "Gyr")))) / 1e12 for t in (0.0, 2.0, 4.0)]
     [0.0, 0.5, 1.0]
 

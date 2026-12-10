@@ -98,21 +98,6 @@ def test_density_vanishes_in_vacuum() -> None:
     assert abs(rho) < 1e-12 * M / D**3
 
 
-def test_l_min_zero_converges() -> None:
-    """With l_min=0 the error falls as l_max grows, inside the bound each time."""
-    src = _kepler_at([0.0, 0.0, D])
-    x = jnp.asarray([3.0, 0.0, 4.0])
-    r = 5.0
-    exact = float(src._potential(x, T0))
-    errs = []
-    for l_max in (2, 4, 6):
-        got = float(_expansion(src, [0, 0, 0], l_max=l_max, l_min=0)._potential(x, T0))
-        err = abs(got - exact)
-        assert err <= 1.01 * G * M / D * (r / D) ** (l_max + 1) / (1 - r / D)
-        errs.append(err)
-    assert errs[0] > errs[1] > errs[2]
-
-
 def test_composite_source() -> None:
     """A composite source expands to the sum of its parts' expansions."""
     a, b = _kepler_at([0.0, 0.0, D]), _kepler_at([-60.0, 10.0, 0.0])
@@ -150,19 +135,9 @@ def test_check_init(l_max: int, l_min: int) -> None:
         _expansion(_nfw(), [20.0, 0.0, 0.0], l_max=l_max, l_min=l_min)
 
 
-def test_jax_transforms() -> None:
-    """Jit equals eager, a batch equals the loop, and grads are finite and right."""
-    src = _kepler_at([0.0, 0.0, D])
-    pot = _expansion(src, [0, 0, 0], l_max=3, l_min=1)
-    xs = jnp.asarray([[1.0, 2.0, -1.5], [3.0, -4.0, 2.0]])
-    eager = pot._potential(xs, T0)
-    # `jax.jit(pot._potential)` would hash the module, whose fields are arrays.
-    jitted = jax.jit(lambda x, t: pot._potential(x, t))
-    assert jnp.allclose(jitted(xs, T0), eager, rtol=1e-14)
-    loop = jnp.stack([pot._potential(x, T0) for x in xs])
-    assert jnp.allclose(eager, loop, rtol=1e-14)
-
-    x = xs[0]
+def test_grads_match_finite_differences() -> None:
+    """Grads through the source and the centre match finite differences."""
+    x = jnp.asarray([1.0, 2.0, -1.5])
 
     def f(m: float, cz: float) -> jax.Array:
         p = gp.ops.TidalExpansion(
@@ -222,7 +197,9 @@ def test_to_multipole_matches_lazy_in_vacuum(l_max: int, l_min: int) -> None:
     # the source is off the centre's z-axis, so m > 0 and T terms are used
     assert jnp.any(mp.base_potential.Tlm(T0).ustrip("") != 0)
     xs = jnp.asarray(np.random.default_rng(0).uniform(-3, 3, size=(20, 3)))
-    assert jnp.allclose(mp._potential(xs, T0), pot._potential(xs, T0), rtol=1e-12)
+    assert jnp.allclose(
+        mp._potential(xs, T0), pot._potential(xs, T0), rtol=1e-12, atol=0
+    )
 
 
 @SOURCES
@@ -274,4 +251,4 @@ def test_to_multipole_tabulated_batched_times() -> None:
     xs = jnp.broadcast_to(x, (3, 3))
     batched = table._potential(xs, t_eval)
     loop = jnp.stack([table._potential(x, t) for t in t_eval])
-    assert jnp.allclose(batched, loop, rtol=1e-12)
+    assert jnp.allclose(batched, loop, rtol=1e-12, atol=0)

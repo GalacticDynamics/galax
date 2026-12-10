@@ -98,8 +98,19 @@ the list, and add the page to `nav` in `zensical.toml`.
   ``[`NFWPotential`][galax.potential.NFWPotential]``. A link that does not
   resolve fails the strict build. Until a package has API pages, write its
   objects as code, `` `galax.potential.NFWPotential` ``.
-- Write plain sentences. Where a fact is not known, write `TODO(verify)` rather
-  than guess.
+- Write for the newest reader first: someone who knows some Python and physics
+  but is new to galactic dynamics or to `galax`. Then make sure the page still
+  works for someone who knows the field.
+- Write plain sentences. Keep them short, with one idea each, and put a
+  condition before the instruction it applies to ("If the orbit is unbound,
+  ..."). Where a fact is not known, write `TODO(verify)` rather than guess.
+- Use one word for each meaning, the one in the
+  [glossary](../reference/glossary.md), and one symbol for each quantity.
+- Quote only numbers you measured, such as a runtime or an error, and say how
+  you measured them. A number that comes from code on the page should come from
+  running that code.
+- A page adapted from gala's documentation ends with a line that names and links
+  the gala page it came from.
 - When you move or rename a page, search the repository for its old path and
   update the links.
 

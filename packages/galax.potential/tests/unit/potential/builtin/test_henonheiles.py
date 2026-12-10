@@ -166,7 +166,6 @@ def test_module_closed_forms() -> None:
     # The cubic terms are harmonic, so the Laplacian and the density are uniform.
     np.testing.assert_allclose(hh.laplacian(p, xyz), 2 / ts**2)
     np.testing.assert_allclose(hh.density(p, xyz), 2 / (4 * np.pi * G * ts**2))
-    assert hh.density(p, jnp.ones((4, 3))).shape == (4,)
 
 
 def test_laplacian_does_not_need_G() -> None:

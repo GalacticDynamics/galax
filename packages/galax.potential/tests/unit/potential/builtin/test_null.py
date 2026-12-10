@@ -109,3 +109,13 @@ def test_module_zeros(dtype: Any) -> None:
     assert hess.dtype == dtype
     assert not grad.any()
     assert not hess.any()
+
+
+def test_laplacian_float32_input() -> None:
+    """The class Laplacian of a float32 position is float32, also with x64 on."""
+    pot = gp.NullPotential(units="galactic")
+    x32 = u.Q(jnp.asarray([[1.0, 2.0, 3.0]], dtype=jnp.float32), "kpc")
+    t32 = u.Q(jnp.float32(0), "Myr")
+
+    assert gp.laplacian(pot, x32, t32).dtype == jnp.float32
+    assert gp.laplacian(pot, x32.value, t32.value).dtype == jnp.float32

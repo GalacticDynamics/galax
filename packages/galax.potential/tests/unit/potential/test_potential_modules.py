@@ -332,7 +332,7 @@ def test_d2potential_dr2_poisson_identity(pot):
     d1, d2 = module.dpotential_dr, module.d2potential_dr2
     for r in map(jnp.asarray, RADII):
         poisson = 4 * jnp.pi * p["G"] * module.density(p, r) - 2 * d1(p, r) / r
-        # Measured error <= 2.5e-14 on all 13 spherical modules; 1e-9 leaves
+        # Measured error <= 2.5e-14 on every spherical module; 1e-9 leaves
         # a margin of 4e4.
         np.testing.assert_allclose(d2(p, r), poisson, rtol=1e-9, err_msg=f"r={r}")
         # Central difference: truncation and roundoff, <= 1.2e-9 measured.

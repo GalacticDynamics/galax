@@ -8,7 +8,6 @@ from typing import Any, Generic, TypeVar
 import equinox as eqx
 import jax
 import pytest
-from astropy.units import UnitConversionError
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -230,9 +229,13 @@ def test_linear_angle_needs_an_angular_rate() -> None:
 
 
 def test_linear_frequency_slope_on_angle_is_refused() -> None:
-    lp = gpp.Linear(slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25, "deg"))
-    with pytest.raises(UnitConversionError, match="angle"):
-        lp(u.Q(100, "Myr"))
+    with pytest.raises(ValueError, match="angular rate"):
+        gpp.Linear(slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25, "deg"))
+
+
+def test_linear_slope_with_wrong_dimension_is_refused() -> None:
+    with pytest.raises(ValueError, match="dimension of the value"):
+        gpp.Linear(slope=u.Q(1.0, "kpc"), point_value=u.Q(1e9, "Msun"))
 
 
 def test_linear_frequency_slope_on_non_angle_stays_dimensionless() -> None:

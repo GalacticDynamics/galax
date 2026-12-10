@@ -5,7 +5,6 @@ from fractions import Fraction
 
 import jax
 import pytest
-from astropy.units import UnitConversionError
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -46,9 +45,20 @@ def test_angle_needs_an_angular_rate() -> None:
 
 
 def test_frequency_rate_on_angle_value_is_refused() -> None:
-    p = gpp.Integrated(rate=u.Q(52.2, "km/(s kpc)"), value=u.Q(25, "deg"))
-    with pytest.raises(UnitConversionError, match="angle"):
-        p(u.Q(100, "Myr"))
+    with pytest.raises(ValueError, match="angular rate"):
+        gpp.Integrated(rate=u.Q(52.2, "km/(s kpc)"), value=u.Q(25, "deg"))
+
+
+def test_linear_rate_with_wrong_dimension_is_refused() -> None:
+    rate = gpp.Linear(slope=u.Q(1.0, "kpc/Myr2"), point_value=u.Q(1.0, "kpc/Myr"))
+    with pytest.raises(ValueError, match="dimension of the value"):
+        gpp.Integrated(rate=rate, value=u.Q(0.0, "deg"))
+
+
+@pytest.mark.parametrize("rate", [10.0, "10 deg/Myr", None])
+def test_rate_without_units_is_refused(rate) -> None:
+    with pytest.raises(TypeError, match="rate with units"):
+        gpp.Integrated(rate=rate, value=u.Q(0.0, "deg"))
 
 
 def test_linear_rate_batch_and_jit_with_mixed_time_units() -> None:

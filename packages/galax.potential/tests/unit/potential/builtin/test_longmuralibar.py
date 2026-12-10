@@ -152,6 +152,32 @@ def test_class_uses_b_and_c() -> None:
     np.testing.assert_allclose(got, float(ref), rtol=1e-6)
 
 
+@pytest.mark.parametrize(
+    "alpha",
+    [
+        gp.params.Linear(slope=u.Q(0.05, "rad/Myr"), point_value=u.Q(0.3, "rad")),
+        gp.params.Integrated(rate=u.Q(0.05, "rad/Myr"), value=u.Q(0.3, "rad")),
+    ],
+    ids=["linear", "integrated"],
+)
+def test_alpha_rotating_bar(alpha) -> None:
+    """A bar whose angle grows with time equals a static bar at that angle."""
+    kw = {
+        "m_tot": u.Q(M_BAR, "Msun"),
+        "a": u.Q(A_BAR, "kpc"),
+        "b": u.Q(B_BAR, "kpc"),
+        "c": u.Q(C_BAR, "kpc"),
+        "units": "galactic",
+    }
+    xyz = u.Q(list(LM_POINTS[1]), "kpc")
+    t = u.Q(10.0, "Myr")  # the bar has turned by 0.5 rad
+    rotating = gp.LongMuraliBarPotential(alpha=alpha, **kw)
+    static = gp.LongMuraliBarPotential(alpha=u.Q(0.8, "rad"), **kw)
+    got = rotating.potential(xyz, t=t).ustrip("kpc2 / Myr2")
+    ref = static.potential(xyz, t=t).ustrip("kpc2 / Myr2")
+    np.testing.assert_allclose(got, ref, rtol=1e-6)
+
+
 class AlphaParameterMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 

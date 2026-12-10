@@ -216,9 +216,11 @@ def test_integrate_to_solves_each_particle_on_its_own(with_progenitor: bool) -> 
     w0 = jnp.array(
         [[30.0, 10.0, 20.0, 0.01, -0.15, -0.02], [2.0, 0.0, 0.5, 0.0, 0.3, 0.05]]
     )
-    # 50 pc from the leading particle, so its pull changes that orbit.
+    # 200 pc from the leading particle: its pull changes that orbit by ~1e-2,
+    # and the orbit stays far enough out that round-off grows only to ~1e-12.
+    # Closer in, a 1-ulp change of w0 moves the result by > 1e-8.
     prog_w0 = (
-        jnp.array([30.05, 10.0, 20.0, 0.01, -0.15, -0.02]) if with_progenitor else None
+        jnp.array([30.2, 10.0, 20.0, 0.01, -0.15, -0.02]) if with_progenitor else None
     )
     t0, t1 = u.Q(0.0, "Myr"), u.Q(300.0, "Myr")
     got = gen._integrate_to(w0, t0, t1, prog_w0)
@@ -234,7 +236,7 @@ def test_integrate_to_solves_each_particle_on_its_own(with_progenitor: bool) -> 
             field, (y0[..., 0:3], y0[..., 3:6]), t0, t1, saveat=jnp.asarray([t1])
         )
         want = jnp.concat([a.reshape(-1, 3)[0] for a in soln.ys])
-        # Here ~1e-12 of the scale; one solve of both particles is off by > 7e-9.
+        # Here < 1e-11 of the scale; one solve of both particles is off by > 7e-9.
         assert jnp.max(jnp.abs(got[i] - want)) < 1e-10 * jnp.max(jnp.abs(want))
 
 

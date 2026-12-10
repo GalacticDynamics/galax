@@ -47,7 +47,7 @@ class AbstractParameter(eqx.Module):
     """Abstract base class for Parameters on a Potential.
 
     Parameters are time-dependent quantities that are used to define a
-    Potential. They can be constant (see `ConstantParameter`), or they can be
+    Potential. They can be constant (see `Constant`), or they can be
     functions of time.
 
     """

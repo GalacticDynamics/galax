@@ -40,7 +40,7 @@ from galax.potential._src.harmonic import (
 from galax.potential._src.harmonic.asympt import _ln_huge
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.base import AbstractParameter
-from galax.potential._src.params.constant import ConstantParameter
+from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
 
@@ -281,7 +281,7 @@ def _check_time_independent(pot: AbstractPotential, /) -> None:
     varying = sorted(
         name
         for name, param in pot.param_objs.items()
-        if not isinstance(param, ConstantParameter)
+        if not isinstance(param, Constant)
     )
     if varying:
         msg = (

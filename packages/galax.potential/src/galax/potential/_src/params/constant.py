@@ -1,7 +1,7 @@
 """Parameters on a Potential."""
 
 __all__ = [
-    "ConstantParameter",
+    "Constant",
 ]
 
 import functools as ft
@@ -26,7 +26,7 @@ t0 = u.Q(0, "Myr")
 
 
 @final
-class ConstantParameter(AbstractParameter, ArrayValue, quax_blocks.NumpyMathMixin):  # type: ignore[misc]
+class Constant(AbstractParameter, ArrayValue, quax_blocks.NumpyMathMixin):  # type: ignore[misc]
     """Time-independent potential parameter.
 
     Examples
@@ -34,9 +34,9 @@ class ConstantParameter(AbstractParameter, ArrayValue, quax_blocks.NumpyMathMixi
     >>> import unxt as u
     >>> import galax.potential as gp
 
-    >>> p = gp.params.ConstantParameter(value=u.Q(1., "Msun"))
+    >>> p = gp.params.Constant(value=u.Q(1., "Msun"))
     >>> p
-    ConstantParameter(Q(1., 'solMass'))
+    Constant(Q(1., 'solMass'))
 
     The parameter value is constant:
 
@@ -46,14 +46,14 @@ class ConstantParameter(AbstractParameter, ArrayValue, quax_blocks.NumpyMathMixi
     >>> p(u.Q(1, "Gyr")) - p(u.Q(2, "Gyr"))
     Q(0., 'solMass')
 
-    ConstantParameter supports arithmetic operations with other
-    ConstantParameter objects:
+    Constant supports arithmetic operations with other
+    Constant objects:
 
     >>> p + p
-    ConstantParameter(Q(2., 'solMass'))
+    Constant(Q(2., 'solMass'))
 
     >>> p - p
-    ConstantParameter(Q(0., 'solMass'))
+    Constant(Q(0., 'solMass'))
 
     Most arithmetic operations degrade it back to a `unxt.Quantity`:
 
@@ -95,7 +95,7 @@ class ConstantParameter(AbstractParameter, ArrayValue, quax_blocks.NumpyMathMixi
         >>> import galax.potential as gp
         >>> import unxt as u
 
-        >>> p = gp.params.ConstantParameter(value=u.Q(1., "Msun"))
+        >>> p = gp.params.Constant(value=u.Q(1., "Msun"))
         >>> p.aval()
         ShapedArray(float64[], weak_type=True)
 
@@ -110,15 +110,15 @@ class ConstantParameter(AbstractParameter, ArrayValue, quax_blocks.NumpyMathMixi
         >>> import galax.potential as gp
         >>> import unxt as u
 
-        >>> p = gp.params.ConstantParameter(value=u.Q(1., "Msun"))
+        >>> p = gp.params.Constant(value=u.Q(1., "Msun"))
         >>> try:
         ...     p.materialise()
         ... except NotImplementedError as e:
         ...     print(e)
-        Cannot materialise a ConstantParameter.
+        Cannot materialise a Constant.
 
         """
-        msg = "Cannot materialise a ConstantParameter."
+        msg = "Cannot materialise a Constant."
         raise NotImplementedError(msg)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
@@ -155,12 +155,12 @@ class ConstantParameter(AbstractParameter, ArrayValue, quax_blocks.NumpyMathMixi
 
         Examples
         --------
-        >>> from galax.potential.params import ConstantParameter
+        >>> from galax.potential.params import Constant
         >>> import unxt as u
 
-        >>> p = ConstantParameter(value=u.Q(1, "Msun"))
+        >>> p = Constant(value=u.Q(1, "Msun"))
         >>> p
-        ConstantParameter(Q(1, 'solMass'))
+        Constant(Q(1, 'solMass'))
 
         """
         return f"{self.__class__.__name__}({self.value!r})"
@@ -171,22 +171,20 @@ class ConstantParameter(AbstractParameter, ArrayValue, quax_blocks.NumpyMathMixi
 
 
 @register(jax.lax.add_p)
-def add_p_constantparams(
-    x: ConstantParameter, y: ConstantParameter, /
-) -> ConstantParameter:
-    return ConstantParameter(x.value + y.value)
+def add_p_constantparams(x: Constant, y: Constant, /) -> Constant:
+    return Constant(x.value + y.value)
 
 
 @register(jax.lax.add_p)
 def add_p_constantparam_scalar(
-    x: ConstantParameter, y: u.AbstractQuantity, /
+    x: Constant, y: u.AbstractQuantity, /
 ) -> u.AbstractQuantity:
     return x.value + y
 
 
 @register(jax.lax.add_p)
 def add_p_constantparam_scalar(
-    x: u.AbstractQuantity, y: ConstantParameter, /
+    x: u.AbstractQuantity, y: Constant, /
 ) -> u.AbstractQuantity:
     return x + y.value
 
@@ -196,22 +194,20 @@ def add_p_constantparam_scalar(
 
 
 @register(jax.lax.sub_p)
-def sub_p_constantparams(
-    x: ConstantParameter, y: ConstantParameter, /
-) -> ConstantParameter:
-    return ConstantParameter(x.value - y.value)
+def sub_p_constantparams(x: Constant, y: Constant, /) -> Constant:
+    return Constant(x.value - y.value)
 
 
 @register(jax.lax.sub_p)
 def sub_p_constantparam_scalar(
-    x: ConstantParameter, y: u.AbstractQuantity, /
+    x: Constant, y: u.AbstractQuantity, /
 ) -> u.AbstractQuantity:
     return x.value - y
 
 
 @register(jax.lax.sub_p)
 def sub_p_constantparam_scalar(
-    x: u.AbstractQuantity, y: ConstantParameter, /
+    x: u.AbstractQuantity, y: Constant, /
 ) -> u.AbstractQuantity:
     return x - y.value
 
@@ -222,14 +218,14 @@ def sub_p_constantparam_scalar(
 
 @register(jax.lax.mul_p)
 def mul_p_obj_constantparam(
-    x: ConstantParameter, y: u.AbstractQuantity | ArrayLike, /
+    x: Constant, y: u.AbstractQuantity | ArrayLike, /
 ) -> u.AbstractQuantity:
     return x.value * y
 
 
 @register(jax.lax.mul_p)
 def mul_p_constantparam_obj(
-    x: u.AbstractQuantity | ArrayLike, y: ConstantParameter, /
+    x: u.AbstractQuantity | ArrayLike, y: Constant, /
 ) -> u.AbstractQuantity:
     return x * y.value
 
@@ -240,13 +236,13 @@ def mul_p_constantparam_obj(
 
 @register(jax.lax.div_p)
 def div_p_constantparams(
-    x: ConstantParameter, y: u.AbstractQuantity | ArrayLike, /
+    x: Constant, y: u.AbstractQuantity | ArrayLike, /
 ) -> u.AbstractQuantity:
     return x.value / y
 
 
 @register(jax.lax.div_p)
 def div_p_constantparams(
-    x: u.AbstractQuantity | ArrayLike, y: ConstantParameter, /
+    x: u.AbstractQuantity | ArrayLike, y: Constant, /
 ) -> u.AbstractQuantity:
     return x / y.value

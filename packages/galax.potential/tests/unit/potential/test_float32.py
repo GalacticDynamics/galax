@@ -160,7 +160,7 @@ def test_float64_time_with_time_dependent_parameter() -> None:
         m=M,
         r_s=u.Q(15.0, "kpc"),
         alpha=1.0,
-        beta=gp.params.LinearParameter(
+        beta=gp.params.Linear(
             slope=u.Q(0.0, "1/Myr"),
             point_time=u.Q(0.0, "Myr"),
             point_value=u.Q(3.0, ""),
@@ -176,7 +176,7 @@ def test_float64_time_with_time_dependent_parameter() -> None:
 @pytest.mark.parametrize("name", ["q_z", "y_over_x"])
 def test_callable_parameter_returning_float64(name: str) -> None:
     """A callable parameter's float64 value is cast, as the scatter would warn."""
-    param = gp.params.CustomParameter(func=lambda t, **_: u.Q(_F64(1.5), ""))  # noqa: ARG005
+    param = gp.params.Custom(func=lambda t, **_: u.Q(_F64(1.5), ""))  # noqa: ARG005
     cls = {"q_z": gp.FlattenedInThePotential, "y_over_x": gp.TriaxialInThePotential}
     pot = cls[name](_hernquist(), **{name: param})
     xyz = u.Q(jnp.asarray([8.0, 1.0, 0.5], dtype=jnp.float32), "kpc")
@@ -185,7 +185,7 @@ def test_callable_parameter_returning_float64(name: str) -> None:
 
 def _callable(value: float, unit: str) -> object:
     """Make a callable parameter, invisible to the up-front promotion, in float64."""
-    return gp.params.CustomParameter(func=lambda t, **_: u.Q(_F64(value), unit))  # noqa: ARG005
+    return gp.params.Custom(func=lambda t, **_: u.Q(_F64(value), unit))  # noqa: ARG005
 
 
 CALLABLE = {

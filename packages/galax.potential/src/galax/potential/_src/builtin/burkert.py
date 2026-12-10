@@ -208,8 +208,8 @@ class BurkertPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         BurkertPotential(
             units=LTMAUnitSystem( length=Unit("kpc"), ...),
             constants=ImmutableMap({'G': ...}),
-            m=ConstantParameter(...),
-            r_s=ConstantParameter(...)
+            m=Constant(...),
+            r_s=Constant(...)
         )
 
         """

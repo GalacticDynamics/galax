@@ -28,7 +28,7 @@ classifiers = [
 # copied: `numpy>=2.0` is what JAX 0.8 and later require, and gives the Array
 # API names (`np.concat`, ...); `quax-blocks>=0.5` is the version `uv.lock`
 # resolves, and its `NumpyMathMixin` is a base class of the public
-# `ConstantParameter`. The root's omission is tracked separately.
+# `Constant`. The root's omission is tracked separately.
 dependencies = [
   "astropy>=7.0.0",
   "boundinstance>=0.1",

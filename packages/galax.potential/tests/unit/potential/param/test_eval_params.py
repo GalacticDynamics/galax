@@ -33,7 +33,7 @@ def _zhao() -> gp.ZhaoPotential:
 
 
 def _shrinking_kepler() -> gp.KeplerPotential:
-    m_tot = gp.params.LinearParameter(
+    m_tot = gp.params.Linear(
         slope=u.Q(-1e3, "Msun/yr"),
         point_time=u.Q(0, "Myr"),
         point_value=u.Q(1e12, "Msun"),

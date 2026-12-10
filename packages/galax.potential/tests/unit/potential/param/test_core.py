@@ -8,11 +8,14 @@ from typing import Any, Generic, TypeVar
 import equinox as eqx
 import jax
 import pytest
+from astropy.units import UnitConversionError
 
+import quaxed.numpy as jnp
 import unxt as u
 
+import galax.potential.params as gpp
 from galax.potential._src.params.base import ParameterCallable
-from galax.potential.params import AbstractParameter, ConstantParameter, CustomParameter
+from galax.potential.params import AbstractParameter, Constant, Custom
 
 T = TypeVar("T", bound=AbstractParameter)
 
@@ -56,12 +59,12 @@ class TestAbstractParameter(Generic[T]):
 ##############################################################################
 
 
-class TestConstantParameter(TestAbstractParameter[ConstantParameter]):
-    """Test the `galax.potential.ConstantParameter` class."""
+class TestConstant(TestAbstractParameter[Constant]):
+    """Test the `galax.potential.Constant` class."""
 
     @pytest.fixture(scope="class")
     def param_cls(self) -> type[T]:
-        return ConstantParameter
+        return Constant
 
     @pytest.fixture(scope="class")
     def field_value(self, field_unit) -> float:
@@ -76,12 +79,12 @@ class TestConstantParameter(TestAbstractParameter[ConstantParameter]):
     # ===============================================================
 
     def test_call(self, param: T, field_value: float) -> None:
-        """Test `galax.potential.ConstantParameter` call method."""
+        """Test `galax.potential.Constant` call method."""
         assert param(t=1.0) == field_value
         assert param(t=u.Q(1.0, "s")) == field_value
 
     def test_mul(self, param: T, field_value: float) -> None:
-        """Test `galax.potential.ConstantParameter` multiplication."""
+        """Test `galax.potential.Constant` multiplication."""
         expected = 2 * field_value
         assert param * 2 == expected
         assert 2 * param == expected
@@ -95,25 +98,23 @@ class TestParameterCallable:
 
     def test_issubclass(self) -> None:
         assert issubclass(AbstractParameter, ParameterCallable)
-        assert issubclass(ConstantParameter, ParameterCallable)
-        assert issubclass(CustomParameter, AbstractParameter)
+        assert issubclass(Constant, ParameterCallable)
+        assert issubclass(Custom, AbstractParameter)
 
     def test_issubclass_false(self) -> None:
         assert not issubclass(object, ParameterCallable)
 
     def test_isinstance(self) -> None:
-        assert isinstance(ConstantParameter(u.Q(1.0, "km")), ParameterCallable)
-        assert isinstance(
-            CustomParameter(lambda t: u.Q.from_(t, "km")), ParameterCallable
-        )
+        assert isinstance(Constant(u.Q(1.0, "km")), ParameterCallable)
+        assert isinstance(Custom(lambda t: u.Q.from_(t, "km")), ParameterCallable)
 
 
-class TestCustomParameter(TestAbstractParameter[CustomParameter]):
-    """Test the `galax.potential.CustomParameter` class."""
+class TestCustom(TestAbstractParameter[Custom]):
+    """Test the `galax.potential.Custom` class."""
 
     @pytest.fixture(scope="class")
     def param_cls(self) -> type[T]:
-        return CustomParameter
+        return Custom
 
     @pytest.fixture(scope="class")
     def field_func(self) -> ParameterCallable:
@@ -134,7 +135,7 @@ class TestCustomParameter(TestAbstractParameter[CustomParameter]):
     # ===============================================================
 
     def test_call(self, param: T) -> None:
-        """Test :class:`galax.potential.CustomParameter` call method."""
+        """Test :class:`galax.potential.Custom` call method."""
         assert param(t=u.Q(1.0, "Gyr")) == u.Q(1.0, "kpc")
 
         # TODO: sort out what this tests
@@ -144,7 +145,7 @@ class TestCustomParameter(TestAbstractParameter[CustomParameter]):
         # assert array_equal(param(t=t), t)
 
 
-class TestCustomParameterData:
+class TestCustomData:
     """`args` and `kwargs` carry data as leaves; a closure cannot."""
 
     @staticmethod
@@ -164,8 +165,8 @@ class TestCustomParameterData:
         def closed(t):
             return m0 * u.ustrip(u.unit("Gyr"), t)
 
-        closure = CustomParameter(func=closed)
-        carried = CustomParameter(func=self._scaled, args=(m0,))
+        closure = Custom(func=closed)
+        carried = Custom(func=self._scaled, args=(m0,))
 
         assert len(jax.tree_util.tree_leaves(eqx.filter(closure, eqx.is_array))) == 0
         assert len(jax.tree_util.tree_leaves(eqx.filter(carried, eqx.is_array))) == 1
@@ -175,13 +176,13 @@ class TestCustomParameterData:
     def test_a_carried_parameter_survives_serialisation(self) -> None:
         """REGRESSION: a closed-over table serialised to a zero-length file."""
         m0 = u.Q(1e9, "Msun")
-        p = CustomParameter(func=self._scaled, args=(m0,))
+        p = Custom(func=self._scaled, args=(m0,))
 
         with tempfile.TemporaryDirectory() as d:
             path = pathlib.Path(d) / "p.eqx"
             eqx.tree_serialise_leaves(path, p)
             assert path.stat().st_size > 0
-            blank = CustomParameter(func=self._scaled, args=(u.Q(0.0, "Msun"),))
+            blank = Custom(func=self._scaled, args=(u.Q(0.0, "Msun"),))
             back = eqx.tree_deserialise_leaves(path, blank)
 
         assert back(u.Q(2.0, "Gyr")) == p(u.Q(2.0, "Gyr"))
@@ -197,7 +198,7 @@ class TestCustomParameterData:
             return p(t)
 
         for _ in range(3):
-            ev(CustomParameter(func=self._scaled, args=(m0,)), u.Q(2.0, "Gyr"))
+            ev(Custom(func=self._scaled, args=(m0,)), u.Q(2.0, "Gyr"))
         assert traces[0] == 1
 
     def test_call_site_keywords_override_stored_ones(self) -> None:
@@ -206,8 +207,41 @@ class TestCustomParameterData:
         def ramp(t, *, m0, rate):
             return m0 + rate * u.ustrip(u.unit("Gyr"), t)
 
-        p = CustomParameter(
-            func=ramp, kwargs={"m0": u.Q(1e9, "Msun"), "rate": u.Q(1e9, "Msun")}
-        )
+        p = Custom(func=ramp, kwargs={"m0": u.Q(1e9, "Msun"), "rate": u.Q(1e9, "Msun")})
         assert p(u.Q(2.0, "Gyr")) == u.Q(3e9, "Msun")
         assert p(u.Q(2.0, "Gyr"), rate=u.Q(0.0, "Msun")) == u.Q(1e9, "Msun")
+
+
+##############################################################################
+# Linear
+
+
+def test_linear_point_time_defaults_to_zero() -> None:
+    lp = gpp.Linear(slope=u.Q(2, "kpc/Myr"), point_value=u.Q(1, "kpc"))
+    assert jnp.isclose(lp(u.Q(3, "Myr")).ustrip("kpc"), 7)
+
+
+def test_linear_angle_needs_an_angular_rate() -> None:
+    start = u.ustrip("rad", u.Q(25, "deg"))
+    lp = gpp.Linear(slope=u.Q(3.0, "deg/Myr"), point_value=u.Q(25, "deg"))
+    assert jnp.isclose(lp(u.Q(100, "Myr")).ustrip("deg"), 325.0)
+    lp = gpp.Linear(slope=u.Q(0.05, "rad/Myr"), point_value=u.Q(25, "deg"))
+    assert jnp.isclose(lp(u.Q(100, "Myr")).ustrip("rad"), start + 5.0)
+
+
+def test_linear_frequency_slope_on_angle_is_refused() -> None:
+    lp = gpp.Linear(slope=u.Q(52.2, "km/(s kpc)"), point_value=u.Q(25, "deg"))
+    with pytest.raises(UnitConversionError, match="angle"):
+        lp(u.Q(100, "Myr"))
+
+
+def test_linear_frequency_slope_on_non_angle_stays_dimensionless() -> None:
+    lp = gpp.Linear(slope=u.Q(1, "1/Myr"), point_value=u.Q(1, ""))
+    assert jnp.isclose(lp(u.Q(2, "Myr")).ustrip(""), 3)
+
+
+def test_linear_angle_batch_and_jit() -> None:
+    lp = gpp.Linear(slope=u.Q(0.05, "rad/Myr"), point_value=u.Q(25, "deg"))
+    ms = jnp.asarray([0.0, 50.0, 100.0])
+    out = jax.jit(lambda t: lp(t, ustrip=u.unit("rad")))(u.Q(ms, "Myr"))
+    assert jnp.allclose(out, u.ustrip("rad", u.Q(25, "deg")) + 0.05 * ms)

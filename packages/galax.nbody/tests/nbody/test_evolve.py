@@ -68,7 +68,7 @@ def test_kepler_dt2_convergence() -> None:
 
 def _growing_kepler():
     """Return a Kepler potential whose mass grows linearly in time."""
-    m = gp.params.LinearParameter(
+    m = gp.params.Linear(
         slope=u.Q(1e9, "Msun/Myr"),
         point_time=u.Q(0.0, "Myr"),
         point_value=u.Q(1e11, "Msun"),

@@ -1,4 +1,4 @@
-"""`ConstantParameter` returns what its hint says, with and without ``ustrip``."""
+"""`Constant` returns what its hint says, with and without ``ustrip``."""
 
 import subprocess
 import sys
@@ -19,7 +19,7 @@ def test_constant_parameter_call_under_runtime_type_checking() -> None:
         with install_import_hook("galax", "beartype.beartype"):
             import galax.potential as gp
         import unxt as u
-        p = gp.params.ConstantParameter(value=u.Q(1.0, "Msun"))
+        p = gp.params.Constant(value=u.Q(1.0, "Msun"))
         try:  # a bare float is not a time quantity, so only the hook rejects it
             p(1.0)
         except TypeError:

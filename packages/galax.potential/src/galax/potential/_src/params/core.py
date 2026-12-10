@@ -1,8 +1,10 @@
 """Parameters on a Potential."""
 
 __all__ = [
-    "LinearParameter",
-    "CustomParameter",
+    "Linear",
+    "Integrated",
+    "QuinticRamp",
+    "Custom",
 ]
 
 import functools as ft
@@ -13,17 +15,20 @@ from typing import Any, final
 import equinox as eqx
 import jax
 import jax.core
+import jax.numpy as jnp
 
 import unxt as u
+from dataclassish.converters import Unless
 from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from .base import AbstractParameter
+from .constant import Constant
 
 t0 = u.Q(0, "Myr")
 
 
-class LinearParameter(AbstractParameter):
+class Linear(AbstractParameter):
     """Linear time dependence Parameter.
 
     This is in point-slope form, where the parameter is given by
@@ -36,10 +41,17 @@ class LinearParameter(AbstractParameter):
     ----------
     slope : Quantity[float, (), "[parameter]/[time]"]
         The slope of the linear parameter.
-    point_time : Array[float, (), "time"]
-        The time at which the parameter is equal to the intercept.
     point_value : Quantity[float, (), "[parameter]"]
         The value of the parameter at the ``point_time``.
+    point_time : Array[float, (), "time"]
+        The time at which the parameter is equal to ``point_value``. Defaults to
+        0 Myr.
+
+    Notes
+    -----
+    When ``point_value`` is an angle, the ``slope`` must be an angular rate such
+    as ``deg/Myr`` or ``rad/Myr``. A frequency such as ``km/(s kpc)`` gives a
+    dimensionless increment, which cannot be added to an angle, so it raises.
 
     Examples
     --------
@@ -47,7 +59,7 @@ class LinearParameter(AbstractParameter):
     >>> import unxt as u
     >>> import quaxed.numpy as jnp
 
-    >>> lp = gp.params.LinearParameter(slope=u.Q(-1e3, "Msun/yr"),
+    >>> lp = gp.params.Linear(slope=u.Q(-1e3, "Msun/yr"),
     ...     point_time=u.Q(0, "Myr"), point_value=u.Q(1e12, "Msun"))
 
     >>> lp(u.Q(0, "Gyr")).uconvert("Msun")
@@ -63,8 +75,8 @@ class LinearParameter(AbstractParameter):
     """
 
     slope: gt.QuSzAny = eqx.field(converter=u.Q.from_)
-    point_time: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
     point_value: gt.QuSzAny = eqx.field(converter=u.Q.from_)
+    point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Quantity["time"].from_)
 
     def __check_init__(self) -> None:
         """Check the initialization of the class."""
@@ -87,11 +99,11 @@ class LinearParameter(AbstractParameter):
 
         Examples
         --------
-        >>> from galax.potential.params import LinearParameter
+        >>> from galax.potential.params import Linear
         >>> import unxt as u
         >>> import quaxed.numpy as jnp
 
-        >>> lp = LinearParameter(slope=u.Q(-1, "Msun/yr"),
+        >>> lp = Linear(slope=u.Q(-1, "Msun/yr"),
         ...                      point_time=u.Q(0, "Myr"),
         ...                      point_value=u.Q(1e9, "Msun"))
 
@@ -107,12 +119,176 @@ class LinearParameter(AbstractParameter):
 
 
 #####################################################################
+# Integrated Parameter
+
+
+@final
+class Integrated(AbstractParameter):
+    r"""A quantity given by integrating its rate of change.
+
+    .. math::
+
+        p(t) = p_0 + \int_{t_0}^{t} r(t')\, dt'
+
+    where :math:`r` is the ``rate``, :math:`p_0` is the ``value``, and
+    :math:`t_0` is the ``point_time``. The integral is in closed form, so only a
+    `~galax.potential.params.Constant` or a `~galax.potential.params.Linear`
+    rate is accepted. For any other rate, write the quantity itself as a
+    `~galax.potential.params.Custom`.
+
+    Parameters
+    ----------
+    rate : AbstractParameter | Quantity
+        The rate of change of the quantity. A Quantity is converted to a
+        `~galax.potential.params.Constant`.
+    value : Quantity
+        The value of the quantity at ``point_time``.
+    point_time : Quantity[float, (), "time"]
+        The time at which the quantity is equal to ``value``. Defaults to 0 Myr.
+
+    Notes
+    -----
+    As for `~galax.potential.params.Linear`, the rate of an angle must be an
+    angular rate such as ``deg/Myr`` or ``rad/Myr``.
+
+    Examples
+    --------
+    >>> import galax.potential as gp
+    >>> import unxt as u
+    >>> import quaxed.numpy as jnp
+
+    A bar angle from a pattern speed:
+
+    >>> angle = gp.params.Integrated(rate=u.Q(10.0, "deg/Myr"), value=u.Q(5.0, "deg"))
+    >>> angle(u.Q(3.0, "Myr"))
+    Q(35., 'deg')
+
+    A bar that slows down at a steady rate, whose angular speed is
+    10 deg/Myr at 1 Myr and falls by 2 deg/Myr per Myr:
+
+    >>> rate = gp.params.Linear(slope=u.Q(-2.0, "deg/Myr2"),
+    ...     point_time=u.Q(1.0, "Myr"), point_value=u.Q(10.0, "deg/Myr"))
+    >>> angle = gp.params.Integrated(rate=rate, value=u.Q(0.0, "deg"))
+    >>> angle(u.Q(3.0, "Myr"))
+    Q(27., 'deg')
+
+    """
+
+    rate: AbstractParameter = eqx.field(converter=Unless(AbstractParameter, Constant))
+    value: gt.QuSzAny = eqx.field(converter=u.Q.from_)
+    point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Quantity["time"].from_)
+
+    def __check_init__(self) -> None:
+        """Check that the rate has a closed-form integral."""
+        if type(self.rate) not in (Constant, Linear):
+            msg = (
+                "Integrated has a closed form only for a Constant or Linear "
+                f"rate, not {type(self.rate).__name__}. Write the quantity "
+                "itself as params.Custom."
+            )
+            raise TypeError(msg)
+
+    @ft.partial(jax.jit, static_argnames=("ustrip",))
+    def __call__(
+        self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
+    ) -> gt.QuSzAny | gt.SzAny:
+        """Return the value of the quantity at time ``t``.
+
+        The integral of a rate that is linear in time is the duration times the
+        mean of the rate at the two ends of the interval (the trapezoid rule is
+        exact for a straight line). The ends are used, not the midpoint, since
+        ``(t + point_time) / 2`` loses precision at large times.
+        """
+        increment = (
+            (t - self.point_time) * (self.rate(t) + self.rate(self.point_time)) / 2
+        )
+        out = (increment + self.value).uconvert(self.value.unit)
+        return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
+
+
+#####################################################################
+# Quintic ramp
+
+
+@final
+class QuinticRamp(AbstractParameter):
+    r"""A dimensionless ramp from 0 to 1, smooth at both ends.
+
+    With :math:`\xi = \mathrm{clip}(2 (t - t_{start}) / (t_{end} - t_{start})
+    - 1, -1, 1)`, the value is
+
+    .. math::
+
+        \epsilon = \frac{3}{16}\xi^5 - \frac{5}{8}\xi^3
+                   + \frac{15}{16}\xi + \frac{1}{2}
+
+    (Dehnen 2000, AJ 119, 800; doi:10.1086/301226). It is 0 up to
+    ``t_start`` (to round-off, about 1e-16 in float64, just after it), 1 from
+    ``t_end`` on, and its first and second derivatives vanish at both ends. It
+    equals the quintic smoothstep :math:`6x^5 - 15x^4 + 10x^3` for
+    :math:`x = (t - t_{start}) / (t_{end} - t_{start})`. galpy's
+    ``DehnenSmoothWrapperPotential`` uses ``t_end = tform + tsteady``.
+
+    Parameters
+    ----------
+    t_start, t_end : Quantity[float, (), "time"]
+        The times at which the ramp starts and ends. ``t_end`` must be later
+        than ``t_start``.
+
+    Examples
+    --------
+    >>> import galax.potential as gp
+    >>> import unxt as u
+
+    >>> s = gp.params.QuinticRamp(t_start=u.Q(1, "Gyr"), t_end=u.Q(3, "Gyr"))
+    >>> s(u.Q(0, "Gyr"))
+    Q(0., '')
+    >>> s(u.Q(2, "Gyr"))
+    Q(0.5, '')
+    >>> s(u.Q(5, "Gyr"))
+    Q(1., '')
+
+    """
+
+    t_start: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
+    t_end: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
+
+    def _duration(self) -> u.AbstractQuantity:
+        """Return ``t_end - t_start``, an error if it is not positive.
+
+        The result is used by `__call__`, so the check also runs when the
+        parameter is built inside `jax.jit`, where an unused result is dropped.
+        """
+        dt = self.t_end - self.t_start
+        return eqx.error_if(
+            dt,
+            ~(u.ustrip(AllowValue, dt.unit, dt) > 0),
+            "QuinticRamp needs t_end > t_start.",
+        )
+
+    def __check_init__(self) -> None:
+        """Check that the ramp ends after it starts, for concrete times."""
+        self._duration()
+
+    @ft.partial(jax.jit, static_argnames=("ustrip",))
+    def __call__(
+        self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
+    ) -> gt.QuSzAny | gt.SzAny:
+        """Return the ramp value at time ``t``."""
+        x = (t - self.t_start) / self._duration()
+        xi = jnp.clip(2 * u.ustrip(AllowValue, "", x) - 1, -1, 1)
+        eps = (3 / 16) * xi**5 - (5 / 8) * xi**3 + (15 / 16) * xi + 0.5
+        out = u.Q(eps, "")
+        return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
+
+
+#####################################################################
 # User-defined Parameter
 # For passing a function as a parameter.
 
 
 @final
-class CustomParameter(AbstractParameter):
+class Custom(AbstractParameter):
     """User-defined Parameter.
 
     Parameters
@@ -134,14 +310,14 @@ class CustomParameter(AbstractParameter):
 
     Examples
     --------
-    >>> from galax.potential.params import CustomParameter
+    >>> from galax.potential.params import Custom
     >>> import unxt as u
     >>> from unxts.parametric import ParametricQuantity
 
     >>> def func(t: u.Quantity["time"]) -> ParametricQuantity["mass"]:
     ...     return u.Q(1e9, "Msun/Gyr") * t
 
-    >>> up = CustomParameter(func=func)
+    >>> up = Custom(func=func)
     >>> up(u.Q(1e3, "Myr"))
     Q(1.e+12, 'Myr solMass / Gyr')
 
@@ -150,7 +326,7 @@ class CustomParameter(AbstractParameter):
     >>> def scaled(t, m0):
     ...     return m0 * u.ustrip("Gyr", t)
 
-    >>> up = CustomParameter(func=scaled, args=(u.Q(1e9, "Msun"),))
+    >>> up = Custom(func=scaled, args=(u.Q(1e9, "Msun"),))
     >>> up(u.Q(2.0, "Gyr"))
     Q(2.e+09, 'solMass')
 
@@ -159,7 +335,7 @@ class CustomParameter(AbstractParameter):
     >>> def ramp(t, *, m0, rate):
     ...     return m0 + rate * u.ustrip("Gyr", t)
 
-    >>> up = CustomParameter(func=ramp,
+    >>> up = Custom(func=ramp,
     ...                      kwargs={"m0": u.Q(1e9, "Msun"), "rate": u.Q(1e9, "Msun")})
     >>> up(u.Q(2.0, "Gyr"))
     Q(3.e+09, 'solMass')

@@ -44,7 +44,7 @@ class ParameterSlmMixin(ParameterAngularCoefficientsMixin):
 
         fields["Slm"] = u.Q(Slm, "")
         pot = pot_cls(**fields)
-        assert isinstance(pot.Slm, gp.params.ConstantParameter)
+        assert isinstance(pot.Slm, gp.params.Constant)
         assert jnp.allclose(pot.Slm.value, u.Q(Slm, ""))
 
     def test_Slm_constant(self, pot_cls, fields):
@@ -90,7 +90,7 @@ class ParameterTlmMixin(ParameterAngularCoefficientsMixin):
         fields["Tlm"] = u.Q(Tlm, "")
         fields["l_max"] = l_max
         pot = pot_cls(**fields)
-        assert isinstance(pot.Tlm, gp.params.ConstantParameter)
+        assert isinstance(pot.Tlm, gp.params.Constant)
         assert jnp.allclose(pot.Tlm.value, u.Q(Tlm, ""))
 
     def test_Tlm_constant(self, pot_cls, fields):

@@ -12,7 +12,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
-from galax.potential.params import CustomParameter
+from galax.potential.params import Custom
 from galax.potential.scf import phi_nl
 
 G = 4.498502151469554e-12  # kpc^3 / (Msun Myr^2)
@@ -123,7 +123,7 @@ def test_matches_scf_hessian(pair) -> None:
 
 
 def test_time_dependent_coefficients() -> None:
-    """Coefficients from a `CustomParameter` give the potential of those at t."""
+    """Coefficients from a `Custom` give the potential of those at t."""
     S, T = _coeffs()
 
     def ramp(t, s0):  # linear in time: s0 at t = 0, 2 s0 at t = 1 Gyr
@@ -132,7 +132,7 @@ def test_time_dependent_coefficients() -> None:
     tdep = gp.TabulatedRadialBasisPotential.from_knots(
         u.Q(R_KNOTS, "kpc"),
         _table(),
-        CustomParameter(func=ramp, args=(S,)),
+        Custom(func=ramp, args=(S,)),
         T,
         units="galactic",
     )
@@ -171,7 +171,7 @@ def test_a_time_per_position() -> None:
     tdep = gp.TabulatedRadialBasisPotential.from_knots(
         u.Q(R_KNOTS, "kpc"),
         _table(),
-        CustomParameter(func=lambda t, s0: s0 * (1.0 + u.ustrip("Gyr", t)), args=(S,)),
+        Custom(func=lambda t, s0: s0 * (1.0 + u.ustrip("Gyr", t)), args=(S,)),
         T,
         units="galactic",
     )

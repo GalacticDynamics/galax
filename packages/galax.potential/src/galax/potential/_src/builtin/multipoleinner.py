@@ -91,14 +91,16 @@ class MultipoleInnerPotential(AbstractMultipolePotential):
     The potential is a polynomial in :math:`x, y, z` of degree
     :math:`l_\mathrm{max}`, so its value is smooth everywhere, including the
     origin and the :math:`z` axis. The gradient and the Hessian are by automatic
-    differentiation, and they are exact and finite on the :math:`z` axis. At the
-    exact origin they are not the derivatives of the polynomial, because the
-    direction :math:`\vec{q}/r` is floored there. The gradient of an
-    :math:`l = 1` term is zero instead of the uniform field, the Hessian of an
-    :math:`l = 2, m = 0` term is about half the correct tidal tensor, and the
-    Hessian of an :math:`l = 2, m = 1` term is exactly zero, with no warning.
-    The tidal field at the centre of a host is the main use of this class, so
-    evaluate the gradient and the Hessian at a small offset from the origin.
+    differentiation, and they are exact and finite on the :math:`z` axis.
+
+    At the exact origin the gradient and the Hessian are wrong. The direction
+    :math:`\vec{q}/r` is floored there, so they are not the derivatives of the
+    polynomial: in float64 they differ from the true values (the Hessian of an
+    :math:`l = 2` term is not the traceless tidal tensor), and in float32 the
+    Hessian is NaN. The tidal field at the centre of a host is the main use of
+    this class, so evaluate the gradient and the Hessian a small step away from
+    the origin, for example :math:`10^{-3} r_s` in each coordinate. This is a
+    known limitation and a fix is planned.
 
     For :math:`l_\mathrm{max} \ge 1` the potential generically grows without
     bound at large radius, so it models the field in a limited region around the

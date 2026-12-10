@@ -183,10 +183,11 @@ Non-spherical
 Classes without a module
 ------------------------
 
-The three multipole expansions, ``MultipoleInnerPotential``,
-``MultipoleOuterPotential`` and ``MultipolePotential``, have no module of
-functions. They are used through the classes, ``gp.MultipoleInnerPotential``
-and the others. Every term of an expansion is a solid harmonic, so each
+The modules listed above are the ones that exist. Some other built-in classes
+have no module yet. The three multipole expansions, ``MultipoleInnerPotential``,
+``MultipoleOuterPotential`` and ``MultipolePotential``, have none by design:
+they are used through the classes, ``gp.MultipoleInnerPotential`` and the
+others. Every term of an expansion is a solid harmonic, so each
 potential solves Laplace's equation and its density is exactly zero. The
 classes describe a field. They carry no mass that produces it, and ``density``
 and ``laplacian`` return zero.

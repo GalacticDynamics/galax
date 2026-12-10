@@ -324,10 +324,98 @@ def test_inner_value_is_finite_at_the_origin():
         assert jnp.all(jnp.isfinite(multipoleinner.hessian(p, x0)))
 
 
+# The closed forms of the inner terms with a coefficient of one, in units of
+# G m_tot / r_s**2 for the gradient and G m_tot / r_s**3 for the Hessian. They
+# are Re Y_l^m times s**l, with the Condon-Shortley phase.
+C10, C11 = np.sqrt(3 / (4 * np.pi)), np.sqrt(3 / (8 * np.pi))
+C20, C21 = np.sqrt(5 / (16 * np.pi)), np.sqrt(15 / (8 * np.pi))
+C22 = np.sqrt(15 / (2 * np.pi)) / 4
+GRADIENT = {(1, 0): [0, 0, C10], (1, 1): [-C11, 0, 0]}
+HESSIAN = {
+    (2, 0): C20 * np.diag([-2.0, -2.0, 4.0]),
+    (2, 1): -C21
+    * (np.eye(3)[[0]].T @ np.eye(3)[[2]] + np.eye(3)[[2]].T @ np.eye(3)[[0]]),
+    (2, 2): 2 * C22 * np.diag([1.0, -1.0, 0.0]),
+}
+
+
+def origin_setup(kind, l, m, l_max=2):
+    """Parameters with a coefficient of one at ``(l, m)`` and their scales."""
+    s = np.zeros((l_max + 1, l_max + 1))
+    s[l, m] = 1.0
+    p = make(kind, s, np.zeros_like(s), l_max=l_max).params(0.0)
+    scale = float(p["G"] * p["m_tot"] / p["r_s"] ** 3)
+    return p, scale, float(p["r_s"])
+
+
+@pytest.mark.parametrize(("l", "m"), [(1, 0), (1, 1), (2, 0), (2, 1), (2, 2)])
+def test_inner_derivatives_at_a_small_offset_are_the_closed_forms(l, m):
+    """At 1e-3 r_s in each coordinate the gradient and Hessian are right."""
+    with jax.enable_x64(True):  # noqa: FBT003
+        p, scale, r_s = origin_setup("inner", l, m)
+        x = jnp.full(3, 1e-3 * r_s)
+        if l == 1:
+            np.testing.assert_allclose(
+                multipoleinner.gradient(p, x),
+                np.array(GRADIENT[l, m]) * scale * r_s,
+                rtol=1e-9,
+                atol=1e-9 * scale * r_s,
+            )
+        else:
+            np.testing.assert_allclose(
+                multipoleinner.hessian(p, x),
+                HESSIAN[l, m] * scale,
+                rtol=1e-9,
+                atol=1e-9 * scale,
+            )
+
+
+def test_inner_hessian_at_the_exact_origin_is_wrong_for_now():
+    """Document the current behaviour, which is not a contract.
+
+    At r = 0 the direction is floored, so the inner Hessian is not the tidal
+    tensor in float64 and is NaN in float32. The vacuum-multipoles fix changes
+    this, and then this test changes with it.
+    """
+    with jax.enable_x64(True):  # noqa: FBT003
+        p, scale, _ = origin_setup("inner", 2, 0)
+        got = np.asarray(multipoleinner.hessian(p, jnp.zeros(3)))
+        assert not np.allclose(got, HESSIAN[2, 0] * scale, rtol=1e-3, atol=0)
+    with jax.enable_x64(False):  # noqa: FBT003
+        p32 = jax.tree.map(lambda a: np.asarray(a, dtype="float32"), p)
+        assert jnp.all(jnp.isnan(multipoleinner.hessian(p32, jnp.zeros(3, "float32"))))
+
+
+def test_outer_and_combined_are_not_meaningful_at_the_exact_origin():
+    """Document the current behaviour at r = 0, which is not a contract.
+
+    The radius is floored, so the values are huge or NaN. The vacuum-multipoles
+    fix changes this, and then this test changes with it.
+    """
+    with jax.enable_x64(True):  # noqa: FBT003
+        x0 = jnp.zeros(3)
+        for l_max in (0, 1, 2):
+            s = np.zeros((l_max + 1, l_max + 1))
+            s[0, 0] = 1.0
+            z = np.zeros_like(s)
+            outer = make("outer", s, z, l_max=l_max).params(0.0)
+            value = multipoleouter.potential(outer, x0)
+            assert jnp.isnan(value) or value > 1e100
+            assert jnp.all(jnp.isnan(multipoleouter.gradient(outer, x0)))
+            assert jnp.all(jnp.isnan(multipoleouter.hessian(outer, x0)))
+            # Inner tables only: the zero outer tables still give NaN, except
+            # for the value at l_max = 0, the l = 0 constant.
+            inner = make("", z, z, s, z, l_max=l_max).params(0.0)
+            value = multipole.potential(inner, x0)
+            assert jnp.isnan(value) == (l_max > 0)
+            assert jnp.all(jnp.isnan(multipole.gradient(inner, x0)))
+            assert jnp.all(jnp.isnan(multipole.hessian(inner, x0)))
+
+
 @pytest.mark.parametrize("name", ["gradient", "hessian"])
 @pytest.mark.parametrize("kind", ["inner", "outer", ""])
 def test_gradient_and_hessian_signature_is_one_point(kind, name):
-    """``help()`` shows a single point, ``xyz: Real[Array, '3']``, as in PR 1."""
+    """``help()`` shows a single point, ``xyz: Real[Array, '3']``."""
     fn = getattr(KERNELS[kind], name)
     annotation = inspect.signature(fn).parameters["xyz"].annotation
     assert "batch" not in str(annotation)

@@ -157,11 +157,14 @@ class MultipolePotential(AbstractMultipolePotential):
     Notes
     -----
     The potential is not defined at the origin when any outer coefficient is
-    non-zero, because :math:`s^{-(l+1)}` diverges there, and at the exact origin
-    the result can be NaN. With only inner terms the gradient and the Hessian at
-    the exact origin are not the derivatives of the polynomial; see
-    :class:`~galax.potential.MultipoleInnerPotential`. With only inner terms
-    it is a polynomial in :math:`x, y, z`.
+    non-zero, because :math:`s^{-(l+1)}` diverges there. At the exact origin the
+    result is not meaningful even when every outer table is zero, because a zero
+    coefficient multiplies the overflowing :math:`s^{-(l+1)}`. In the float64
+    cases checked (:math:`l_\mathrm{max} \le 2`) the gradient and the Hessian
+    are NaN, and the value is NaN, except that for :math:`l_\mathrm{max} = 0`
+    it is the finite :math:`l = 0` constant. This differs from
+    :class:`~galax.potential.MultipoleInnerPotential`, which is a polynomial
+    with finite values at the origin. Evaluate the class away from the origin.
 
     The direction is carried by the Cartesian unit vector rather than by
     :math:`(\theta, \phi)`, so the gradient and Hessian are finite on the

@@ -20,7 +20,7 @@ from .base import (
     _eval_fields,
     _rebuild_param_objs,
 )
-from galax.potential._src.params.attr import ParamObjsAttribute
+from .params.attr import ParamObjsAttribute
 from .symmetry import Symmetry
 
 

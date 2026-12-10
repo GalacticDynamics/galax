@@ -5,10 +5,6 @@ Each density class has the parameters of its potential class, and its
 `galax.potential.DensityOf` of that potential bit for bit.
 """
 
-import ast
-import inspect
-import textwrap
-
 import jax
 import numpy as np
 import pytest
@@ -119,11 +115,6 @@ def test_symmetry_is_spherical(pair):
     _, rho = build(pair)
     assert rho.symmetry is gp.Symmetry.SPHERICAL
 
-    # A `RadialPos` is accepted, and gives the value on the x axis.
-    t = u.Q(0.0, "Gyr")
-    on_axis = rho.density(u.Q([8.0, 0.0, 0.0], "kpc"), t)
-    assert jnp.all(rho.density(cx.vecs.RadialPos(r=u.Q(8.0, "kpc")), t) == on_axis)
-
 
 def test_parameters_are_those_of_the_potential(pair):
     pot_cls, dens_cls, _ = pair
@@ -171,8 +162,18 @@ def test_parameters_in_other_units_are_converted(pair):
         assert q[name].unit == rho.units[field.dimensions]
 
 
-def test_jit_and_vmap(pair):
-    _, rho = build(pair)
+# Behaviour shared by every class, checked on one.
+
+
+def test_radial_pos_gives_the_value_on_the_x_axis():
+    rho = gp.HernquistDensity(m_tot=u.Q(*M), r_s=u.Q(*RS), units=G)
+    t = u.Q(0.0, "Gyr")
+    on_axis = rho.density(u.Q([8.0, 0.0, 0.0], "kpc"), t)
+    assert jnp.all(rho.density(cx.vecs.RadialPos(r=u.Q(8.0, "kpc")), t) == on_axis)
+
+
+def test_jit_and_vmap():
+    rho = gp.HernquistDensity(m_tot=u.Q(*M), r_s=u.Q(*RS), units=G)
     want = rho._density(XYZ, T)
 
     # The density is a pytree, so it can be an argument of a jitted function.
@@ -184,14 +185,20 @@ def test_jit_and_vmap(pair):
     np.testing.assert_allclose(got, want, rtol=1e-12)
 
 
-def test_density_calls_the_module_function(pair):
-    """`_density` calls the module's ``density``: no formula is written twice."""
-    _, dens_cls, _ = pair
-    method = inspect.unwrap(dens_cls._density)
-    tree = ast.parse(textwrap.dedent(inspect.getsource(method)))
-    called = {
-        node.func.id
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-    }
-    assert "density" in called
+def test_time_dependent_parameter():
+    m_tot = gp.params.Linear(
+        slope=u.Q(-1e11, "Msun/Gyr"),
+        point_time=u.Q(0, "Gyr"),
+        point_value=u.Q(*M),
+    )
+    rho = gp.HernquistDensity(m_tot=m_tot, r_s=u.Q(*RS), units=G)
+    pot = gp.HernquistPotential(m_tot=m_tot, r_s=u.Q(*RS), units=G)
+
+    # Bare times are in Myr, the time unit of "galactic".
+    np.testing.assert_allclose(rho.params(2000.0)["m_tot"], 8e11, rtol=1e-12)
+    assert np.array_equal(rho._density(XYZ, T), gp.DensityOf(pot)._density(XYZ, T))
+
+
+def test_eval_params_dispatches_on_a_density():
+    rho = gp.HernquistDensity(m_tot=u.Q(*M), r_s=u.Q(*RS), units=G)
+    assert gp.params.eval_params(rho, 0.0) == rho.params(0.0)

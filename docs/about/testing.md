@@ -48,11 +48,12 @@ same two names to pytest:
 pytest --jaxtyping-packages=galax,beartype.beartype
 ```
 
-`beartype.claw.beartype_package("galax")` is not a substitute. Today only
-`galax.fields` imports under it; the other six portions fail at one line in
-`galax.coordinates`, where it breaks plum's `.dispatch` decorator on class
-methods, which may hide further problems. It also does not check array
-dimensions that must agree across arguments, which jaxtyping's hook does.
+`beartype.claw.beartype_package("galax")` is not a substitute. Today
+`galax.coordinates`, and every distribution that imports it, fails to import
+under it at one line in `galax.coordinates`, where it breaks plum's `.dispatch`
+decorator on class methods, which may hide further problems. It also does not
+check array dimensions that must agree across arguments, which jaxtyping's hook
+does.
 
 Some calls do fail under the hook today, for example in `galax.potential`, so
 expect failures from the full test suite. A failure like that can point at a

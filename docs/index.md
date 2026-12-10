@@ -8,8 +8,7 @@ description: galax is a JAX library for galactic dynamics.
 and galaxies in them. Its classes and functions take quantities with units,
 through [unxt](https://unxt.readthedocs.io). Because `galax` is written in
 [JAX](https://docs.jax.dev), the same code runs on a CPU or a GPU, and you can
-integrate a whole batch of orbits in one call. `galax` is planned as the
-successor to [gala](https://gala.adrian.pw/en/latest/).
+integrate a whole batch of orbits in one call.
 
 [How to install galax](how-to/install.md) has the steps to install it.
 
@@ -68,7 +67,10 @@ print(buffer.getvalue())
 - If you are looking up a function or a term, it is in the
   [reference](reference/index.md).
 
-If you have used gala, the [tutorials](tutorials/index.md) port its lessons.
+`galax` is planned as the successor to
+[gala](https://gala.adrian.pw/en/latest/). If you have used gala,
+[Your first orbit](tutorials/first-orbit.md) follows gala's Getting started, and
+the [tutorials](tutorials/index.md) page lists the gala lessons still to come.
 
 ## Contributing
 

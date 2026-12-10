@@ -11,6 +11,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
+from galax.potential._src.base import default_constants
 
 M = 1e11  # Msun
 D = 50.0  # kpc
@@ -29,9 +30,21 @@ def _nfw() -> gp.NFWPotential:
     return gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units=UNITS)
 
 
-def _G() -> float:
-    pot = gp.KeplerPotential(m_tot=u.Q(1.0, "Msun"), units=UNITS)
-    return float(u.ustrip("kpc3 / (Msun Myr2)", pot.constants["G"]))
+G = float(u.ustrip("kpc3 / (Msun Myr2)", default_constants["G"]))
+SOURCES = pytest.mark.parametrize(
+    ("source", "center"),
+    [(_kepler_at([0.0, 0.0, D]), [0.0, 0.0, 0.0]), (_nfw(), [20.0, 0.0, 0.0])],
+    ids=["kepler", "nfw"],
+)
+
+
+def _moving_center(n: int, t_end: float, v: float):
+    """Return a centre moving along x at ``v`` kpc/Myr, tabulated on ``n`` times."""
+    ts = u.Q(jnp.linspace(0.0, t_end, n), "Myr")
+    path = u.Q(jnp.stack([v * ts.ustrip("Myr"), jnp.zeros(n), jnp.zeros(n)], -1), "kpc")
+    return ts, gp.params.TimeDependentTranslationParameter.from_(
+        ts, path, units=u.unitsystem(UNITS)
+    )
 
 
 def _expansion(source, center, *, l_max, l_min):
@@ -45,7 +58,7 @@ def _legendre_series(x: np.ndarray, l_max: int) -> float:
     r = float(np.linalg.norm(x))
     cosg = float(x[2]) / r if r > 0 else 1.0
     return (
-        -_G()
+        -G
         * M
         * sum(
             r**l * sps.eval_legendre(l, cosg) / D ** (l + 1) for l in range(l_max + 1)
@@ -67,11 +80,7 @@ def test_point_mass_legendre_series(x: list[float]) -> None:
     assert got == pytest.approx(want, rel=1e-12)
 
 
-@pytest.mark.parametrize(
-    ("source", "center"),
-    [(_kepler_at([0.0, 0.0, D]), [0.0, 0.0, 0.0]), (_nfw(), [20.0, 0.0, 0.0])],
-    ids=["kepler", "nfw"],
-)
+@SOURCES
 @pytest.mark.parametrize("offset", [[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])
 def test_hessian_equals_source_hessian(source, center, offset) -> None:
     """The degree-2 term's Hessian is the source's full Hessian at the centre."""
@@ -84,13 +93,9 @@ def test_hessian_equals_source_hessian(source, center, offset) -> None:
 
 def test_density_vanishes_in_vacuum() -> None:
     """Where the source has no mass the expansion has no density."""
-    nfw = _nfw()
-    c = jnp.asarray([20.0, 0.0, 0.0])
     vac = _expansion(_kepler_at([0.0, 0.0, D]), [0.0, 0.0, 0.0], l_max=4, l_min=0)
-    rho_scale = float(nfw._density(c, T0))
-    assert (
-        abs(float(vac._density(jnp.asarray([1.0, 2.0, 3.0]), T0))) < 1e-10 * rho_scale
-    )
+    rho = float(vac._density(jnp.asarray([1.0, 2.0, 3.0]), T0))
+    assert abs(rho) < 1e-12 * M / D**3
 
 
 def test_l_min_zero_converges() -> None:
@@ -103,7 +108,7 @@ def test_l_min_zero_converges() -> None:
     for l_max in (2, 4, 6):
         got = float(_expansion(src, [0, 0, 0], l_max=l_max, l_min=0)._potential(x, T0))
         err = abs(got - exact)
-        assert err <= 1.01 * _G() * M / D * (r / D) ** (l_max + 1) / (1 - r / D)
+        assert err <= 1.01 * G * M / D * (r / D) ** (l_max + 1) / (1 - r / D)
         errs.append(err)
     assert errs[0] > errs[1] > errs[2]
 
@@ -124,13 +129,7 @@ def test_composite_source() -> None:
 def test_moving_center_and_batched_times() -> None:
     """A moving centre gives the fixed-centre expansion at each time, batched too."""
     src = _kepler_at([0.0, 0.0, D])
-    ts = u.Q(jnp.linspace(0.0, 100.0, 32), "Myr")
-    path = u.Q(
-        jnp.stack([0.05 * ts.ustrip("Myr"), jnp.zeros(32), jnp.zeros(32)], -1), "kpc"
-    )
-    center = gp.params.TimeDependentTranslationParameter.from_(
-        ts, path, units=u.unitsystem(UNITS)
-    )
+    _, center = _moving_center(32, 100.0, 0.05)
     pot = gp.ops.TidalExpansion(src, center=center, l_max=3, l_min=1)
 
     t_eval = jnp.asarray([10.0, 25.0, 50.0, 75.0, 90.0])
@@ -226,11 +225,7 @@ def test_to_multipole_matches_lazy_in_vacuum(l_max: int, l_min: int) -> None:
     assert jnp.allclose(mp._potential(xs, T0), pot._potential(xs, T0), rtol=1e-12)
 
 
-@pytest.mark.parametrize(
-    ("source", "center"),
-    [(_kepler_at([0.0, 0.0, D]), [0.0, 0.0, 0.0]), (_nfw(), [20.0, 0.0, 0.0])],
-    ids=["kepler", "nfw"],
-)
+@SOURCES
 def test_to_multipole_hessian_is_tidal_tensor(source, center) -> None:
     """At degree 2 the projection's Hessian at the centre is the tidal tensor."""
     pot = _expansion(source, center, l_max=2, l_min=2)
@@ -259,13 +254,7 @@ def test_to_multipole_point_mass_coefficients() -> None:
 
 def _tabulated():
     src = _kepler_at([0.0, 0.0, D])
-    ts = u.Q(jnp.linspace(0.0, 1000.0, 64), "Myr")
-    path = u.Q(
-        jnp.stack([0.01 * ts.ustrip("Myr"), jnp.zeros(64), jnp.zeros(64)], -1), "kpc"
-    )
-    center = gp.params.TimeDependentTranslationParameter.from_(
-        ts, path, units=u.unitsystem(UNITS)
-    )
+    ts, center = _moving_center(64, 1000.0, 0.01)
     pot = gp.ops.TidalExpansion(src, center=center, l_max=2, l_min=2)
     return pot, pot.to_multipole(ts), jnp.asarray([1.0, 2.0, -0.5])
 

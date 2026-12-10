@@ -3,9 +3,9 @@
 The public API is `galax.potential.MultipoleOuterPotential`, which has no public
 module of functions. The overview of what the multipole classes are and how to
 use them is in the module docstring of `galax.potential._src.builtin.multipole`.
-The base class, the zero ``density``, the ``laplacian``,
-`scaled_radius_and_direction` and `solid_harmonic_sum` are shared with the other
-multipole modules and live in `galax.potential._src.builtin.multipole`.
+The base class, the zero ``density``, the ``laplacian`` and
+`solid_harmonic_sum` are shared with the other multipole modules and live in
+`galax.potential._src.builtin.multipole`.
 """
 
 __all__ = [
@@ -187,7 +187,7 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     leading batch ``(..., 3)`` also works, as the class uses it, but it is not
     part of the contract.
     """
-    return solid_harmonic_sum(p, xyz, (p["Slm"], p["Tlm"], lambda l: -l - 1))
+    return solid_harmonic_sum(p, xyz, outer=(p["Slm"], p["Tlm"]))
 
 
 # Derived quantities, built from the kernels above.

@@ -9,6 +9,20 @@ import quaxed.numpy as jnp
 
 from galax.potential._src.harmonic.ylm import iter_solid_harmonics, iter_Ylm
 
+_a1 = math.sqrt(3 / (4 * math.pi))
+_b1 = math.sqrt(3 / (8 * math.pi))
+_a2 = math.sqrt(5 / (16 * math.pi))
+_b2 = math.sqrt(15 / (8 * math.pi))
+_c2 = math.sqrt(15 / (32 * math.pi))
+
+
+def _term(l: int, m: int, part: str):
+    def f(x):
+        terms = {(a, b): (re, im) for a, b, re, im in iter_solid_harmonics(2, x)}
+        return terms[l, m][part == "im"]
+
+    return f
+
 
 def test_solid_harmonics_equal_rl_ylm() -> None:
     """``R_l^m(x) = r^l Y_l^m(x / r)`` away from the origin, every term."""
@@ -23,21 +37,13 @@ def test_solid_harmonics_equal_rl_ylm() -> None:
         assert jnp.allclose(si, r**l * yi, rtol=1e-13, atol=1e-15)
 
 
-def _term(l: int, m: int, part: str):
-    def f(x):
-        for ll, mm, re, im in iter_solid_harmonics(2, x):
-            if (ll, mm) == (l, m):
-                return re if part == "re" else im
-        raise AssertionError
-
-    return f
-
-
-_a1 = math.sqrt(3 / (4 * math.pi))
-_b1 = math.sqrt(3 / (8 * math.pi))
-_a2 = math.sqrt(5 / (16 * math.pi))
-_b2 = math.sqrt(15 / (8 * math.pi))
-_c2 = math.sqrt(15 / (32 * math.pi))
+def test_solid_harmonics_finite_where_r2_overflows() -> None:
+    """The l = m + 1 step has no r**2 term, so it is finite when r**2 is inf."""
+    x = jnp.asarray([0.0, 0.0, 1e160])
+    _, (_, _, r10, _), (_, _, r11, i11) = iter_solid_harmonics(1, x)
+    assert jnp.isclose(r10, _a1 * 1e160, rtol=1e-13)
+    assert r11 == 0
+    assert i11 == 0
 
 
 def _sym(i: int, j: int, v: float) -> list[list[float]]:

@@ -8,9 +8,14 @@ __all__ = [
     "OrbitSolver",
     "PhaseSpaceInterpolation",
     "angular_speed",
+    "apocenter",
     "circulation",
     "compute_orbit",
+    "eccentricity",
+    "estimate_period",
+    "pericenter",
     "specific_angular_momentum",
+    "zmax",
 ]
 
 from typing import TYPE_CHECKING
@@ -23,6 +28,7 @@ from ._src.interp import PhaseSpaceInterpolation
 from ._src.kinematics import angular_speed, specific_angular_momentum
 from ._src.orbit import Orbit
 from ._src.solver import OrbitSolver
+from ._src.summary import apocenter, eccentricity, estimate_period, pericenter, zmax
 from .setup_package import load_interop_plugins
 
 # Register by import

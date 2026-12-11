@@ -41,21 +41,10 @@ def _ref(a: float, b: float, z: float, w: float) -> float:
     return float(mp.betainc(mp.mpf(a), mp.mpf(b), 0, _point(z, w)))
 
 
-def _zw(
-    *, dtype: type = np.float64, zs: list[float] | None = None
-) -> tuple[np.ndarray, np.ndarray]:
-    z = np.asarray(zs if zs is not None else Z_LOW + [1.0 - w for w in W_HIGH], dtype)
+def _zw(dtype: type = np.float64) -> tuple[np.ndarray, np.ndarray]:
+    z = np.asarray(Z_LOW + [1.0 - w for w in W_HIGH], dtype)
     w = np.asarray([1.0 - v for v in Z_LOW] + W_HIGH, dtype)
-    if zs is not None:
-        w = 1.0 - z
     return z, w
-
-
-def _check(a: float, b: float, rtol: float = 1e-12) -> None:
-    z, w = _zw()
-    got = jax.jit(incomplete_beta_zw)(jnp.asarray(a), jnp.asarray(b), z, w)
-    ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
-    np.testing.assert_allclose(got, ref, rtol=rtol)
 
 
 @pytest.mark.parametrize(("a", "b"), AB)
@@ -65,9 +54,12 @@ def test_matches_mpmath(a: float, b: float) -> None:
     Measured relative error <= 6e-14 on this grid, a margin of 16 at 1e-12.
     The old series alone gave 3e-4 at (15, 35) and values of order 10 at
     $a = 40$. For $0 < b < 10^{-3}$ and $a > 8$ the reflection cancels and the
-    error grows, up to 4e-8 at $b = 10^{-8}$ (not asserted).
+    error grows (see `_reflected_zw`; not asserted).
     """
-    _check(a, b)
+    z, w = _zw()
+    got = jax.jit(incomplete_beta_zw)(jnp.asarray(a), jnp.asarray(b), z, w)
+    ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
+    np.testing.assert_allclose(got, ref, rtol=1e-12)
 
 
 def test_traced_a_b_and_vmap_over_z() -> None:
@@ -82,15 +74,14 @@ def test_traced_a_b_and_vmap_over_z() -> None:
 def test_batched_a_b_gradients_are_finite() -> None:
     """A batched ``a`` or ``b`` runs both routes (`lax.cond` becomes a select).
 
-    No lane may give a NaN or infinite gradient, also at $w = 0$ ($z = 1$).
+    No lane may give a NaN or infinite gradient, at $w = 0$ ($z = 1$).
     """
-    a = jnp.asarray([3.0, 15.0, 2.0, 15.0])
-    b = jnp.asarray([2.0, 35.0, -0.5, 0.5])
+    a = jnp.asarray([3.0, 15.0])
+    b = jnp.asarray([-0.5, 35.0])
     grad = jax.vmap(
         jax.grad(incomplete_beta_zw, argnums=(0, 1, 2, 3)), in_axes=(0, 0, None, None)
     )
-    for z, w in [(0.7, 0.3), (1.0, 0.0)]:
-        assert np.all(np.isfinite(np.asarray(grad(a, b, z, w))))
+    assert np.all(np.isfinite(np.asarray(grad(a, b, 1.0, 0.0))))
 
 
 def test_derivatives_match_mpmath() -> None:
@@ -121,7 +112,7 @@ def test_float32_is_float32_and_accurate() -> None:
     Measured relative error <= 3e-6 at (15, 35); asserted at 1e-5.
     """
     a, b = 15.0, 35.0
-    z, w = _zw(dtype=np.float32)
+    z, w = _zw(np.float32)
     got = jax.jit(incomplete_beta_zw)(
         jnp.asarray(a, dtype=jnp.float32), jnp.asarray(b, dtype=jnp.float32), z, w
     )

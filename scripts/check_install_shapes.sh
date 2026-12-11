@@ -9,6 +9,7 @@
 #   7. `galax.fields` installs on its own, without dynamics
 #   8. `galax.orbits` installs with fields, coordinates and potential, without dynamics
 #   9. `galax.nbody` installs with orbits and the portions below it, without dynamics
+#  10. `galax.streams` installs with orbits and the portions below it, without dynamics
 #
 # Both need a clean environment: the dev venv has every extra installed, so it
 # cannot tell a required dependency from an optional one.
@@ -149,6 +150,12 @@ if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/nbody/' >/dev/null; th
   echo "the root galax wheel contains galax/nbody/ files"; exit 1
 fi
 
+echo "== the root wheel ships no galax/streams/ =="
+# `galax.streams` owns that leaf, like `galax.nbody` above.
+if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/streams/' >/dev/null; then
+  echo "the root galax wheel contains galax/streams/ files"; exit 1
+fi
+
 echo "== shape 1: bare \`pip install galax\` =="
 # Install the freshly built root wheel *by path*, so a published PyPI version
 # cannot satisfy it; --find-links resolves its inter-distribution pins from the
@@ -164,7 +171,8 @@ import astropy.units as apyu
 import numpy as np
 
 # The core portions must all import on a bare install; `galax.actionangle`,
-# `galax.coordinates`, `galax.dynamics`, `galax.fields`, `galax.nbody` and
+# `galax.coordinates`, `galax.dynamics`, `galax.fields`, `galax.nbody`,
+# `galax.streams` and
 # `galax.orbits` are imported for that alone.
 import galax.actionangle
 import galax.coordinates
@@ -173,6 +181,7 @@ import galax.fields
 import galax.nbody
 import galax.orbits
 import galax.potential as gp
+import galax.streams
 
 # astropy interop is a REQUIRED dependency, so it must register with no extras.
 eps = {ep.name for ep in entry_points(group="galax.potential.interop")}
@@ -280,8 +289,8 @@ print("potential-only install OK")
 PY
 
 echo "== shape 5: \`galax.dynamics\` alone =="
-# This portion must install standalone, pulling the five portions below it
-# (coordinates, potential, fields, orbits and nbody) and nothing from the
+# This portion must install standalone, pulling the six portions below it
+# (coordinates, potential, fields, orbits, nbody and streams) and nothing from the
 # interop layer. This shape (with shapes 8 and 9) exercises the solver stack,
 # so a missing `diffrax`/`diffraxtra`/`optimistix` pin in this portion's
 # metadata fails here rather than at a user's.
@@ -444,6 +453,53 @@ for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("nbody-only install OK")
+PY
+
+echo "== shape 10: \`galax.streams\` alone =="
+# Pulls orbits and the portions below it, which it declares, and neither
+# `galax.dynamics` nor `galax.actionangle`. Streams are made with the spray
+# simulator, once with each release model, and with the legacy generator.
+uv run --isolated --no-project \
+  --find-links "$WHEELS" \
+  --with "$(echo "$WHEELS"/galax_streams-*.whl)" \
+  python - <<'PY'
+import importlib.util
+import sys
+
+import jax.numpy as jnp
+import jax.random as jr
+
+import unxt as u
+
+import galax.coordinates as gc
+import galax.potential as gp
+import galax.streams as gs
+
+pot = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
+w_today = jnp.array([30.0, 10.0, 20.0, 0.01, -0.15, -0.02])
+schedule = gs.spray.Uniform(jnp.asarray(300.0), 4, 5)
+for df in (gs.spray.Fardal2015DF(), gs.spray.Chen2024DF()):
+    sim = gs.spray.SpraySimulator(df, gs.spray.WholeStream())
+    res = sim(jr.key(0), pot, w_today, jnp.asarray(1e5), schedule)
+    assert res.lead.shape == (4, 6), res.lead.shape
+    assert bool(jnp.all(jnp.isfinite(res.lead)))
+
+# The legacy generator, with two particles.
+w0 = gc.PhaseSpaceCoordinate(
+    q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"), t=u.Q(0.0, "Myr")
+)
+gen = gs.legacy.MockStreamGenerator(gs.legacy.FardalStreamDF(), pot)
+stream, _ = gen.run(
+    jr.key(0), u.Q(jnp.linspace(-100.0, 0.0, 2), "Myr"), w0, u.Q(1e4, "Msun")
+)
+assert stream["lead"].q.shape == (2,), stream["lead"].q.shape
+
+assert "galax.dynamics" not in sys.modules
+for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
+               "galpy", "matplotlib"):
+    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
+
+print("streams-only install OK")
 PY
 
 echo "all install shapes OK"

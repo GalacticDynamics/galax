@@ -219,7 +219,7 @@ your own JAX code. Every potential also gives its mass
   [variational equations and Lyapunov exponents](how-to/variational-equations.md).
 - Actions, angles and frequencies, from isochrone and harmonic-oscillator toy
   models and with the O2GF method, in `galax.actionangle`.
-- Mock stellar streams from a progenitor cluster, in `galax.dynamics`.
+- Mock stellar streams from a progenitor cluster, in `galax.streams`.
 - Direct N-body integration with softening, in `galax.nbody`.
 - Conversion to and from [gala](https://gala.adrian.pw/en/latest/) and
   [galpy](https://docs.galpy.org) potentials, and from astropy coordinates.

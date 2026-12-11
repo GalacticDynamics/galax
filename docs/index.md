@@ -13,8 +13,7 @@ And the models are built from parts you can combine, give time-dependent
 parameters, or write yourself. `galax` is planned as the successor to
 [gala](https://gala.adrian.pw/en/latest/).
 
-[How to install galax](how-to/install.md) has the steps to install it. The
-examples below show what it can do.
+[Install galax](how-to/install.md), then try the examples below.
 
 ## An orbit in the Milky Way
 
@@ -132,7 +131,7 @@ of an NFW halo's mass parameter `m`, in km/s per dex:
 238.2
 ```
 
-`jax.vmap` evaluates the same function for many values of `m` at once:
+`jax.vmap` evaluates the same function for many values of log10 `m` at once:
 
 ```pycon
 >>> jax.vmap(v_circ)(jnp.array([11.5, 12.0, 12.5])).round(1)
@@ -185,7 +184,7 @@ Q(-2.35, 'kpc')
 
 `galax.potential` has more than 30 analytic potentials, multipole and SCF
 expansions, and potentials published in papers. You can shift and rotate any of
-them, or write your own. Most built-in potentials also come as
+them. Most built-in potentials also come as
 [plain functions](how-to/call-potential-functions.md) that you can call inside
 your own JAX code.
 

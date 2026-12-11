@@ -169,3 +169,26 @@ def test_spline_float32_error_bound() -> None:
         got = np.asarray(jax.jit(jax.vmap(fn))(*f32), np.float64)
         err = np.max(np.abs(got - want) * h**p / scale)
         assert err < 1e-5, (name, err)
+
+
+@pytest.mark.parametrize("f", ["potential", "force_factor"])
+def test_plummer_p1_float32_error_bound(f) -> None:
+    """Float32 values and first derivatives against float64, for r / h in (1e-3, 1e3).
+
+    Errors are in units of the natural size of each quantity: ``|f|``, over
+    ``D = r^2 + h^2`` per r2-derivative and over ``h`` per h-derivative.
+    """
+    fn = getattr(PlummerP1Kernel(), f)
+    rng = np.random.default_rng(0)
+    h = rng.uniform(0.1, 3.0, 2000)
+    r2 = (10 ** rng.uniform(-3, 3, 2000) * h) ** 2
+    scale = np.abs(np.asarray(fn(r2, h)))
+    for d, unit in (
+        (fn, 1),
+        (jax.grad(fn, 0), 1 / (r2 + h**2)),
+        (jax.grad(fn, 1), 1 / h),
+    ):
+        want = np.asarray(jax.vmap(d)(jnp.asarray(r2), jnp.asarray(h)))
+        f32 = (jnp.asarray(r2, jnp.float32), jnp.asarray(h, jnp.float32))
+        got = np.asarray(jax.jit(jax.vmap(d))(*f32), np.float64)
+        assert np.max(np.abs(got - want) / (scale * unit)) < 1e-5

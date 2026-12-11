@@ -36,7 +36,7 @@ Milky Way:
 Q(5.29, 'kpc')
 ```
 
-```python exec="on" html="on"
+```python exec="on" html="on" session="index"
 import io
 
 import jax.numpy as jnp
@@ -80,27 +80,16 @@ at once. Here are 1,000 stars scattered around the Sun's position and velocity:
 (1000, 1001)
 ```
 
-```python exec="on" html="on"
-import io
-
+```python exec="on" html="on" session="index"
 import jax
-import jax.numpy as jnp
-import matplotlib
-
-matplotlib.use("agg")
 import matplotlib.pyplot as plt
 
-import unxt as u
-import galax.coordinates as gc
-import galax.dynamics as gd
-import galax.potential as gp
-
-mw = gp.MilkyWayPotential()
 key1, key2 = jax.random.split(jax.random.key(0))
 q = u.Q([-8.1, 0, 0.02], "kpc") + u.Q(jax.random.normal(key1, (1_000, 3)), "kpc") * 0.5
 p = u.Q([13, 245, 8.0], "km/s") + u.Q(jax.random.normal(key2, (1_000, 3)), "km/s") * 20
+w0s = gc.PhaseSpacePosition(q=q, p=p)
 t = u.Q(jnp.linspace(0, 1_000, 1_001), "Myr")
-orbits = gd.evaluate_orbit(mw, gc.PhaseSpacePosition(q=q, p=p), t)
+orbits = gd.evaluate_orbit(mw, w0s, t)
 
 x = u.ustrip("kpc", orbits.q.x)
 y = u.ustrip("kpc", orbits.q.y)
@@ -162,19 +151,18 @@ Reverse-mode `jax.grad` needs the solver to keep checkpoints, which
 ...         q=u.Q([-8.1, 0, 0.02], "kpc"), p=u.Q(jnp.array([13.0, v_y, 8.0]), "km/s")
 ...     )
 ...     orbit = gd.evaluate_orbit(mw, w0, t, solver=solver)
-...     x, y = u.ustrip("kpc", orbit.q.x[-1]), u.ustrip("kpc", orbit.q.y[-1])
-...     return jnp.hypot(x, y)
+...     return u.ustrip("kpc", orbit.q[-1].norm())
 ...
 
 >>> round(float(final_radius(245.0)), 3)
-8.477
+8.478
 >>> round(float(jax.grad(final_radius)(245.0)), 3)
 0.144
 ```
 
-So a star starting 1 km/s faster ends about 0.14 kpc farther out. Derivatives
-like these are what you need to fit a model to data with gradient-based
-optimizers or Hamiltonian Monte Carlo.
+For small changes, each extra km/s of starting speed moves the star about 0.14
+kpc farther out after 1 Gyr. Derivatives like these are what you need to fit a
+model to data with gradient-based optimizers or Hamiltonian Monte Carlo.
 
 ## Models built from parts
 
@@ -198,7 +186,7 @@ Q(-2.35, 'kpc')
 
 `galax.potential` has more than 30 analytic potentials, multipole and SCF
 expansions, and potentials published in papers. You can shift and rotate any of
-them, or write your own. Each built-in potential also comes as
+them, or write your own. Most built-in potentials also come as
 [plain functions](how-to/call-potential-functions.md) that you can call inside
 your own JAX code.
 
@@ -214,8 +202,7 @@ your own JAX code.
 - Mock stellar streams from a progenitor cluster, in `galax.dynamics`.
 - Direct N-body integration with softening, in `galax.nbody`.
 - Conversion to and from [gala](https://gala.adrian.pw/en/latest/) and
-  [galpy](https://docs.galpy.org) potentials, and to and from astropy
-  coordinates.
+  [galpy](https://docs.galpy.org) potentials, and from astropy coordinates.
 
 ## Where to start
 

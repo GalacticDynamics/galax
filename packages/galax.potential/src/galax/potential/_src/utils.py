@@ -551,7 +551,10 @@ def incomplete_beta_zw(
     The last two run a continued fraction per point and are a few times
     slower than the series. In float32 `_split_zw` overflows to NaN from
     about $a = 130$ (as main does for every route), so use float64 there.
-    Below that, float32 values are good to about $2 \times 10^{-5}$ relative.
+    Below that, float32 values are good to about $2 \times 10^{-5}$ relative
+    and the $a$- and $b$-derivatives to about $10^{-4}$ (pinned by a test). Main's
+    float32 series is better only for small $a$ and is off by more than
+    $10^{-4}$ from about $a = 30$.
     ``a`` and ``b`` are scalars, so the choice is a `jax.lax.switch`: only one
     route runs, also under `jax.vmap` over ``z`` and ``w``.
     """

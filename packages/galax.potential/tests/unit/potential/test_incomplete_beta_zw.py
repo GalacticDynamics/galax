@@ -133,6 +133,57 @@ def test_float32_is_float32_and_accurate() -> None:
     np.testing.assert_allclose(got, ref, rtol=1e-5, atol=1e-30)
 
 
+F32_AB = [(8.001, 0.1), (12.0, 0.5), (20.0, 0.1), (30.0, 0.1), (50.0, 10.0)]
+F32_W = [0.7, 0.1, 1e-3, 1e-8]
+
+
+@pytest.mark.parametrize(("a", "b"), F32_AB)
+def test_float32_value_and_derivatives(a: float, b: float) -> None:
+    r"""float32 value and $a$, $b$ derivatives for $8 < a < 130$.
+
+    The split and reflection routes, against mpmath at the float32 inputs.
+
+    Measured relative error <= 1.2e-5 for the value and <= 5.5e-5 for the
+    derivatives over $a \in [8.001, 119]$, $b \in [0, 50]$,
+    $w \in [10^{-8}, 0.7]$ (365 points); asserted at 2e-5 and 1e-4 on the
+    points where it is largest. Main's float32 series is better only for
+    small $a$ and is off by more than $10^{-4}$ from $a \approx 30$.
+    """
+    f32 = np.float32
+    w32 = np.asarray(F32_W, dtype=f32)
+    z32 = (1 - np.asarray(F32_W)).astype(f32)
+
+    def f(a_: jax.Array, b_: jax.Array, z_: jax.Array, w_: jax.Array) -> tuple:
+        value, (da, db) = jax.value_and_grad(incomplete_beta_zw, argnums=(0, 1))(
+            a_, b_, z_, w_
+        )
+        return value, da, db
+
+    got = jax.jit(jax.vmap(f, in_axes=(None, None, 0, 0)))(
+        jnp.asarray(a, dtype=jnp.float32), jnp.asarray(b, dtype=jnp.float32), z32, w32
+    )
+    assert all(g.dtype == jnp.float32 for g in got)
+    aa, bb = mp.mpf(float(f32(a))), mp.mpf(float(f32(b)))
+    ref = []
+    with mp.workdps(30):
+        for w in w32:
+            t = 1 - mp.mpf(float(w))
+
+            def beta(x: mp.mpf, y: mp.mpf, t: mp.mpf = t) -> mp.mpf:
+                return mp.betainc(x, y, 0, t, regularized=False)
+
+            ref.append(
+                [
+                    float(beta(aa, bb)),
+                    float(mp.diff(beta, (aa, bb), (1, 0))),
+                    float(mp.diff(beta, (aa, bb), (0, 1))),
+                ]
+            )
+    ref = np.asarray(ref).T
+    np.testing.assert_allclose(got[0], ref[0], rtol=2e-5)
+    np.testing.assert_allclose(got[1:], ref[1:], rtol=1e-4)
+
+
 NEAR_POLE_W = [0.45, 0.3, 0.1, 1e-3, 1e-8, 1e-16]
 
 

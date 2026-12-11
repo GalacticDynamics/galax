@@ -160,19 +160,28 @@ def test_grad_policies(interpret, policy) -> None:
 
 
 def test_drop_in_for_nbody_field(interpret) -> None:
-    """NBodyField gives the same accelerations with either backend."""
+    """NBodyField gives the same accelerations with either backend.
+
+    With inactive (parked) rows, massless tracers and a NaN tracer.
+    """
     import galax.potential as gp
 
     s, _ = massive(13)
+    m = (s.m * 1e9).at[10:].set(0)
+    q = s.q.at[12].set(jnp.nan)
+    active = jnp.ones(13, bool).at[jnp.asarray([2, 5, 11])].set(False)
     pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
     fields = [
-        gn.NBodyField(s.m * 1e9, eps=0.01, external_potential=pot, backend=b)
+        gn.NBodyField(
+            m, eps=0.01, external_potential=pot, active=active, n_massive=10, backend=b
+        )
         for b in (DirectSum(), backend(interpret))
     ]
-    want, got = (f.acceleration(0.0, s.q) for f in fields)
+    want, got = (f.acceleration(0.0, q) for f in fields)
     np.testing.assert_allclose(got, want, rtol=1e-12)
     # Forward mode end to end, as variational equations use it.
-    want, got = (jax.jacfwd(lambda q, f=f: f.acceleration(0.0, q))(s.q) for f in fields)
+    jac = lambda f: jax.jacfwd(lambda q: f.acceleration(0.0, q)[:12])(q)
+    want, got = (jac(f) for f in fields)
     np.testing.assert_allclose(got, want, rtol=1e-10)
 
 

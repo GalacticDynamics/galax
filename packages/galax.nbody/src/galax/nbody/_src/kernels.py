@@ -140,14 +140,13 @@ class PlummerP1Kernel(AbstractSofteningKernel):
         """Return ``D^-3/2 + 3/2 h^2 D^-5/2``."""
         h2 = h * h
         s = _rsqrt(r2 + h2)
-        s3 = s**3
-        return s3 + 1.5 * h2 * s3 * s * s
+        return s**3 * (1.0 + 1.5 * h2 * s * s)
 
     def potential(self, r2: Array, h: Array) -> Array:
         """Return ``-D^-1/2 - 1/2 h^2 D^-3/2``."""
         h2 = h * h
         s = _rsqrt(r2 + h2)
-        return -s - 0.5 * h2 * s**3
+        return -s * (1.0 + 0.5 * h2 * s * s)
 
 
 class PlummerP2Kernel(AbstractSofteningKernel):

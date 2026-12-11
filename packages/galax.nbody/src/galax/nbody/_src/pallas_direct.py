@@ -1043,7 +1043,8 @@ class PallasDirectSum(AbstractForceBackend):
             # Recentre before downcasting; the result doesn't depend on the
             # centre. Weighting by |m| keeps it inside the sources when the
             # masses nearly cancel, and inactive (massless, parked) rows don't
-            # move it; with no mass at all the median ignores parked rows.
+            # move it. With no mass at all the median ignores parked rows while
+            # they are fewer than half the sources.
             w = jnp.abs(sources.m)
             wtot = jnp.sum(w)
             com = jnp.where(

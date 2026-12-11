@@ -108,6 +108,16 @@ def test_spline_small_q_derivatives(dtype) -> None:
     np.testing.assert_allclose(d2, 24 * q - 19.2, rtol=rtol)
 
 
+@pytest.mark.parametrize("k", ALL, ids=lambda k: type(k).__name__)
+def test_zero_softening_is_newtonian(k) -> None:
+    """At h = 0 every kernel is Newtonian, down to separations that overflow."""
+    r2, h = jnp.asarray([1e-28, 1e-6, 1.0], jnp.float32), jnp.float32(0)
+    newton = NewtonianKernel()
+    for f in ("potential", "force_factor"):
+        want = getattr(newton, f)(r2, h)
+        np.testing.assert_allclose(getattr(k, f)(r2, h), want, rtol=1e-6)
+
+
 @pytest.mark.parametrize(
     ("k", "rho"),
     [

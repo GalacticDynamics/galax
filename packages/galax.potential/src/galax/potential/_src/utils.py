@@ -76,8 +76,8 @@ def asfloat(x: Any, /) -> Any:
 def ustrip_float(unit: Any, x: Any, /) -> Any:
     """Strip ``x`` to ``unit`` and make it a float.
 
-    This is `u.ustrip` with `AllowValue`, so a plain array is taken to be in
-    ``unit`` already, followed by `asfloat`: a float32 input stays float32.
+    A plain array is taken to be in ``unit`` already. A float32 input stays
+    float32; see `asfloat`.
 
     Examples
     --------

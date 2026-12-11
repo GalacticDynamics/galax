@@ -56,7 +56,6 @@ from equinox import field
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base_single import (
@@ -71,7 +70,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.utils import safe_vector_norm
+from galax.potential._src.utils import safe_vector_norm, ustrip_float
 
 
 class AbstractMultipolePotential(LaplacianFromDensityMixin, AbstractSinglePotential):
@@ -239,7 +238,7 @@ class MultipolePotential(AbstractMultipolePotential):
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
         # Parse inputs
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
 
         # Compute
         params = self.params(t)

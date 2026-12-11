@@ -26,7 +26,6 @@ import jax
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -43,7 +42,7 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import safe_vector_norm, with_r_derivative
+from galax.potential._src.utils import safe_vector_norm, ustrip_float, with_r_derivative
 
 LOG2: Final = math.log(2.0)
 
@@ -246,7 +245,7 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
     def _potential(  # TODO: inputs w/ units
         self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /
     ) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         params = self.params(t)
         return potential(params, xyz)  # type: ignore[no-any-return]
 
@@ -254,8 +253,8 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
     @vectorize_method(signature="(3),()->()")
     def _density(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
-        t = u.ustrip(AllowValue, self.units["time"], t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
 
         params = self.params(t)
         return density(params, xyz)  # type: ignore[no-any-return]

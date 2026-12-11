@@ -18,7 +18,6 @@ from plum import dispatch
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -30,6 +29,7 @@ from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.attr import ParamObjsAttribute
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.params.utils import all_parameters, all_vars
+from galax.potential._src.utils import ustrip_float
 from galax.potential.dataclasses import ModuleMeta
 
 #: The default constants. ``G`` is kept out of JAX here, as astropy's NumPy
@@ -289,8 +289,8 @@ class AbstractPotential(eqx.Module, metaclass=ModuleMeta):
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0, /
     ) -> gt.FloatSz3:
         """See ``gradient``."""
-        xyz = u.ustrip(AllowValue, self.units[DimL], xyz)
-        t = u.ustrip(AllowValue, self.units[DimT], t)
+        xyz = ustrip_float(self.units[DimL], xyz)
+        t = ustrip_float(self.units[DimT], t)
         grad_op = jax.grad(self._potential)
         return grad_op(xyz, t)  # type: ignore[no-any-return]
 
@@ -310,8 +310,8 @@ class AbstractPotential(eqx.Module, metaclass=ModuleMeta):
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, /, t: gt.QuSz0 | gt.Sz0
     ) -> gt.FloatSz0:
         """See ``laplacian``."""
-        xyz = u.ustrip(AllowValue, self.units[DimL], xyz)
-        t = u.ustrip(AllowValue, self.units[DimT], t)
+        xyz = ustrip_float(self.units[DimL], xyz)
+        t = ustrip_float(self.units[DimT], t)
         hess_op = jax.hessian(self._potential, argnums=0)
         return jnp.trace(hess_op(xyz, t))  # type: ignore[no-any-return]
 
@@ -349,8 +349,8 @@ class AbstractPotential(eqx.Module, metaclass=ModuleMeta):
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0 | gt.Sz0, /
     ) -> gt.Sz33:
         """See ``hessian``."""
-        xyz = u.ustrip(AllowValue, self.units[DimL], xyz)
-        t = u.ustrip(AllowValue, self.units[DimT], t)
+        xyz = ustrip_float(self.units[DimL], xyz)
+        t = ustrip_float(self.units[DimT], t)
         hess_op = jax.hessian(self._potential)
         return hess_op(xyz, t)  # type: ignore[no-any-return]
 

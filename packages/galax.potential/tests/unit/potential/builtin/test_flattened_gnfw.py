@@ -124,5 +124,24 @@ def test_ustrip_float_keeps_the_input_precision() -> None:
     """A float32 input stays float32 and a Python scalar stays weakly typed."""
     usys = u.unitsystem("galactic")
     x32 = u.Q(jnp.asarray(1000.0, dtype=jnp.float32), "pc")
-    assert ustrip_float(usys, "length", x32).dtype == jnp.float32
-    assert ustrip_float(usys, "length", u.Q(1000.0, "pc")).weak_type
+    assert ustrip_float(usys["length"], x32).dtype == jnp.float32
+    assert ustrip_float(usys["length"], u.Q(1000.0, "pc")).weak_type
+
+
+def test_float32_halo_stays_float32() -> None:
+    """A float32 halo, with the default bracket, stays float32 under x64."""
+    f32 = jnp.float32
+    halo = gp.flattened_gnfw_halo(
+        u.Q(jnp.asarray(5.4e11, dtype=f32), "Msun"),
+        u.Q(jnp.asarray(15.0, dtype=f32), "kpc"),
+        r_cut=u.Q(jnp.asarray(1e8, dtype=f32), "kpc"),
+        units="galactic",
+    )
+    assert halo.r_knots.value.dtype == f32
+    assert halo.phi_lm.value.dtype == f32
+
+    nfw = gp.NFWPotential(m=u.Q(5.4e11, "Msun"), r_s=u.Q(15.0, "kpc"), units="galactic")
+    x = u.Q(jnp.asarray([[8.0, 0.0, 1.0], [100.0, 50.0, 20.0]], dtype=f32), "kpc")
+    pot = halo.potential(x, 0)
+    assert pot.value.dtype == f32
+    assert jnp.allclose(pot.value, nfw.potential(x, 0).value, rtol=1e-4, atol=0)

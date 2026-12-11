@@ -33,7 +33,7 @@ model of the Milky Way:
 >>> mw = gp.MilkyWayPotential()
 >>> w0 = gc.PhaseSpacePosition(q=u.Q([-8.1, 0, 0.02], "kpc"), p=u.Q([13, 245, 8.0], "km/s"))
 >>> t = u.Q(jnp.linspace(0, 2_000, 2_001), "Myr")
->>> orbit = gd.evaluate_orbit(mw, w0, t)
+>>> orbit = gd.compute_orbit(mw, w0, t)
 >>> orbit.q.x[-1].round(2)
 Q(5.29, 'kpc')
 ```
@@ -54,7 +54,7 @@ import galax.potential as gp
 mw = gp.MilkyWayPotential()
 w0 = gc.PhaseSpacePosition(q=u.Q([-8.1, 0, 0.02], "kpc"), p=u.Q([13, 245, 8.0], "km/s"))
 t = u.Q(jnp.linspace(0, 2_000, 2_001), "Myr")
-orbit = gd.evaluate_orbit(mw, w0, t)
+orbit = gd.compute_orbit(mw, w0, t)
 
 ax = orbit.plot(x="x", y="y")
 ax.set_aspect("equal")
@@ -68,8 +68,8 @@ together.
 
 ## A thousand orbits in one call
 
-Give `evaluate_orbit` a batch of starting points and it integrates all of them
-at once. Here are 1,000 stars scattered around the Sun's position and velocity:
+Give `compute_orbit` a batch of starting points and it integrates all of them at
+once. Here are 1,000 stars scattered around the Sun's position and velocity:
 
 ```pycon
 >>> key1, key2 = jax.random.split(jax.random.key(0))
@@ -77,7 +77,7 @@ at once. Here are 1,000 stars scattered around the Sun's position and velocity:
 >>> p = u.Q([13, 245, 8.0], "km/s") + u.Q(jax.random.normal(key2, (1_000, 3)), "km/s") * 20
 >>> w0s = gc.PhaseSpacePosition(q=q, p=p)
 >>> t = u.Q(jnp.linspace(0, 1_000, 1_001), "Myr")
->>> orbits = gd.evaluate_orbit(mw, w0s, t)
+>>> orbits = gd.compute_orbit(mw, w0s, t)
 >>> orbits.shape
 (1000, 1001)
 ```
@@ -90,7 +90,7 @@ q = u.Q([-8.1, 0, 0.02], "kpc") + u.Q(jax.random.normal(key1, (1_000, 3)), "kpc"
 p = u.Q([13, 245, 8.0], "km/s") + u.Q(jax.random.normal(key2, (1_000, 3)), "km/s") * 20
 w0s = gc.PhaseSpacePosition(q=q, p=p)
 t = u.Q(jnp.linspace(0, 1_000, 1_001), "Myr")
-orbits = gd.evaluate_orbit(mw, w0s, t)
+orbits = gd.compute_orbit(mw, w0s, t)
 
 final = orbits[:, -1:]
 ax = final.plot(
@@ -148,7 +148,7 @@ in y, `v_y`. The default solver differentiates in forward mode, which is what
 ```pycon
 >>> def final_radius(v_y):
 ...     start = gc.PhaseSpacePosition(q=w0.q, p=u.Q([13.0, v_y, 8.0], "km/s"))
-...     orbit = gd.evaluate_orbit(mw, start, t)
+...     orbit = gd.compute_orbit(mw, start, t)
 ...     return u.ustrip("kpc", orbit.q[-1].norm())
 ...
 
@@ -162,8 +162,8 @@ For small changes, each extra km/s in `v_y` moves the star about 0.14 kpc
 farther out after 1 Gyr. With many parameters, reverse mode (`jax.grad`) is
 cheaper. It needs a solver that keeps checkpoints: `import diffrax` and pass
 `solver=gd.OrbitSolver(adjoint=diffrax.RecursiveCheckpointAdjoint())` to
-`evaluate_orbit`. Derivatives like these are what you need to fit a model to
-data with gradient-based optimizers or Hamiltonian Monte Carlo.
+`compute_orbit`. Derivatives like these are what you need to fit a model to data
+with gradient-based optimizers or Hamiltonian Monte Carlo.
 
 ## Models built from parts
 
@@ -179,7 +179,7 @@ Way gets a bar that turns at a fixed pattern speed:
 ...     alpha=gp.params.Linear(slope=u.Q(-2.3, "deg/Myr"), point_value=u.Q(25.0, "deg")),
 ...     units="galactic",
 ... )
->>> orbit = gd.evaluate_orbit(mw + bar, w0, t)
+>>> orbit = gd.compute_orbit(mw + bar, w0, t)
 >>> orbit.q.x[-1].round(2)
 Q(-2.35, 'kpc')
 ```

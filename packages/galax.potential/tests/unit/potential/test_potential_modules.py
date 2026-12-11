@@ -487,9 +487,34 @@ def test_float32_si_zhao_class_gradient():
     np.testing.assert_allclose(got, [9.5148315e-14, 0.0, 0.0], rtol=1e-4)
 
 
+@pytest.mark.parametrize(
+    "pot",
+    [
+        gp.GaussianPotential(m_tot=M_SI, r_s=RS, units="si"),
+        gp.StoneOstriker15Potential(m_tot=M_SI, r_c=RS, r_h=u.Q(10, "kpc"), units="si"),
+    ],
+    ids=lambda p: type(p).__name__,
+)
+@pytest.mark.parametrize("x", [1.0, 3.0857e18], ids=["1m", "0.1kpc"])
+def test_float32_si_series_class_gradient(pot, x):
+    """The class path's small-r series is accurate in float32 SI.
+
+    At 1 m the gradient through ``r`` underflows to 0; a series in the
+    unscaled ``r**2`` would lose it everywhere.
+    """
+    xyz = jnp.array([x, 0.0, 0.0])
+    got = as_float32(pot)._gradient(xyz.astype(jnp.float32), jnp.float32(0.0))
+    want = pot._gradient(xyz, 0.0)
+    assert got.dtype == jnp.float32
+    np.testing.assert_allclose(got, want, rtol=1e-4, atol=1e-4 * abs(want[0]))
+
+
 @pytest.mark.parametrize("name", ["potential", "density"])
 def test_class_methods_call_module_kernels(pot, name):
-    """``_<name>`` of the class calls the module-level ``<name>``: no formula twice."""
+    """``_<name>`` of the class calls the module-level ``<name>``: no formula twice.
+
+    One analytic at the origin may call ``_<name>_r2`` or ``_<name>_xyz``.
+    """
     module = module_for(pot)
     if name == "density" and module_name(pot) in HELPER_DENSITY:
         pytest.skip(
@@ -503,9 +528,10 @@ def test_class_methods_call_module_kernels(pot, name):
         node.func.id
         for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-    }
-    assert name in called
-    assert method.__globals__[name] is getattr(module, name)
+    } & {name, f"_{name}_r2", f"_{name}_xyz"}
+    assert len(called) == 1
+    if name in called:
+        assert method.__globals__[name] is getattr(module, name)
 
 
 def test_kuzmin_density_is_zero():

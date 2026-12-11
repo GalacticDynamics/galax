@@ -269,11 +269,8 @@ def _plcut() -> Spherical:
     )
 
 
-@case("StoneOstriker15")
-def _so15() -> Spherical:
-    pot = gp.StoneOstriker15Potential(
-        m_tot=M, r_c=u.Q(1.0, KPC), r_h=RS, units="galactic"
-    )
+def _so15(r_c: u.Q, r_h: u.Q) -> Spherical:
+    pot = gp.StoneOstriker15Potential(m_tot=M, r_c=r_c, r_h=r_h, units="galactic")
     m, rc, rh = _mp(pot, "m_tot"), _mp(pot, "r_c"), _mp(pot, "r_h")
     rhoc = m * (rh + rc) / (2 * mp.pi**2 * rc**2 * rh**2)
 
@@ -286,6 +283,11 @@ def _so15() -> Spherical:
         return rhoc / ((1 + (r / rc) ** 2) * (1 + (r / rh) ** 2))
 
     return Spherical(pot, rho, mass, rc)
+
+
+# Either radius may be the smaller one.
+case("StoneOstriker15")(ft.partial(_so15, u.Q(1.0, KPC), RS))
+case("StoneOstriker15-rc>rh")(ft.partial(_so15, RS, u.Q(1.0, KPC)))
 
 
 # -------------------------------------------------------------------

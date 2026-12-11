@@ -24,6 +24,8 @@ from typing import Final
 import jax
 
 import quaxed.numpy as jnp
+import unxt as u
+from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base_single import (
@@ -40,7 +42,11 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import r_spherical, radial_derivatives
+from galax.potential._src.utils import (
+    r_spherical,
+    radial_derivatives,
+    scaled_r2,
+)
 
 
 class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
@@ -140,12 +146,8 @@ class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotentia
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQuSz3, t: gt.BBtQuSz0, /) -> gt.BtSz0:
-        # Parse inputs
-        ul = self.units["length"]
-        r = r_spherical(xyz, ul)
-
-        params = self.params(t)
-        return potential(params, r)  # type: ignore[no-any-return]
+        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        return _potential_xyz(self.params(t), xyz)
 
 
 # ===================================================================
@@ -283,6 +285,48 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     k = r_c / r_h
     log_term = 0.5 * jnp.log1p((1 - k) * (1 + k) / ((r / r_h) ** 2 + k**2))
     return A * (atan_term + log_term)  # type: ignore[no-any-return]
+
+
+def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
+    r"""`potential` at a position: smooth, to every order, at the origin.
+
+    With $w = r^2 / r_c^2$, $q = (r_c / r_h)^2$ and
+    $S_n = 1 + q + \dots + q^{n-1}$, the series of the arctangent and log
+    terms of `potential`, added term by term, are
+
+    $$ \Phi = A \ln\frac{r_h}{r_c}
+        + B \sum_{n \geq 1} \frac{(-1)^{n+1} S_n w^n}{2n (2n+1)},
+       \qquad B = A (q - 1) = \frac{2 G m_{\mathrm{tot}} (1 + r_c/r_h)}{\pi r_h}, $$
+
+    with $A$ as in `potential`. No term cancels: summed apart, the two series
+    cancel by a factor 3 at $r^2$, and their difference
+    $(r/r_h)^{2n} - (r/r_c)^{2n} = (q^n - 1) w^n$ by $\max(1, q) / |1 - q|$.
+    The switch is where the larger of $w$ and $q w$ reaches 0.1; there 25 terms
+    keep the 8th derivative within 3e-14 relative. Beyond, `potential`.
+    """
+    r_c, r_h = p["r_c"], p["r_h"]
+    q = (r_c / r_h) ** 2
+    w = scaled_r2(xyz, r_c)
+    small = w * jnp.maximum(q, 1.0) <= 0.1
+    w = jnp.where(small, w, 0.0)
+    # t_n = S_n w^n, carried whole: S_n alone overflows for large q.
+    total = t_n = jnp.zeros_like(w)
+    w_n = jnp.ones_like(w)
+    for n in range(1, 26):
+        w_n = w_n * w
+        t_n = q * w * t_n + w_n
+        total = total + (-1) ** (n + 1) / (2 * n * (2 * n + 1)) * t_n
+    A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
+    B = 2 * p["G"] * p["m_tot"] * (1 + r_c / r_h) / (jnp.pi * r_h)
+    # ln(r_h / r_c), with log1p's argument kept positive.
+    log_ratio = jnp.where(
+        r_c < r_h, jnp.log1p((r_h - r_c) / r_c), -jnp.log1p((r_c - r_h) / r_h)
+    )
+    series = A * log_ratio + B * total
+    # Where `small` this branch is discarded; r = 1 keeps it finite unless
+    # r_c / r_h is so large that `potential` itself overflows.
+    r = jnp.sqrt(jnp.where(small, 1.0, jnp.sum(jnp.square(xyz), axis=-1)))
+    return jnp.where(small, series, potential(p, r))  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

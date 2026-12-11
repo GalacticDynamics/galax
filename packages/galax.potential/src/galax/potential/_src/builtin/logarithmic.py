@@ -45,7 +45,7 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import r_spherical
+from galax.potential._src.utils import r2_spherical, r_spherical
 
 
 @final
@@ -90,12 +90,8 @@ class LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        # Parse inputs
-        r = r_spherical(xyz, self.units["length"])
-
-        # Compute
-        params = self.params(t)
-        return potential(params, r)  # type: ignore[no-any-return]
+        r2 = r2_spherical(xyz, self.units["length"])
+        return _potential_r2(self.params(t), r2)
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
@@ -121,8 +117,12 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     where $v_c$ is the asymptotic circular speed and $r_s$ is the
     scale length.
     """
-    _result = 0.5 * p["v_c"] ** 2 * jnp.log(p["r_s"] ** 2 + r**2)
-    return _result  # type: ignore[no-any-return]
+    return _potential_r2(p, r**2)
+
+
+def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
+    """`potential` from ``r**2``: smooth, to every order, at the origin."""
+    return 0.5 * p["v_c"] ** 2 * jnp.log(p["r_s"] ** 2 + r2)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

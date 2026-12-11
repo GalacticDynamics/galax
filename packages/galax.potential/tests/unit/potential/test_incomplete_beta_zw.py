@@ -5,6 +5,8 @@ $z \leq 1/2$ it is $t = z$, above it $t = 1 - w$ with $w$ taken as exact, which
 is what the function promises (the digits of $1 - z$ that $z$ cannot hold).
 """
 
+import functools as ft
+
 import jax
 import mpmath as mp
 import numpy as np
@@ -30,6 +32,14 @@ AB = [
     (8.001, 10.0),
     (1.0, 0.0),
     (2.0, -0.5),
+    # a > 8 with b < 0.1, including b <= 0: the split at a / (a + 2).
+    (40.0, 0.0),
+    (20.0, 0.0),
+    (40.0, -4.5),
+    (30.0, 1e-8),
+    (9.0, 3e-3),
+    (40.0, 0.0999),
+    (40.0, 0.1),
 ]
 
 
@@ -49,12 +59,11 @@ def _zw(dtype: type = np.float64) -> tuple[np.ndarray, np.ndarray]:
 
 @pytest.mark.parametrize(("a", "b"), AB)
 def test_matches_mpmath(a: float, b: float) -> None:
-    """Large and small $a$, $b$, from $z = 10^{-6}$ to $w = 10^{-12}$.
+    r"""Large and small $a$, $b$, from $z = 10^{-6}$ to $w = 10^{-12}$.
 
     Measured relative error <= 6e-14 on this grid, a margin of 16 at 1e-12.
     The old series alone gave 3e-4 at (15, 35) and values of order 10 at
-    $a = 40$. For $0 < b < 10^{-3}$ and $a > 8$ the reflection cancels and the
-    error grows (see `_reflected_zw`; not asserted).
+    $a = 40$, for $b > 0$ and for $b \leq 0$ alike.
     """
     z, w = _zw()
     got = jax.jit(incomplete_beta_zw)(jnp.asarray(a), jnp.asarray(b), z, w)
@@ -72,7 +81,7 @@ def test_traced_a_b_and_vmap_over_z() -> None:
 
 
 def test_batched_a_b_gradients_are_finite() -> None:
-    """A batched ``a`` or ``b`` runs both routes (`lax.cond` becomes a select).
+    """A batched ``a`` or ``b`` runs both routes (`lax.switch` becomes a select).
 
     No lane may give a NaN or infinite gradient, at $w = 0$ ($z = 1$).
     """
@@ -122,3 +131,46 @@ def test_float32_is_float32_and_accurate() -> None:
     )
     # atol: B(15, 35, 1e-6) ~ 1e-92 underflows float32, as it must.
     np.testing.assert_allclose(got, ref, rtol=1e-5, atol=1e-30)
+
+
+NEAR_POLE_W = [0.45, 0.3, 0.1, 1e-3, 1e-8, 1e-16]
+
+
+@jax.jit
+@ft.partial(jax.vmap, in_axes=(None, None, 0))
+def _value_and_bw_grad(a: jax.Array, b: jax.Array, w: jax.Array) -> tuple:
+    def f(b_: jax.Array, w_: jax.Array) -> jax.Array:
+        return incomplete_beta_zw(a, b_, 1.0 - w_, w_)
+
+    return f(b, w), *jax.grad(f, argnums=(0, 1))(b, w)
+
+
+@pytest.mark.parametrize("a", [0.75, 2.0, 5.0, 20.0])
+@pytest.mark.parametrize("b", [0.0, 2e-3, -2e-3, 0.05, 0.25, -0.3, -1.002, -2.0])
+def test_near_pole_matches_mpmath(a: float, b: float) -> None:
+    r"""$b + m$ near 0 (Zhao's $\beta \to 3$ or $\gamma \to 2$), $w$ down to 1e-16.
+
+    The term $(w_0^s - w^s)/s$ cancels as $s\ln(w_0/w) \to 0$. Value,
+    $b$-derivative (relative to the value, as in $d\ln B/db$) and
+    $w$-derivative against mpmath. Measured error <= 4.6e-14 for all three,
+    against up to 3.3e-10 before the near-pole rewrite; asserted at 2e-13.
+    """
+    aa, bb = mp.mpf(a), mp.mpf(b)
+
+    def mp_b(b_: mp.mpf, t: mp.mpf) -> mp.mpf:  # DLMF 8.17.8
+        return t**aa / aa * mp.hyp2f1(aa, 1 - b_, aa + 1, t)
+
+    ref, ref_b, ref_w = [], [], []
+    with mp.workdps(30):
+        for w in NEAR_POLE_W:
+            t = 1 - mp.mpf(w)
+            ref.append(float(mp_b(bb, t)))
+            ref_b.append(float(mp.diff(lambda x, t=t: mp_b(x, t), bb)))
+            ref_w.append(float(-(t ** (aa - 1)) * mp.mpf(w) ** (bb - 1)))
+    val, db, dw = _value_and_bw_grad(
+        jnp.asarray(a), jnp.asarray(b), jnp.asarray(NEAR_POLE_W)
+    )
+    ref = np.asarray(ref)
+    np.testing.assert_allclose(val, ref, rtol=2e-13)
+    np.testing.assert_allclose((np.asarray(db) - ref_b) / ref, 0.0, atol=2e-13)
+    np.testing.assert_allclose(dw, ref_w, rtol=2e-13)

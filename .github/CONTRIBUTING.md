@@ -12,17 +12,19 @@ for best practices in developing scientific packages.
 
 ## Setting up
 
-Clone the repository and install `galax`, its distributions and the development
-tools with [uv](https://docs.astral.sh/uv/):
+Clone the repository and install `galax`, all eleven of its distributions and
+the development tools with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 git clone https://github.com/GalacticDynamics/galax.git
 cd galax
-uv sync
+uv sync --extra all
 ```
 
 `uv sync` installs the `dev` dependency group, which includes the test and docs
-dependencies. [How to install galax](../docs/how-to/install.md) says why `pip`
+dependencies. `--extra all` adds the interop and plotting distributions, and
+with them `gala` and `galpy`. A later `uv sync` without `--extra all` removes
+them again. [How to install galax](../docs/how-to/install.md) says why `pip`
 cannot install a clone.
 
 The commit checks (formatting, linting, the code graph and more) run with
@@ -41,14 +43,7 @@ The tests run with [pytest](https://docs.pytest.org/). The doctests, in the
 docstrings and in the docs pages, run under pytest too, through
 [Sybil](https://sybil.readthedocs.io/).
 
-From a clone of the repository, install the test dependencies with
-[uv](https://docs.astral.sh/uv/):
-
-```bash
-uv sync --group test-all
-```
-
-Then run the tests the way CI does:
+Run the tests the way CI does:
 
 ```bash
 uv run pytest packages docs tests/repo tests/unit tests/integration
@@ -96,22 +91,11 @@ Some calls do fail under the hook today, for example in `galax.potential`, so
 expect failures from the full test suite. A failure like that can point at a
 wrong annotation, or at a wrong call, and is worth reporting.
 
-Earlier versions read the environment variable
-`GALAX_ENABLE_RUNTIME_TYPECHECKING` to do the same thing from inside `galax`. It
-is gone; use the import hook above.
-
 ### Comparison libraries
 
 Parts of the suite cross-check `galax` against other dynamics packages. `gala`
 and `galpy` are declared optional dependencies, so they arrive with the
-`interop-all` extra:
-
-```bash
-uv sync --extra interop-all --group test-all
-```
-
-(`--extra all` works too, and additionally pulls the plotting extras.)
-
+`interop-all` extra, which `--extra all` in [Setting up](#setting-up) includes.
 Tests needing them are skipped when they are absent, so a bare checkout still
 passes -- a green run does **not** mean they were exercised.
 
@@ -218,13 +202,8 @@ files under `docs/`.
 
 ### Building the docs
 
-Install the docs dependencies with [uv](https://docs.astral.sh/uv/):
-
-```bash
-uv sync --group docs --extra plot-matplotlib
-```
-
-Build the site into `site/`, failing on any warning, as CI does:
+[Setting up](#setting-up) installs what the docs need. Build the site into
+`site/`, failing on any warning, as CI does:
 
 ```bash
 uv run zensical build --strict
@@ -243,11 +222,7 @@ uv run zensical serve
 `nox -s docs` runs the same build, and `nox -s docs -- --serve` serves it.
 
 The code examples in the pages are tested with the rest of the tests (see
-[Running the tests](#running-the-tests)):
-
-```bash
-uv run pytest docs
-```
+[Running the tests](#running-the-tests)).
 
 ### How the docs are organised
 
@@ -351,7 +326,7 @@ because graphify builds a slightly different graph on each operating system and
 the weekly job, which runs on Linux, would rewrite it back. So the committed
 graph is current to the last Linux build, and the weekly job catches up what was
 committed elsewhere. The first hook run in a clone (a commit, or
-`pre-commit run graphify-update`) registers it, so there is nothing to set up
+`uv run prek run graphify-update`) registers it, so there is nothing to set up
 beforehand. To query it, install the pinned release:
 
 ```bash

@@ -15,7 +15,6 @@ from ..param.test_field import ParameterFieldMixin
 from ..test_core import AbstractSinglePotential_Test
 from .test_common import ParameterMMixin, ParameterRSMixin, mp_spherical_potential
 from galax.potential import zhao
-from galax.potential._src.builtin import zhao as zhao_impl
 
 
 class AlphaParameterMixin(ParameterFieldMixin):
@@ -279,29 +278,6 @@ def test_potential_matches_mpmath(abg, x: float) -> None:
 
 
 # ===================================================================
-# `_mass_fraction_within_r_s`
-
-
-@pytest.mark.parametrize(
-    "abg", [(4.0, 3.5, 1.0), (4.0, 10.0, 1.0), (1.0, 4.0, 1.0), (5.0, 10.0, 0.0)]
-)
-def test_mass_fraction_matches_mpmath(abg) -> None:
-    """``M(<r_s) / M(inf) = B(a, q0, 1/2) / B(a, q0)``, by mpmath.
-
-    ``jax.scipy.special.betaln`` is off by 1e-6 at (4, 3.5, 1), so the
-    normalisation B(a, q0) comes from ``incomplete_beta(a, q0, 1)`` instead.
-    """
-    alpha, beta, gamma = abg
-    q0 = alpha * (beta - 3)
-    a = alpha * (beta - gamma) - q0
-    ref = mp.betainc(a, q0, 0, 0.5) / mp.beta(a, q0)
-    p = {"alpha": alpha, "beta": beta, "gamma": gamma}
-    np.testing.assert_allclose(
-        zhao_impl._mass_fraction_within_r_s(p), float(ref), rtol=1e-12
-    )
-
-
-# ===================================================================
 # `from_m_tot`
 
 FINITE_MASS_ABG = [
@@ -309,6 +285,9 @@ FINITE_MASS_ABG = [
     (0.5, 5.0, 0.0),  # Plummer
     (0.9, 4.31, 1.2),
     (2.0, 3.5, 0.5),
+    (4.0, 3.5, 1.0),  # large alpha: B(8, 2)
+    (4.0, 10.0, 1.0),  # large alpha and q0
+    (5.0, 10.0, 0.0),
 ]
 
 

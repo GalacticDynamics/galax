@@ -331,7 +331,7 @@ def _mass_fraction_within_r_s(p: gt.Params, /) -> gt.FloatSz0:
     """
     c0, _, q0 = _cpq(p["alpha"], p["beta"], p["gamma"])
     a = c0 - q0
-    total = incomplete_beta(a, q0, jnp.asarray(1.0))  # B(a, q0, 1) = B(a, q0), q0 > 0
+    total = incomplete_beta(a, q0, jnp.asarray(1.0))
     return incomplete_beta(a, q0, jnp.asarray(0.5)) / total  # type: ignore[no-any-return]
 
 

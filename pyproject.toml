@@ -40,6 +40,7 @@ dependencies = [
   "galax.nbody",
   "galax.orbits",
   "galax.potential",
+  "galax.streams",
 ]
 
 [project.optional-dependencies]
@@ -87,6 +88,7 @@ members = ["packages/*"]
 "galax.nbody" = { workspace = true }
 "galax.orbits" = { workspace = true }
 "galax.potential" = { workspace = true }
+"galax.streams" = { workspace = true }
 
 
 [dependency-groups]
@@ -217,6 +219,7 @@ run.source = [
   "packages/galax.nbody/src",
   "packages/galax.orbits/src",
   "packages/galax.potential/src",
+  "packages/galax.streams/src",
 ]
 
 
@@ -241,6 +244,7 @@ mypy_path = [
   "packages/galax.nbody/src",
   "packages/galax.orbits/src",
   "packages/galax.potential/src",
+  "packages/galax.streams/src",
 ]
 namespace_packages = true
 
@@ -458,6 +462,7 @@ banned-from = ["astropy.coordinates"]
 "galax.fields" = "gf"
 "galax.orbits" = "go"
 "galax.nbody" = "gn"
+"galax.streams" = "gs"
 "jax.extend" = "jex"
 "optimistix" = "optx"
 "unxt" = "u"

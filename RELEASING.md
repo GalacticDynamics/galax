@@ -20,6 +20,7 @@ alone — but the usual case is a coordinated release of all of them.
 | `galax.nbody`              | `galax-nbody-v`              | `packages/galax.nbody`              |
 | `galax.orbits`             | `galax-orbits-v`             | `packages/galax.orbits`             |
 | `galax.potential`          | `galax-potential-v`          | `packages/galax.potential`          |
+| `galax.streams`            | `galax-streams-v`            | `packages/galax.streams`            |
 
 ## Release lines
 
@@ -114,6 +115,7 @@ the rest.
 | `galax.nbody`              | `cd-galax-nbody.yml`              |
 | `galax.orbits`             | `cd-galax-orbits.yml`             |
 | `galax.potential`          | `cd-galax-potential.yml`          |
+| `galax.streams`            | `cd-galax-streams.yml`            |
 
 ## Migration notes for users
 

@@ -15,6 +15,8 @@ function or class, look in the [reference](../reference/index.md).
    the orbit of a star near the Sun.
 2. [Integrating fields](integrate-a-field.md): integrate any vector field
    $dy/dt = f(t, y)$, from exponential decay to an orbit.
+3. [The density of a Milky Way model](density-of-a-potential.md): take the mass
+   density of a potential and evaluate it near the Sun.
 
 ## Not yet written
 

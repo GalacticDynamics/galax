@@ -278,6 +278,61 @@ def test_potential_matches_mpmath(abg, x: float) -> None:
 
 
 # ===================================================================
+# Large alpha and beta: the enclosed mass, potential and gradient
+
+LARGE_ABG = [(2.0, 9.0, 0.0), (5.0, 10.0, 0.0), (4.0, 10.0, 0.0)]
+
+
+@pytest.mark.parametrize("abg", LARGE_ABG)
+@pytest.mark.parametrize("x", [0.1, 0.9, 1.0, 2.0, 10.0, 300.0])
+def test_large_alpha_beta_matches_mpmath(abg, x: float) -> None:
+    r"""$M(<r)$, $\Phi$ and $d\Phi/dr$ at large $\alpha$ and $\beta$.
+
+    $a = \alpha(3-\gamma)$ up to 15 and $b = \alpha(\beta-3)$ up to 35, where
+    the incomplete beta function's alternating series lose digits, worst just
+    inside $r_s$: before `incomplete_beta_zw` used `spexial.incomplete_beta`
+    there the potential was off by up to 0.2 at (5, 10, 0), the mass and the
+    gradient by 2e-4. References are quadratures of Eq. 1. Measured error
+    <= 6e-15, a margin of 160 at rtol 1e-12.
+    """
+    alpha, beta, gamma = abg
+    m, r_s, g = 1e11, 1.7, 1.3
+    al, be, ga = mp.mpf(alpha), mp.mpf(beta), mp.mpf(gamma)
+    r = x * r_s
+
+    def shape(s):
+        return (s / r_s) ** -ga * (1 + (s / r_s) ** (1 / al)) ** (-(be - ga) * al)
+
+    def mass(a):
+        return (
+            4
+            * mp.pi
+            * mp.quad(lambda s: s**2 * shape(s), [0, 1e-6 * r_s, 1e-3 * r_s, a])
+        )
+
+    m_r = m * mass(mp.mpf(r)) / mass(mp.mpf(r_s))
+    phi = mp_spherical_potential(shape, r_s, m, g, r, r_norm=r_s)
+    p = {"G": g, "m": m, "r_s": r_s, "alpha": alpha, "beta": beta, "gamma": gamma}
+    np.testing.assert_allclose(zhao.mass_enclosed(p, r), float(m_r), rtol=1e-12)
+    np.testing.assert_allclose(zhao.potential(p, r), phi, rtol=1e-12)
+    expect = float(g * m_r / mp.mpf(r) ** 2)
+    np.testing.assert_allclose(zhao.dpotential_dr(p, r), expect, rtol=1e-12)
+
+
+def test_large_alpha_beta_float32() -> None:
+    """The float32 potential tracks float64 at (5, 10, 0).
+
+    Measured relative difference <= 3e-6, asserted at 2e-5.
+    """
+    r = np.geomspace(0.05, 200.0, 8)
+    p = {"G": 1.0, "m": 1.0, "r_s": 1.0, "alpha": 5.0, "beta": 10.0, "gamma": 0.0}
+    p32 = {k: jnp.asarray(v, dtype=jnp.float32) for k, v in p.items()}
+    got = zhao.potential(p32, jnp.asarray(r, dtype=jnp.float32))
+    assert got.dtype == jnp.float32
+    np.testing.assert_allclose(got, zhao.potential(p, jnp.asarray(r)), rtol=2e-5)
+
+
+# ===================================================================
 # `from_m_tot`
 
 FINITE_MASS_ABG = [

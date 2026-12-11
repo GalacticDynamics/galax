@@ -407,7 +407,7 @@ def test_vmap_and_bad_points(mode, solver) -> None:
 # A host whose mass grows in time, with t1 != 0: a stream from the wrong force
 # times (an offset in the time the host is evaluated at) shows up here.
 TD_HOST = gp.NFWPotential(
-    m=gp.params.LinearParameter(
+    m=gp.params.Linear(
         slope=u.Q(5e8, "Msun/Myr"),
         point_time=u.Q(0.0, "Myr"),
         point_value=u.Q(1e12, "Msun"),

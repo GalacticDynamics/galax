@@ -86,14 +86,15 @@ glob = ["superpowers/*"]
 inventories = [
   "https://numpy.org/doc/stable/objects.inv",
   "https://docs.jax.dev/en/latest/objects.inv",
-  # Copies of the inventories from docs.kidger.site, which sometimes serves the
-  # CI runners a broken file and fails the strict build. Re-download them to
-  # pick up new symbols.
+  # The `file:` entries are copies of the inventories from docs.kidger.site,
+  # which sometimes serves the CI runners a broken file, and docs.scipy.org,
+  # which sometimes times out. Each failure breaks the strict build.
+  # Re-download them to pick up new symbols.
   { url = "file:docs-inventories/equinox.inv", base_url = "https://docs.kidger.site/equinox/" },
   { url = "file:docs-inventories/diffrax.inv", base_url = "https://docs.kidger.site/diffrax/" },
   "https://unxt.readthedocs.io/en/latest/objects.inv",
   "https://docs.astropy.org/en/stable/objects.inv",
-  "https://docs.scipy.org/doc/scipy/objects.inv",
+  { url = "file:docs-inventories/scipy.inv", base_url = "https://docs.scipy.org/doc/scipy/" },
 ]
 
 [project.plugins.mkdocstrings.handlers.python.options]

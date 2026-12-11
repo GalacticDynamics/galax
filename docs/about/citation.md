@@ -29,7 +29,8 @@ Agama was also the numerical reference while this machinery was developed: it is
 what established that the boundary tail was the dominant error source, and that
 an earlier interior quadrature was only second order. Agama is **not** a
 dependency of `galax`. The tests that compare against it are skipped unless
-`--run-agama` is passed; see [Running the tests](testing.md).
+`--run-agama` is passed; see
+[Running the tests](https://github.com/GalacticDynamics/galax/blob/main/.github/CONTRIBUTING.md#running-the-tests).
 
 ### Where `galax` differs
 

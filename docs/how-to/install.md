@@ -36,6 +36,13 @@ uv sync
 `pip` cannot do this step, because it does not read uv's workspace sources, so
 it looks for the distributions on PyPI and does not find them.
 
+Both ways install JAX for the CPU. To run on a GPU, install the JAX build for
+your GPU as the
+[JAX installation guide](https://docs.jax.dev/en/latest/installation.html)
+describes. For a source install, run that command as `uv pip install` after
+`uv sync`. A later `uv sync` removes the GPU build again unless you pass it
+`--inexact`.
+
 ## Python dependencies
 
 Explicit version requirements are specified in the project

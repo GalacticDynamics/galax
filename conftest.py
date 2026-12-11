@@ -166,7 +166,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:  # noqa: D103
         "--run-agama",
         action="store_true",
         help="run tests that compare against agama "
-        "(agama must be built by hand; see docs/about/testing.md)",
+        "(agama must be built by hand; see .github/CONTRIBUTING.md)",
     )
 
 

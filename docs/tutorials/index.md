@@ -16,10 +16,25 @@ function or class, look in the [reference](../reference/index.md).
 2. [Integrating fields](integrate-a-field.md): integrate any vector field
    $dy/dt = f(t, y)$, from exponential decay to an orbit.
 
-If you are interested in contributing a tutorial, or requesting a tutorial about
-material that is not covered here, please
-[open an issue on GitHub](https://github.com/GalacticDynamics/galax/issues).
-
 ## Not yet written
 
-- A first stellar stream, once `galax.streams` lands.
+We are porting
+[gala's tutorials](https://gala.adrian.pw/en/latest/tutorials.html) to `galax`,
+one at a time. These are still to come:
+
+- Orbits in an NFW halo, from gala's "Integrating and plotting an orbit in an
+  NFW potential".
+- An orbit in a rotating bar, from gala's "Integrating orbits in a barred galaxy
+  potential".
+- The orbit of the Milky Way satellite galaxy Draco from its measurement errors,
+  and the orbit of the star Kepler-444 next to the Sun's. Both wait until
+  `galax` computes pericenters, apocenters, eccentricities and heights above the
+  disk.
+- A first stellar stream, from gala's mock-stream tutorials, once
+  `galax.streams` lands.
+- The circular restricted three-body problem, once `galax` can integrate orbits
+  in a rotating frame.
+- A potential from a density, with spherical splines and with SCF, once `galax`
+  has spherical-spline potentials and SCF coefficients from a density function.
+- Diffusion of orbits and the phase spiral, once `galax` has stochastic
+  integration.

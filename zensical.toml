@@ -46,9 +46,6 @@ nav = [
   ] },
   { "About" = [
     "about/index.md",
-    "about/contributing.md",
-    "about/testing.md",
-    "about/docs.md",
     "about/citation.md",
     "about/authors.md",
     { "Changelog" = "https://github.com/GalacticDynamics/galax/releases" },

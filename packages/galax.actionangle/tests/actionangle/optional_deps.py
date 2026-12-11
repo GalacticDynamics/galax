@@ -23,7 +23,7 @@ class OptDeps(OptionalDependencyEnum):  # type: ignore[misc]
     # Probe the submodule the tests import, so a partial gala install skips.
     GALA = chain_checks(get_version("gala"), is_installed("gala.dynamics.actionangle"))
     GALPY = auto()
-    # agama is built by hand and put on `PYTHONPATH` (see docs/about/testing.md), so
+    # agama is built by hand and put on `PYTHONPATH` (see .github/CONTRIBUTING.md), so
     # it has no distribution metadata for `auto()` to find. Probe importability
     # instead, without importing it; the version is then unknown.
     AGAMA = Version("0") if is_installed("agama") else NOT_INSTALLED

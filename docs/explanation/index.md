@@ -20,3 +20,10 @@ the [reference](../reference/index.md).
 - Transforms and symmetry.
 - Stream solve options.
 - Action-angle methods.
+- How the Milky Way models were fit, for `MilkyWayPotential` and
+  `MilkyWayPotential2022`.
+- What an orbit holds, once `galax` computes pericenters, apocenters and
+  eccentricities.
+- The conventions `galax` follows.
+- Hamiltonians in rotating reference frames, once `galax` can integrate orbits
+  in them.

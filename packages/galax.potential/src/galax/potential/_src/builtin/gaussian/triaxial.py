@@ -18,7 +18,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import Any, final
+from typing import Any, Final, final
 
 import equinox as eqx
 import jax
@@ -96,18 +96,21 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     from the centre :math:`\Phi \to -G m_{\mathrm{tot}} / r`. The density at the
     centre is :math:`\rho_0`.
 
-    The quadrature has a fixed order, so its error grows where the integrand
-    narrows, at large :math:`r / r_s`. Against a 30-digit mpmath integration,
-    for axis ratios from 0.3 to 1.5, the relative error of the order-50
-    potential is at most 3e-14 from :math:`10^{-3}` to :math:`30 r_s`, 2e-8 at
-    :math:`100 r_s`, 1.1e-3 at :math:`300 r_s` and 2e-2 at :math:`10^3 r_s`, so
-    raise ``integration_order`` for the far field. The gradient and Hessian,
-    which are derivatives of the quadrature, lose accuracy faster: for
-    :math:`q_1 = 0.9`, :math:`q_2 = 0.6` the largest gradient error over six
-    directions is below 5e-15 at :math:`30 r_s`, 3.3e-6 at :math:`100 r_s`,
-    9e-4 at :math:`300 r_s` and 0.41 at :math:`10^3 r_s`. The functions are in
-    `galax.potential.triaxialgaussian`. The gradient and Hessian of this class
-    come from automatic differentiation of the potential.
+    The quadrature has a fixed order, and far out the integrand narrows to
+    :math:`s \lesssim r_s / r`. The integral therefore stops where the density
+    is below :math:`e^{-50}` of its central value, at :math:`\xi = 10 r_s`, and
+    the nodes are spread over what is left. Up to :math:`10 r_s` (times the
+    largest axis ratio, if above 1) nothing is cut and the result is that of the
+    plain rule. Against an mpmath integration at 30 to 40 digits, for axis
+    ratios from 0.3 to 1.5, the relative error of the order-50 potential is at
+    most 3e-14 from :math:`10^{-3}` to :math:`30 r_s`. From :math:`100` to
+    :math:`10^4 r_s` the potential, gradient and Hessian are within 3e-14 in
+    float64 and 1e-6 in float32, for the spherical case and for axis ratios down
+    to 0.1. These are test tolerances. The cut makes the potential up to 2.5
+    times slower and the gradient up to 1.4 times, on a CPU in float64.
+
+    The functions are in `galax.potential.triaxialgaussian`. The gradient and Hessian of
+    this class come from automatic differentiation of the potential.
 
     References
     ----------
@@ -225,6 +228,11 @@ def density(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
     return rho0_of_m(p) * jnp.exp(-xi2 / 2)  # type: ignore[no-any-return]
 
 
+_SUPPORT: Final = 10.0
+"""The density is below ``exp(-50)`` of its central value beyond this many ``r_s``
+on the ellipsoid, so the potential integral stops there."""
+
+
 @ft.partial(jax.jit, static_argnames=("integration_order",))
 def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.Sz0:
     r"""Potential of the triaxial Gaussian model.
@@ -252,6 +260,8 @@ def potential(p: gt.Params, xyz: gt.Sz3, *, integration_order: int = 50) -> gt.S
         q1,
         q2,
         integration_order,
+        scale=r_s,
+        support=_SUPPORT,
     )
     return (-2.0 * jnp.pi * p["G"] * rho0_of_m(p) * r_s**2 * q1 * q2) * integral  # type: ignore[no-any-return]
 

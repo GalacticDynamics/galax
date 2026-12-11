@@ -23,8 +23,9 @@ limits and references are in :class:`~galax.potential.TriaxialNFWPotential`.
 
     * - :class:`~galax.potential.TriaxialNFWPotential`
       - the potential class, with parameters ``m``, ``r_s``, ``q1``, ``q2``
-    * - ``potential(p, xyz, *, integration_order=50)``
-      - the potential, by Gauss-Legendre quadrature of order ``integration_order``
+    * - ``potential(p, xyz, *, integration_order=50, adaptive_nodes=False)``
+      - the potential, by Gauss-Legendre quadrature of order ``integration_order``;
+        ``adaptive_nodes=True`` keeps it accurate far out, at a cost
     * - ``density(p, xyz)``, ``laplacian(p, xyz)``
       - the density and the Laplacian of the potential, ``4 pi G`` times the density
     * - ``rho0_of_m(p)``
@@ -33,7 +34,8 @@ limits and references are in :class:`~galax.potential.TriaxialNFWPotential`.
       - the gradient, shape ``(3,)``, and the Hessian, shape ``(3, 3)``,
         by automatic differentiation of ``potential``
 
-``gradient`` and ``hessian`` also take the keyword-only ``integration_order``.
+``gradient`` and ``hessian`` also take the keyword-only ``integration_order``
+and ``adaptive_nodes``.
 
 .. rubric:: Units and shapes
 

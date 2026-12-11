@@ -35,9 +35,6 @@ MilkyWayPotential2022(
 )
 ```
 
-This is a gravitational potential, made of a disk, a halo, a bulge and a
-nucleus.
-
 ## Turn it into a density
 
 Now wrap the potential in `DensityOf`:
@@ -77,13 +74,6 @@ kiloparsec. In solar masses per cubic parsec it reads:
 Q(0.1365883, 'solMass / pc3')
 ```
 
-Calling the density does the same thing:
-
-```pycon
->>> rho(sun, t)
-Q(1.36588298e+08, 'solMass / kpc3')
-```
-
 ## Move above the disk
 
 Next, evaluate the density at four heights above the Sun's position at once, by
@@ -96,7 +86,8 @@ Q([0.1365883 , 0.01712278, 0.01098207, 0.009669  ], 'solMass / pc3')
 ```
 
 Notice how fast the density falls: half a kiloparsec above the plane it is about
-an eighth of its value in the plane, where the disk dominates.
+an eighth of its value in the plane. In the plane most of the density comes from
+the disk, which thins out quickly with height.
 
 These are the same numbers that the potential's own `density` method gives:
 

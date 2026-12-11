@@ -84,10 +84,8 @@ compare the two at a set of points, in the same units:
 True
 ```
 
-Compare at radii inside, near and well outside the scale radius, and in more
-than one direction if the profile is not spherical. If your density uses the
-same formula as the potential, the values agree to round-off; if it uses a
-different but equivalent formula, loosen `rtol`.
+Compare at several radii, and in several directions if the profile is not
+spherical; if your formula differs from the potential's, loosen `rtol`.
 
 ## See also
 

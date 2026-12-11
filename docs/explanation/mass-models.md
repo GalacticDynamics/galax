@@ -64,9 +64,8 @@ Putting `symmetry` on the base means a density gets the same check, and the same
 conversion of a declared string to a `Symmetry`, as a potential.
 
 The base lives in `galax.potential`, next to the potentials and densities that
-use it. `galax.fields` also has fields, but those are the right-hand sides of
-differential equations, $dy/dt = f(t, y)$, which is a different idea, so the two
-are kept apart.
+use it, and apart from the fields of `galax.fields`, which are the right-hand
+sides of differential equations.
 
 ## Further reading
 

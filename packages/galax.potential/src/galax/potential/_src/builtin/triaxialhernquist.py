@@ -49,44 +49,44 @@ class TriaxialHernquistPotential(AbstractSinglePotential):
     The `~galax.potential.HernquistPotential` evaluated on the ellipsoidal
     radius
 
-    .. math::
-
-        r' = \sqrt{x^2 + (y / q_1)^2 + (z / q_2)^2},
+    $$
+    r' = \sqrt{x^2 + (y / q_1)^2 + (z / q_2)^2},
+    $$
 
     so that the surfaces of constant potential are ellipsoids with axes in the
-    ratio :math:`1 : q_1 : q_2`. The potential is
+    ratio $1 : q_1 : q_2$. The potential is
 
-    .. math::
-
-        \Phi = -\frac{G m_{\mathrm{tot}}}{r' + r_s}.
+    $$
+    \Phi = -\frac{G m_{\mathrm{tot}}}{r' + r_s}.
+    $$
 
     This is not the potential of a Hernquist density with ellipsoidal
-    isodensity surfaces. The density is :math:`\nabla^2 \Phi / (4 \pi G)` of the
+    isodensity surfaces. The density is $\nabla^2 \Phi / (4 \pi G)$ of the
     expression above, found by automatic differentiation. At exactly the origin
     the Hessian is a large number set by the floor in `safe_sqrt`, not a
     physical value, so evaluate it away from the origin.
 
     Parameters
     ----------
-    m_tot : :class:`~galax.potential.AbstractParameter`['mass']
+    m_tot : `galax.potential.AbstractParameter`['mass']
         Mass parameter. This can be a
-        :class:`~galax.potential.AbstractParameter` or an appropriate callable
+        `galax.potential.AbstractParameter` or an appropriate callable
         or constant, like a Quantity. See
-        :class:`~galax.potential.ParameterField` for details.
-    r_s : :class:`~galax.potential.AbstractParameter`['length']
+        `galax.potential.ParameterField` for details.
+    r_s : `galax.potential.AbstractParameter`['length']
         A scale length that determines the concentration of the system.  This
-        can be a :class:`~galax.potential.AbstractParameter` or an appropriate
+        can be a `galax.potential.AbstractParameter` or an appropriate
         callable or constant, like a Quantity. See
-        :class:`~galax.potential.ParameterField` for details.
-    q1 : :class:`~galax.potential.AbstractParameter`['dimensionless']
+        `galax.potential.ParameterField` for details.
+    q1 : `galax.potential.AbstractParameter`['dimensionless']
         Axis ratio of the y axis to the x axis.
-    q2 : :class:`~galax.potential.AbstractParameter`['dimensionless']
+    q2 : `galax.potential.AbstractParameter`['dimensionless']
         Axis ratio of the z axis to the x axis.
 
-    units : :class:`~unxt.AbstractUnitSystem`, keyword-only
+    units : `unxt.AbstractUnitSystem`, keyword-only
         The unit system to use for the potential.  This parameter accepts a
-        :class:`~unxt.AbstractUnitSystem` or anything that can be converted to a
-        :class:`~unxt.AbstractUnitSystem` using :func:`~unxt.unitsystem`.
+        `unxt.AbstractUnitSystem` or anything that can be converted to a
+        `unxt.AbstractUnitSystem` using `unxt.unitsystem`.
 
     Examples
     --------
@@ -148,13 +148,13 @@ class TriaxialHernquistPotential(AbstractSinglePotential):
 def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential for the triaxial Hernquist potential.
 
-    .. math::
+    $$
+    \Phi = -\frac{G m_{\mathrm{tot}}}{r' + r_s}, \qquad
+    r' = \sqrt{x^2 + (y / q_1)^2 + (z / q_2)^2}
+    $$
 
-        \Phi = -\frac{G m_{\mathrm{tot}}}{r' + r_s}, \qquad
-        r' = \sqrt{x^2 + (y / q_1)^2 + (z / q_2)^2}
-
-    where :math:`m_{\mathrm{tot}}` is the total mass, :math:`r_s` the scale
-    radius and :math:`q_1`, :math:`q_2` the axis ratios. The square root is
+    where $m_{\mathrm{tot}}$ is the total mass, $r_s$ the scale
+    radius and $q_1$, $q_2$ the axis ratios. The square root is
     `safe_sqrt`, which keeps the value finite at the origin.
 
     Without runtime typechecking a leading batch of points also works, but it is

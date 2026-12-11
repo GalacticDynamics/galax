@@ -47,23 +47,23 @@ class HenonHeilesPotential(AbstractSinglePotential):
     This is a modified version of the [classical Henon-Heiles
     potential](https://en.wikipedia.org/wiki/Hénon-Heiles_system).
 
-    .. math::
+    $$
+    \Phi\, t_s^2 = \frac{1}{2} (x^2 + y^2) + \lambda (x^2 y - y^3 / 3)
+    $$
 
-        \Phi\, t_s^2 = \frac{1}{2} (x^2 + y^2) + \lambda (x^2 y - y^3 / 3)
-
-    where :math:`\lambda` is ``coeff`` and :math:`t_s` is ``timescale``. The
+    where $\lambda$ is `coeff` and $t_s$ is `timescale`. The
     timescale is introduced to convert the potential to specific energy, from
-    the classical area units. The potential does not depend on :math:`z`.
+    the classical area units. The potential does not depend on $z$.
 
     The cubic terms are harmonic, so the Laplacian is constant,
-    :math:`\nabla^2 \Phi = 2 / t_s^2`, and so is the density,
+    $\nabla^2 \Phi = 2 / t_s^2$, and so is the density,
 
-    .. math::
+    $$
+    \rho = \frac{1}{2 \pi G\, t_s^2}.
+    $$
 
-        \rho = \frac{1}{2 \pi G\, t_s^2}.
-
-    The density needs the gravitational constant, so it fails if ``constants``
-    has no ``"G"``; the Laplacian does not.
+    The density needs the gravitational constant, so it fails if `constants`
+    has no `"G"`; the Laplacian does not.
 
     Examples
     --------
@@ -140,13 +140,13 @@ class HenonHeilesPotential(AbstractSinglePotential):
 def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential of the Henon-Heiles model.
 
-    .. math::
+    $$
+    \Phi = \frac{1}{t_s^2} \left[ \frac{1}{2} (x^2 + y^2)
+           + \lambda (x^2 y - y^3 / 3) \right]
+    $$
 
-        \Phi = \frac{1}{t_s^2} \left[ \frac{1}{2} (x^2 + y^2)
-               + \lambda (x^2 y - y^3 / 3) \right]
-
-    where :math:`\lambda` is ``p["coeff"]`` and :math:`t_s` is
-    ``p["timescale"]``.
+    where $\lambda$ is `p["coeff"]` and $t_s$ is
+    `p["timescale"]`.
 
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.
@@ -161,9 +161,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
 def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Laplacian of the Henon-Heiles potential, uniform in space.
 
-    .. math::
-
-        \nabla^2 \Phi = \frac{2}{t_s^2}
+    $$
+    \nabla^2 \Phi = \frac{2}{t_s^2}
+    $$
 
     The cubic terms are harmonic. The result does not need the gravitational
     constant.

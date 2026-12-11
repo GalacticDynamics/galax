@@ -52,24 +52,24 @@ from galax.potential._src.utils import r_spherical
 class LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     r"""Logarithmic Potential.
 
-    The spherical (:math:`q=1`) case of the flattened logarithmic potential
+    The spherical ($q=1$) case of the flattened logarithmic potential
     of Binney & Tremaine 2008, *Galactic Dynamics*, 2nd ed., Sec. 2.3 (a
     classic flat-rotation-curve, cored-halo model). The potential is
 
-    .. math::
+    $$
+    \Phi(r) = \frac{1}{2} v_c^2 \ln\left(r_s^2 + r^2\right)
+    $$
 
-        \Phi(r) = \frac{1}{2} v_c^2 \ln\left(r_s^2 + r^2\right)
+    and the corresponding density, from the same section with $q=1$, is
 
-    and the corresponding density, from the same section with :math:`q=1`, is
+    $$
+    \rho(r) = \frac{v_c^2 (3 r_s^2 + r^2)}{4\pi G (r_s^2+r^2)^2}.
+    $$
 
-    .. math::
-
-        \rho(r) = \frac{v_c^2 (3 r_s^2 + r^2)}{4\pi G (r_s^2+r^2)^2}.
-
-    The mass enclosed within radius :math:`r` is :math:`M(<r) = v_c^2 r^3 /
-    [G (r_s^2 + r^2)]`, and the circular speed is :math:`v_c r /
-    \sqrt{r_s^2 + r^2}`, which tends to :math:`v_c` far out. The mass grows
-    linearly with :math:`r` at large radius, so there is no finite total mass
+    The mass enclosed within radius $r$ is $M(<r) = v_c^2 r^3 /
+    [G (r_s^2 + r^2)]$, and the circular speed is $v_c r /
+    \sqrt{r_s^2 + r^2}$, which tends to $v_c$ far out. The mass grows
+    linearly with $r$ at large radius, so there is no finite total mass
     and the potential diverges logarithmically.
 
     """
@@ -114,11 +114,11 @@ class LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     r"""Potential for the logarithmic potential.
 
-    .. math::
+    $$
+    \Phi(r) = \frac{1}{2} v_c^2 \ln\left(r_s^2 + r^2\right)
+    $$
 
-        \Phi(r) = \frac{1}{2} v_c^2 \ln\left(r_s^2 + r^2\right)
-
-    where :math:`v_c` is the asymptotic circular speed and :math:`r_s` is the
+    where $v_c$ is the asymptotic circular speed and $r_s$ is the
     scale length.
     """
     _result = 0.5 * p["v_c"] ** 2 * jnp.log(p["r_s"] ** 2 + r**2)
@@ -129,9 +129,10 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     r"""Density for the logarithmic potential.
 
-    .. math::
+    $$
+    \rho(r) = \frac{v_c^2 (3 r_s^2 + r^2)}{4\pi G (r_s^2+r^2)^2}
+    $$
 
-        \rho(r) = \frac{v_c^2 (3 r_s^2 + r^2)}{4\pi G (r_s^2+r^2)^2}
     """
     numer = p["v_c"] ** 2 * (3 * p["r_s"] ** 2 + r**2)
     denom = 4 * jnp.pi * p["G"] * (p["r_s"] ** 2 + r**2) ** 2
@@ -142,9 +143,10 @@ def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 def d2potential_dr2(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     r"""Second radial derivative of the logarithmic potential.
 
-    .. math::
+    $$
+    \Phi''(r) = \frac{v_c^2 (r_s^2 - r^2)}{(r_s^2 + r^2)^2}
+    $$
 
-        \Phi''(r) = \frac{v_c^2 (r_s^2 - r^2)}{(r_s^2 + r^2)^2}
     """
     r2 = r**2
     return p["v_c"] ** 2 * (p["r_s"] ** 2 - r2) / (p["r_s"] ** 2 + r2) ** 2

@@ -50,26 +50,26 @@ class LMJ09LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     https://ui.adsabs.harvard.edu/abs/2009ApJ...703L..67L/abstract
 
     The potential is a triaxial logarithmic potential, rotated by the angle
-    :math:`\phi` in the :math:`x`-:math:`y` plane,
+    $\phi$ in the $x$-$y$ plane,
 
-    .. math::
-
-        \Phi = \frac{1}{2} v_c^2 \ln\left(r_s^2 + \frac{x^2}{q_1^2}
-                + \frac{y^2}{q_2^2} + \frac{z^2}{q_3^2}\right).
+    $$
+    \Phi = \frac{1}{2} v_c^2 \ln\left(r_s^2 + \frac{x^2}{q_1^2}
+            + \frac{y^2}{q_2^2} + \frac{z^2}{q_3^2}\right).
+    $$
 
     The corresponding (triaxial) density, derived from the potential above
-    via Poisson's equation, is (using the bar-frame coordinates :math:`x,
-    y, z` after undoing the :math:`\phi` rotation):
+    via Poisson's equation, is (using the bar-frame coordinates $x,
+    y, z$ after undoing the $\phi$ rotation):
 
-    .. math::
+    $$
+    \rho(x,y,z) = \frac{v_c^2}{4\pi G D^2} \left[
+        D \left(q_1^2q_2^2 + q_1^2q_3^2 + q_2^2q_3^2\right)
+        - 2\left(q_1^4q_2^4 z^2 + q_1^4q_3^4 y^2 + q_2^4q_3^4 x^2\right)
+        \right]
+    $$
 
-        \rho(x,y,z) = \frac{v_c^2}{4\pi G D^2} \left[
-            D \left(q_1^2q_2^2 + q_1^2q_3^2 + q_2^2q_3^2\right)
-            - 2\left(q_1^4q_2^4 z^2 + q_1^4q_3^4 y^2 + q_2^4q_3^4 x^2\right)
-            \right]
-
-    where :math:`D = q_1^2 q_2^2 q_3^2 r_s^2 + q_1^2 q_2^2 z^2 + q_1^2 q_3^2
-    y^2 + q_2^2 q_3^2 x^2`.
+    where $D = q_1^2 q_2^2 q_3^2 r_s^2 + q_1^2 q_2^2 z^2 + q_1^2 q_3^2
+    y^2 + q_2^2 q_3^2 x^2$.
 
     """
 
@@ -100,7 +100,7 @@ class LMJ09LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
 
     symmetry = Symmetry.ZREFLECTION
     """`Symmetry.ZREFLECTION`: the potential is even in $z$. The rotation by
-    ``phi`` turns the other two symmetry planes about the z-axis."""
+    `phi` turns the other two symmetry planes about the z-axis."""
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
@@ -128,14 +128,14 @@ class LMJ09LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
 def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential for the LMJ09 logarithmic potential.
 
-    .. math::
+    $$
+    \Phi = \frac{1}{2} v_c^2 \ln\left(r_s^2 + \frac{x^2}{q_1^2}
+            + \frac{y^2}{q_2^2} + \frac{z^2}{q_3^2}\right)
+    $$
 
-        \Phi = \frac{1}{2} v_c^2 \ln\left(r_s^2 + \frac{x^2}{q_1^2}
-                + \frac{y^2}{q_2^2} + \frac{z^2}{q_3^2}\right)
-
-    where :math:`(x, y)` are the coordinates rotated by the angle
-    :math:`\phi` in the :math:`x`-:math:`y` plane, :math:`x = X \cos\phi + Y
-    \sin\phi`, :math:`y = -X \sin\phi + Y \cos\phi`.
+    where $(x, y)$ are the coordinates rotated by the angle
+    $\phi$ in the $x$-$y$ plane, $x = X \cos\phi + Y
+    \sin\phi$, $y = -X \sin\phi + Y \cos\phi$.
 
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.
@@ -151,16 +151,16 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
 def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Density for the LMJ09 logarithmic potential.
 
-    From Poisson's equation, with :math:`(x, y, z)` the bar-frame coordinates
-    of `potential` and :math:`D = q_1^2 q_2^2 q_3^2 r_s^2 + q_1^2 q_2^2 z^2 +
-    q_1^2 q_3^2 y^2 + q_2^2 q_3^2 x^2`,
+    From Poisson's equation, with $(x, y, z)$ the bar-frame coordinates
+    of `potential` and $D = q_1^2 q_2^2 q_3^2 r_s^2 + q_1^2 q_2^2 z^2 +
+    q_1^2 q_3^2 y^2 + q_2^2 q_3^2 x^2$,
 
-    .. math::
-
-        \rho = \frac{v_c^2}{4\pi G D^2} \left[
-            D \left(q_1^2q_2^2 + q_1^2q_3^2 + q_2^2q_3^2\right)
-            - 2\left(q_1^4q_2^4 z^2 + q_1^4q_3^4 y^2 + q_2^4q_3^4 x^2\right)
-            \right].
+    $$
+    \rho = \frac{v_c^2}{4\pi G D^2} \left[
+        D \left(q_1^2q_2^2 + q_1^2q_3^2 + q_2^2q_3^2\right)
+        - 2\left(q_1^4q_2^4 z^2 + q_1^4q_3^4 y^2 + q_2^4q_3^4 x^2\right)
+        \right].
+    $$
 
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.

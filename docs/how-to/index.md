@@ -19,6 +19,8 @@ function or class, look in the [reference](../reference/index.md).
 
 - [How to give a potential time-dependent parameters](time-dependent-parameters.md):
   constants, functions, tables, and your own parameter classes.
+- [How to call a potential's functions in `jax.jit` and `jax.vmap`](call-potential-functions.md):
+  the plain functions of a potential, on bare arrays.
 
 ## Orbits
 
@@ -27,7 +29,6 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Not yet written
 
-- How to call the potential kernels inside `jax.jit` and `jax.vmap`.
 - How to choose a solver for a field.
 - How to solve a density for its potential, once densities and solvers land.
 - How to place and rotate a potential with transforms.

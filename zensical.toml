@@ -22,6 +22,7 @@ nav = [
     "how-to/index.md",
     "how-to/install.md",
     "how-to/time-dependent-parameters.md",
+    "how-to/call-potential-functions.md",
     "how-to/variational-equations.md",
   ] },
   { "Explanation" = [
@@ -32,6 +33,15 @@ nav = [
     "reference/index.md",
     "reference/potential/kernel-contract.md",
     "reference/potential/papers.md",
+    { "Potential kernel modules" = [
+      "reference/api/potential/harmonicoscillator.md",
+      "reference/api/potential/henonheiles.md",
+      "reference/api/potential/lmj09logarithmic.md",
+      "reference/api/potential/logarithmic.md",
+      "reference/api/potential/null.md",
+      "reference/api/potential/triaxialhernquist.md",
+      "reference/api/potential/vogelsberger08triaxialnfw.md",
+    ] },
     "reference/glossary.md",
   ] },
   { "About" = [

@@ -48,14 +48,14 @@ class Vogelsberger08TriaxialNFWPotential(AbstractSinglePotential):
 
     The NFW potential evaluated at the radius
 
-    .. math::
+    $$
+    \tilde{r} = \frac{(r_a + r)\, r_e}{r_a + r_e}, \qquad
+    r_e = \sqrt{x^2 + y^2/q_1^2 + z^2/q_2^2}, \qquad r_a = a_r r_s,
+    $$
 
-        \tilde{r} = \frac{(r_a + r)\, r_e}{r_a + r_e}, \qquad
-        r_e = \sqrt{x^2 + y^2/q_1^2 + z^2/q_2^2}, \qquad r_a = a_r r_s,
-
-    with :math:`q_2^2 = 3 - q_1^2` and :math:`r` the spherical radius. The
-    isopotential surfaces are ellipsoids inside :math:`r_a` and near spheres
-    outside it. The density is :math:`\nabla^2 \Phi / (4 \pi G)` of the
+    with $q_2^2 = 3 - q_1^2$ and $r$ the spherical radius. The
+    isopotential surfaces are ellipsoids inside $r_a$ and near spheres
+    outside it. The density is $\nabla^2 \Phi / (4 \pi G)$ of the
     expression above, found by automatic differentiation. At exactly the
     origin the Hessian and the Laplacian are 0, set by the floor in
     `safe_sqrt`, and not the cusp of the NFW profile, so evaluate it away from
@@ -72,16 +72,16 @@ class Vogelsberger08TriaxialNFWPotential(AbstractSinglePotential):
         default=u.StaticQuantity(1.0, ""),
         doc="""y/x axis ratio.
 
-    The z/x axis ratio is defined as :math:`q_2^2 = 3 - q_1^2`
+    The z/x axis ratio is defined as $q_2^2 = 3 - q_1^2$
     """,
     )
 
     a_r: AbstractParameter = ParameterField(  # type: ignore[assignment]
         dimensions="dimensionless",
         default=u.StaticQuantity(1.0, ""),
-        doc="""Transition radius relative to :math:`r_s`.
+        doc="""Transition radius relative to $r_s$.
 
-    :math:`r_a = a_r r_s  is a transition scale where the potential shape
+    $r_a = a_r r_s$ is a transition scale where the potential shape
     changes from ellipsoidal to near spherical.
     """,
     )
@@ -112,18 +112,18 @@ class Vogelsberger08TriaxialNFWPotential(AbstractSinglePotential):
 def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential for the Vogelsberger et al. (2008) triaxial NFW potential.
 
-    .. math::
+    $$
+    \Phi(\mathbf{x}) = \Phi_{\mathrm{NFW}}\left(\tilde{r}\right),
+    \qquad
+    \tilde{r} = \frac{(r_a + r)\, r_e}{r_a + r_e},
+    \qquad r_a = a_r r_s,
+    $$
 
-        \Phi(\mathbf{x}) = \Phi_{\mathrm{NFW}}\left(\tilde{r}\right),
-        \qquad
-        \tilde{r} = \frac{(r_a + r)\, r_e}{r_a + r_e},
-        \qquad r_a = a_r r_s,
-
-    where :math:`\Phi_{\mathrm{NFW}}` is `galax.potential.nfw.potential`,
-    :math:`r` is the spherical radius and :math:`r_e = \sqrt{x^2 + y^2/q_1^2 +
-    z^2/q_2^2}` with :math:`q_2^2 = 3 - q_1^2`; the square root is `safe_sqrt`.
-    The radius :math:`\tilde{r}` tends to :math:`r_e` well inside :math:`r_a` and
-    to :math:`r` well outside it.
+    where $\Phi_{\mathrm{NFW}}$ is `galax.potential.nfw.potential`,
+    $r$ is the spherical radius and $r_e = \sqrt{x^2 + y^2/q_1^2 +
+    z^2/q_2^2}$ with $q_2^2 = 3 - q_1^2$; the square root is `safe_sqrt`.
+    The radius $\tilde{r}$ tends to $r_e$ well inside $r_a$ and
+    to $r$ well outside it.
 
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.

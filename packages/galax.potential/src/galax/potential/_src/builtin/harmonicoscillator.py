@@ -42,24 +42,24 @@ class HarmonicOscillatorPotential(AbstractSinglePotential):
 
     The potential of a three-dimensional harmonic oscillator,
 
-    .. math::
+    $$
+    \Phi(\mathbf{q}, t) = \frac{1}{2} \sum_i (\omega_i(t)\, q_i)^2,
+    $$
 
-        \Phi(\mathbf{q}, t) = \frac{1}{2} \sum_i (\omega_i(t)\, q_i)^2,
-
-    where :math:`q_i` are the Cartesian coordinates and :math:`\omega_i` the
-    frequencies. ``omega`` is a scalar, shared by all axes, or a vector with one
-    frequency per axis. The potential is isotropic only for a scalar ``omega``,
+    where $q_i$ are the Cartesian coordinates and $\omega_i$ the
+    frequencies. `omega` is a scalar, shared by all axes, or a vector with one
+    frequency per axis. The potential is isotropic only for a scalar `omega`,
     so the class asserts only the reflection symmetry in each coordinate plane.
 
-    The density follows from Poisson's equation, :math:`\nabla^2 \Phi = 4 \pi G
-    \rho`, and is uniform,
+    The density follows from Poisson's equation, $\nabla^2 \Phi = 4 \pi G
+    \rho$, and is uniform,
 
-    .. math::
-
-        \rho = \frac{1}{4 \pi G} \sum_i \omega_i^2.
+    $$
+    \rho = \frac{1}{4 \pi G} \sum_i \omega_i^2.
+    $$
 
     The density needs the gravitational constant, so it fails with a
-    `ValueError` if ``constants`` has no ``"G"``; the Laplacian does not.
+    `ValueError` if `constants` has no `"G"`; the Laplacian does not.
 
     Examples
     --------
@@ -84,7 +84,7 @@ class HarmonicOscillatorPotential(AbstractSinglePotential):
     >>> pot.density(q, t)
     Q(5.30693121e+10, 'solMass / kpc3')
 
-    A vector ``omega`` gives one frequency per axis.
+    A vector `omega` gives one frequency per axis.
 
     >>> pot = gp.HarmonicOscillatorPotential(omega=u.Q([1.0, 2.0, 3.0], "1 / Myr"),
     ...                                      units="galactic")
@@ -132,11 +132,11 @@ class HarmonicOscillatorPotential(AbstractSinglePotential):
 def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     r"""Potential of the harmonic oscillator.
 
-    .. math::
+    $$
+    \Phi(\mathbf{q}) = \frac{1}{2} \sum_i (\omega_i\, q_i)^2
+    $$
 
-        \Phi(\mathbf{q}) = \frac{1}{2} \sum_i (\omega_i\, q_i)^2
-
-    where :math:`\omega_i` is ``p["omega"]``, a scalar or a vector of three
+    where $\omega_i$ is `p["omega"]`, a scalar or a vector of three
     frequencies.
 
     Without runtime typechecking a leading batch of points also works, but it is
@@ -150,11 +150,11 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
 def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Laplacian of the harmonic oscillator potential, uniform in space.
 
-    .. math::
+    $$
+    \nabla^2 \Phi = \sum_i \omega_i^2
+    $$
 
-        \nabla^2 \Phi = \sum_i \omega_i^2
-
-    A scalar ``omega`` is shared by all three axes, as in `potential`. The
+    A scalar `omega` is shared by all three axes, as in `potential`. The
     result does not need the gravitational constant.
 
     Without runtime typechecking a leading batch of points also works, but it is
@@ -169,12 +169,12 @@ def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     r"""Density of the harmonic oscillator, uniform in space.
 
-    .. math::
+    $$
+    \rho = \frac{1}{4 \pi G} \sum_i \omega_i^2
+    $$
 
-        \rho = \frac{1}{4 \pi G} \sum_i \omega_i^2
-
-    The result needs ``p["G"]``, which is missing when the potential was built
-    with ``constants={}``; then this raises a `ValueError`.
+    The result needs `p["G"]`, which is missing when the potential was built
+    with `constants={}`; then this raises a `ValueError`.
 
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.

@@ -40,7 +40,7 @@ class NullPotential(AbstractSinglePotential):
     r"""Null potential, i.e. no potential.
 
     The potential, and everything derived from it, is zero everywhere:
-    :math:`\Phi = 0` and :math:`\rho = 0`. The class is spherical, and the
+    $\Phi = 0$ and $\rho = 0$. The class is spherical, and the
     functions in `galax.potential.null` return zeros of the shape and dtype of
     their input.
 
@@ -82,23 +82,23 @@ class NullPotential(AbstractSinglePotential):
 
     @ft.partial(jax.jit, inline=True)
     def _density(self, xyz: gt.BBtQorVSz3, _: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
-        """See ``density``."""
+        """See `density`."""
         return jnp.zeros(xyz.shape[:-1], dtype=xyz.dtype)  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit, inline=True)
     def _laplacian(self, xyz: gt.BBtQorVSz3, /, _: gt.BBtQorVSz0) -> gt.BBtFloatSz0:
-        """See ``laplacian``."""
+        """See `laplacian`."""
         return jnp.zeros(xyz.shape[:-1], dtype=xyz.dtype)  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit, inline=True)
     def _gradient(self, q: gt.BBtQorVSz3, /, _: gt.BBtQorVSz0) -> gt.BBtSz3:
-        """See ``gradient``."""
+        """See `gradient`."""
         _result = jnp.zeros(q.shape[:-1] + (3,), dtype=q.dtype)
         return _result  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit, inline=True)
     def _hessian(self, q: gt.BBtQorVSz3, _: gt.BBtQorVSz0, /) -> gt.BBtSz33:
-        """See ``hessian``."""
+        """See `hessian`."""
         _result = jnp.zeros(q.shape[:-1] + (3, 3), dtype=q.dtype)
         return _result  # type: ignore[no-any-return]
 
@@ -111,7 +111,7 @@ class NullPotential(AbstractSinglePotential):
 
 @ft.partial(jax.jit)
 def _zero(p: gt.Params, r: gt.Sz0, /) -> gt.Sz0:  # noqa: ARG001
-    r"""Return exactly zero, with the shape of ``r``."""
+    r"""Return exactly zero, with the shape of `r`."""
     return jnp.zeros_like(r)  # type: ignore[no-any-return]
 
 
@@ -122,7 +122,7 @@ d2potential_dr2 = _zero
 
 @ft.partial(jax.jit)
 def gradient(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz3:  # noqa: ARG001
-    r"""Gradient of the null potential: zeros, with the shape of ``xyz``.
+    r"""Gradient of the null potential: zeros, with the shape of `xyz`.
 
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.
@@ -132,7 +132,7 @@ def gradient(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz3:  # noqa: ARG001
 
 @ft.partial(jax.jit)
 def hessian(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz33:  # noqa: ARG001
-    r"""Hessian of the null potential: zeros, of shape ``(3, 3)`` for one point.
+    r"""Hessian of the null potential: zeros, of shape `(3, 3)` for one point.
 
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.

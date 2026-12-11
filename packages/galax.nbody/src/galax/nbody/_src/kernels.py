@@ -178,14 +178,17 @@ def _spline_q(r2: Array, h: Array) -> tuple[Array, Array, Array, Array, Array]:
     """Return ``(r, q, q^2, 1/h, inside)`` for ``q = r / h``.
 
     The square root is masked at ``r = 0``. ``q^2`` comes straight from ``r2``,
-    so the inner branch's even powers keep exact derivatives there.
+    so the inner branch's even powers keep exact derivatives there. Outside
+    the support ``q = 0``, so the unused polynomials can't overflow.
     """
     one, zero = jnp.ones_like(r2), jnp.zeros_like(r2)
     pos = r2 > 0
     r = jnp.where(pos, jnp.sqrt(jnp.where(pos, r2, one)), zero)
     inside = r < h
     hinv = 1.0 / jnp.where(inside, h, jnp.ones_like(h))
-    return r, r * hinv, r2 * hinv * hinv, hinv, inside
+    q = jnp.where(inside, r * hinv, zero)
+    q2 = jnp.where(inside, r2 * hinv * hinv, zero)
+    return r, q, q2, hinv, inside
 
 
 class SplineKernel(AbstractSofteningKernel):

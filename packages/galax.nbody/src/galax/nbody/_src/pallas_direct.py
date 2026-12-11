@@ -600,7 +600,12 @@ def _impl(bind: Callable[..., list[Array]]) -> Callable[..., list[Array]]:
     def jitted(**params: Any) -> Callable[..., Any]:
         return jax.jit(ft.partial(bind, **params))
 
-    return lambda *ops, **params: jitted(**params)(*ops)
+    def impl(*ops: Array, **params: Any) -> list[Array]:
+        with jax.disable_jit(disable=False):  # else `bind` reenters this rule
+            out: list[Array] = jitted(**params)(*ops)
+        return out
+
+    return impl
 
 
 def _abstract_eval(*ops: Any, fn: Any, n_a: int, **_: Any) -> list[Any]:
@@ -885,7 +890,7 @@ def _ab_abstract_eval(*ops: Any, fn: _Vjp, n_fa: int, n_ct: int, **_: Any) -> An
 def _ab_lowering(*, gpu: bool) -> Callable[..., Any]:
     def rule(ctx: Any, *ops: Any, **params: Any) -> Any:
         lc = params["lc"]
-        if gpu and lc.fused and not lc.interpret:
+        if gpu and not lc.interpret:  # bound only when `lc.fused`
             n_a = params["n_fa"] + params["n_ct"]
             n_s = _slices(lc, ctx.avals_in, n_a, gpu=gpu)
             f: Any = ft.partial(
@@ -965,13 +970,14 @@ class PallasDirectSum(AbstractForceBackend):
 
     Supports every autodiff mode (``grad``, ``jvp``, ``linearize``, ``vmap``,
     and higher orders); each derivative is another Pallas pair sum. When
-    `jax.default_backend` is neither GPU nor TPU (e.g. CPU) it runs `DirectSum`
-    with ``chunk_size=fallback_chunk_size``; ``interpret=True`` runs the kernel
+    `jax.default_backend` is neither GPU nor TPU (e.g. CPU), or there are no
+    sources or no targets, it runs `DirectSum` with
+    ``chunk_size=fallback_chunk_size``; ``interpret=True`` runs the kernel
     anywhere, slowly. Block sizes default by backend: (16, 64) on GPU, (8, 128)
     on TPU.
 
-    The kernel is a static parameter of the pair sum, so it must not hold
-    arrays; a kernel with array fields raises `TypeError`.
+    The kernel is static: it must be hashable, so a kernel with array fields
+    raises `TypeError`, and changing a field's value recompiles.
 
     ``precision="float32"`` evaluates the pair sum in float32 (positions
     recentred on the sources' centre weighted by ``|m|``) and returns the input
@@ -1004,7 +1010,7 @@ class PallasDirectSum(AbstractForceBackend):
 
     """
 
-    kernel: AbstractSofteningKernel = PlummerKernel()
+    kernel: AbstractSofteningKernel = eqx.field(default=PlummerKernel(), static=True)
     block_targets: int | None = eqx.field(default=None, static=True)
     block_sources: int | None = eqx.field(default=None, static=True)
     num_warps: int | None = eqx.field(default=4, static=True)
@@ -1019,17 +1025,21 @@ class PallasDirectSum(AbstractForceBackend):
     source_slices: int | None = eqx.field(default=None, static=True)
 
     def __check_init__(self) -> None:
-        if any(isinstance(x, jax.Array) for x in jax.tree.leaves(self.kernel)):
-            msg = "PallasDirectSum needs a kernel without array fields"
-            raise TypeError(msg)
-
-    def _use_pallas(self) -> bool:
-        return self.interpret or jax.default_backend() in ("gpu", "tpu")
+        try:
+            hash(self.kernel)
+        except TypeError:
+            msg = "PallasDirectSum needs a hashable kernel, without array fields"
+            raise TypeError(msg) from None
 
     def _fallback(self) -> DirectSum:
         return DirectSum(
             kernel=self.kernel, chunk_size=self.fallback_chunk_size, grad=self.grad
         )
+
+    def _use_pallas(self, sources: Sources, targets: Targets) -> bool:
+        if 0 in (sources.q.shape[0], targets.q.shape[0]):
+            return False  # nothing to tile
+        return self.interpret or jax.default_backend() in ("gpu", "tpu")
 
     def _pallas(
         self, sources: Sources, targets: Targets, *, G: float | Array, potential: bool
@@ -1041,33 +1051,20 @@ class PallasDirectSum(AbstractForceBackend):
         tpu = jax.default_backend() == "tpu"
         precision = self.precision or ("float32" if tpu else None)
         dtype = out_dtype if precision is None else jnp.dtype(precision)
-        nt, ns = targets.q.shape[0], sources.q.shape[0]
         ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
-        if nt == 0 or ns == 0:  # nothing to tile
-            out = jnp.zeros((nt, 1 if potential else 3), out_dtype)
-        else:
-            out = self._pair_sum(sources, targets, ok, dtype, out_dtype, potential)
-        out = jnp.where(ok[:, None], G * out, jnp.nan)
-        return out[:, 0] if potential else out
-
-    def _pair_sum(
-        self,
-        sources: Sources,
-        targets: Targets,
-        ok: Array,
-        dtype: Any,
-        out_dtype: Any,
-        potential: bool,  # noqa: FBT001
-    ) -> Array:
-        """Run the pair sum on (1, N) operands of ``dtype``; return ``out_dtype``."""
         qt, qs = jnp.where(ok[:, None], targets.q, 0.0), sources.q
         if dtype != out_dtype:
-            # Recentre before downcasting. The result doesn't depend on the
-            # centre; weighting by |m| keeps it inside the sources when the
-            # masses nearly cancel, and inactive (massless) rows don't move it.
+            # Recentre before downcasting; the result doesn't depend on the
+            # centre. Weighting by |m| keeps it inside the sources when the
+            # masses nearly cancel, and inactive (massless, parked) rows don't
+            # move it; with no mass at all the median ignores parked rows.
             w = jnp.abs(sources.m)
             wtot = jnp.sum(w)
-            com = jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot == 0, 1, wtot)
+            com = jnp.where(
+                wtot > 0,
+                jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
+                jnp.median(qs, axis=0),
+            )
             com = jax.lax.stop_gradient(com)
             qt, qs = qt - com, qs - com
         qt, qs = qt.astype(dtype), qs.astype(dtype)
@@ -1082,7 +1079,6 @@ class PallasDirectSum(AbstractForceBackend):
             sources.m.astype(dtype),
             sources.h.astype(dtype),
         )
-        tpu = jax.default_backend() == "tpu"
         lc = _Launch(
             block_a=self.block_targets or (8 if tpu else 16),
             block_b=self.block_sources or (128 if tpu else 64),
@@ -1094,8 +1090,10 @@ class PallasDirectSum(AbstractForceBackend):
             slices=self.source_slices,
         )
         fn = _Base(self.kernel, potential)
-        out = pair_sum(fn, [x[None] for x in a], [x[None] for x in b], lc)
-        return jnp.stack([o[0] for o in out], axis=1).astype(out_dtype)
+        terms = pair_sum(fn, [x[None] for x in a], [x[None] for x in b], lc)
+        out = jnp.stack([o[0] for o in terms], axis=1).astype(out_dtype)
+        out = jnp.where(ok[:, None], G * out, jnp.nan)
+        return out[:, 0] if potential else out
 
     def prepare(self, sources: Sources) -> Sources:
         """Return ``sources`` unchanged."""
@@ -1105,7 +1103,7 @@ class PallasDirectSum(AbstractForceBackend):
         self, prepared: Sources, targets: Targets, *, G: float | Array
     ) -> Array:
         """Return the accelerations (Nt, 3) at ``targets``."""
-        if not self._use_pallas():
+        if not self._use_pallas(prepared, targets):
             return self._fallback().accelerations(prepared, targets, G=G)
         fn = ft.partial(self._pallas, G=G, potential=False)
         return self.grad.apply(fn, prepared, targets)
@@ -1114,7 +1112,7 @@ class PallasDirectSum(AbstractForceBackend):
         self, prepared: Sources, targets: Targets, *, G: float | Array
     ) -> Array:
         """Return the potentials (Nt,) at ``targets``."""
-        if not self._use_pallas():
+        if not self._use_pallas(prepared, targets):
             return self._fallback().potential(prepared, targets, G=G)
         fn = ft.partial(self._pallas, G=G, potential=True)
         return self.grad.apply(fn, prepared, targets)

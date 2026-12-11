@@ -294,21 +294,18 @@ def test_tpu_defaults_to_float32(monkeypatch) -> None:
 
 @pytest.mark.parametrize("kernel", KERNELS, ids=kernel_ids)
 def test_kernels_match_direct_sum(interpret, kernel) -> None:
-    s, t = massive(37)
-    s = Sources(s.q, s.m, 5 * s.h)  # put some pairs inside the spline support
+    """Values, gradients and Hessians, with some pairs inside the spline support."""
+    s, t = massive(13)
+    s = Sources(s.q, s.m, 5 * s.h)
     t = Targets(t.q, s.h, t.self_index)
-    want, got = (
-        DirectSum(kernel=kernel, chunk_size=8),
-        backend(interpret, kernel=kernel),
-    )
+    args = (s.q, s.m, s.h)
+    b = backend(interpret, kernel=kernel, block_targets=8, block_sources=8)
     for name in ("accelerations", "potential"):
-        np.testing.assert_allclose(
-            getattr(got, name)(s, t, G=G), getattr(want, name)(s, t, G=G), rtol=1e-11
-        )
-    loss = lambda b, q: jnp.sum(jnp.sin(b.accelerations(Sources(q, s.m, s.h), t, G=G)))
-    np.testing.assert_allclose(
-        jax.grad(loss, 1)(got, s.q), jax.grad(loss, 1)(want, s.q), rtol=1e-9, atol=1e-12
-    )
+        fp, lp = _fns(b, name, t)
+        fd, ld = _fns(DirectSum(kernel=kernel), name, t)
+        _close(fp(*args), fd(*args), 1e-11)
+        _close(jax.grad(lp, (0, 2))(*args), jax.grad(ld, (0, 2))(*args), 1e-9)
+        _close(jax.hessian(lp, (0, 2))(*args), jax.hessian(ld, (0, 2))(*args), 1e-8)
 
 
 @pytest.mark.parametrize("compensated", [False, True])
@@ -329,19 +326,24 @@ def test_float32_precision(interpret, compensated) -> None:
 
 
 def test_kahan_reduces_error(interpret) -> None:
-    """Summing many small terms in float32: Kahan beats plain summation."""
-    n = 4096
-    rng = np.random.default_rng(3)
-    q = jnp.asarray(rng.normal(size=(n, 3)) * 10)
-    s = Sources(q, jnp.ones(n), jnp.full(n, 0.1))
-    t = Targets(q[:16], s.h[:16], jnp.arange(16))
-    want = DirectSum().potential(s, t, G=G)
+    """Float32 sum of exactly representable terms: Kahan removes the drift.
+
+    One target at the origin, sources at unit distance (so each potential
+    term is exactly ``-m``), masses paired on opposite sides (so the centre
+    is exactly 0) with random low bits.
+    """
+    n = 6 * 4096
+    k = np.repeat(np.arange(n // 2), 2)
+    m = 1 + np.random.default_rng(0).integers(0, 2**23, n // 2)[k] * 2.0**-23
+    q = np.tile(np.concat([np.eye(3), -np.eye(3)]), (n // 6, 1))
+    s = Sources(jnp.asarray(q), jnp.asarray(m), jnp.zeros(n))
+    t = Targets(jnp.zeros((1, 3)), jnp.zeros(1), jnp.full(1, -1))
 
     def err(*, c):
-        b = backend(interpret, precision="float32", compensated=c, block_sources=16)
-        return float(jnp.max(jnp.abs(b.potential(s, t, G=G) / want - 1)))
+        b = backend(interpret, precision="float32", compensated=c)
+        return abs(float(b.potential(s, t, G=1.0)[0]) / -np.sum(m) - 1)
 
-    assert err(c=True) <= err(c=False)
+    assert err(c=True) < 0.25 * err(c=False)
 
 
 # --- Full autodiff ------------------------------------------------------------
@@ -441,18 +443,6 @@ def test_third_order_matches_direct_sum(interpret) -> None:
     _, lp = _fns(backend(interpret), "accelerations", t)
     _, ld = _fns(DirectSum(), "accelerations", t)
     _close(g3(lp), g3(ld), 1e-8)
-
-
-@pytest.mark.parametrize("kernel", KERNELS, ids=kernel_ids)
-def test_kernels_second_order(interpret, kernel) -> None:
-    s, t = massive(9)
-    s = Sources(s.q, s.m, 5 * s.h)  # put some pairs inside the spline support
-    t = Targets(t.q, s.h, t.self_index)
-    args = (s.q, s.m, s.h)
-    for name in ("accelerations", "potential"):
-        _, lp = _fns(backend(interpret, kernel=kernel, block_targets=8), name, t)
-        _, ld = _fns(DirectSum(kernel=kernel), name, t)
-        _close(jax.hessian(lp, (0, 2))(*args), jax.hessian(ld, (0, 2))(*args), 1e-8)
 
 
 def test_vmap_compositions(interpret) -> None:
@@ -633,8 +623,15 @@ def test_fused_linear_transpose() -> None:
     _close(tf(s.q), tu(s.q))
 
 
-@pytest.mark.parametrize("n", [5, 37])
-def test_fused_kernel_matches_two_pass(n) -> None:
+@pytest.mark.parametrize(
+    ("n", "slices", "kernel", "potential"),
+    [
+        (5, 1, NewtonianKernel(), False),
+        (37, 1, NewtonianKernel(), False),
+        (37, 3, SplineKernel(), True),
+    ],
+)
+def test_fused_kernel_matches_two_pass(n, slices, kernel, potential) -> None:
     """The atomic kernel itself, in interpret mode (padding on both sides)."""
     from galax.nbody._src.pallas_direct import _Base, _call_ab, _Launch, _Vjp, pair_sum
 
@@ -643,16 +640,16 @@ def test_fused_kernel_matches_two_pass(n) -> None:
     rng = np.random.default_rng(3)
     a = (*s.q.T, s.h, t.self_index.astype(jnp.int32), jnp.ones(n, jnp.int32))
     b = (*s.q.T, s.m, s.h)
-    ct = tuple(jnp.asarray(rng.normal(size=n)) for _ in range(3))
+    ct = tuple(jnp.asarray(rng.normal(size=n)) for _ in range(1 if potential else 3))
     da, db = tuple(x.dtype for x in a), tuple(x.dtype for x in b)
-    f, wrt = _Base(NewtonianKernel(), potential=False), (0, 1, 2, 3)
-    lc = _Launch(16, 16, None, None, interpret=True, split=True)
-    vjp = _Vjp(f, wrt, wrt, n_ct=3, dtypes_a=da, dtypes_b=db)
+    f, wrt = _Base(kernel, potential=potential), (0, 1, 2, 3)
+    lc = _Launch(16, 8, None, None, interpret=True, split=True, slices=slices)
+    vjp = _Vjp(f, wrt, wrt, n_ct=len(ct), dtypes_a=da, dtypes_b=db)
     vjp_a, vjp_b = vjp.sides()
     row = lambda xs: [x[None] for x in xs]
-    got = _call_ab(*row((*a, *ct, *b)), fn=vjp, n_a=len(a) + 3, lc=lc)
-    want_a = pair_sum(vjp_a, row((*a, *ct)), row(b), lc, n_lin_a=3)
-    want_b = pair_sum(vjp_b, row(b), row((*a, *ct)), lc, n_lin_b=3)
+    got = _call_ab(*row((*a, *ct, *b)), fn=vjp, n_a=len(a) + len(ct), lc=lc)
+    want_a = pair_sum(vjp_a, row((*a, *ct)), row(b), lc, n_lin_a=len(ct))
+    want_b = pair_sum(vjp_b, row(b), row((*a, *ct)), lc, n_lin_b=len(ct))
     _close(got, [*want_a, *want_b], 1e-12)
 
 
@@ -762,12 +759,55 @@ def test_float32_negative_masses(interpret) -> None:
     assert jnp.max(err) < 1e-4
 
 
+@pytest.mark.filterwarnings("ignore:A JAX array is being set as static")
 def test_kernel_with_array_field_is_rejected() -> None:
-    class Scaled(PlummerKernel):
-        scale: jax.Array = eqx.field(default_factory=lambda: jnp.asarray(2.0))
+    for x in (jnp.asarray(2.0), np.asarray(2.0)):
 
-    with pytest.raises(TypeError, match="without array fields"):
-        PallasDirectSum(kernel=Scaled())
+        class Scaled(PlummerKernel):
+            scale: object = eqx.field(default_factory=lambda x=x: x)
+
+        with pytest.raises(TypeError, match="without array fields"):
+            PallasDirectSum(kernel=Scaled())
+
+
+def test_kernel_with_scalar_field_under_jit(interpret) -> None:
+    """The kernel is static, so a float field survives `jax.jit` of the backend."""
+
+    class Scaled(PlummerKernel):
+        scale: float = 2.0
+
+        def force_factor(self, r2, h):
+            return self.scale * super().force_factor(r2, h)
+
+        def potential(self, r2, h):
+            return self.scale * super().potential(r2, h)
+
+    s, t = massive(9)
+    acc = jax.jit(lambda b, s, t: b.accelerations(s, t, G=G))
+    _close(
+        acc(backend(interpret, kernel=Scaled()), s, t),
+        acc(DirectSum(kernel=Scaled()), s, t),
+    )
+
+
+def test_disable_jit(interpret) -> None:
+    s, t = massive(9)
+    with jax.disable_jit():
+        got = backend(interpret).accelerations(s, t, G=G)
+    _close(got, DirectSum().accelerations(s, t, G=G))
+
+
+def test_float32_massless_sources(interpret) -> None:
+    """With no mass to weight by, recentring still lands among the sources."""
+    s, t = massive(40)
+    off = jnp.asarray([1e4, -2e4, 3e4])
+    s, t = Sources(s.q + off, 0 * s.m, s.h), Targets(t.q + off, t.h, t.self_index)
+    b = backend(interpret, precision="float32")
+    for name in ("accelerations", "potential"):
+        grad = lambda bk, name=name: jax.grad(
+            lambda m: jnp.sum(getattr(bk, name)(Sources(s.q, m, s.h), t, G=G))
+        )(s.m)
+        _close(grad(b), grad(DirectSum()), 1e-4)
 
 
 @pytest.mark.parametrize("bad", [0, -3, 2.5, True])

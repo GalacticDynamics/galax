@@ -125,3 +125,37 @@ def test_plummer_family_density(k, rho) -> None:
         lap = jnp.trace(jax.hessian(phi)(x))
         d = jnp.sum(x**2) + h**2
         np.testing.assert_allclose(lap / (4 * np.pi), rho(d, h), rtol=1e-10)
+
+
+def test_spline_float32_far_gradients_finite() -> None:
+    """Far outside the support the unused inner polynomials can't overflow."""
+    k, h = SplineKernel(), jnp.float32(0.01)
+    r2 = jnp.asarray([1e24, 1e26, 1e30, 1e36], jnp.float32)
+    for fn in (k.potential, k.force_factor):
+        for arg in (0, 1):
+            g = jax.vmap(jax.grad(fn, arg), (0, None))(r2, h)
+            assert jnp.all(jnp.isfinite(g))
+
+
+def test_spline_float32_error_bound() -> None:
+    """Float32 values and first derivatives against float64, inside the support.
+
+    Errors are in units of the natural size of each quantity, ``|Φ|`` over
+    ``h`` per derivative; q runs over (0, 1) and h over (0.1, 3).
+    """
+    k = SplineKernel()
+    rng = np.random.default_rng(0)
+    h = rng.uniform(0.1, 3.0, 2000)
+    r2 = (rng.uniform(0.0, 1.0, 2000) * h) ** 2
+    fns = {
+        "phi": (k.potential, 0),
+        "dphi/dr2": (jax.grad(k.potential, 0), 2),
+        "dphi/dh": (jax.grad(k.potential, 1), 1),
+    }
+    scale = np.abs(np.asarray(k.potential(r2, h)))
+    for name, (fn, p) in fns.items():
+        want = np.asarray(jax.vmap(fn)(jnp.asarray(r2), jnp.asarray(h)))
+        f32 = (jnp.asarray(r2, jnp.float32), jnp.asarray(h, jnp.float32))
+        got = np.asarray(jax.jit(jax.vmap(fn))(*f32), np.float64)
+        err = np.max(np.abs(got - want) * h**p / scale)
+        assert err < 1e-5, (name, err)

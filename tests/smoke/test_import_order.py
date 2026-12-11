@@ -68,10 +68,10 @@ def test_portion_imports_alone(portion: str) -> None:
 
 
 # `fields` and `coordinates` are at the bottom and import no other galax
-# portion. `potential` sits above `coordinates` and `fields`, and `orbits`
-# above `fields`, `coordinates` and `potential`. `nbody` is above `orbits`,
-# `dynamics` above `nbody`, and `actionangle` above `dynamics`. A portion may
-# import the ones below it, never the ones above.
+# portion. `potential` sits above `coordinates`, and `orbits` above `fields`,
+# `coordinates` and `potential`. `nbody` is above `orbits`, `dynamics` above
+# `nbody`, and `actionangle` above `dynamics`. A portion may import the ones
+# below it, never the ones above.
 ABOVE = {
     "coordinates": [
         "potential",
@@ -81,7 +81,7 @@ ABOVE = {
         "dynamics",
         "actionangle",
     ],
-    "potential": ["orbits", "nbody", "dynamics", "actionangle"],
+    "potential": ["fields", "orbits", "nbody", "dynamics", "actionangle"],
     "fields": [
         "coordinates",
         "potential",

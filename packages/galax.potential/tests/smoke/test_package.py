@@ -47,6 +47,7 @@ expected_all = [
     # symmetry
     "Symmetry",
     # base
+    "AbstractMassModel",
     "AbstractDensity",
     "AbstractPotential",
     # core

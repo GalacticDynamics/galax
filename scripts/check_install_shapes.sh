@@ -3,7 +3,7 @@
 #   1. a bare `pip install galax` gives a working core plus the astropy interop
 #   2. a single interop package installs on its own
 #   3. `galax.coordinates` installs on its own, without the heavier portions
-#   4. `galax.potential` installs with coordinates and fields but without dynamics
+#   4. `galax.potential` installs with coordinates but without dynamics
 #   5. `galax.dynamics` installs on its own, pulling the portions below it
 #   6. `galax.actionangle` installs on its own, without dynamics
 #   7. `galax.fields` installs on its own, without dynamics
@@ -242,9 +242,8 @@ print("coordinates-only install OK")
 PY
 
 echo "== shape 4: \`galax.potential\` alone =="
-# The portion must install with `galax.coordinates` and `galax.fields` but
-# without the dynamics portion. Installed by path so a published version cannot
-# satisfy it.
+# The portion must install with `galax.coordinates` but without the dynamics
+# stack. Installed by path so a published version cannot satisfy it.
 uv run --isolated --no-project \
   --find-links "$WHEELS" \
   --with "$(echo "$WHEELS"/galax_potential-*.whl)" \
@@ -266,18 +265,16 @@ pe = pot.potential(u.Q([8.0, 0, 0], "kpc"), t=u.Q(0, "Myr"))
 assert str(pe.unit) == "kpc2 / Myr2", pe.unit
 assert float(pe.value) < 0, pe  # a Kepler well is negative outside the origin
 
-# `galax.coordinates` and `galax.fields` came along, because this portion
-# declares them.
+# `galax.coordinates` came along, because this portion declares it.
 import galax.coordinates  # noqa: F401
-import galax.fields  # noqa: F401
 
 # The annotation contract from #912 names `unxts.parametric` in its error
 # message, so a user following that message needs it present.
 assert importlib.util.find_spec("unxts.parametric") is not None
 
-# and the dynamics portion must NOT have come along. `diffrax` and `optimistix`
-# did, through `galax.fields`.
-assert importlib.util.find_spec("galax.dynamics") is None, "galax.dynamics is importable"
+# and the dynamics stack must NOT have come along
+for absent in ("galax.dynamics", "diffrax", "optimistix"):
+    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("potential-only install OK")
 PY

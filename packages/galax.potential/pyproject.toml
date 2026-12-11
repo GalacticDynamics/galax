@@ -16,11 +16,9 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Astronomy",
   "Typing :: Typed",
 ]
-# Two galax dependencies: `galax.coordinates` and `galax.fields`. Not `galax`,
-# which would recreate the metadata cycle phase 2 exists to dissolve, and not
+# Exactly one galax dependency: `galax.coordinates`. Not `galax`, which would
+# recreate the metadata cycle phase 2 exists to dissolve, and not
 # `galax.dynamics`, which sits above this portion in the import graph.
-#
-# `galax.fields` provides the scalar-field base and `Symmetry`; it brings `diffrax`.
 #
 # `astropy` is a REQUIRED dependency, not an extra: `_src/base.py` imports `G`
 # and `Quantity` at module scope, so a bare `import galax.potential` needs it.
@@ -38,7 +36,6 @@ dependencies = [
   "dataclassish>=0.8.0",
   "equinox>=0.13.8",
   "galax.coordinates",
-  "galax.fields",
   "interpax>=0.3.16",
   "is-annotated>=1.0",
   "jax>=0.7.2",
@@ -69,11 +66,10 @@ requires-python = ">=3.12"
 "Bug Tracker" = "https://github.com/GalacticDynamics/galax/issues"
 Homepage = "https://github.com/GalacticDynamics/galax"
 
-# `galax.coordinates` and `galax.fields` are workspace members, so resolve them
-# locally instead of from PyPI, where the names are still unclaimed.
+# `galax.coordinates` is a workspace member, so resolve it locally instead of
+# from PyPI, where the name is still unclaimed.
 [tool.uv.sources]
 "galax.coordinates" = { workspace = true }
-"galax.fields" = { workspace = true }
 # Test-only; see the `test` dependency group.
 "galax.interop.astropy" = { workspace = true }
 

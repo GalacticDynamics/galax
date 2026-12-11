@@ -1,6 +1,6 @@
-"""Scalar fields on configuration space."""
+"""The base class shared by potentials and densities."""
 
-__all__ = ["AbstractScalarField"]
+__all__ = ["AbstractMassModel"]
 
 import abc
 from dataclasses import KW_ONLY
@@ -14,13 +14,11 @@ import unxt as u
 from .symmetry import Symmetry
 
 
-class AbstractScalarField(eqx.Module):
-    """Abstract base class for scalar fields on configuration space, f(x, t).
+class AbstractMassModel(eqx.Module):
+    """Abstract base class for potentials and densities, f(x, t).
 
-    A sibling of `galax.fields.AbstractField`, which is the right-hand side of
-    an ODE. Potentials and densities are scalar fields. The base declares only
-    what they share: how to evaluate the field, its unit system and its
-    symmetry.
+    It declares only what they share: how to evaluate the model, its unit
+    system and its symmetry.
 
     Examples
     --------
@@ -31,9 +29,9 @@ class AbstractScalarField(eqx.Module):
     >>> import equinox as eqx
     >>> import quaxed.numpy as jnp
     >>> import unxt as u
-    >>> import galax.fields as gf
+    >>> import galax.potential as gp
 
-    >>> class Toy(gf.AbstractScalarField):
+    >>> class Toy(gp.AbstractMassModel):
     ...     units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
     ...     symmetry = "spherical"
     ...
@@ -43,17 +41,17 @@ class AbstractScalarField(eqx.Module):
     >>> Toy.symmetry
     <Symmetry.SPHERICAL: 'spherical'>
 
-    >>> field = Toy(units="galactic")
-    >>> field.symmetry
+    >>> model = Toy(units="galactic")
+    >>> model.symmetry
     <Symmetry.SPHERICAL: 'spherical'>
-    >>> field(jnp.asarray([1.0, 0.0, 0.0]), 0.0)
+    >>> model(jnp.asarray([1.0, 0.0, 0.0]), 0.0)
     Array(0.36787944, dtype=float64)
 
     """
 
     _: KW_ONLY
     units: eqx.AbstractVar[u.AbstractUnitSystem]
-    """The unit system of the field."""
+    """The unit system of the model."""
 
     if TYPE_CHECKING:
         # Keeps mypy from deriving `__init__(*, units)` for subclasses with their own.
@@ -61,12 +59,12 @@ class AbstractScalarField(eqx.Module):
 
     @abc.abstractmethod
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        """Evaluate the field."""
+        """Evaluate the model."""
         raise NotImplementedError  # pragma: no cover
 
     @property
     def symmetry(self) -> Symmetry:
-        """The symmetry this field asserts about itself.
+        """The symmetry this model asserts about itself.
 
         Defaults to `Symmetry.NONE`, no symmetry asserted. Subclasses override
         this to declare more, which lets callers pass inputs that are only
@@ -79,7 +77,11 @@ class AbstractScalarField(eqx.Module):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        # Strings and None become a Symmetry; properties and fields are left alone.
+        # A class-level ``symmetry`` written as a string (or the `None` alias)
+        # becomes a `Symmetry`, so a typo fails here rather than quietly
+        # comparing unequal later. Properties (composites, wrappers) and
+        # dataclass fields (`MultipoleProfilePotential`'s, with its own
+        # converter) are not strings and are left alone.
         symmetry = cls.__dict__.get("symmetry", ...)
         if symmetry is None or isinstance(symmetry, str):
             type(cls).__setattr__(cls, "symmetry", Symmetry(symmetry))  # type: ignore[arg-type]

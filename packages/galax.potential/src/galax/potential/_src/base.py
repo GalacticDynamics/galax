@@ -21,10 +21,10 @@ import unxt as u
 from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
-import galax.fields as gf
 import galax.potential.custom_types as gt
 from . import api
 from .io import AbstractInteroperableLibrary, GalaxLibrary, convert_potential
+from .mass_model import AbstractMassModel
 from .plot import PlotPotentialDescriptor
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.attr import ParamObjsAttribute
@@ -89,11 +89,11 @@ DimT = u.dimension("time")
 ##############################################################################
 
 
-class AbstractPotential(gf.AbstractScalarField, metaclass=ModuleMeta):
+class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
     """Abstract Potential Class.
 
     The symmetry a potential asserts about itself is `Symmetry.NONE` unless a
-    subclass declares more (see `galax.fields.AbstractScalarField`).
+    subclass declares more (see `galax.potential.AbstractMassModel`).
 
     Examples
     --------
@@ -444,10 +444,10 @@ class AbstractPotential(gf.AbstractScalarField, metaclass=ModuleMeta):
 ##############################################################################
 
 
-class AbstractDensity(gf.AbstractScalarField, metaclass=ModuleMeta):
+class AbstractDensity(AbstractMassModel, metaclass=ModuleMeta):
     """Abstract base class for mass densities.
 
-    A density is a scalar field with a unit system, like a potential, but it
+    A density is a mass model with a unit system, like a potential, but it
     has no potential, no gradient and no constants. Neither a density nor a
     potential subclasses the other.
 

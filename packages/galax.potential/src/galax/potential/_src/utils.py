@@ -26,8 +26,9 @@ from spexial import incomplete_beta
 from unxt.quantity import AllowValue, Quantity
 
 import galax.coordinates as gc
-import galax.fields as gf
 import galax.potential.custom_types as gt
+from .mass_model import AbstractMassModel
+from .symmetry import Symmetry
 
 OptUSys: TypeAlias = u.AbstractUnitSystem | None
 
@@ -1020,14 +1021,14 @@ def parse_to_xyz_t(
 
 
 def parse_pot_to_xyz_t(
-    pot: gf.AbstractScalarField, q: Any, /, *args: Any, **kwargs: Any
+    pot: AbstractMassModel, q: Any, /, *args: Any, **kwargs: Any
 ) -> tuple[Any, Any]:
     """`parse_to_xyz_t`, with a potential or density supplying the parsing context.
 
     Most inputs mean the same thing for every potential and density and are
     passed straight through. A `coordinax.vecs.RadialPos` is the exception: a
     radius only determines a position if the field is spherically symmetric, so
-    it is resolved here, where `galax.fields.AbstractScalarField.symmetry` is known.
+    it is resolved here, where `galax.potential.AbstractMassModel.symmetry` is known.
 
     Examples
     --------
@@ -1058,12 +1059,12 @@ def parse_pot_to_xyz_t(
 
     """
     if isinstance(q, cxv.RadialPos):
-        # `pot.symmetry` is a `Symmetry`: `AbstractScalarField` converts a
+        # `pot.symmetry` is a `Symmetry`: `AbstractMassModel` converts a
         # class-level string when the class is defined.
-        if pot.symmetry != gf.Symmetry.SPHERICAL:
+        if pot.symmetry != Symmetry.SPHERICAL:
             msg = (
                 f"{type(pot).__name__} declares symmetry '{pot.symmetry}'; a "
-                f"RadialPos needs '{gf.Symmetry.SPHERICAL}'. Pass a 3D position "
+                f"RadialPos needs '{Symmetry.SPHERICAL}'. Pass a 3D position "
                 "instead, e.g. coordinax.vecs.SphericalPos."
             )
             raise TypeError(msg)

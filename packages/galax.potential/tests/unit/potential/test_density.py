@@ -9,7 +9,6 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
 import galax.potential as gp
 
 G = "galactic"
@@ -28,10 +27,6 @@ T = u.Q([0.0, 0.5, 1.0, 2.0], "Gyr")
 
 def _ids(pot: gp.AbstractPotential) -> str:
     return type(pot).__name__
-
-
-def test_symmetry_is_shared() -> None:
-    assert gp.Symmetry is gf.Symmetry
 
 
 def test_neither_subclasses_the_other() -> None:
@@ -67,7 +62,7 @@ class GaussianDensity(gp.AbstractDensity):
 
 def test_direct_density_subclass() -> None:
     rho = GaussianDensity(units=G)
-    assert rho.symmetry is gf.Symmetry.NONE
+    assert rho.symmetry is gp.Symmetry.NONE
 
     with pytest.raises(TypeError, match="RadialPos needs 'spherical'"):
         rho.density(cx.vecs.RadialPos(r=u.Q(8.0, "kpc")), u.Q(0.0, "Gyr"))

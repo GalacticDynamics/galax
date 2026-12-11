@@ -6,9 +6,9 @@ from typing import final
 
 import unxt as u
 
-import galax.fields as gf
 import galax.potential.custom_types as gt
 from .base import AbstractDensity, AbstractPotential
+from .symmetry import Symmetry
 
 
 @final
@@ -50,7 +50,7 @@ class DensityOf(AbstractDensity):
         return self.potential.units
 
     @property
-    def symmetry(self) -> gf.Symmetry:
+    def symmetry(self) -> Symmetry:
         """The symmetry of the potential."""
         return self.potential.symmetry
 

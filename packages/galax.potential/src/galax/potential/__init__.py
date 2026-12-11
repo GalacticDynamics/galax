@@ -58,6 +58,7 @@ __all__ = [
     "vogelsberger08triaxialnfw",
     "zhao",
     # ABCs
+    "AbstractMassModel",
     "AbstractDensity",
     "AbstractPotential",
     "AbstractSinglePotential",
@@ -251,6 +252,7 @@ from ._src.builtin import (
 )
 from ._src.composite import CompositePotential
 from ._src.density import DensityOf
+from ._src.mass_model import AbstractMassModel
 from ._src.symmetry import Symmetry
 from ._src.xfm import (
     AbstractTransformedPotential,

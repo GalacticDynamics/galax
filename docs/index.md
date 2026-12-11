@@ -6,11 +6,12 @@ description: galax is a JAX library for galactic dynamics.
 
 `galax` is a library for galactic dynamics: gravitational potentials, and the
 orbits of stars, star clusters and galaxies in them. It is written in
-[JAX](https://docs.jax.dev), so everything in it can be differentiated,
-compiled, batched, and run on a GPU. Every input and output carries its units,
-through [unxt](https://unxt.readthedocs.io). And the models are built from parts
-you can combine, give time-dependent parameters, or write yourself. `galax` is
-planned as the successor to [gala](https://gala.adrian.pw/en/latest/).
+[JAX](https://docs.jax.dev), so its potentials and orbit integrators can be
+differentiated, compiled, batched, and run on a GPU. Every input and output
+carries its units, through [unxt](https://unxt.readthedocs.io). And the models
+are built from parts you can combine, give time-dependent parameters, or write
+yourself. `galax` is planned as the successor to
+[gala](https://gala.adrian.pw/en/latest/).
 
 [How to install galax](how-to/install.md) has the steps to install it. The
 examples below show what it can do.
@@ -82,7 +83,6 @@ at once. Here are 1,000 stars scattered around the Sun's position and velocity:
 
 ```python exec="on" html="on" session="index"
 import jax
-import matplotlib.pyplot as plt
 
 key1, key2 = jax.random.split(jax.random.key(0))
 q = u.Q([-8.1, 0, 0.02], "kpc") + u.Q(jax.random.normal(key1, (1_000, 3)), "kpc") * 0.5
@@ -91,16 +91,19 @@ w0s = gc.PhaseSpacePosition(q=q, p=p)
 t = u.Q(jnp.linspace(0, 1_000, 1_001), "Myr")
 orbits = gd.evaluate_orbit(mw, w0s, t)
 
-x = u.ustrip("kpc", orbits.q.x)
-y = u.ustrip("kpc", orbits.q.y)
-fig, ax = plt.subplots(figsize=(5, 5))
-ax.scatter(x[:, -1], y[:, -1], s=2, alpha=0.5)
-ax.set_xlabel("x [kpc]")
-ax.set_ylabel("y [kpc]")
+final = orbits[:, -1:]
+ax = final.plot(
+    x="x",
+    y="y",
+    plot_function="scatter",
+    s=2,
+    alpha=0.5,
+    subplots_kw={"figsize": (5, 5)},
+)
 ax.set_aspect("equal")
 ax.set_title("1,000 stars after 1 Gyr")
 buffer = io.StringIO()
-fig.savefig(buffer, format="svg", bbox_inches="tight")
+ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
 print(buffer.getvalue())
 ```
 
@@ -111,8 +114,8 @@ compiled code. On an Apple M2 Pro CPU in float64, the batch above takes under
 ## Derivatives through potentials and orbits
 
 Because `galax` is written in JAX, you can take derivatives of what it computes
-with `jax.grad`. Here is how fast the circular velocity at 8 kpc changes with
-the mass of an NFW halo:
+with `jax.grad`. Here is how the circular velocity at 8 kpc changes with the log
+of an NFW halo's mass parameter `m`, in km/s per dex:
 
 ```pycon
 >>> x = u.Q([8.0, 0, 0], "kpc")
@@ -129,7 +132,7 @@ the mass of an NFW halo:
 238.2
 ```
 
-`jax.vmap` evaluates the same function for many halo masses at once:
+`jax.vmap` evaluates the same function for many values of `m` at once:
 
 ```pycon
 >>> jax.vmap(v_circ)(jnp.array([11.5, 12.0, 12.5])).round(1)
@@ -137,32 +140,31 @@ Array([116.3, 206.9, 367.9], dtype=float64)
 ```
 
 The derivative also goes through an orbit integration. Here is how the star's
-distance from the Galactic center after 1 Gyr depends on its starting velocity.
-Reverse-mode `jax.grad` needs the solver to keep checkpoints, which
-`diffrax.RecursiveCheckpointAdjoint` does:
+distance from the Galactic center after 1 Gyr depends on its starting velocity
+in y, `v_y`. The default solver differentiates in forward mode, which is what
+`jax.jacfwd` uses:
 
 ```pycon
->>> import diffrax as dfx
->>> import galax.orbits as go
-
->>> solver = go.OrbitSolver(adjoint=dfx.RecursiveCheckpointAdjoint())
 >>> def final_radius(v_y):
 ...     w0 = gc.PhaseSpacePosition(
 ...         q=u.Q([-8.1, 0, 0.02], "kpc"), p=u.Q(jnp.array([13.0, v_y, 8.0]), "km/s")
 ...     )
-...     orbit = gd.evaluate_orbit(mw, w0, t, solver=solver)
+...     orbit = gd.evaluate_orbit(mw, w0, t)
 ...     return u.ustrip("kpc", orbit.q[-1].norm())
 ...
 
 >>> round(float(final_radius(245.0)), 3)
 8.478
->>> round(float(jax.grad(final_radius)(245.0)), 3)
+>>> round(float(jax.jacfwd(final_radius)(245.0)), 3)
 0.144
 ```
 
-For small changes, each extra km/s of starting speed moves the star about 0.14
-kpc farther out after 1 Gyr. Derivatives like these are what you need to fit a
-model to data with gradient-based optimizers or Hamiltonian Monte Carlo.
+For small changes, each extra km/s in `v_y` moves the star about 0.14 kpc
+farther out after 1 Gyr. With many parameters, reverse mode (`jax.grad`) is
+cheaper. It needs a solver that keeps checkpoints: pass
+`solver=galax.orbits.OrbitSolver(adjoint=diffrax.RecursiveCheckpointAdjoint())`
+to `evaluate_orbit`. Derivatives like these are what you need to fit a model to
+data with gradient-based optimizers or Hamiltonian Monte Carlo.
 
 ## Models built from parts
 

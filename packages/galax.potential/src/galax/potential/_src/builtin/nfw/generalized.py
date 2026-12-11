@@ -402,7 +402,7 @@ _spherical_gradient = spherical_gradient(dpotential_dr)
 
 
 @ft.partial(jax.jit)
-def gradient(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz3:
+def gradient(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz3:
     r"""Gradient of the potential for the gNFW model.
 
     .. math::

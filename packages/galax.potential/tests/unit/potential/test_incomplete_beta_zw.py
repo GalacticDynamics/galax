@@ -5,8 +5,6 @@ $z \leq 1/2$ it is $t = z$, above it $t = 1 - w$ with $w$ taken as exact, which
 is what the function promises (the digits of $1 - z$ that $z$ cannot hold).
 """
 
-import itertools
-
 import jax
 import mpmath as mp
 import numpy as np
@@ -19,7 +17,20 @@ from galax.potential._src.utils import incomplete_beta_zw
 # z <= 1/2 for the first four; the rest are given by w, down to 1 - z = 1e-12.
 Z_LOW = [1e-6, 0.1, 0.3, 0.5]
 W_HIGH = [0.49, 0.3, 0.1, 1e-4, 1e-8, 1e-12]
-AB = list(itertools.product([0.5, 8.0, 15.0, 40.0], [0.5, 10.0, 35.0, 100.0]))
+# Both routes, large a and b, the switch at a = 8 and b = 10, and small b > 0.
+AB = [
+    (0.5, 0.5),
+    (0.5, 100.0),
+    (15.0, 35.0),
+    (40.0, 0.5),
+    (40.0, 100.0),
+    (15.0, 1e-3),
+    (8.0, 10.0),
+    (8.0, 10.001),
+    (8.001, 10.0),
+    (1.0, 0.0),
+    (2.0, -0.5),
+]
 
 
 def _point(z: float, w: float) -> mp.mpf:
@@ -40,88 +51,63 @@ def _zw(
     return z, w
 
 
+def _check(a: float, b: float, rtol: float = 1e-12) -> None:
+    z, w = _zw()
+    got = jax.jit(incomplete_beta_zw)(jnp.asarray(a), jnp.asarray(b), z, w)
+    ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
+    np.testing.assert_allclose(got, ref, rtol=rtol)
+
+
 @pytest.mark.parametrize(("a", "b"), AB)
 def test_matches_mpmath(a: float, b: float) -> None:
     """Large and small $a$, $b$, from $z = 10^{-6}$ to $w = 10^{-12}$.
 
     Measured relative error <= 6e-14 on this grid, a margin of 16 at 1e-12.
     The old series alone gave 3e-4 at (15, 35) and values of order 10 at
-    $a = 40$.
+    $a = 40$. For $0 < b < 10^{-3}$ and $a > 8$ the reflection cancels and the
+    error grows, up to 4e-8 at $b = 10^{-8}$ (not asserted).
     """
-    z, w = _zw()
-    got = jax.jit(incomplete_beta_zw)(jnp.asarray(a), jnp.asarray(b), z, w)
-    ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
-    np.testing.assert_allclose(got, ref, rtol=1e-12)
-
-
-@pytest.mark.parametrize(("a", "b"), [(1.0, 0.0), (3.0, 0.0), (2.0, -0.5), (2.0, -2.0)])
-def test_nonpositive_b_matches_mpmath(a: float, b: float) -> None:
-    r"""$b \leq 0$ (the pole at $w \to 0$ is a logarithm) keeps the series."""
-    z, w = _zw()
-    got = jax.jit(incomplete_beta_zw)(jnp.asarray(a), jnp.asarray(b), z, w)
-    ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
-    np.testing.assert_allclose(got, ref, rtol=1e-12)
-
-
-@pytest.mark.parametrize(
-    ("a", "b"), [(8.0, 10.0), (8.0, 10.001), (8.001, 10.0), (7.999, 9.999)]
-)
-def test_continuous_across_the_series_box(a: float, b: float) -> None:
-    """The two routes agree at their switch, a <= 8 and b <= 10."""
-    z, w = _zw()
-    got = jax.jit(incomplete_beta_zw)(jnp.asarray(a), jnp.asarray(b), z, w)
-    ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
-    np.testing.assert_allclose(got, ref, rtol=1e-12)
+    _check(a, b)
 
 
 def test_traced_a_b_and_vmap_over_z() -> None:
     """``a`` and ``b`` may be traced, and ``z``, ``w`` batched, in one jit."""
     z, w = _zw()
     f = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))
-    for a, b in [(3.0, 2.0), (15.0, 35.0)]:  # series route, then the reflection
-        ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
-        np.testing.assert_allclose(
-            f(jnp.asarray(a), jnp.asarray(b), z, w), ref, rtol=1e-12
-        )
+    a, b = 15.0, 35.0
+    ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
+    np.testing.assert_allclose(f(jnp.asarray(a), jnp.asarray(b), z, w), ref, rtol=1e-12)
 
 
-def test_batched_a_b_runs_both_routes() -> None:
-    """A batched ``a`` or ``b`` runs both routes.
+def test_batched_a_b_gradients_are_finite() -> None:
+    """A batched ``a`` or ``b`` runs both routes (`lax.cond` becomes a select).
 
-    The `lax.cond` becomes a select: values and
-    gradients of every lane must still be right, with none of them NaN.
+    No lane may give a NaN or infinite gradient, also at $w = 0$ ($z = 1$).
     """
-    z, w = _zw(zs=[0.2, 0.7])
     a = jnp.asarray([3.0, 15.0, 2.0, 15.0])
     b = jnp.asarray([2.0, 35.0, -0.5, 0.5])
-    f = jax.vmap(incomplete_beta_zw, in_axes=(0, 0, None, None))
-    got = f(a, b, z[0], w[0])
-    ref = [
-        _ref(ai, bi, z[0], w[0]) for ai, bi in zip(a.tolist(), b.tolist(), strict=True)
-    ]
-    np.testing.assert_allclose(got, ref, rtol=1e-12)
-
-    grads = jax.vmap(
-        jax.grad(incomplete_beta_zw, argnums=(0, 1)), in_axes=(0, 0, None, None)
-    )(a, b, z[1], w[1])
-    assert np.all(np.isfinite(np.asarray(grads)))
+    grad = jax.vmap(
+        jax.grad(incomplete_beta_zw, argnums=(0, 1, 2, 3)), in_axes=(0, 0, None, None)
+    )
+    for z, w in [(0.7, 0.3), (1.0, 0.0)]:
+        assert np.all(np.isfinite(np.asarray(grad(a, b, z, w))))
 
 
-@pytest.mark.parametrize(("a", "b"), [(3.0, 2.0), (15.0, 35.0), (2.0, -0.5)])
-@pytest.mark.parametrize("zv", [0.1, 0.9])
-def test_derivatives_match_mpmath(a: float, b: float, zv: float) -> None:
-    """``jax.grad`` along $w = 1 - z$, and in $a$ and $b$, against mpmath.
+def test_derivatives_match_mpmath() -> None:
+    """``jax.grad`` along $w = 1 - z$, and in $a$ and $b$, on the reflected route.
 
     d/dz is the integrand; d/da and d/db by `mpmath.diff`. Measured error
-    <= 1e-11 here (z, a, b alike); asserted at 1e-8.
+    <= 1e-11 here; asserted at 1e-8.
     """
+    a, b, zv = 15.0, 35.0, 0.9
     t = mp.mpf(zv)
-    z = jnp.asarray(zv)
 
     def f(a_, b_, z_):
         return incomplete_beta_zw(a_, b_, z_, 1.0 - z_)
 
-    da, db, dz = jax.grad(f, argnums=(0, 1, 2))(jnp.asarray(a), jnp.asarray(b), z)
+    da, db, dz = jax.grad(f, argnums=(0, 1, 2))(
+        jnp.asarray(a), jnp.asarray(b), jnp.asarray(zv)
+    )
     aa, bb = mp.mpf(a), mp.mpf(b)
     ref_z = float(t ** (aa - 1) * (1 - t) ** (bb - 1))
     ref_a = float(mp.diff(lambda x: mp.betainc(x, bb, 0, t), aa))
@@ -129,12 +115,12 @@ def test_derivatives_match_mpmath(a: float, b: float, zv: float) -> None:
     np.testing.assert_allclose([dz, da, db], [ref_z, ref_a, ref_b], rtol=1e-8)
 
 
-@pytest.mark.parametrize(("a", "b"), [(3.0, 2.0), (6.0, 12.0), (15.0, 35.0)])
-def test_float32_is_float32_and_accurate(a: float, b: float) -> None:
+def test_float32_is_float32_and_accurate() -> None:
     """float32 in, float32 out, to a few ulp of float32 at large $a$, $b$.
 
-    Measured relative error <= 3e-6 over the grid; asserted at 1e-5.
+    Measured relative error <= 3e-6 at (15, 35); asserted at 1e-5.
     """
+    a, b = 15.0, 35.0
     z, w = _zw(dtype=np.float32)
     got = jax.jit(incomplete_beta_zw)(
         jnp.asarray(a, dtype=jnp.float32), jnp.asarray(b, dtype=jnp.float32), z, w

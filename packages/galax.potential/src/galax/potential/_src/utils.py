@@ -355,10 +355,6 @@ def _series_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0
 
     with the $b + m \to 0$ term $\ln(1/(2w))$, expanded within `_POLE_BAND`
     of the pole. The terms fall off like $2^{-m}$, so 64 reach $10^{-19}$.
-
-    Both series have coefficients that alternate and grow, like $b^m/m!$ below and
-    $a^m/m!$ above, so digits are lost as $a$ or $b$ grow; see
-    `incomplete_beta_zw` for where this is used.
     """
     zc = jnp.where(z <= 0.5, z, 0.5)
     # w = 0 (z = 1) only by underflow, at r ~ 1e154 r_s or beyond: the tiny
@@ -421,11 +417,16 @@ def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBt
     $x_0 = (a+1)/(a+b+2)$, where $1 - z \geq (b+1)/(a+b+2)$, so the digits $z$
     lacks cost about $a$ ulp at most; and above the mode it is the reflection
     $B(a, b) - B(b, a, w)$ with $w \leq 1/2$ at full precision, which loses
-    nothing because $B(b, a, w)$ is then the smaller part.
+    nothing because $B(b, a, w)$ is then the smaller part, unless $b$ is small:
+    $B(a, b) \approx 1/b$ and $B(b, a, w)$ cancel, losing about $\log_{10}(1/b)$
+    digits (error below $10^{-12}$ for $b \geq 10^{-3}$, below $10^{-7}$ at
+    $b = 10^{-8}$, with $a > 8$).
     """
     reflect = z > jnp.maximum(0.5, (a + 1.0) / (a + b + 2.0))
     direct = incomplete_beta(a, b, jnp.where(reflect, 0.5, z))
-    tail = incomplete_beta(b, a, jnp.where(reflect, w, 0.5))
+    # w = 0 only by underflow; clamped so the w-derivative stays finite.
+    tiny = jnp.finfo(jnp.result_type(w, float)).tiny
+    tail = incomplete_beta(b, a, jnp.where(reflect, jnp.maximum(w, tiny), 0.5))
     complete = incomplete_beta(a, b, jnp.ones_like(z))
     return jnp.where(reflect, complete - tail, direct)  # type: ignore[no-any-return]
 
@@ -443,8 +444,8 @@ def incomplete_beta_zw(
       and a reflection is not possible) and for $a \leq 8$, $b \leq 10$. It is
       fast, and good to better than $10^{-12}$ in that box, but its alternating
       series lose digits as $a$ or $b$ grow, and for $b \leq 0$ as $a$ grows.
-    - ``_reflected_zw``, for $b > 0$ outside that box, which is accurate for
-      any $a$ and $b$ but several times slower.
+    - ``_reflected_zw``, for $b > 0$ outside that box, accurate for any $a$ and
+      $b \geq 10^{-3}$ (see there for smaller $b$) but several times slower.
 
     ``a`` and ``b`` are scalars, so the choice is a `jax.lax.cond`: only one
     route runs, also under `jax.vmap` over ``z`` and ``w``.

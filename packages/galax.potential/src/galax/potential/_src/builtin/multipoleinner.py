@@ -3,9 +3,9 @@
 The public API is `galax.potential.MultipoleInnerPotential`, which has no public
 module of functions. The overview of what the multipole classes are and how to
 use them is in the module docstring of `galax.potential._src.builtin.multipole`.
-The base class, the zero ``density``, the ``laplacian``,
-`scaled_radius_and_direction` and `solid_harmonic_sum` are shared with the other
-multipole modules and live in `galax.potential._src.builtin.multipole`.
+The base class, the zero ``density``, the ``laplacian`` and
+`solid_harmonic_sum` are shared with the other multipole modules and live in
+`galax.potential._src.builtin.multipole`.
 """
 
 __all__ = [
@@ -89,18 +89,12 @@ class MultipoleInnerPotential(AbstractMultipolePotential):
     Notes
     -----
     The potential is a polynomial in :math:`x, y, z` of degree
-    :math:`l_\mathrm{max}`, so its value is smooth everywhere, including the
-    origin and the :math:`z` axis. The gradient and the Hessian are by automatic
-    differentiation, and they are exact and finite on the :math:`z` axis.
-
-    At the exact origin the gradient and the Hessian are wrong. The direction
-    :math:`\vec{q}/r` is floored there, so they are not the derivatives of the
-    polynomial: in float64 they differ from the true values (the Hessian of an
-    :math:`l = 2` term is not the traceless tidal tensor), and in float32 the
-    Hessian is NaN. The tidal field at the centre of a host is the main use of
-    this class, so evaluate the gradient and the Hessian a small step away from
-    the origin, for example :math:`10^{-3} r_s` in each coordinate. This is a
-    known limitation and a fix is planned.
+    :math:`l_\mathrm{max}`. Each term is the regular solid harmonic
+    :math:`s^l Y_l^m = R_l^m(x / r_s)`, built from the position with no unit
+    direction, so the value, the gradient and the Hessian have no singular
+    points: they are accurate to rounding at the origin and on the :math:`z`
+    axis too, in float32 as well as float64. At the origin the Hessian of the
+    :math:`l = 2` terms is the traceless tidal tensor.
 
     For :math:`l_\mathrm{max} \ge 1` the potential generically grows without
     bound at large radius, so it models the field in a limited region around the
@@ -195,7 +189,7 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     leading batch ``(..., 3)`` also works, as the class uses it, but it is not
     part of the contract.
     """
-    return solid_harmonic_sum(p, xyz, (p["Slm"], p["Tlm"], lambda l: l))
+    return solid_harmonic_sum(p, xyz, inner=(p["Slm"], p["Tlm"]))
 
 
 # `density` is the exact zero shared by the multipole modules (see

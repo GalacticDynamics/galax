@@ -1,114 +1,341 @@
-See the [Scientific Python Developer Guide][spc-dev-intro] for a detailed
-description of best practices for developing scientific packages.
+# Contributing to galax
 
-[spc-dev-intro]: https://learn.scientific-python.org/development/
+We welcome contributions from anyone via pull requests on
+[GitHub](https://github.com/GalacticDynamics/galax). If you don't feel
+comfortable modifying or adding functionality, we also welcome feature requests
+and bug reports as
+[GitHub issues](https://github.com/GalacticDynamics/galax/issues).
 
-# Quick development
+See the
+[Scientific Python Developer Guide](https://learn.scientific-python.org/development/)
+for best practices in developing scientific packages.
 
-The fastest way to start with development is to use nox. If you don't have nox,
-you can use `pipx run nox` to run it without installing, or `pipx install nox`.
-If you don't have pipx (pip for applications), then you can install with
-`pip install pipx` (the only case were installing an application with regular
-pip is reasonable). If you use macOS, then pipx and nox are both in brew, use
-`brew install pipx nox`.
+## Setting up
 
-To use, run `nox`. This will lint and test using every installed version of
-Python on your system, skipping ones that are not installed. You can also run
-specific jobs:
-
-```console
-$ nox -s lint  # Lint only
-$ nox -s tests  # Python tests
-$ nox -s docs -- --serve  # Build and serve the docs
-$ nox -s build  # Make an SDist and wheel
-```
-
-Nox handles everything for you, including setting up an temporary virtual
-environment for each run.
-
-# Setting up a development environment manually
-
-You can set up a development environment by running:
+Clone the repository and install `galax`, its distributions and the development
+tools with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-python3 -m venv .venv
-source ./.venv/bin/activate
-pip install -v -e .[dev]
+git clone https://github.com/GalacticDynamics/galax.git
+cd galax
+uv sync
 ```
 
-If you have the
-[Python Launcher for Unix](https://github.com/brettcannon/python-launcher), you
-can instead do:
+`uv sync` installs the `dev` dependency group, which includes the test and docs
+dependencies. [How to install galax](../docs/how-to/install.md) says why `pip`
+cannot install a clone.
+
+The commit checks (formatting, linting, the code graph and more) run with
+[prek](https://github.com/j178/prek), a faster `pre-commit`. Install its hook
+once:
 
 ```bash
-py -m venv .venv
-py -m install -v -e .[dev]
+uv run prek install
 ```
 
-# Post setup
+and run every check on every file with `uv run prek run -a`.
 
-You should prepare pre-commit, which will help you by checking that commits pass
-required checks:
+## Running the tests
+
+The tests run with [pytest](https://docs.pytest.org/). The doctests, in the
+docstrings and in the docs pages, run under pytest too, through
+[Sybil](https://sybil.readthedocs.io/).
+
+From a clone of the repository, install the test dependencies with
+[uv](https://docs.astral.sh/uv/):
 
 ```bash
-pip install pre-commit # or brew install pre-commit on macOS
-pre-commit install # Will install a pre-commit hook into the git repo
+uv sync --group test-all
 ```
 
-You can also/alternatively run `pre-commit run` (changes only) or
-`pre-commit run --all-files` to check even without installing the hook.
-
-# Testing
-
-Use pytest to run the unit checks:
+Then run the tests the way CI does:
 
 ```bash
-pytest
+uv run pytest packages docs tests/repo tests/unit tests/integration
 ```
 
-# Coverage
-
-Use pytest-cov to generate coverage reports:
+Or run one file, or one distribution:
 
 ```bash
-pytest --cov=galax
+uv run pytest packages/galax.potential
 ```
 
-# Building docs
+### Runtime type checking
 
-You can build the docs using:
+`galax` annotates its functions with
+[jaxtyping](https://docs.kidger.site/jaxtyping/) array types, and
+[beartype](https://beartype.readthedocs.io/) can check those annotations as the
+code runs, including array shapes. It is switched on from outside `galax`, by
+wrapping the first import of `galax` in jaxtyping's import hook:
+
+<!-- skip: next -->
+
+```python
+from jaxtyping import install_import_hook
+
+with install_import_hook("galax", "beartype.beartype"):
+    import galax.potential as gp
+```
+
+Only modules imported inside the `with` block are checked, so the hook has to
+come before any other import of `galax`. To run the tests this way, pass the
+same two names to pytest:
 
 ```bash
-nox -s docs
+pytest --jaxtyping-packages=galax,beartype.beartype
 ```
 
-You can see a preview with:
+`beartype.claw.beartype_package("galax")` is not a substitute. Today
+`galax.coordinates`, and every distribution that imports it, fails to import
+under it at one line in `galax.coordinates`, where it breaks plum's `.dispatch`
+decorator on class methods, which may hide further problems. It also does not
+check array dimensions that must agree across arguments, which jaxtyping's hook
+does.
+
+Some calls do fail under the hook today, for example in `galax.potential`, so
+expect failures from the full test suite. A failure like that can point at a
+wrong annotation, or at a wrong call, and is worth reporting.
+
+Earlier versions read the environment variable
+`GALAX_ENABLE_RUNTIME_TYPECHECKING` to do the same thing from inside `galax`. It
+is gone; use the import hook above.
+
+### Comparison libraries
+
+Parts of the suite cross-check `galax` against other dynamics packages. `gala`
+and `galpy` are declared optional dependencies, so they arrive with the
+`interop-all` extra:
 
 ```bash
-nox -s docs -- --serve
+uv sync --extra interop-all --group test-all
 ```
 
-# Pre-commit
+(`--extra all` works too, and additionally pulls the plotting extras.)
 
-This project uses pre-commit for all style checking. While you can run it with
-nox, this is such an important tool that it deserves to be installed on its own.
-Install pre-commit and run:
+Tests needing them are skipped when they are absent, so a bare checkout still
+passes -- a green run does **not** mean they were exercised.
+
+`agama` is deliberately _not_ in any dependency list and has to be built by
+hand. It is useful for accuracy work on the multipole expansion, where it is the
+natural reference. Four things make the usual `pip install agama` fail:
+
+1. Its build imports `numpy` at setup time, which build isolation hides. Install
+   `numpy`, `setuptools` and `wheel` first and pass `--no-build-isolation`.
+1. It links against `libpython`. Standalone interpreters (uv's, for instance)
+   often ship no linkable library, and the build dies with `symbol(s) not found`
+   naming `_Py_Initialize`. Its own error message blames an x86_64 interpreter
+   on Apple silicon, which is usually wrong -- check `platform.machine()` before
+   believing it. A Homebrew Python has a linkable `libpython`.
+1. It requires GSL. If GSL came from Homebrew, the compiler probe will not find
+   it on its own; put the Homebrew prefix on `CPATH` and `LIBRARY_PATH`.
+1. Its `setup.py` asks interactive yes/no questions when a library is missing.
+   `pip` gives it no stdin, so it fails with
+   `ValueError: No valid response (y/n) was provided` rather than saying what it
+   wanted. Build from the unpacked sdist instead, where answers can be piped in.
+
+One more does not fail the build but aborts the test run: agama links against
+Homebrew's OpenMP runtime, and galpy's wheel bundles its own. With both loaded
+the process dies with
+`OMP: Error #15: Initializing libomp.dylib, but found libomp.dylib already initialized`.
+Build agama without OpenMP -- the comparisons do not need threads -- by hiding
+`brew` from `PATH` so its setup cannot find `libomp`, and answer `Y` to
+"continue without OpenMP".
+
+Putting those together, from a virtual environment on a Python that has a
+linkable `libpython` (on macOS, a Homebrew Python):
 
 ```bash
-pre-commit run -a
+pip install numpy setuptools wheel
+pip download --no-deps --no-binary :all: --no-build-isolation agama
+tar xzf agama-*.tar.gz && cd agama-*/
+printf 'Y\nN\nN\nN\n' | env PATH=/usr/bin:/bin \
+    CPATH=<gsl-prefix>/include LIBRARY_PATH=<gsl-prefix>/lib \
+    "$VIRTUAL_ENV/bin/python" setup.py build
 ```
 
-to check all files.
+That leaves an importable `agama` package under `build/lib.*`; put that
+directory on `PYTHONPATH`. The `Y` continues without OpenMP and the `N`s decline
+the optional downloads (Eigen, CVXOPT, UNSIO), which are not needed for these
+comparisons.
 
-# The code graph
+The agama module is linked against the libpython it was built with, so run the
+tests from an environment on that same interpreter. With uv, a second
+environment outside the checkout keeps the project's own untouched:
+
+```bash
+UV_PROJECT_ENVIRONMENT=<agama venv> uv sync --locked \
+    --python <that python> --extra interop-all --group test-all
+```
+
+#### Running the agama tests
+
+The agama comparisons carry the `agama` marker and are skipped unless
+`--run-agama` is passed -- locally and in CI, whatever `-m` says:
+
+```bash
+PYTHONPATH=<agama build dir> UV_PROJECT_ENVIRONMENT=<agama venv> \
+    uv run --no-sync pytest --run-agama -m agama \
+    packages/galax.potential packages/galax.dynamics \
+    packages/galax.actionangle -ra
+```
+
+With the flag they still skip, with the reason `requires agama`, when agama is
+not importable, so check the `-ra` summary: a green run where they all skipped
+compared nothing. The units and precision points below are handled by the tests'
+agama fixtures.
+
+Three things to get right when comparing against agama:
+
+- **Units.** `agama.setUnits(mass=1, length=1, velocity=1)` does _not_ give
+  $G = 1$; it means one solar mass, one kiloparsec and one km/s, so
+  $G \approx 4.3 \times 10^{-6}$. Omit `setUnits` entirely for N-body units with
+  $G = 1$. Getting this wrong scales every potential by ~2e5, which looks like a
+  catastrophic disagreement rather than a units bug.
+- **Precision.** `galax` follows the
+  [precision of its inputs](../docs/explanation/precision.md) while agama is
+  float64, so a comparison that does not enable x64 measures the dtype, not the
+  algorithm. For shallow cusps the float32 floor is ~1e-7, which is one ulp.
+  Likewise `agama.orbit` stores trajectories as float32 unless given
+  `dtype="float64"`, which caps an orbit comparison at ~5e-8.
+- **G.** agama's gravitational constant exceeds astropy's (CODATA 2018) by
+  1.49e-10 relative, so closed forms agree to ~1.5e-10, not to machine
+  precision. A constant 1.49e-10 offset is this, not a formula difference. Over
+  many orbital periods it also drifts the phase (~5e-8 after 20), so orbit
+  comparisons give the two libraries the same $GM$.
+
+`agama.Potential(type='Dehnen', ...)` restricts $\gamma$ to $[0, 2]$. For
+steeper inner slopes use `type='Spheroid'` with `alpha=1, beta=4`, which is the
+same profile with $\gamma$ unrestricted.
+
+## Writing the docs
+
+The documentation is built by [Zensical](https://zensical.org). Its
+[mkdocstrings](https://mkdocstrings.github.io/python/) plugin resolves the links
+into other projects' API docs, and the API reference pages will come from the
+docstrings through it as each package's pages are added. The configuration is
+`zensical.toml` at the root of the repository, and the pages are the Markdown
+files under `docs/`.
+
+### Building the docs
+
+Install the docs dependencies with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv sync --group docs --extra plot-matplotlib
+```
+
+Build the site into `site/`, failing on any warning, as CI does:
+
+```bash
+uv run zensical build --strict
+```
+
+`--strict` does not catch a figure block that raises: its traceback goes into
+the page. CI also fails when the built site contains one, with
+`! grep -rl "&lt;code block:" site/`.
+
+Or serve it at <http://localhost:8000>, rebuilding as you edit:
+
+```bash
+uv run zensical serve
+```
+
+`nox -s docs` runs the same build, and `nox -s docs -- --serve` serves it.
+
+The code examples in the pages are tested with the rest of the tests (see
+[Running the tests](#running-the-tests)):
+
+```bash
+uv run pytest docs
+```
+
+### How the docs are organised
+
+The docs follow [Diátaxis](https://diataxis.fr). Every page does one of four
+jobs:
+
+| Section                                     | Serves        | Answers                   | The reader is                    |
+| ------------------------------------------- | ------------- | ------------------------- | -------------------------------- |
+| [Tutorials](../docs/tutorials/index.md)     | learning      | "Can you teach me to...?" | new, following along             |
+| [How-to guides](../docs/how-to/index.md)    | a task        | "How do I...?"            | at work, with a goal             |
+| [Explanation](../docs/explanation/index.md) | understanding | "Why...?"                 | thinking, away from the keyboard |
+| [Reference](../docs/reference/index.md)     | information   | "What is...?"             | at work, looking one thing up    |
+
+Pages about the project rather than about using `galax`, such as the citation
+and the authors, go in [About](../docs/about/index.md). Guides for contributors
+go in this file.
+
+To decide where a section goes, ask two questions of it. Does it tell the reader
+what to do, or what to know? And is the reader studying, or working? To do and
+studying is a tutorial, to do and working is a how-to guide, to know and working
+is reference, and to know and studying is explanation. If two sections of a page
+give different answers, split the page in two.
+
+### Where a new feature's docs go
+
+| You are adding                                            | Tutorial                                | How-to guide                                         | Explanation                                         | Reference                                                                                                                   |
+| --------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| a public function, class or module                        | only if it is a new reader's first step | `how-to/<task>.md` when there is a task worth naming | `explanation/<topic>.md` for the why and the limits | its docstring, and a page under `reference/api/<package>/` for a new public module                                          |
+| a potential from a paper (`galax.potential.papers.doi_*`) |                                         |                                                      |                                                     | a row in [Potentials from papers](../docs/reference/potential/papers.md), and the function's docstring                      |
+| a potential kernel module                                 |                                         |                                                      |                                                     | its module docstring; the shared rules stay in the [kernel module contract](../docs/reference/potential/kernel-contract.md) |
+
+The landing pages of the tutorials, how-to, explanation and reference sections
+have a "Not yet written" list. When you write one of those pages, take it off
+the list, and add the page to `nav` in `zensical.toml`.
+
+### Rules for every page
+
+- Keep each page to one of the four kinds, and let the title show which: a
+  how-to guide's title starts with "How to".
+- Give each fact one home. If a value, a default or an explanation already has a
+  page, link to it instead of repeating it.
+- Make the examples runnable. Write them as ` ```pycon ` blocks with `>>>`
+  prompts, and paste the output from a real run. Sybil runs them with the tests.
+  To skip a statement, put it in a block of its own with `<!-- skip: next -->`
+  on the line before; the marker skips one `>>>` statement, not the whole block.
+- Make figures from code. A ` ```python exec="on" html="on" ` block runs when
+  the site is built (with
+  [markdown-exec](https://pawamoy.github.io/markdown-exec/)) and puts what it
+  prints into the page, for example a matplotlib figure saved as SVG. Sybil does
+  not collect these blocks, so they need no skip marker.
+- Write math as `$...$` inline, and as `$$` on its own lines for a display
+  equation.
+- Link pages with relative `.md` paths, and objects with autorefs:
+  ``[`NFWPotential`][galax.potential.NFWPotential]``. A link that does not
+  resolve fails the strict build. Until a package has API pages, write its
+  objects as code, `` `galax.potential.NFWPotential` ``.
+- Write tutorials and explanation for the newest reader first: someone who knows
+  some Python and physics but is new to galactic dynamics or to `galax`. How-to
+  guides and reference can assume the basics.
+- Write plain sentences. Keep them short, with one idea each, and put a
+  condition before the instruction it applies to ("If the orbit is unbound,
+  ..."). Where a fact is not known, write `TODO(verify)` rather than guess.
+- Use one word for each meaning, the one in the
+  [glossary](../docs/reference/glossary.md) where it has one, and one symbol for
+  each quantity.
+- Quote a runtime or an error only if you measured it. Give it as a bound or a
+  test tolerance rather than the number from one run, and say how you measured
+  it. A number from a paper cites the paper.
+- When you move or rename a page, search the repository for its old path and
+  update the links.
+
+### Docstrings
+
+Docstrings are Markdown, with numpy-style sections (`Parameters`, `Returns`,
+`Examples`, ...), and follow the page rules above. Use `!!! note` for notes. A
+docstring that contains a backslash is a raw string, `r"""..."""`. Some packages
+still have reST docstrings; they move to Markdown package by package, and their
+API pages are added then.
+
+## The code graph
 
 `graphify-out/graph.json` is a
 [graphify](https://github.com/Graphify-Labs/graphify) map of this repository:
 its symbols and the relationships between them. AI assistants query it instead
-of grepping, and you can too. Extraction is local tree-sitter parsing — no model
-call, and nothing leaves your machine — and every edge is marked `EXTRACTED`
-(explicit in the source) or `INFERRED` (resolved by graphify), so you can tell
-what was read from what was deduced.
+of grepping, and you can too. Extraction is local tree-sitter parsing -- no
+model call, and nothing leaves your machine -- and every edge is marked
+`EXTRACTED` (explicit in the source) or `INFERRED` (resolved by graphify), so
+you can tell what was read from what was deduced.
 
 It indexes the library source only: the `src/` tree of each of the eleven
 distributions. **Tests are not indexed.** They were the largest part of the
@@ -169,6 +396,6 @@ Day to day:
   on macOS or Windows, where the hook does not rebuild; merge the pull request
   it opens. Each distribution generates a gitignored `_version.py` under
   `packages/*/src` when it is installed, and graphify skips gitignored files, so
-  a working Linux checkout normally rebuilds the same graph as a fresh clone; if
+  a working Linux checkout normally rebuilds the same graph as a fresh clone. If
   yours does not, look for an untracked file that is not ignored with
   `git ls-files --others --exclude-standard -- '*.py' '*.pyi'`.

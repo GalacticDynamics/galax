@@ -10,4 +10,4 @@
 # Docstrings
 
 New docstrings are Markdown; see
-[`docs/about/docs.md`](docs/about/docs.md#docstrings).
+[`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md#docstrings).

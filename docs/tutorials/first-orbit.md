@@ -217,6 +217,3 @@ Some other commonly-used functionality includes:
 The [home page](../index.md#where-to-start) lists the other parts of the
 documentation. If your orbits run in float32, read
 [Precision](../explanation/precision.md) first.
-
-This tutorial is adapted from gala's
-[Getting started](https://gala.adrian.pw/en/latest/getting_started.html).

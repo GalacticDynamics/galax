@@ -70,14 +70,14 @@ print(buffer.getvalue())
 
 `galax` is planned as the successor to
 [gala](https://gala.adrian.pw/en/latest/). If you have used gala, the
-[tutorials](tutorials/index.md) page lists which gala lessons are here and which
-are still to come.
+[tutorials](tutorials/index.md) page lists the gala lessons still to come.
 
 ## Contributing
 
 `galax` is developed in
 [a public repository on GitHub](https://github.com/GalacticDynamics/galax). If
 you find a bug or a typo, or want a tutorial or a feature that is not here,
-please [open an issue](https://github.com/GalacticDynamics/galax/issues).
-[About](about/index.md) has the contributor guides, the citation and the
-authors.
+please [open an issue](https://github.com/GalacticDynamics/galax/issues). The
+[contributing guide](https://github.com/GalacticDynamics/galax/blob/main/.github/CONTRIBUTING.md)
+says how to work on `galax`, and [About](about/index.md) has the citation and
+the authors.

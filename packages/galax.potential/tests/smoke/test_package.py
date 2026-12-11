@@ -30,6 +30,8 @@ expected_all = [
     "logarithmic",
     "longmuralibar",
     "miyamotonagai",
+    "mn3exponential",
+    "mn3sech2",
     "monarietal2016bar",
     "nfw",
     "null",

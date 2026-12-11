@@ -19,7 +19,8 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   [`henonheiles`](api/potential/henonheiles.md),
   [`lmj09logarithmic`](api/potential/lmj09logarithmic.md),
   [`logarithmic`](api/potential/logarithmic.md),
-  [`null`](api/potential/null.md),
+  [`mn3exponential`](api/potential/mn3exponential.md),
+  [`mn3sech2`](api/potential/mn3sech2.md), [`null`](api/potential/null.md),
   [`triaxialhernquist`](api/potential/triaxialhernquist.md) and
   [`vogelsberger08triaxialnfw`](api/potential/vogelsberger08triaxialnfw.md). The
   other kernel modules get theirs when `galax.potential` moves to Markdown

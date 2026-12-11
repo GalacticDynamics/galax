@@ -1,19 +1,20 @@
-"""Disk-like potentials."""
+"""Private module with the shared parts of the MN3 disk potentials.
+
+The classes and their functions are in `mn3exponential` and `mn3sech2`.
+"""
 
 __all__ = [
-    "MN3ExponentialPotential",
-    "MN3Sech2Potential",
+    "AbstractMN3Potential",
+    "component_params",
 ]
 
 import abc
-import functools as ft
 from dataclasses import KW_ONLY
 
 from jaxtyping import Array
-from typing import Any, Final, final
+from typing import Any, Final
 
 import equinox as eqx
-import jax
 import numpy as np
 
 import quaxed.numpy as jnp
@@ -31,7 +32,6 @@ from galax.potential._src.base_single import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import ustrip_float
 
 MN3_K_POS_DENS: Final = np.array(
     [
@@ -55,6 +55,30 @@ MN3_K_NEG_DENS: Final = np.array(
 )
 MN3_B_COEFFS_EXP: Final = np.array([-0.269, 1.08, 1.092])
 MN3_B_COEFFS_SECH2: Final = np.array([-0.033, 0.262, 0.659])
+
+
+def component_params(
+    m_tot: Any,
+    h_R: Any,
+    hzR: Any,
+    b_coeffs: Any,
+    positive_density: bool,  # noqa: FBT001
+    dtype: Any,
+    /,
+) -> tuple[Any, Any, Any]:
+    """Return the masses, ``a`` values and ``b`` of the three components.
+
+    ``hzR`` is ``h_z / h_R``, a dimensionless number. The fit tables are cast to
+    ``dtype``, so a float32 input gives a float32 result.
+    """
+    K = jnp.asarray(MN3_K_POS_DENS if positive_density else MN3_K_NEG_DENS, dtype=dtype)
+    # get b / h_R with fitting functions:
+    b_hR = jnp.asarray(b_coeffs, dtype=dtype) @ jnp.array(
+        [hzR**3, hzR**2, hzR], dtype=dtype
+    )
+    param_vec = K @ jnp.vander(b_hR[None], N=5)[0]
+    # use the fitting function to get the Miyamoto-Nagai component parameters
+    return param_vec[:3] * m_tot, param_vec[3:] * h_R, b_hR * h_R
 
 
 class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
@@ -102,98 +126,29 @@ class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
     ]:
         hR = self.h_R(t)
         hzR = (self.h_z(t) / hR).ustrip(dimensionless)
-        # The NumPy tables in the input's float dtype, so float32 stays float32.
-        K = jnp.asarray(
-            MN3_K_POS_DENS if self.positive_density else MN3_K_NEG_DENS, dtype=dtype
+        mn_ms, mn_as, mn_b = component_params(
+            self.m_tot(t), hR, hzR, self._b_coeffs, self.positive_density, dtype
         )
-
-        # get b / h_R with fitting functions:
-        b_coeffs = jnp.asarray(self._b_coeffs, dtype=dtype)
-        b_hR = b_coeffs @ jnp.array([hzR**3, hzR**2, hzR], dtype=dtype)
-
-        x = jnp.vander(b_hR[None], N=5)[0]
-        param_vec = K @ x
-
-        # use fitting function to get the Miyamoto-Nagai component parameters
-        mn_ms = param_vec[:3] * self.m_tot(t)
-        mn_as = param_vec[3:] * hR
-        mn_b = b_hR * hR
         return (
             mn.MiyamotoNagaiPotential(
-                m_tot=mn_ms[0], a=mn_as[0], b=mn_b, units=self.units
+                m_tot=mn_ms[0],
+                a=mn_as[0],
+                b=mn_b,
+                units=self.units,
+                constants=self.constants,
             ),
             mn.MiyamotoNagaiPotential(
-                m_tot=mn_ms[1], a=mn_as[1], b=mn_b, units=self.units
+                m_tot=mn_ms[1],
+                a=mn_as[1],
+                b=mn_b,
+                units=self.units,
+                constants=self.constants,
             ),
             mn.MiyamotoNagaiPotential(
-                m_tot=mn_ms[2], a=mn_as[2], b=mn_b, units=self.units
+                m_tot=mn_ms[2],
+                a=mn_as[2],
+                b=mn_b,
+                units=self.units,
+                constants=self.constants,
             ),
         )
-
-    @ft.partial(jax.jit)
-    def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units["length"], xyz)
-        t = ustrip_float(self.units["time"], t)
-        # TODO: swap to use mn.potential when have an easy way to construct
-        # paarams dict.
-        mns = self._get_mn_components(t, xyz.dtype)
-        return jnp.sum(  # type: ignore[no-any-return]
-            jnp.asarray([mn._potential(xyz, t) for mn in mns]),  # noqa: SLF001
-            axis=0,
-        )
-
-    @ft.partial(jax.jit)
-    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
-        xyz = ustrip_float(self.units["length"], xyz)
-        mns = self._get_mn_components(t, xyz.dtype)
-        densities = jnp.asarray([mn._density(xyz, t) for mn in mns])  # noqa: SLF001
-        return jnp.sum(densities, axis=0)  # type: ignore[no-any-return]
-
-
-@final
-class MN3ExponentialPotential(AbstractMN3Potential):
-    """A sum of three Miyamoto-Nagai disk potentials.
-
-    A sum of three Miyamoto-Nagai disk potentials that approximate the potential
-    generated by an exponential (radial) disk with an exponential vertical profile (i.e.
-    a double exponential disk).
-
-    This model is taken from `Smith et al. (2015)
-    <https://ui.adsabs.harvard.edu/abs/2015MNRAS.448.2934S/abstract>`_ : if you use this
-    potential class, please also cite that work.
-
-    As described in the above reference, this approximation has two options: (1)
-    with the ``positive_density=True`` argument set, this density will be
-    positive everywhere, but is only a good approximation of the exponential
-    density within about 5 disk scale lengths, and (2) with
-    ``positive_density=False``, this density will be negative in some regions,
-    but is a better approximation out to about 7 or 8 disk scale lengths.
-    """
-
-    @property
-    def _b_coeffs(self) -> Array:
-        return jnp.asarray(MN3_B_COEFFS_EXP)  # type: ignore[no-any-return]
-
-
-@final
-class MN3Sech2Potential(AbstractMN3Potential):
-    """A sum of three Miyamoto-Nagai disk potentials.
-
-    A sum of three Miyamoto-Nagai disk potentials that approximate the potential
-    generated by an exponential (radial) disk with a sech^2 vertical profile.
-
-    This model is taken from `Smith et al. (2015)
-    <https://ui.adsabs.harvard.edu/abs/2015MNRAS.448.2934S/abstract>`_ : if you use this
-    potential class, please also cite that work.
-
-    As described in the above reference, this approximation has two options: (1)
-    with the ``positive_density=True`` argument set, this density will be
-    positive everywhere, but is only a good approximation of the exponential
-    density within about 5 disk scale lengths, and (2) with
-    ``positive_density=False``, this density will be negative in some regions,
-    but is a better approximation out to about 7 or 8 disk scale lengths.
-    """
-
-    @property
-    def _b_coeffs(self) -> Array:
-        return jnp.asarray(MN3_B_COEFFS_SECH2)  # type: ignore[no-any-return]

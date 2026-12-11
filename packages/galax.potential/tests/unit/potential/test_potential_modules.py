@@ -99,6 +99,12 @@ INSTANCES: list[gp.AbstractSinglePotential] = [
     gp.Vogelsberger08TriaxialNFWPotential(
         m=M, r_s=RS, q1=1.1, a_r=u.Q(1.5, ""), units=G
     ),
+    # The two fit tables of the density, and both vertical profiles.
+    gp.MN3ExponentialPotential(m_tot=M, h_R=RS, h_z=u.Q(0.4, "kpc"), units=G),
+    gp.MN3Sech2Potential(m_tot=M, h_R=RS, h_z=u.Q(0.4, "kpc"), units=G),
+    gp.MN3ExponentialPotential(
+        m_tot=M, h_R=RS, h_z=u.Q(0.4, "kpc"), positive_density=True, units=G
+    ),
 ]
 
 # Modules whose `density` a helper builds by autodiff: the class keeps the

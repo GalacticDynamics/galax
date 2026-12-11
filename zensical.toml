@@ -41,6 +41,8 @@ nav = [
       "reference/api/potential/henonheiles.md",
       "reference/api/potential/lmj09logarithmic.md",
       "reference/api/potential/logarithmic.md",
+      "reference/api/potential/mn3exponential.md",
+      "reference/api/potential/mn3sech2.md",
       "reference/api/potential/null.md",
       "reference/api/potential/triaxialhernquist.md",
       "reference/api/potential/vogelsberger08triaxialnfw.md",

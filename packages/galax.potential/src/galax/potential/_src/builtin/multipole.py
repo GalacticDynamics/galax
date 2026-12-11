@@ -4,8 +4,7 @@ The public API is the three classes `galax.potential.MultipoleInnerPotential`,
 `galax.potential.MultipoleOuterPotential` and `galax.potential.MultipolePotential`.
 They have no public module of functions. The inner and the outer expansions are
 in `multipoleinner` and `multipoleouter`; they share the base class, the zero
-`density`, the `laplacian`, `scaled_radius_and_direction` and the
-`solid_harmonic_sum` defined here.
+`density`, the `laplacian` and the `solid_harmonic_sum` defined here.
 
 Every term of the expansions is a solid harmonic, so each potential solves
 Laplace's equation and its density is exactly zero. The classes describe a field.
@@ -47,12 +46,12 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from collections.abc import Callable
-from typing import final
+from typing import Any, final
 
 import equinox as eqx
 import jax
 from equinox import field
+from jax.custom_derivatives import SymbolicZero
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -63,7 +62,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
-from galax.potential._src.harmonic.ylm import iter_Ylm
+from galax.potential._src.harmonic.ylm import iter_solid_harmonics, iter_Ylm
 from galax.potential._src.kernels import (
     cartesian_gradient,
     cartesian_hessian,
@@ -156,15 +155,37 @@ class MultipolePotential(AbstractMultipolePotential):
 
     Notes
     -----
-    The potential is not defined at the origin when any outer coefficient is
-    non-zero, because :math:`s^{-(l+1)}` diverges there. At the exact origin the
-    value, the gradient and the Hessian are not meaningful, even when every
-    outer table is zero, because a zero coefficient multiplies the overflowing
-    :math:`s^{-(l+1)}`. They can be NaN or huge, and which of them are NaN depends
-    on :math:`l_\mathrm{max}` and :math:`r_s`; at :math:`l_\mathrm{max} = 2` all
-    three are NaN in the cases checked. This differs from
-    :class:`~galax.potential.MultipoleInnerPotential`, which is a polynomial
-    with finite values at the origin. Evaluate the class away from the origin.
+    The inner terms are polynomials in :math:`x, y, z`, as in
+    :class:`~galax.potential.MultipoleInnerPotential`, and are exact at the
+    origin. The outer terms diverge there, because :math:`s^{-(l+1)} \to \infty`,
+    so the value, the gradient and the Hessian at or very near the origin are
+    not meaningful when any outer coefficient is non-zero. A zero outer
+    coefficient adds nothing there, in the value, in any derivative with
+    respect to the position, and in reverse-mode derivatives with respect to
+    the other parameters (the derivative with respect to that coefficient is
+    :math:`s^{-(l+1)} Y_l^m`, as it should be). So with zero outer tables the
+    class equals the inner expansion at and near the origin too, except for
+    the float32 Hessian at and very near the origin, which is NaN; it is
+    finite once :math:`|x|` exceeds about :math:`3 \times 10^{-16}` in code
+    units. Forward-mode derivatives with
+    respect to the parameters, such as ``jax.hessian`` over the parameters
+    and the position together, carry the zero coefficients' tangents and can
+    be NaN there.
+
+    Non-zero outer terms overflow a little sooner than the plain product deep
+    inside the source, because their derivatives form :math:`c\,s^{n-1}` before
+    multiplying by the derivative of :math:`s`. In float32 with :math:`r_s \gg 1`
+    in code units, the position Hessian, and sometimes the gradient, can
+    overflow at up to four times the radius where the plain product does,
+    at :math:`s \lesssim 3 \times 10^{-3}` for :math:`l \le 10`; the worst
+    case is :math:`l = 2`. The same holds for
+    :math:`\partial^2\Phi/\partial r_s^2` at any :math:`r_s`, which in
+    float64 is NaN below :math:`s \sim 10^{-23}` for :math:`l \le 10`.
+    In float32 the derivative of the gradient with respect to the outer
+    tables overflows once :math:`G m_{\mathrm{tot}} / r_s` reaches about
+    :math:`10^{34}` in code units, where the plain product lasts to about
+    :math:`10^{37}`. Physical values are far below either, about
+    :math:`10^{11}` in SI units.
 
     The direction is carried by the Cartesian unit vector rather than by
     :math:`(\theta, \phi)`, so the gradient and Hessian are finite on the
@@ -286,37 +307,76 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     part of the contract.
     """
     return solid_harmonic_sum(
-        p,
-        xyz,
-        (p["ISlm"], p["ITlm"], lambda l: l),
-        (p["OSlm"], p["OTlm"], lambda l: -l - 1),
+        p, xyz, inner=(p["ISlm"], p["ITlm"]), outer=(p["OSlm"], p["OTlm"])
     )
+
+
+@ft.partial(jax.custom_jvp, nondiff_argnums=(3,))
+def outer_term(c: jax.Array, y: jax.Array, s: jax.Array, n: int, /) -> jax.Array:
+    r"""One outer term :math:`c\,y\,s^n`, zero wherever :math:`c` is.
+
+    Near the origin :math:`s^n` and its derivatives overflow, and plain
+    autodiff multiplies a zero coefficient by them, giving NaN. Here every
+    derivative in :math:`y` and :math:`s` is built from this function again,
+    so it stays zero wherever :math:`c` is, and equals the plain product
+    elsewhere. The derivative in :math:`c` is the plain :math:`y\,s^n`.
+    """
+    return jnp.where(c == 0, 0, c * y * s**n)  # type: ignore[no-any-return]
+
+
+@ft.partial(outer_term.defjvp, symbolic_zeros=True)
+def _outer_term_jvp(
+    n: int, primals: tuple[jax.Array, ...], tangents: tuple[Any, ...]
+) -> tuple[jax.Array, jax.Array]:
+    c, y, s = primals
+    dc, dy, ds = tangents
+    parts = []
+    if not isinstance(dc, SymbolicZero):
+        parts.append(dc * y * s**n)
+    if not isinstance(dy, SymbolicZero):
+        parts.append(outer_term(c, jnp.ones_like(y), s, n) * dy)
+    if not isinstance(ds, SymbolicZero):
+        parts.append(outer_term(n * c, y, s, n - 1) * ds)
+    return outer_term(c, y, s, n), sum(parts)
 
 
 def solid_harmonic_sum(
     p: gt.Params,
     xyz: gt.Sz3,
     /,
-    *parts: tuple[jax.Array, jax.Array, Callable[[int], int]],
+    inner: tuple[jax.Array, jax.Array] | None = None,
+    outer: tuple[jax.Array, jax.Array] | None = None,
 ) -> gt.FloatSz0:
-    r"""Sum of ``s**e(l) * (S_lm Re Y_lm + T_lm Im Y_lm)`` over the ``parts``.
+    r"""Sum of the inner and the outer terms, with :math:`G m_{\mathrm{tot}} / r_s`.
 
-    Each part is a table ``S``, a table ``T`` and the exponent ``e(l)`` of
-    :math:`s = r / r_s`. The maximum degree is the shape of the first table
-    minus one. The prefactor :math:`G m_{\mathrm{tot}} / r_s` is included.
+    The ``inner`` tables multiply :math:`s^l Y_l^m` through
+    `iter_solid_harmonics`; the ``outer`` tables multiply
+    :math:`s^{-(l+1)} Y_l^m` through `iter_Ylm` and `outer_term`.
 
-    The tables are not checked here: a ``(5, 3)`` table is read as
-    :math:`l_\mathrm{max} = 4` and JAX clamps the out-of-range index, so no
-    error is raised. The class checks the shape when it is built.
+    The tables are indexed ``[..., l, m]``, so a leading batch of times works.
+    The maximum degree is the number of rows minus one. The tables are not
+    checked here: a ``(5, 3)`` table is read as :math:`l_\mathrm{max} = 4` and
+    JAX clamps the out-of-range index, so no error is raised. The class checks
+    the shape when it is built.
     """
-    l_max = parts[0][0].shape[0] - 1
-    s, uvec = scaled_radius_and_direction(xyz, p["r_s"])
-    terms = [
-        sum(jnp.pow(s, e(l)) * (S[l, m] * cYlm + T[l, m] * sYlm) for S, T, e in parts)
-        for l, m, cYlm, sYlm in iter_Ylm(l_max, uvec)
-    ]
-    summation = jnp.sum(jnp.stack(terms), axis=0)
-    return p["G"] * p["m_tot"] / p["r_s"] * summation  # type: ignore[no-any-return]
+    terms = []
+    if inner is not None:
+        S, T = inner
+        q = xyz / jnp.expand_dims(p["r_s"], -1)
+        terms += [
+            S[..., l, m] * re + T[..., l, m] * im
+            for l, m, re, im in iter_solid_harmonics(S.shape[-2] - 1, q)
+        ]
+    if outer is not None:
+        S, T = outer
+        l_max = S.shape[-2] - 1
+        s, uvec = scaled_radius_and_direction(xyz, p["r_s"])
+        terms += [
+            outer_term(S[..., l, m], cY, s, -l - 1)
+            + outer_term(T[..., l, m], sY, s, -l - 1)
+            for l, m, cY, sY in iter_Ylm(l_max, uvec)
+        ]
+    return p["G"] * p["m_tot"] / p["r_s"] * sum(terms)
 
 
 # Derived quantities, built from the kernels above.

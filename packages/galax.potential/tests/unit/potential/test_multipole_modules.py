@@ -17,11 +17,15 @@ import pytest
 
 import quaxed.numpy as jnp
 import unxt as u
+from unxt.quantity import AllowValue
 
 import galax.potential as gp
 import galax.potential._src.builtin.multipole as multipole
 import galax.potential._src.builtin.multipoleinner as multipoleinner
 import galax.potential._src.builtin.multipoleouter as multipoleouter
+from galax.potential._src.builtin.multipole_profile.interp import (
+    time_interpolated_parameter,
+)
 
 M = u.Q(1e12, "Msun")
 RS = u.Q(5, "kpc")
@@ -305,8 +309,8 @@ def test_class_follows_a_time_dependent_table(kind):
     )
 
 
-def test_inner_value_is_finite_at_the_origin():
-    """At r = 0 the value is the l = 0 term and the derivatives are finite."""
+def test_inner_value_at_the_origin_is_the_monopole():
+    """At r = 0 the value is the l = 0 term."""
     for l_max in (0, 2):
         slm = np.zeros((l_max + 1, l_max + 1))
         slm[0, 0] = 1.0
@@ -316,10 +320,6 @@ def test_inner_value_is_finite_at_the_origin():
         p, x0 = pot.params(0.0), jnp.zeros(3)
         want = float(p["G"] * p["m_tot"] / p["r_s"]) / np.sqrt(4 * np.pi)
         np.testing.assert_allclose(multipoleinner.potential(p, x0), want, rtol=1e-12)
-        grad = multipoleinner.gradient(p, x0)
-        assert jnp.all(jnp.isfinite(grad))
-        np.testing.assert_allclose(grad, 0.0, atol=1e-12 * want / float(p["r_s"]))
-        assert jnp.all(jnp.isfinite(multipoleinner.hessian(p, x0)))
 
 
 # The closed forms of the inner terms with a coefficient of one, in units of
@@ -337,73 +337,207 @@ HESSIAN = {
 }
 
 
-def origin_setup(kind, l, m, l_max=2):
-    """Parameters with a coefficient of one at ``(l, m)`` and their scales."""
-    s = np.zeros((l_max + 1, l_max + 1))
-    s[l, m] = 1.0
-    p = make(kind, s, np.zeros_like(s), l_max=l_max).params(0.0)
-    scale = float(p["G"] * p["m_tot"] / p["r_s"] ** 3)
-    return p, scale, float(p["r_s"])
-
-
+@pytest.mark.parametrize("dtype", ["float64", "float32"])
 @pytest.mark.parametrize(("l", "m"), [(1, 0), (1, 1), (2, 0), (2, 1), (2, 2)])
-def test_inner_derivatives_at_a_small_offset_are_the_closed_forms(l, m):
-    """At 1e-3 r_s in each coordinate the gradient and Hessian are right."""
-    with jax.enable_x64(True):  # noqa: FBT003
-        p, scale, r_s = origin_setup("inner", l, m)
-        x = jnp.full(3, 1e-3 * r_s)
+def test_inner_derivatives_at_the_exact_origin_are_the_closed_forms(l, m, dtype):
+    """At r = 0 the gradient and Hessian are the closed forms, in both dtypes."""
+    s = np.zeros((3, 3))
+    s[l, m] = 1.0
+    pot = make("inner", s, np.zeros_like(s), l_max=2)
+    rtol = 1e-12 if dtype == "float64" else 1e-5
+    with jax.enable_x64(dtype == "float64"):
+        p = jax.tree.map(lambda a: jnp.asarray(a, dtype=dtype), pot.params(0.0))
+        x0 = jnp.zeros(3, dtype)
+        scale = float(p["G"] * p["m_tot"] / p["r_s"] ** 3)
+        r_s = float(p["r_s"])
+        assert multipoleinner.potential(p, x0) == 0
         if l == 1:
-            np.testing.assert_allclose(
-                multipoleinner.gradient(p, x),
+            got, want = (
+                multipoleinner.gradient(p, x0),
                 np.array(GRADIENT[l, m]) * scale * r_s,
-                rtol=1e-9,
-                atol=1e-9 * scale * r_s,
             )
+            np.testing.assert_allclose(got, want, rtol=rtol, atol=rtol * scale * r_s)
+            np.testing.assert_array_equal(multipoleinner.hessian(p, x0), 0)
         else:
+            np.testing.assert_array_equal(multipoleinner.gradient(p, x0), 0)
+            got, want = multipoleinner.hessian(p, x0), HESSIAN[l, m] * scale
+            np.testing.assert_allclose(got, want, rtol=rtol, atol=rtol * scale)
+        assert got.dtype == dtype
+
+
+@pytest.mark.parametrize("kind", ["inner", "outer", ""])
+def test_class_batch_of_times_equals_per_point(kind):
+    """A batch of times gives ``(B, L, L)`` tables, read as ``[..., l, m]``."""
+    rng = np.random.default_rng(11)
+    knots = u.Q(np.linspace(0.0, 10.0, 5), "Myr")
+    tab = time_interpolated_parameter(
+        knots, u.Q(np.stack([tril(rng, L_MAX + 1) for _ in knots]), "")
+    )
+    ones = table(1, 1)
+    pot = make(kind, tab, ones, tab, ones)
+    xyz = u.Q(rng.normal(size=(4, 3)) * 4.0, "kpc")
+    t = u.Q(np.array([0.0, 1.0, 2.5, 7.0]), "Myr")
+    unit = pot.units["specific energy"]
+    batch = u.ustrip(AllowValue, unit, pot.potential(xyz, t))
+    each = [
+        u.ustrip(AllowValue, unit, pot.potential(x, ti))
+        for x, ti in zip(xyz, t, strict=True)
+    ]
+    np.testing.assert_allclose(batch, each, rtol=1e-13)
+
+
+# 1.5e20 is 5 kpc in metres; r_s = 0.5 with m_tot = 10 has G m_tot / r_s = 20.
+@pytest.mark.parametrize(("r_s", "m_tot"), [(5.0, 1.0), (1.5e20, 1.0), (0.5, 10.0)])
+@pytest.mark.parametrize("dtype", ["float64", "float32"])
+def test_zero_outer_tables_add_nothing_near_the_origin(dtype, r_s, m_tot):
+    """Near r = 0 zero outer tables still give the inner expansion, not NaN.
+
+    The tables have a batch of two times, and the points are at the origin and
+    at 1e-9 r_s, where the derivatives of s**-(l+1) overflow float32.
+    """
+    rng = np.random.default_rng(13)
+    tables = np.stack([tril(rng, 4) for _ in range(2)])
+    with jax.enable_x64(dtype == "float64"):
+        inner = jnp.asarray(tables, dtype=dtype)
+        zero = jnp.zeros_like(inner)
+        one = jnp.asarray(1.0, dtype=dtype)
+        r_s = jnp.asarray(r_s, dtype=dtype)
+        m_tot = jnp.asarray(m_tot, dtype=dtype)
+        p_in = {"G": one, "m_tot": m_tot, "r_s": r_s, "Slm": inner, "Tlm": inner}
+        p = {**p_in, "ISlm": inner, "ITlm": inner, "OSlm": zero, "OTlm": zero}
+        xyz = jnp.asarray([[0.0, 0.0, 0.0], [1e-9, 0.0, 0.0]], dtype=dtype) * p["r_s"]
+        rtol = 1e-12 if dtype == "float64" else 1e-5
+        # Without vmap, on (2, L, L) tables whose second time has an outer term:
+        # the zero mask is per time, so the first time is still the inner sum
+        # and the second keeps its s**-1 = 1e9 monopole.
+        mixed = {**p, "OSlm": zero.at[1, 0, 0].set(1)}
+        got = multipole.potential(mixed, xyz)
+        want = multipoleinner.potential(p_in, xyz)
+        np.testing.assert_allclose(got[0], want[0], rtol=rtol)
+        assert got[1] > 1e8 / r_s
+        axes = {k: 0 if k.endswith("lm") else None for k in p}
+        for name in ("potential", "gradient", "hessian"):
+            got = jax.vmap(getattr(multipole, name), (axes, 0))(p, xyz)
+            want = jax.vmap(
+                getattr(multipoleinner, name), ({k: axes[k] for k in p_in}, 0)
+            )(p_in, xyz)
+            if dtype == "float32" and name == "hessian":
+                # The direction's Hessian is NaN at the exact origin in float32
+                # (scaled_radius_and_direction).
+                got, want = got[1:], want[1:]
+            assert jnp.all(jnp.isfinite(got)), name
+            atol = rtol * float(jnp.abs(want).max())
+            np.testing.assert_allclose(got, want, rtol=rtol, atol=atol, err_msg=name)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-30])
+def test_gradient_wrt_zero_outer_tables(scale):
+    """The gradient wrt zero outer tables is s**-(l+1) Y_l^m, near r = 0 too."""
+    z = np.zeros((L_MAX + 1, L_MAX + 1))
+    p = make("", z, z, table(1, 1), z).params(0.0)
+    xyz = XYZ * scale
+    grad = jax.grad(lambda o: multipole.potential({**p, "OSlm": o}, xyz))(p["OSlm"])
+    for l, m in TERMS:
+        r, re, _ = spherharm(l, m, xyz)
+        want = p["G"] * p["m_tot"] / p["r_s"] * (r / p["r_s"]) ** (-l - 1) * re
+        np.testing.assert_allclose(grad[l, m], want, rtol=1e-12)
+
+
+@pytest.mark.parametrize("dtype", ["float64", "float32"])
+def test_second_derivatives_wrt_zero_outer_tables_near_the_origin(dtype):
+    """Mixed second derivatives wrt zero outer tables are right near r = 0.
+
+    The potential is linear in the outer tables, so these derivatives at zero
+    tables equal those at non-zero tables, here at s = 1e-4.
+    """
+    with jax.enable_x64(dtype == "float64"):
+        z = jnp.zeros((L_MAX + 1, L_MAX + 1), dtype)
+        one = jnp.asarray(1.0, dtype=dtype)
+        p = {
+            "G": one,
+            "m_tot": one,
+            "r_s": one,
+            "ISlm": z.at[0, 0].set(1),
+            "ITlm": z,
+            "OTlm": z,
+        }
+        xyz = jnp.asarray(XYZ, dtype=dtype) * 1e-4 / np.linalg.norm(XYZ)
+
+        def mixed(o):
+            by_x = jax.jacrev(lambda o: multipole.gradient({**p, "OSlm": o}, xyz))(o)
+            by_r_s = jax.jacfwd(
+                lambda r_s: jax.grad(
+                    lambda o: multipole.potential({**p, "OSlm": o, "r_s": r_s}, xyz)
+                )(o)
+            )(one)
+            return by_x, by_r_s
+
+        for got, want in zip(mixed(z), mixed(jnp.tril(z + 1)), strict=True):
             np.testing.assert_allclose(
-                multipoleinner.hessian(p, x),
-                HESSIAN[l, m] * scale,
-                rtol=1e-9,
-                atol=1e-9 * scale,
+                got, want, rtol=1e-5, atol=1e-5 * jnp.abs(want).max()
             )
 
 
-def test_inner_hessian_at_the_exact_origin_is_wrong_for_now():
-    """Document the current behaviour, which is not a contract.
+def test_nonzero_outer_tables_near_the_origin_match_float64():
+    """Non-zero outer tables near r = 0 give a finite float32 gradient.
 
-    At r = 0 the direction is floored, so the inner Hessian is not the tidal
-    tensor in float64 and is NaN in float32. The vacuum-multipoles fix changes
-    this, and then this test changes with it.
+    At s = 3.3e-8 the gradient is large but finite in float32 and matches
+    float64. The Hessian there, up to about 8e38, overflows float32, so only the
+    gradient is checked.
     """
-    with jax.enable_x64(True):  # noqa: FBT003
-        p, scale, _ = origin_setup("inner", 2, 0)
-        got = np.asarray(multipoleinner.hessian(p, jnp.zeros(3)))
-        assert not np.allclose(got, HESSIAN[2, 0] * scale, rtol=1e-3, atol=0)
-    with jax.enable_x64(False):  # noqa: FBT003
-        p32 = jax.tree.map(lambda a: np.asarray(a, dtype="float32"), p)
-        assert jnp.all(jnp.isnan(multipoleinner.hessian(p32, jnp.zeros(3, "float32"))))
+    rng = np.random.default_rng(2)
+    outer = np.tril(rng.normal(size=(3, 3))) * 100
+    unit = np.array([0.3, -0.5, 0.8]) / np.linalg.norm([0.3, -0.5, 0.8])
+
+    def grad(dtype):
+        with jax.enable_x64(dtype == "float64"):
+            z = jnp.zeros((3, 3), dtype=dtype)
+            one = jnp.asarray(1.0, dtype=dtype)
+            p = {
+                "G": one,
+                "m_tot": one,
+                "r_s": 2 * one,
+                "ISlm": z,
+                "ITlm": z,
+                "OSlm": jnp.asarray(outer, dtype=dtype),
+                "OTlm": z,
+            }
+            xyz = jnp.asarray(6.56e-8 * unit, dtype=dtype)
+            return np.asarray(multipole.gradient(p, xyz), float)
+
+    got, want = grad("float32"), grad("float64")
+    assert np.all(np.isfinite(got))
+    np.testing.assert_allclose(got, want, rtol=1e-5)
 
 
-def test_outer_and_combined_are_not_meaningful_at_the_exact_origin():
-    """Document the current behaviour at r = 0, which is not a contract.
+def test_outer_table_derivative_of_the_gradient_at_large_prefactor():
+    """d(gradient)/d(OSlm) in float32 is finite for G m / r_s = 1e33.
 
-    The radius is floored, so the value, gradient and Hessian are NaN or huge.
-    Which of them are NaN depends on `l_max` and `r_s`; at `l_max = 2` all
-    three are NaN. The vacuum-multipoles fix changes this, and then this test
-    changes with it.
+    With r_s = 1e-5 and s = 30 the true values are about 3e34. It overflows
+    from about 1e34, a documented limit of the class.
     """
-    with jax.enable_x64(True):  # noqa: FBT003
-        x0 = jnp.zeros(3)
-        s = np.zeros((3, 3))
-        s[0, 0] = 1.0
-        z = np.zeros_like(s)
-        outer = make("outer", s, z, l_max=2).params(0.0)
-        # Inner tables only: the zero outer tables still give NaN.
-        inner = make("", z, z, s, z, l_max=2).params(0.0)
-        for kernels, p in ((multipoleouter, outer), (multipole, inner)):
-            assert jnp.isnan(kernels.potential(p, x0))
-            assert jnp.all(jnp.isnan(kernels.gradient(p, x0)))
-            assert jnp.all(jnp.isnan(kernels.hessian(p, x0)))
+    unit = np.array([0.3, -0.5, 0.8]) / np.linalg.norm([0.3, -0.5, 0.8])
+
+    def jac(dtype):
+        with jax.enable_x64(dtype == "float64"):
+            z = jnp.zeros((3, 3), dtype=dtype)
+            c = lambda v: jnp.asarray(v, dtype=dtype)
+            p = {
+                "G": c(1e28),
+                "m_tot": c(1.0),
+                "r_s": c(1e-5),
+                "ISlm": z,
+                "ITlm": z,
+                "OSlm": z.at[0, 0].set(1),
+                "OTlm": z,
+            }
+            xyz = c(30 * 1e-5 * unit)
+            fn = lambda o: multipole.gradient({**p, "OSlm": o}, xyz)
+            return np.asarray(jax.jacrev(fn)(p["OSlm"]), float)
+
+    got, want = jac("float32"), jac("float64")
+    assert np.all(np.isfinite(got))
+    np.testing.assert_allclose(got, want, rtol=1e-5, atol=1e-5 * np.abs(want).max())
 
 
 @pytest.mark.parametrize("name", ["gradient", "hessian"])

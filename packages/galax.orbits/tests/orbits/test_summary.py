@@ -181,8 +181,13 @@ def test_nan_sample_or_repeated_time():
         go.eccentricity(make_orbit(t, samples()[1].at[500].set(jnp.nan)))
     )
     assert jnp.isfinite(jax.grad(peri)(2.0))
-    t_rep = t.at[10].set(t[11])
-    assert jnp.isfinite(jax.grad(lambda a: peri(a, t_rep, 0))(2.0))
+    # Repeat a time far from any extremum, then right next to the first
+    # pericenter (sample 25): it is kept unrefined, not dropped.
+    for i in (10, 24):
+        t_rep = t.at[i].set(t[i + 1])
+        assert jnp.isfinite(jax.grad(lambda a, t_rep=t_rep: peri(a, t_rep, 0))(2.0))
+    vals, _ = go.pericenter(make_orbit(t_rep, samples()[1]), reduce=None)
+    assert jnp.isfinite(u.ustrip("kpc", vals)[25])
 
 
 # ===================================================================

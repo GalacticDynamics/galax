@@ -797,6 +797,13 @@ def _batch(
 ) -> tuple[list[Array], list[int]]:
     """Fold a batch axis into the leading (grid) axis of every operand."""
     size = next(x.shape[d] for x, d in zip(args, dims, strict=True) if d is not None)
+    if size == 0:  # an empty grid can't launch
+        one = [
+            _sds(x.shape if d is None else x.shape[:d] + x.shape[d + 1 :], x.dtype)
+            for x, d in zip(args, dims, strict=True)
+        ]
+        out = jax.eval_shape(ft.partial(bind, **params), *one)
+        return [jnp.zeros((0, *o.shape), o.dtype) for o in out], [0] * len(out)
     old = max(
         x.shape[0 if d is None or d != 0 else 1]
         for x, d in zip(args, dims, strict=True)
@@ -958,12 +965,14 @@ class PallasDirectSum(AbstractForceBackend):
     and higher orders); each derivative is another Pallas pair sum. When
     `jax.default_backend` is neither GPU nor TPU (e.g. CPU), or there are no
     sources or no targets, it runs `DirectSum` with
-    ``chunk_size=fallback_chunk_size``; ``interpret=True`` runs the kernel
+    ``chunk_size=fallback_chunk_size``, ignoring ``precision`` and
+    ``compensated``; ``interpret=True`` runs the kernel
     anywhere, slowly. Block sizes default by backend: (16, 64) on GPU, (8, 128)
     on TPU.
 
     The kernel is static: it must be hashable, so a kernel with array fields
-    raises `TypeError`, and changing a field's value recompiles.
+    raises `TypeError`, and changing a field's value recompiles. Swap it with
+    `dataclasses.replace`; `equinox.tree_at` can't replace a static field.
 
     ``precision="float32"`` evaluates the pair sum in float32 (positions
     recentred on the sources' centre weighted by ``|m|``) and returns the input
@@ -1014,7 +1023,7 @@ class PallasDirectSum(AbstractForceBackend):
         try:
             hash(self.kernel)
         except TypeError:
-            msg = "PallasDirectSum needs a hashable kernel, without array fields"
+            msg = "PallasDirectSum needs a hashable kernel (no array or list fields)"
             raise TypeError(msg) from None
 
     def _fallback(self) -> DirectSum:

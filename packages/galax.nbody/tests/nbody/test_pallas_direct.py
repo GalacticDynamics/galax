@@ -484,6 +484,10 @@ def test_vmap_compositions(interpret) -> None:
     vv = lambda f: jax.vmap(jax.vmap(f, (0, None, None)), (None, 0, None))
     ms = jnp.stack([s.m, 2 * s.m])
     _close(vv(fp)(qs, ms, s.h), vv(fd)(qs, ms, s.h))
+    # An empty batch, on a batch axis other than 0.
+    empty = jnp.moveaxis(qs[:0], 0, 1)
+    assert jax.vmap(fp, (1, None, None))(empty, s.m, s.h).shape == (0, 11, 3)
+    assert jax.vmap(jax.grad(lp), (1, None, None))(empty, s.m, s.h).shape == (0, 11, 3)
 
 
 def test_vmap_over_targets_shares_sources(interpret) -> None:
@@ -758,7 +762,7 @@ def test_kernel_with_array_field_is_rejected() -> None:
         class Scaled(PlummerKernel):
             scale: object = eqx.field(default_factory=lambda x=x: x)
 
-        with pytest.raises(TypeError, match="without array fields"):
+        with pytest.raises(TypeError, match="hashable kernel"):
             PallasDirectSum(kernel=Scaled())
 
 

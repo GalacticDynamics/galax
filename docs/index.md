@@ -64,6 +64,9 @@ ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
 print(buffer.getvalue())
 ```
 
+The figure is `orbit.plot(x="x", y="y")`. Plotting needs the `plot-matplotlib`
+extra from [How to install galax](how-to/install.md), and
+`import galax.interop.matplotlib.orbit` before the first plot.
 `MilkyWayPotential` is a disk, a bulge, a nucleus and a dark matter halo, added
 together.
 

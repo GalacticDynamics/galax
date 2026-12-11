@@ -1555,7 +1555,7 @@ requires-dist = [
     { name = "quax", specifier = ">=0.4.6" },
     { name = "quax-blocks", specifier = ">=0.5" },
     { name = "quaxed", specifier = ">=0.10.5" },
-    { name = "spexial", specifier = ">=0.2.1" },
+    { name = "spexial", specifier = ">=0.3.0" },
     { name = "unxt", specifier = ">=2.0.5,<3" },
     { name = "unxts-parametric", specifier = ">=2.0,<3" },
     { name = "wadler-lindig", specifier = ">=0.1.7" },
@@ -3101,7 +3101,7 @@ wheels = [
 
 [[package]]
 name = "spexial"
-version = "0.2.1"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jax" },
@@ -3109,9 +3109,9 @@ dependencies = [
     { name = "jaxtyping" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b7/bd/d2b65409d29c709d2dd792cef3620e15acd2ab6ab34ae7050df2c3a87b41/spexial-0.2.1.tar.gz", hash = "sha256:1a1ad8dac67b3d1084b047096d7f2b4b053f4273b6e09f0bd6705092134a7842", size = 205963, upload-time = "2026-09-14T03:03:39.186Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1b/b5/a6ac5c9a8328a8d6051d245d38c0a1e2ef21c029a98380b29a822b13cad5/spexial-0.3.0.tar.gz", hash = "sha256:1f6d393e47030be6c82aa55cef1b0a7ea4aae4fe86b70dd68c618f9b7d8c8be4", size = 269612, upload-time = "2026-12-11T06:52:47.879Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2a/4e/cf3db03dabaaa5b8f096986e004fb1c4f7933307b40a0d7ee0258d095aba/spexial-0.2.1-py3-none-any.whl", hash = "sha256:cf1f43846788f65f196e529216f02897886578b518804158029bd65c518f488c", size = 81306, upload-time = "2026-09-14T03:03:37.983Z" },
+    { url = "https://files.pythonhosted.org/packages/90/14/9cf3aa806d0b7fd7ebc284ca8f3d338027bb7cb77be65fd5d84c60167148/spexial-0.3.0-py3-none-any.whl", hash = "sha256:c592839f8956a9c4d56a4fb05781815d8f0991e4a6982d58072b4efecbfdf0a4", size = 107988, upload-time = "2026-12-11T06:52:46.66Z" },
 ]
 
 [[package]]

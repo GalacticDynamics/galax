@@ -15,6 +15,7 @@ from ..param.test_field import ParameterFieldMixin
 from ..test_core import AbstractSinglePotential_Test
 from .test_common import ParameterMMixin, ParameterRSMixin, mp_spherical_potential
 from galax.potential import zhao
+from galax.potential._src.builtin import zhao as zhao_impl
 
 
 class AlphaParameterMixin(ParameterFieldMixin):
@@ -248,8 +249,6 @@ def test_laplacian_is_poisson(abg, r: float) -> None:
 # ===================================================================
 # `potential` against mpmath
 
-# Small alpha and beta (alpha <= 2, beta <= 9), where `spexial.incomplete_beta` loses
-# no digits (see the accuracy note in the module docstring of `zhao.py`).
 CLEAN_ABG = [(1, 4, 1), (2, 5, 0), (1.5, 4.5, 1.2), (2, 4, 0.5), (0.5, 6, 1.5)]
 
 
@@ -277,6 +276,29 @@ def test_potential_matches_mpmath(abg, x: float) -> None:
     )
     p = {"G": g, "m": m, "r_s": r_s, "alpha": alpha, "beta": beta, "gamma": gamma}
     np.testing.assert_allclose(zhao.potential(p, x * r_s), ref, rtol=1e-10)
+
+
+# ===================================================================
+# `_mass_fraction_within_r_s`
+
+
+@pytest.mark.parametrize(
+    "abg", [(4.0, 3.5, 1.0), (4.0, 10.0, 1.0), (1.0, 4.0, 1.0), (5.0, 10.0, 0.0)]
+)
+def test_mass_fraction_matches_mpmath(abg) -> None:
+    """``M(<r_s) / M(inf) = B(a, q0, 1/2) / B(a, q0)``, by mpmath.
+
+    ``jax.scipy.special.betaln`` is off by 1e-6 at (4, 3.5, 1), so the
+    normalisation B(a, q0) comes from ``incomplete_beta(a, q0, 1)`` instead.
+    """
+    alpha, beta, gamma = abg
+    q0 = alpha * (beta - 3)
+    a = alpha * (beta - gamma) - q0
+    ref = mp.betainc(a, q0, 0, 0.5) / mp.beta(a, q0)
+    p = {"alpha": alpha, "beta": beta, "gamma": gamma}
+    np.testing.assert_allclose(
+        zhao_impl._mass_fraction_within_r_s(p), float(ref), rtol=1e-12
+    )
 
 
 # ===================================================================

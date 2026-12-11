@@ -12,6 +12,16 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 - [Kernel module contract](potential/kernel-contract.md): the plain-function
   modules next to each potential class.
 - [Potentials from papers](potential/papers.md): `galax.potential.papers`.
+- Potential kernel modules, one page each:
+  [`harmonicoscillator`](api/potential/harmonicoscillator.md),
+  [`henonheiles`](api/potential/henonheiles.md),
+  [`lmj09logarithmic`](api/potential/lmj09logarithmic.md),
+  [`logarithmic`](api/potential/logarithmic.md),
+  [`null`](api/potential/null.md),
+  [`triaxialhernquist`](api/potential/triaxialhernquist.md) and
+  [`vogelsberger08triaxialnfw`](api/potential/vogelsberger08triaxialnfw.md). The
+  other kernel modules get theirs when `galax.potential` moves to Markdown
+  docstrings.
 
 ## General
 

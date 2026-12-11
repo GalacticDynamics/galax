@@ -47,11 +47,20 @@ integer, not a traced value. The class passes its own `integration_order` field.
 `galax.potential.potential`. The first takes `(p, r)` and returns a number. The
 second is dispatched on the potential and takes `(pot, xyz, t)` with units.
 
-The class methods and the module functions are the same where the module
-function is hand-written. For the functions that a shared helper builds from
-others, such as the `gradient` of a non-spherical potential by autodiff or the
-`laplacian` by Poisson's equation, the classes keep the base-class autodiff, and
-a test checks that the two agree.
+The class methods `potential` and `density` call the module functions of the
+same name, except for the density of `TriaxialHernquistPotential` and
+`Vogelsberger08TriaxialNFWPotential`, which the module builds by autodiff and
+the class takes from the base class, and for `NullPotential`, all of whose
+methods return zeros of the shape of the input directly, written for a batch of
+points. The class `gradient`, `hessian` and `laplacian` come from the base
+class, from the class potential and density (the `laplacian` as $4 \pi G$ times
+the density for the classes that use `LaplacianFromDensityMixin`, and otherwise
+as the trace of the Hessian). Two classes override them and call the module
+function: `ZhaoPotential` for all three and `gNFWPotential` for the `gradient`.
+For `HarmonicOscillatorPotential` and `HenonHeilesPotential` the module
+`laplacian` is a hand-written closed form and the class `laplacian` is the
+base-class trace of the Hessian. A test checks that every class method agrees
+with the module function under `jax.vmap`.
 
 At the origin the spherical functions follow one rule. The `gradient` is
 exactly 0. The `hessian` is `laplacian(p, 0) / 3` times the identity, which is
@@ -154,14 +163,15 @@ NFW and Hernquist among them, return NaN for `laplacian(p, 0)` there.
 ### Spherical
 
 `burkert`, `gaussian`, `gnfw`, `hardcutoffnfw`, `hernquist`, `isochrone`,
-`jaffe`, `kepler`, `nfw`, `plummer`, `powerlawcutoff`, `stoneostriker15`,
-`zhao`.
+`jaffe`, `kepler`, `logarithmic`, `nfw`, `null`, `plummer`, `powerlawcutoff`,
+`stoneostriker15`, `zhao`.
 
 ### Non-spherical
 
-`axisymmetricgaussian`, `kuzmin`, `kuzminkutuzov`, `leesutotriaxialnfw`,
-`longmuralibar`, `miyamotonagai`, `monarietal2016bar`, `satoh`,
-`triaxialgaussian`, `triaxialnfw`.
+`axisymmetricgaussian`, `harmonicoscillator`, `henonheiles`, `kuzmin`,
+`kuzminkutuzov`, `leesutotriaxialnfw`, `lmj09logarithmic`, `longmuralibar`,
+`miyamotonagai`, `monarietal2016bar`, `satoh`, `triaxialgaussian`,
+`triaxialhernquist`, `triaxialnfw`, `vogelsberger08triaxialnfw`.
 
 ### Classes without a module
 

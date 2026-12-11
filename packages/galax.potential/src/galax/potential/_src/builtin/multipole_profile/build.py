@@ -423,6 +423,10 @@ def build_expansion(
     Returns the coefficient arrays `MultipoleProfilePotential` stores as
     parameters. `expansion`'s module docstring lists the keys; keeping the
     count out of this sentence keeps the two from drifting apart.
+
+    ``r_knots`` must be at least float32: a half-precision grid builds in half
+    precision, and bfloat16 raises. `MultipoleProfilePotential.from_density`
+    floors the grid to float32 before calling this.
     """
     _check_enough_knots(r_knots.shape[0])
     log_r = jnp.log(r_knots)

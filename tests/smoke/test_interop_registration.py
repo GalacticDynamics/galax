@@ -14,6 +14,7 @@ import pytest
 GROUPS = (
     "galax.coordinates.interop",
     "galax.potential.interop",
+    "galax.orbits.interop",
     "galax.dynamics.interop",
 )
 
@@ -98,7 +99,7 @@ EXPECTED = [
     ("galax.potential.interop", "gala", "galax.interop.gala.potential"),
     ("galax.potential.interop", "galpy", "galax.interop.galpy.potential"),
     ("galax.potential.interop", "matplotlib", "galax.interop.matplotlib.potential"),
-    ("galax.dynamics.interop", "matplotlib", "galax.interop.matplotlib.orbit"),
+    ("galax.orbits.interop", "matplotlib", "galax.interop.matplotlib.orbit"),
 ]
 
 

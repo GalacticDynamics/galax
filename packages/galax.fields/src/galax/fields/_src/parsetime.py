@@ -36,7 +36,8 @@ def parse_time_specification(
         A starting time, final time (inclusive), and a number of steps between.
         Equivalent to using :func:`jax.numpy.linspace`.
     - t0, dt, n_steps
-        A starting time, fixed timestep dt, and a number of steps to run for.
+        A starting time, fixed timestep dt, and a number of steps to run for,
+        giving ``n_steps + 1`` times.
     - t0, dt, t1
         A starting time, fixed timestep dt, and final time.
         Equivalent to using :func:`jax.numpy.arange`.
@@ -110,18 +111,18 @@ def parse_time_specification(
     From the starting time, timestep, and number of steps:
 
     >>> gf.parse_time_specification(t0=u.Q(0, "Myr"), dt=u.Q(1, "Myr"), n_steps=3)
-    Q([0. , 1.5, 3. ], 'Myr')
+    Q([0., 1., 2., 3.], 'Myr')
 
     In the units of a specific unit system:
 
     >>> gf.parse_time_specification(units="galactic", t0=u.Q(0, "Myr"), dt=u.Q(1, "Myr"), n_steps=3)
-    Q([0. , 1.5, 3. ], 'Myr')
+    Q([0., 1., 2., 3.], 'Myr')
 
     From non-Quantity numbers, interpreted as having the time units of the given
     unit system:
 
     >>> gf.parse_time_specification(units="solarsystem", t0=0, dt=1, n_steps=3)
-    Q([0. , 1.5, 3. ], 'yr')
+    Q([0., 1., 2., 3.], 'yr')
 
     From the starting time, time step, and ending time:
 
@@ -211,9 +212,9 @@ def parse_time_spec(
     n_steps: int,
     t1: None,  # noqa: ARG001
     /,
-) -> u.AbstractQuantity:  #  (n_steps,)
+) -> u.AbstractQuantity:  #  (n_steps + 1,)
     """Return a time array from the initial time, timestep, and number of steps."""
-    return parse_time_spec(units, t, t0, None, n_steps, t0 + dt * n_steps)
+    return parse_time_spec(units, t, t0, None, n_steps + 1, t0 + dt * n_steps)
 
 
 @dispatch
@@ -221,9 +222,9 @@ def parse_time_spec(
     units: Any,
     t: None,  # noqa: ARG001
     t0: Any,
-    dt: Any,
+    dt: u.AbstractQuantity | ArrayLike,
     n_steps: None,  # noqa: ARG001
-    t1: Any,
+    t1: u.AbstractQuantity | ArrayLike,
     /,
 ) -> u.AbstractQuantity:
     """Return a time array from the initial and final times and the time step."""

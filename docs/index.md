@@ -51,7 +51,6 @@ import unxt as u
 import galax.coordinates as gc
 import galax.orbits as go
 import galax.potential as gp
-import galax.interop.matplotlib.orbit  # registers Orbit.plot
 
 mw = gp.MilkyWayPotential()
 w0 = gc.PhaseSpacePosition(q=u.Q([-8.1, 0, 0.02], "kpc"), p=u.Q([13, 245, 8.0], "km/s"))
@@ -66,10 +65,8 @@ print(buffer.getvalue())
 ```
 
 The figure is `orbit.plot(x="x", y="y")`. Plotting needs the `plot-matplotlib`
-extra from [How to install galax](how-to/install.md), and
-`import galax.interop.matplotlib.orbit` before the first plot.
-`MilkyWayPotential` is a disk, a bulge, a nucleus and a dark matter halo, added
-together.
+extra from [How to install galax](how-to/install.md). `MilkyWayPotential` is a
+disk, a bulge, a nucleus and a dark matter halo, added together.
 
 ## A thousand orbits in one call
 

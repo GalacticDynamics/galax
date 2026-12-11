@@ -23,6 +23,7 @@ from ._src.interp import PhaseSpaceInterpolation
 from ._src.kinematics import angular_speed, specific_angular_momentum
 from ._src.orbit import Orbit
 from ._src.solver import OrbitSolver
+from .setup_package import load_interop_plugins
 
 # Register by import
 # isort: split
@@ -40,6 +41,11 @@ from ._src.plot_helper import ProxyAbstractOrbit
 from . import experimental  # noqa: F401
 
 ProxyAbstractOrbit.deliver(AbstractOrbit)
+
+# Interoperability with third-party libraries. Importing a registered module is
+# what performs its `plum` dispatch registration; entry points let separately
+# installed distributions extend `galax.orbits` without it knowing they exist.
+load_interop_plugins("galax.orbits.interop")
 
 
 if not TYPE_CHECKING:  # so type checkers still flag unknown attributes
@@ -61,4 +67,4 @@ if not TYPE_CHECKING:  # so type checkers still flag unknown attributes
 
 
 # Cleanup
-del ProxyAbstractOrbit
+del ProxyAbstractOrbit, load_interop_plugins

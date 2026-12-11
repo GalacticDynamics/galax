@@ -1,4 +1,4 @@
-"""Matplotlib backend for plotting `galax.dynamics` orbits."""
+"""Matplotlib backend for plotting `galax.orbits` orbits."""
 
 __all__ = ["plot_components"]
 
@@ -13,11 +13,11 @@ import unxt as u
 from plotting_backends import MatplotlibBackend
 from unxt.quantity import AbstractQuantity
 
-import galax.dynamics as gd
+import galax.orbits as go
 from .potential import _get_figure
 
 
-def _get_component(orbit: gd.Orbit, coord: str) -> AbstractQuantity:
+def _get_component(orbit: go.Orbit, coord: str) -> AbstractQuantity:
     if hasattr(orbit.q, coord):
         out = getattr(orbit.q, coord)
     elif hasattr(orbit.p, coord):
@@ -44,7 +44,7 @@ class PlotFunctionCallable(Protocol):
 
 @dispatch
 def plot_components(
-    orbit: gd.Orbit,
+    orbit: go.Orbit,
     backend: type[MatplotlibBackend] = MatplotlibBackend,  # noqa: ARG001
     /,
     *,
@@ -103,7 +103,7 @@ def plot_components(
 
 
 def plot_all_components(
-    orbit: gd.Orbit,
+    orbit: go.Orbit,
     /,
     *,
     axes: Any | None = None,

@@ -11,7 +11,7 @@ from typing import Any, NoReturn
 import pytest
 
 # The portions with a `*.interop` entry-point group, the only ones that load plugins.
-LOADING_PORTIONS = ["coordinates", "potential", "dynamics"]
+LOADING_PORTIONS = ["coordinates", "potential", "orbits", "dynamics"]
 
 
 def fake_entry_point(missing: str) -> Any:

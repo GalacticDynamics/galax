@@ -1,8 +1,8 @@
 """:mod:`galax.orbits.plot`.
 
-The plotting backends (and the astropy conversions) are registered by
-`import galax.dynamics`, which loads the interop plugins, so with `galax.orbits`
-alone `Orbit.plot()` raises a dispatch error until `galax.dynamics` is imported.
+`import galax.orbits` loads the plotting backends registered under the
+``galax.orbits.interop`` entry-point group, so `Orbit.plot()` works once a
+backend such as `galax.interop.matplotlib` is installed.
 """
 
 __all__ = ["plot_components"]

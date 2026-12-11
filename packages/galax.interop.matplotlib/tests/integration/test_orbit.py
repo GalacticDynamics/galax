@@ -1,4 +1,4 @@
-"""Test the `galax.dynamics.orbit` package contents."""
+"""Test the matplotlib backend for `galax.orbits` orbits."""
 
 import matplotlib.pyplot as plt
 import pytest
@@ -9,7 +9,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.dynamics as gd
+import galax.orbits as go
 import galax.potential as gp
 
 
@@ -29,10 +29,10 @@ def w0() -> gc.PhaseSpacePosition:
 
 
 @pytest.fixture
-def orbit(potential: gp.AbstractPotential, w0: gc.PhaseSpacePosition) -> gd.Orbit:
+def orbit(potential: gp.AbstractPotential, w0: gc.PhaseSpacePosition) -> go.Orbit:
     """Orbit fixture."""
     ts = u.Q(jnp.linspace(0.0, 70, 1000), "Myr")
-    orb: gd.Orbit = gd.evaluate_orbit(potential, w0, ts)
+    orb: go.Orbit = go.integrate.evaluate_orbit(potential, w0, ts)
     return orb
 
 
@@ -40,14 +40,14 @@ def orbit(potential: gp.AbstractPotential, w0: gc.PhaseSpacePosition) -> gd.Orbi
 
 
 @pytest.mark.mpl_image_compare(deterministic=True)
-def test_orbit_plot_all_components(orbit: gd.Orbit) -> Figure:
+def test_orbit_plot_all_components(orbit: go.Orbit) -> Figure:
     """Test plotting all components of an orbit in a Kepler potential."""
     axes = orbit.plot()
     return axes[0].figure
 
 
 @pytest.mark.mpl_image_compare(deterministic=True)
-def test_orbit_plot(orbit: gd.Orbit) -> Figure:
+def test_orbit_plot(orbit: go.Orbit) -> Figure:
     """Test plotting an orbit in a Kepler potential."""
     ax = orbit.plot(x="x", y="y")
 
@@ -55,7 +55,7 @@ def test_orbit_plot(orbit: gd.Orbit) -> Figure:
 
 
 @pytest.mark.mpl_image_compare(deterministic=True)
-def test_orbit_plot_represent_as(orbit: gd.Orbit) -> Figure:
+def test_orbit_plot_represent_as(orbit: go.Orbit) -> Figure:
     """Test plotting an orbit in a Kepler potential."""
     ax = orbit.plot(x="rho", y="d_z", vector_representation=cx.vecs.CylindricalPos)
 
@@ -63,7 +63,7 @@ def test_orbit_plot_represent_as(orbit: gd.Orbit) -> Figure:
 
 
 @pytest.mark.mpl_image_compare(deterministic=True)
-def test_orbit_plot_scatter(orbit: gd.Orbit) -> Figure:
+def test_orbit_plot_scatter(orbit: go.Orbit) -> Figure:
     """Test plotting an orbit in a Kepler potential."""
     ax = orbit.plot(x="x", y="y", plot_function="scatter")
 
@@ -71,7 +71,7 @@ def test_orbit_plot_scatter(orbit: gd.Orbit) -> Figure:
 
 
 @pytest.mark.mpl_image_compare(deterministic=True)
-def test_orbit_plot_time(orbit: gd.Orbit) -> Figure:
+def test_orbit_plot_time(orbit: go.Orbit) -> Figure:
     """Test plotting an orbit in a Kepler potential."""
     ax = orbit.plot(x="t", y="y")
 
@@ -79,7 +79,7 @@ def test_orbit_plot_time(orbit: gd.Orbit) -> Figure:
 
 
 @pytest.mark.mpl_image_compare(deterministic=True)
-def test_orbit_plot_time_color(orbit: gd.Orbit) -> Figure:
+def test_orbit_plot_time_color(orbit: go.Orbit) -> Figure:
     """Test plotting an orbit in a Kepler potential."""
     ax = orbit.plot(x="x", y="y", plot_function="scatter", c="orbit.t")
 
@@ -90,13 +90,13 @@ def test_orbit_plot_time_color(orbit: gd.Orbit) -> Figure:
 # Expected failures
 
 
-def test_orbit_no_attribute(orbit: gd.Orbit) -> None:
+def test_orbit_no_attribute(orbit: go.Orbit) -> None:
     """Test failed plot."""
     with pytest.raises(AttributeError):
         orbit.plot(x="z", y="not_an_attribute")
 
 
-def test_orbit_only_one_component(orbit: gd.Orbit) -> None:
+def test_orbit_only_one_component(orbit: go.Orbit) -> None:
     """Test failed plot."""
     with pytest.raises(ValueError, match="Both x and y"):
         orbit.plot(x="z")
@@ -105,7 +105,7 @@ def test_orbit_only_one_component(orbit: gd.Orbit) -> None:
         orbit.plot(y="z")
 
 
-def test_orbit_wrong_size_axes(orbit: gd.Orbit) -> None:
+def test_orbit_wrong_size_axes(orbit: go.Orbit) -> None:
     """Test failed plot."""
     fig, axes = plt.subplots(1, 2)
     with pytest.raises(ValueError, match="Number of matplotlib axes"):

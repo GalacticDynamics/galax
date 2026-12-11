@@ -19,7 +19,7 @@ classifiers = [
 ]
 dependencies = [
   "astropy>=7.0.0",
-  "galax.dynamics",
+  "galax.orbits",
   "galax.potential",
   "matplotlib>=3.8",
   "plotting_backends>=0.1",
@@ -41,13 +41,13 @@ Homepage = "https://github.com/GalacticDynamics/galax"
 [project.entry-points."galax.potential.interop"]
 matplotlib = "galax.interop.matplotlib.potential"
 
-[project.entry-points."galax.dynamics.interop"]
+[project.entry-points."galax.orbits.interop"]
 matplotlib = "galax.interop.matplotlib.orbit"
 
 # Workspace members, so resolve them locally instead of from PyPI, where the
 # names are still unclaimed.
 [tool.uv.sources]
-"galax.dynamics" = { workspace = true }
+"galax.orbits" = { workspace = true }
 "galax.potential" = { workspace = true }
 
 [build-system]

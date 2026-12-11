@@ -338,10 +338,8 @@ _POLE_BAND: Final = 1e-3
 expands; `spexial`'s value, for the same reason (its ``_large_z``)."""
 
 
-def incomplete_beta_zw(
-    a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /
-) -> gt.BBtSz0:
-    r"""$B(a, b, z)$ from both $z$ and $w = 1 - z$, each to full precision.
+def _series_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
+    r"""$B(a, b, z)$ from $z$ and $w = 1 - z$ by series, for small $a$ and $b$.
 
     `spexial.incomplete_beta` takes $z$ alone and forms $1 - z$ itself, so for
     $z \to 1$ it gets only the digits of $1 - z$ that $z$ can hold: for NFW's
@@ -357,6 +355,10 @@ def incomplete_beta_zw(
 
     with the $b + m \to 0$ term $\ln(1/(2w))$, expanded within `_POLE_BAND`
     of the pole. The terms fall off like $2^{-m}$, so 64 reach $10^{-19}$.
+
+    Both series have coefficients that alternate and grow, like $b^m/m!$ below and
+    $a^m/m!$ above, so digits are lost as $a$ or $b$ grow; see
+    `incomplete_beta_zw` for where this is used.
     """
     zc = jnp.where(z <= 0.5, z, 0.5)
     # w = 0 (z = 1) only by underflow, at r ~ 1e154 r_s or beyond: the tiny
@@ -400,6 +402,65 @@ def incomplete_beta_zw(
     b_half = incomplete_beta(a, b, jnp.asarray(0.5, dtype=jnp.result_type(a, b, zc)))
     upper = b_half + up + pole_coeff * expansion
     return jnp.where(z <= 0.5, zc**a * lower, upper)  # type: ignore[no-any-return]
+
+
+_SERIES_A_MAX: Final = 8.0
+_SERIES_B_MAX: Final = 10.0
+r"""Where `incomplete_beta_zw` still uses its series: $a \leq 8$ and
+$b \leq 10$, spexial's own limits for its two series (``_CF_A_FROM``,
+``_CF_FROM``). In that box the series is good to better than $10^{-12}$ and
+a few times faster than the continued fraction; beyond it the error grows
+with $a$ and $b$."""
+
+
+def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
+    r"""$B(a, b, z)$ for $b > 0$ from `spexial.incomplete_beta`, with $w$ above $1/2$.
+
+    For $z \leq 1/2$ it is `spexial.incomplete_beta(a, b, z)`, since $1 - z$ is
+    then exact. Above, it is the same call below the mode
+    $x_0 = (a+1)/(a+b+2)$, where $1 - z \geq (b+1)/(a+b+2)$, so the digits $z$
+    lacks cost about $a$ ulp at most; and above the mode it is the reflection
+    $B(a, b) - B(b, a, w)$ with $w \leq 1/2$ at full precision, which loses
+    nothing because $B(b, a, w)$ is then the smaller part.
+    """
+    reflect = z > jnp.maximum(0.5, (a + 1.0) / (a + b + 2.0))
+    direct = incomplete_beta(a, b, jnp.where(reflect, 0.5, z))
+    tail = incomplete_beta(b, a, jnp.where(reflect, w, 0.5))
+    complete = incomplete_beta(a, b, jnp.ones_like(z))
+    return jnp.where(reflect, complete - tail, direct)  # type: ignore[no-any-return]
+
+
+def incomplete_beta_zw(
+    a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /
+) -> gt.BBtSz0:
+    r"""$B(a, b, z)$ from both $z$ and $w = 1 - z$, each to full precision.
+
+    `spexial.incomplete_beta` takes $z$ alone and forms $1 - z$ itself, so for
+    $z \to 1$ it gets only the digits of $1 - z$ that $z$ can hold: for NFW's
+    $z = x/(1+x)$ at $x = 10^8$, half of them. Two routes take $w$ as well:
+
+    - ``_series_zw``, for $b \leq 0$ (where the complete beta function diverges
+      and a reflection is not possible) and for $a \leq 8$, $b \leq 10$. It is
+      fast, and good to better than $10^{-12}$ in that box, but its alternating
+      series lose digits as $a$ or $b$ grow, and for $b \leq 0$ as $a$ grows.
+    - ``_reflected_zw``, for $b > 0$ outside that box, which is accurate for
+      any $a$ and $b$ but several times slower.
+
+    ``a`` and ``b`` are scalars, so the choice is a `jax.lax.cond`: only one
+    route runs, also under `jax.vmap` over ``z`` and ``w``.
+    """
+    series = (b <= 0) | ((a <= _SERIES_A_MAX) & (b <= _SERIES_B_MAX))
+    # The reflection needs b > 0; where it is not taken (and a batched
+    # ``b`` runs both routes), a stand-in keeps its gradients finite.
+    return jax.lax.cond(  # type: ignore[no-any-return]
+        series,
+        _series_zw,
+        lambda a, b, z, w: _reflected_zw(a, jnp.where(b > 0, b, 1.0), z, w),
+        a,
+        b,
+        z,
+        w,
+    )
 
 
 # ==============================================================================

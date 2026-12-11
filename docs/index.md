@@ -190,7 +190,9 @@ Q(-2.35, 'kpc')
 expansions, and potentials published in papers. You can shift and rotate any of
 them. Most built-in potentials also come as
 [plain functions](how-to/call-potential-functions.md) that you can call inside
-your own JAX code.
+your own JAX code. Every potential also gives its mass
+[density](tutorials/density-of-a-potential.md), and you can
+[write densities of your own](how-to/define-a-density.md).
 
 ## What else is in galax
 

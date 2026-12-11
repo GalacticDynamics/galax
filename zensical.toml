@@ -17,22 +17,26 @@ nav = [
     "tutorials/index.md",
     "tutorials/first-orbit.md",
     "tutorials/integrate-a-field.md",
+    "tutorials/density-of-a-potential.md",
   ] },
   { "How-to guides" = [
     "how-to/index.md",
     "how-to/install.md",
     "how-to/time-dependent-parameters.md",
     "how-to/call-potential-functions.md",
+    "how-to/define-a-density.md",
     "how-to/variational-equations.md",
   ] },
   { "Explanation" = [
     "explanation/index.md",
     "explanation/precision.md",
+    "explanation/mass-models.md",
   ] },
   { "Reference" = [
     "reference/index.md",
     "reference/potential/kernel-contract.md",
     "reference/potential/papers.md",
+    "reference/api/potential/mass-models.md",
     { "Potential kernel modules" = [
       "reference/api/potential/harmonicoscillator.md",
       "reference/api/potential/henonheiles.md",

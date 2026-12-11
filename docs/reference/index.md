@@ -12,6 +12,8 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 - [Kernel module contract](potential/kernel-contract.md): the plain-function
   modules next to each potential class.
 - [Potentials from papers](potential/papers.md): `galax.potential.papers`.
+- [Mass models and densities](api/potential/mass-models.md):
+  `AbstractMassModel`, `AbstractDensity`, `DensityOf` and `Symmetry`.
 - Potential kernel modules, one page each:
   [`harmonicoscillator`](api/potential/harmonicoscillator.md),
   [`henonheiles`](api/potential/henonheiles.md),

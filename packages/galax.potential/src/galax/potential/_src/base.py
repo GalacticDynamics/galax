@@ -493,7 +493,7 @@ class AbstractDensity(AbstractMassModel, metaclass=ModuleMeta):
     def density(self, *args: Any, **kwargs: Any) -> gt.BBtFloatSz0 | gt.BBtFloatQuSz0:
         """Compute the density at the given position(s).
 
-        See :func:`~galax.potential.density` for details.
+        See `galax.potential.density` for the inputs it accepts.
         """
         return api.density(self, *args, **kwargs)
 
@@ -501,7 +501,7 @@ class AbstractDensity(AbstractMassModel, metaclass=ModuleMeta):
     def __call__(self, *args: Any) -> Any:
         """Compute the density at the given position(s).
 
-        See :func:`~galax.potential.density` for details.
+        See `galax.potential.density` for the inputs it accepts.
         """
         return self.density(*args)
 

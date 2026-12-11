@@ -95,6 +95,8 @@ expected_all = [
     "HardCutoffNFWPotential",
     "gNFWPotential",
     "flattened_gnfw_halo",
+    "x_shaped_bar",
+    "cylindrically_cut_bar",
     "ZhaoPotential",
     "SCFPotential",
     "TabulatedRadialBasisPotential",

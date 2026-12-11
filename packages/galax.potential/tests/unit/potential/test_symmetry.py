@@ -42,6 +42,9 @@ _BAR = gp.LongMuraliBarPotential(
 # Off the z = 0 plane, so even the z-reflection is lost.
 _SHIFT = u.Q([1.0, 0, 0.5], "kpc")
 _PROFILE = {"r_min": u.Q(1e-2, "kpc"), "r_max": u.Q(1e3, "kpc"), "n_r": 128}
+# The bars are coarse: only the declared symmetry is checked here.
+_RHO = u.Q(1e9, "Msun/kpc3")
+_COARSE = {"l_max": 2, "n_r": 16, "n_theta": 16, "n_phi": 16, "units": G}
 
 # One instance of every concrete public potential (see
 # `test_every_builtin_is_covered`). Parameters are chosen so that a class that
@@ -120,6 +123,35 @@ BUILTINS = [
     ),
     # Coarse: only the declared symmetry is checked here.
     gp.flattened_gnfw_halo(M, RS, q_in=0.8, q_out=0.9, l_max=2, n_r=16, units=G),
+    gp.x_shaped_bar(
+        rho0=_RHO,
+        x0=u.Q(0.5, "kpc"),
+        y0=u.Q(0.4, "kpc"),
+        z0=u.Q(0.25, "kpc"),
+        c_par=2.0,
+        c_perp=2.0,
+        m_sech=1.0,
+        r_cut=u.Q(4.0, "kpc"),
+        alpha=0.5,
+        c=1.3,
+        n=2.0,
+        x_c=u.Q(0.75, "kpc"),
+        y_c=u.Q(0.5, "kpc"),
+        **_COARSE,
+    ),
+    gp.cylindrically_cut_bar(
+        rho0=_RHO,
+        x0=u.Q(2.0, "kpc"),
+        y0=u.Q(0.5, "kpc"),
+        z0=u.Q(0.3, "kpc"),
+        c_perp=2.0,
+        n=2.0,
+        r_out=u.Q(4.0, "kpc"),
+        n_out=8.0,
+        r_in=u.Q(0.5, "kpc"),
+        n_in=2.0,
+        **_COARSE,
+    ),
     gp.NFWPotential(m=M, r_s=RS, units=G),
     gp.NullPotential(),
     gp.PlummerPotential(m_tot=M, r_s=RS, units=G),

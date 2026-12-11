@@ -104,6 +104,8 @@ __all__ = [
     "HardCutoffNFWPotential",
     "gNFWPotential",
     "flattened_gnfw_halo",
+    "x_shaped_bar",
+    "cylindrically_cut_bar",
     "ZhaoPotential",
     "SCFPotential",
     "TabulatedRadialBasisPotential",
@@ -243,8 +245,10 @@ from ._src.builtin import (
     TriaxialNFWPotential,
     Vogelsberger08TriaxialNFWPotential,
     ZhaoPotential,
+    cylindrically_cut_bar,
     flattened_gnfw_halo,
     gNFWPotential,
+    x_shaped_bar,
 )
 from ._src.composite import CompositePotential
 from ._src.symmetry import Symmetry

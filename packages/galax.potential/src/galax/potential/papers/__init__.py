@@ -6,6 +6,7 @@ Each function is named for its paper's DOI, so ``10.1093/mnras/stad551`` is
 
 # This package builds on `galax.potential._src`; nothing in `_src` imports it.
 
-__all__ = ["doi_10_1093_mnras_stad551"]
+__all__ = ["doi_10_1093_mnras_stad551", "doi_10_1093_mnrasl_slac046"]
 
 from ._doi_10_1093_mnras_stad551 import doi_10_1093_mnras_stad551
+from ._doi_10_1093_mnrasl_slac046 import doi_10_1093_mnrasl_slac046

@@ -43,7 +43,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
-from galax.potential._src.utils import asfloat, ustrip_float
+from galax.potential._src.utils import ustrip_float
 
 
 class MultipoleProfileMixin(AbstractSinglePotential):
@@ -730,10 +730,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
                 msg = f"{name} must be >= 1 (got {n}); it is a quadrature node count"
                 raise ValueError(msg)
 
-        r_lo, r_hi = (
-            asfloat(u.ustrip(usys["length"], u.Q.from_(r, usys["length"])))
-            for r in (r_min, r_max)
-        )
+        r_lo, r_hi = (ustrip_float(usys["length"], r) for r in (r_min, r_max))
         r_lo = _check_bracket(r_lo, r_hi)
         _warn_if_padding_is_capped(r_lo, r_hi)
 

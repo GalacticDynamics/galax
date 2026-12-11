@@ -69,8 +69,6 @@ class AbstractMassModel(eqx.Module):
         Defaults to `Symmetry.NONE`, no symmetry asserted. Subclasses override
         this to declare more, which lets callers pass inputs that are only
         well defined under that symmetry (e.g. a `coordinax.vecs.RadialPos`).
-        A class attribute may be written as a plain string or `None`; it is
-        converted to a `Symmetry` when the class is defined.
         """
         return Symmetry.NONE
 

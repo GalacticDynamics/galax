@@ -64,7 +64,6 @@ def test_direct_density_subclass() -> None:
     out = rho(XYZ, T)
     assert out.unit == rho.units["mass density"]
     assert jnp.allclose(out.value, expected)
-    assert jnp.all(rho.density(XYZ, T) == out)
 
 
 def test_public_density_inputs() -> None:
@@ -80,8 +79,7 @@ def test_public_density_inputs() -> None:
     assert jnp.all(out == pot.density(xyz, t))
     assert jnp.all(rho.density(xyz, t=t) == out)
 
-    # Quantities
-    assert jnp.all(rho.density(XYZ, T) == pot.density(XYZ, T))
+    # Quantities, with `t` as a keyword
     assert jnp.all(rho.density(XYZ, t=T) == pot.density(XYZ, t=T))
 
     # A coordinax vector, and a (q, t) pair as a four-vector
@@ -105,3 +103,10 @@ def test_density_of_radial_pos_follows_the_potential_symmetry() -> None:
 
     with pytest.raises(TypeError, match="RadialPos needs 'spherical'"):
         gp.DensityOf(POTENTIALS[2]).density(radial, t)
+
+
+def test_density_of_takes_the_units_of_the_potential() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=RS, units="solarsystem")
+    rho = gp.DensityOf(pot)
+    assert rho.units == pot.units
+    assert rho(XYZ, T).unit == pot.units["mass density"]

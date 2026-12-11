@@ -7,10 +7,10 @@ The pair contribution to target i's acceleration is
 
 __all__ = [
     "AbstractSofteningKernel",
-    "DehnenK1Kernel",
-    "DehnenK2Kernel",
     "NewtonianKernel",
     "PlummerKernel",
+    "PlummerP1Kernel",
+    "PlummerP2Kernel",
     "SplineKernel",
     "max_softening",
     "plummer_force_factor",
@@ -127,49 +127,65 @@ class NewtonianKernel(AbstractSofteningKernel):
         return -_rsqrt(r2)
 
 
-class DehnenK1Kernel(AbstractSofteningKernel):
-    """Dehnen (2001) K1 kernel; Plummer with an ``h^2`` correction."""
+class PlummerP1Kernel(AbstractSofteningKernel):
+    """Plummer kernel with an ``h^2`` correction.
+
+    With ``D = r^2 + h^2``, the potential per unit ``G m`` is
+    ``-D^(-1/2) - h^2 D^(-3/2) / 2``, the potential of the density
+    ``15 h^4 / (8 pi) D^(-7/2)``. At large ``r`` the force differs from
+    Newtonian by a relative ``O(h^4 / r^4)``, against Plummer's ``O(h^2 / r^2)``.
+    """
 
     def force_factor(self, r2: Array, h: Array) -> Array:
-        """Return ``d^-3/2 + 3/2 h^2 d^-5/2`` with ``d = r2 + h^2``."""
+        """Return ``D^-3/2 + 3/2 h^2 D^-5/2``."""
         h2 = h * h
         s = _rsqrt(r2 + h2)
         s3 = s**3
         return s3 + 1.5 * h2 * s3 * s * s
 
     def potential(self, r2: Array, h: Array) -> Array:
-        """Return ``-d^-1/2 - 1/2 h^2 d^-3/2``."""
+        """Return ``-D^-1/2 - 1/2 h^2 D^-3/2``."""
         h2 = h * h
         s = _rsqrt(r2 + h2)
         return -s - 0.5 * h2 * s**3
 
 
-class DehnenK2Kernel(AbstractSofteningKernel):
-    """Dehnen (2001) K2 kernel; Plummer with ``h^2`` and ``h^4`` corrections."""
+class PlummerP2Kernel(AbstractSofteningKernel):
+    """Plummer kernel with ``h^2`` and ``h^4`` corrections.
+
+    With ``D = r^2 + h^2``, the potential per unit ``G m`` is
+    ``-D^(-1/2) - h^2 D^(-3/2) / 2 - 3 h^4 D^(-5/2) / 8``, the potential of
+    the density ``105 h^6 / (32 pi) D^(-9/2)``. At large ``r`` the force
+    differs from Newtonian by a relative ``O(h^6 / r^6)``.
+    """
 
     def force_factor(self, r2: Array, h: Array) -> Array:
-        """Return ``d^-3/2 + 3/2 h^2 d^-5/2 + 15/8 h^4 d^-7/2``."""
+        """Return ``D^-3/2 + 3/2 h^2 D^-5/2 + 15/8 h^4 D^-7/2``."""
         h2 = h * h
         s = _rsqrt(r2 + h2)
         s2, s3 = s * s, s**3
         return s3 * (1.0 + h2 * s2 * (1.5 + 1.875 * h2 * s2))
 
     def potential(self, r2: Array, h: Array) -> Array:
-        """Return ``-d^-1/2 - 1/2 h^2 d^-3/2 - 3/8 h^4 d^-5/2``."""
+        """Return ``-D^-1/2 - 1/2 h^2 D^-3/2 - 3/8 h^4 D^-5/2``."""
         h2 = h * h
         s = _rsqrt(r2 + h2)
         s2 = s * s
         return -s * (1.0 + h2 * s2 * (0.5 + 0.375 * h2 * s2))
 
 
-def _spline_q(r2: Array, h: Array) -> tuple[Array, Array, Array, Array]:
-    """Return ``(r, q, 1/h, inside)`` with gradient-safe square roots."""
+def _spline_q(r2: Array, h: Array) -> tuple[Array, Array, Array, Array, Array]:
+    """Return ``(r, q, q^2, 1/h, inside)`` for ``q = r / h``.
+
+    The square root is masked at ``r = 0``. ``q^2`` comes straight from ``r2``,
+    so the inner branch's even powers keep exact derivatives there.
+    """
     one, zero = jnp.ones_like(r2), jnp.zeros_like(r2)
     pos = r2 > 0
     r = jnp.where(pos, jnp.sqrt(jnp.where(pos, r2, one)), zero)
     inside = r < h
     hinv = 1.0 / jnp.where(inside, h, jnp.ones_like(h))
-    return r, r * hinv, hinv, inside
+    return r, r * hinv, r2 * hinv * hinv, hinv, inside
 
 
 class SplineKernel(AbstractSofteningKernel):
@@ -180,25 +196,23 @@ class SplineKernel(AbstractSofteningKernel):
 
     def force_factor(self, r2: Array, h: Array) -> Array:
         """Return the spline force factor."""
-        r, q, hinv, inside = _spline_q(r2, h)
-        h3 = hinv**3
-        qs = jnp.where(q > 0, q, jnp.ones_like(q))
-        inner = 32.0 / 3 + q * q * (32.0 * q - 38.4)
-        outer = 64.0 / 3 + q * (-48.0 + q * (38.4 - 32.0 / 3 * q)) - 1 / 15 / qs**3
-        soft = h3 * jnp.where(q <= 0.5, inner, outer)
+        r, q, q2, hinv, inside = _spline_q(r2, h)
+        qo = jnp.where(q > 0.5, q, jnp.ones_like(q))  # outer branch only
+        inner = 32.0 / 3 + q2 * (32.0 * q - 38.4)
+        outer = 64.0 / 3 + q * (-48.0 + q * (38.4 - 32.0 / 3 * q)) - 1 / 15 / qo**3
+        soft = hinv**3 * jnp.where(q <= 0.5, inner, outer)
         rs = jnp.where(inside, jnp.ones_like(r), r)
         return jnp.where(inside, soft, 1.0 / rs**3)
 
     def potential(self, r2: Array, h: Array) -> Array:
         """Return the spline potential."""
-        r, q, hinv, inside = _spline_q(r2, h)
-        q2 = q * q
-        qs = jnp.where(q > 0, q, jnp.ones_like(q))
+        r, q, q2, hinv, inside = _spline_q(r2, h)
+        qo = jnp.where(q > 0.5, q, jnp.ones_like(q))  # outer branch only
         inner = -2.8 + q2 * (16.0 / 3 + q2 * (6.4 * q - 9.6))
         outer = (
             -3.2
-            + 1 / 15 / qs
-            + q2 * (32.0 / 3 + q * (-16.0 + q * (9.6 - 32.0 / 15 * q)))
+            + 1 / 15 / qo
+            + q * q * (32.0 / 3 + q * (-16.0 + q * (9.6 - 32.0 / 15 * q)))
         )
         soft = hinv * jnp.where(q <= 0.5, inner, outer)
         rs = jnp.where(inside, jnp.ones_like(r), r)

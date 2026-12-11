@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 
 from galax.nbody._src.kernels import (
-    DehnenK1Kernel,
-    DehnenK2Kernel,
     NewtonianKernel,
     PlummerKernel,
+    PlummerP1Kernel,
+    PlummerP2Kernel,
     SplineKernel,
 )
 
@@ -43,8 +43,8 @@ def test_combine_is_max() -> None:
 ALL = [
     NewtonianKernel(),
     PlummerKernel(),
-    DehnenK1Kernel(),
-    DehnenK2Kernel(),
+    PlummerP1Kernel(),
+    PlummerP2Kernel(),
     SplineKernel(),
 ]
 # r^2 values spanning the spline's q <= 0.5, 0.5 < q < 1 and q >= 1 branches at h = 1.
@@ -80,3 +80,48 @@ def test_spline_center_and_zero_softening() -> None:
     assert jnp.isfinite(jax.grad(k.force_factor)(jnp.asarray(0.0), h))
     r2 = jnp.asarray(0.25)
     assert k.force_factor(r2, jnp.asarray(0.0)) == pytest.approx(8.0)
+
+
+def test_spline_derivatives_at_center() -> None:
+    """dΦ/dr2, d ff/dr2 and the potential's Hessian at r = 0 (Gadget polynomial)."""
+    k, h = SplineKernel(), jnp.asarray(2.0)
+    zero = jnp.asarray(0.0)
+    assert jax.grad(k.potential)(zero, h) == pytest.approx(16 / 3 / h**3)
+    assert jax.grad(k.force_factor)(zero, h) == pytest.approx(-38.4 / h**5)
+    assert jax.grad(jax.grad(k.potential))(zero, h) == pytest.approx(-19.2 / h**5)
+    hess = jax.hessian(lambda x: k.potential(jnp.sum(x**2), h))(jnp.zeros(3))
+    np.testing.assert_allclose(hess, 32 / 3 / h**3 * np.eye(3), rtol=1e-14)
+
+
+@pytest.mark.parametrize("dtype", [jnp.float32, jnp.float64])
+def test_spline_small_q_derivatives(dtype) -> None:
+    """First and second r2-derivatives stay finite and accurate as q -> 0."""
+    k, h = SplineKernel(), jnp.asarray(1.0, dtype)
+    tiny = jnp.finfo(dtype).tiny
+    r2 = jnp.asarray([tiny, 1e-30, 1e-20, 1e-12, 1e-6], dtype)
+    r2 = r2[r2 >= tiny]
+    q = np.sqrt(np.asarray(r2, np.float64))
+    rtol = 1e-5 if dtype == jnp.float32 else 1e-12
+    d = jax.vmap(jax.grad(k.force_factor), (0, None))(r2, h)
+    np.testing.assert_allclose(d, 48 * q - 38.4, rtol=rtol)
+    d2 = jax.vmap(jax.grad(jax.grad(k.potential)), (0, None))(r2, h)
+    np.testing.assert_allclose(d2, 24 * q - 19.2, rtol=rtol)
+
+
+@pytest.mark.parametrize(
+    ("k", "rho"),
+    [
+        (PlummerKernel(), lambda d, h: 3 * h**2 / (4 * np.pi) * d**-2.5),
+        (PlummerP1Kernel(), lambda d, h: 15 * h**4 / (8 * np.pi) * d**-3.5),
+        (PlummerP2Kernel(), lambda d, h: 105 * h**6 / (32 * np.pi) * d**-4.5),
+    ],
+    ids=["Plummer", "P1", "P2"],
+)
+def test_plummer_family_density(k, rho) -> None:
+    """The docstring densities are the Laplacian of the potential over 4 pi."""
+    h = jnp.asarray(0.3)
+    phi = lambda x: k.potential(jnp.sum(x**2), h)
+    for x in (jnp.zeros(3), jnp.array([0.1, -0.2, 0.25]), jnp.array([1.0, 2.0, 0.5])):
+        lap = jnp.trace(jax.hessian(phi)(x))
+        d = jnp.sum(x**2) + h**2
+        np.testing.assert_allclose(lap / (4 * np.pi), rho(d, h), rtol=1e-10)

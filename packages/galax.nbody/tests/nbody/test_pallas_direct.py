@@ -5,6 +5,7 @@ Run in interpret mode everywhere, and compiled too when a GPU is present.
 
 import functools as ft
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -13,14 +14,9 @@ from jax.test_util import check_grads
 
 import galax.nbody as gn
 from .test_direct import G, check_brute, massive
+from .test_kernels import ALL
 from galax.nbody._src.direct import DirectSum
-from galax.nbody._src.kernels import (
-    DehnenK1Kernel,
-    DehnenK2Kernel,
-    NewtonianKernel,
-    PlummerKernel,
-    SplineKernel,
-)
+from galax.nbody._src.kernels import NewtonianKernel, PlummerKernel, SplineKernel
 from galax.nbody._src.pallas_direct import PallasDirectSum
 from galax.nbody._src.particles import Sources, Targets
 
@@ -28,14 +24,29 @@ MODES = [pytest.param(True, id="interpret")]
 if jax.default_backend() == "gpu":
     MODES.append(pytest.param(False, id="compiled"))
 
+KERNELS = [k for k in ALL if not isinstance(k, PlummerKernel)]  # Plummer: default
+kernel_ids = lambda k: type(k).__name__
 
-try:  # jaxlib has no Triton on Windows (nor a GPU there)
-    from jax.experimental.pallas import triton as _  # noqa: F401
-except ImportError:
-    HAS_TRITON = False
-else:
-    HAS_TRITON = True
-requires_triton = pytest.mark.skipif(not HAS_TRITON, reason="jaxlib lacks Triton")
+
+def _triton() -> None:
+    """Skip where jaxlib has no Triton (Windows, which has no GPU either)."""
+    pytest.importorskip("jax.experimental.pallas.triton")
+
+
+def _export_cuda(fn, *args):
+    """MLIR of ``jit(fn)(*args)`` lowered for CUDA; Triton calls allowed."""
+    from jax import export
+
+    _triton()
+    triton = "__gpu$xla.gpu.triton"
+    exp = export.export(
+        jax.jit(fn),
+        platforms=["cuda"],
+        disabled_checks=[export.DisabledSafetyCheck.custom_call(triton)],
+    )(*args)
+    mlir = exp.mlir_module()
+    assert triton in mlir
+    return mlir
 
 
 @pytest.fixture(params=MODES)
@@ -111,18 +122,6 @@ def test_check_grads(interpret, name) -> None:
     )
 
 
-def test_coincident_particles_finite_value_and_grad(interpret) -> None:
-    m, h, idx = jnp.ones(2), jnp.full(2, 0.05), jnp.arange(2)
-    q0 = jnp.array([[0.1, 0.2, 0.3], [0.1, 0.2, 0.3]])
-    b = backend(interpret)
-
-    def f(q):
-        a = b.accelerations(Sources(q, m, h), Targets(q, h, idx), G=G)
-        return jnp.sum(a**2) + jnp.sum(a)
-
-    assert jnp.all(jnp.isfinite(jax.grad(f)(q0)))
-
-
 def test_lone_particle_feels_no_self_potential(interpret) -> None:
     one = Sources(q=jnp.zeros((1, 3)), m=jnp.ones(1), h=jnp.zeros(1))
     p = backend(interpret).potential(one, Targets(one.q, one.h, jnp.array([0])), G=G)
@@ -145,9 +144,8 @@ def test_non_finite_target_is_nan_and_isolated(interpret, name) -> None:
     good = jnp.asarray([[1.0, 1.0, 0.0], [3.0, 0.0, 0.0]])
     bad = good.at[1].set(jnp.nan)
     assert jnp.all(jnp.isnan(run(src_q, bad)[1]))
-    np.testing.assert_allclose(
-        jax.grad(loss)(src_q, bad), jax.grad(loss)(src_q, good), rtol=1e-13
-    )
+    for d in (jax.grad(loss), jax.hessian(loss), jax.jacfwd(lambda q, x: run(q, x)[0])):
+        np.testing.assert_allclose(d(src_q, bad), d(src_q, good), rtol=1e-13)
 
 
 @pytest.mark.parametrize("policy", ["stop", "none"])
@@ -159,25 +157,6 @@ def test_grad_policies(interpret, policy) -> None:
         DirectSum().accelerations(s, t, G=G),
         rtol=1e-12,
     )
-
-
-def test_vmap_over_positions(interpret) -> None:
-    s, t = massive(11)
-    qs = jnp.stack([s.q, 2 * s.q])
-    b = backend(interpret)
-
-    def acc(q):
-        return b.accelerations(Sources(q, s.m, s.h), Targets(q, t.h, t.self_index), G=G)
-
-    want = jnp.stack(
-        [
-            DirectSum().accelerations(
-                Sources(q, s.m, s.h), Targets(q, t.h, t.self_index), G=G
-            )
-            for q in qs
-        ]
-    )
-    np.testing.assert_allclose(jax.vmap(acc)(qs), want, rtol=1e-12)
 
 
 def test_drop_in_for_nbody_field(interpret) -> None:
@@ -241,87 +220,79 @@ def test_cpu_fallback_matches_direct_sum(name) -> None:
     _close(jax.jvp(f, args, tan), jax.jvp(fd, args, tan), 1e-14)
 
 
-@requires_triton
+def _compiled(**kw):
+    """Return the kernel path regardless of the host backend, for export tests."""
+    return PallasDirectSum(interpret=False, **kw)._pallas
+
+
 def test_lowers_for_gpu_with_launch_params() -> None:
     """Pallas -> Triton lowering passes num_warps/num_stages; runs on CPU CI."""
-    from jax import export
-
-    from galax.nbody._src.pallas_direct import _Config, pallas_accelerations
-
-    cfg = _Config(
-        kernel=PlummerKernel(),
-        potential=False,
-        block_targets=16,
-        block_sources=64,
-        num_warps=4,
-        num_stages=2,
-        interpret=False,
-    )
+    run = _compiled(block_targets=16, block_sources=64, num_warps=4, num_stages=2)
     s, t = massive(20)
 
     def acc(q):
-        return pallas_accelerations(
-            Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, cfg=cfg
+        return run(
+            Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, potential=False
         )
 
-    triton = "__gpu$xla.gpu.triton"
-    exp = export.export(
-        jax.jit(jax.jvp, static_argnums=0),
-        platforms=["cuda"],
-        disabled_checks=[export.DisabledSafetyCheck.custom_call(triton)],
-    )(acc, (s.q,), (s.q,))
-    mlir = exp.mlir_module()
-    assert triton in mlir
+    mlir = _export_cuda(ft.partial(jax.jvp, acc), (s.q,), (s.q,))
     assert "num_warps = 4" in mlir
     assert "num_stages = 2" in mlir
 
 
-@pytest.mark.parametrize("name", ["accelerations", "potential"])
-def test_lowers_for_tpu(name) -> None:
+@pytest.mark.parametrize(
+    ("name", "transform"),
+    [
+        ("accelerations", lambda f: jax.value_and_grad(f, (0, 1, 2))),
+        ("potential", lambda f: jax.value_and_grad(f, (0, 1, 2))),
+        ("potential", lambda f: jax.hessian(f)),
+    ],
+    ids=["acc-grad", "pot-grad", "pot-hessian"],
+)
+def test_lowers_for_tpu(name, transform) -> None:
     """Pallas -> Mosaic lowering only; not run on TPU hardware."""
     from jax import export
 
-    from galax.nbody._src.pallas_direct import (
-        _Config,
-        pallas_accelerations,
-        pallas_potential,
-    )
-
-    fn = {"accelerations": pallas_accelerations, "potential": pallas_potential}[name]
-    cfg = _Config(
+    run = _compiled(
         kernel=SplineKernel(),
-        potential=False,
         block_targets=8,
         block_sources=128,
         num_warps=None,
-        num_stages=None,
-        interpret=False,
         precision="float32",
         compensated=True,
     )
     s, t = massive(20)  # float64 inputs, as galax uses
 
     def loss(q, m, h):
-        out = fn(Sources(q, m, h), Targets(q, h, t.self_index), G=G, cfg=cfg)
+        out = run(
+            Sources(q, m, h),
+            Targets(q, h, t.self_index),
+            G=G,
+            potential=name == "potential",
+        )
         return jnp.sum(out)
 
-    exp = export.export(jax.jit(jax.value_and_grad(loss, (0, 1, 2))), platforms=["tpu"])
+    exp = export.export(jax.jit(transform(loss)), platforms=["tpu"])
     assert "tpu_custom_call" in exp(s.q, s.m, s.h).mlir_module()
 
 
 def test_tpu_defaults_to_float32(monkeypatch) -> None:
+    s, t = massive(4)
+
+    def pair_sum_dtype(b):
+        run = ft.partial(b._pallas, G=G, potential=True)
+        jpr = jax.make_jaxpr(run)(s, t)
+        eqn = next(e for e in jpr.eqns if e.primitive.name == "nbody_pair_sum")
+        return eqn.invars[0].aval.dtype
+
     monkeypatch.setattr(jax, "default_backend", lambda: "tpu")
-    assert PallasDirectSum()._cfg().precision == "float32"
-    assert PallasDirectSum(precision="bfloat16")._cfg().precision == "bfloat16"
+    assert pair_sum_dtype(PallasDirectSum()) == jnp.float32
+    assert pair_sum_dtype(PallasDirectSum(precision="bfloat16")) == jnp.bfloat16
     monkeypatch.setattr(jax, "default_backend", lambda: "gpu")
-    assert PallasDirectSum()._cfg().precision is None
+    assert pair_sum_dtype(PallasDirectSum()) == jnp.float64
 
 
-@pytest.mark.parametrize(
-    "kernel",
-    [NewtonianKernel(), DehnenK1Kernel(), DehnenK2Kernel(), SplineKernel()],
-    ids=lambda k: type(k).__name__,
-)
+@pytest.mark.parametrize("kernel", KERNELS, ids=kernel_ids)
 def test_kernels_match_direct_sum(interpret, kernel) -> None:
     s, t = massive(37)
     s = Sources(s.q, s.m, 5 * s.h)  # put some pairs inside the spline support
@@ -472,11 +443,7 @@ def test_third_order_matches_direct_sum(interpret) -> None:
     _close(g3(lp), g3(ld), 1e-8)
 
 
-@pytest.mark.parametrize(
-    "kernel",
-    [NewtonianKernel(), DehnenK1Kernel(), DehnenK2Kernel(), SplineKernel()],
-    ids=lambda k: type(k).__name__,
-)
+@pytest.mark.parametrize("kernel", KERNELS, ids=kernel_ids)
 def test_kernels_second_order(interpret, kernel) -> None:
     s, t = massive(9)
     s = Sources(s.q, s.m, 5 * s.h)  # put some pairs inside the spline support
@@ -581,33 +548,16 @@ def test_shard_map_targets_sharded(interpret) -> None:
     _close(batched(backend(interpret))(*bargs), batched(DirectSum())(*bargs))
 
 
-@pytest.mark.parametrize("name", ["accelerations", "potential"])
-def test_non_finite_target_isolated_in_forward_mode(interpret, name) -> None:
-    src_q = jnp.asarray([[0.0, 0.0, 0.0], [2.0, 1.0, 0.0]])
-    b = backend(interpret)
-
-    def run(src_q, x):
-        s = Sources(q=src_q, m=jnp.ones(2), h=jnp.zeros(2))
-        t = Targets(q=x, h=jnp.zeros(2), self_index=jnp.asarray([-1, -1]))
-        return getattr(b, name)(s, t, G=1.0)[0]
-
-    good = jnp.asarray([[1.0, 1.0, 0.0], [3.0, 0.0, 0.0]])
-    bad = good.at[1].set(jnp.nan)
-    hess = jax.hessian(lambda q, x: jnp.sum(run(q, x) ** 2))
-    np.testing.assert_allclose(hess(src_q, bad), hess(src_q, good), rtol=1e-13)
-    np.testing.assert_allclose(
-        jax.jacfwd(run)(src_q, bad), jax.jacfwd(run)(src_q, good), rtol=1e-13
-    )
-
-
-def test_coincident_particles_finite_second_order(interpret) -> None:
+def test_coincident_particles_finite_derivatives(interpret) -> None:
     m, h, idx = jnp.ones(2), jnp.full(2, 0.05), jnp.arange(2)
     q0 = jnp.array([[0.1, 0.2, 0.3], [0.1, 0.2, 0.3]])
     b = backend(interpret)
 
     def f(q):
-        return jnp.sum(b.accelerations(Sources(q, m, h), Targets(q, h, idx), G=G) ** 2)
+        a = b.accelerations(Sources(q, m, h), Targets(q, h, idx), G=G)
+        return jnp.sum(a**2) + jnp.sum(a)
 
+    assert jnp.all(jnp.isfinite(jax.grad(f)(q0)))
     assert jnp.all(jnp.isfinite(jax.hessian(f)(q0)))
 
 
@@ -624,35 +574,6 @@ def test_float32_precision_forward_mode(interpret) -> None:
     )
     assert all(g.dtype == jnp.float64 for g in got)
     _close(got, want, 1e-4)
-
-
-def test_hessian_lowers_for_tpu() -> None:
-    """Second-order kernels lower through Mosaic; not run on TPU hardware."""
-    from jax import export
-
-    from galax.nbody._src.pallas_direct import _Config, pallas_potential
-
-    cfg = _Config(
-        kernel=PlummerKernel(),
-        potential=True,
-        block_targets=8,
-        block_sources=128,
-        num_warps=None,
-        num_stages=None,
-        interpret=False,
-        precision="float32",
-    )
-    s, t = massive(20)
-
-    def loss(q):
-        return jnp.sum(
-            pallas_potential(
-                Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, cfg=cfg
-            )
-        )
-
-    exp = export.export(jax.jit(jax.hessian(loss)), platforms=["tpu"])
-    assert "tpu_custom_call" in exp(s.q).mlir_module()
 
 
 # ---------------------------------------------------------------------------
@@ -712,19 +633,12 @@ def test_fused_linear_transpose() -> None:
     _close(tf(s.q), tu(s.q))
 
 
-@requires_triton
 @pytest.mark.parametrize("n", [5, 37])
 def test_fused_kernel_matches_two_pass(n) -> None:
     """The atomic kernel itself, in interpret mode (padding on both sides)."""
-    from galax.nbody._src.pallas_direct import (
-        _Base,
-        _Both,
-        _call_ab,
-        _Launch,
-        _Vjp,
-        pair_sum,
-    )
+    from galax.nbody._src.pallas_direct import _Base, _call_ab, _Launch, _Vjp, pair_sum
 
+    _triton()  # atomic_add
     s, t = massive(n)
     rng = np.random.default_rng(3)
     a = (*s.q.T, s.h, t.self_index.astype(jnp.int32), jnp.ones(n, jnp.int32))
@@ -733,47 +647,27 @@ def test_fused_kernel_matches_two_pass(n) -> None:
     da, db = tuple(x.dtype for x in a), tuple(x.dtype for x in b)
     f, wrt = _Base(NewtonianKernel(), potential=False), (0, 1, 2, 3)
     lc = _Launch(16, 16, None, None, interpret=True, split=True)
-    kw = {"n_ct": 3, "dtypes_a": da, "dtypes_b": db}
+    vjp = _Vjp(f, wrt, wrt, n_ct=3, dtypes_a=da, dtypes_b=db)
+    vjp_a, vjp_b = vjp.sides()
     row = lambda xs: [x[None] for x in xs]
-    got = _call_ab(
-        *row((*a, *ct, *b)), fn=_Both(f, wrt, wrt, **kw), n_a=len(a) + 3, lc=lc
-    )
-    want_a = pair_sum(_Vjp(f, "a", wrt, **kw), row((*a, *ct)), row(b), lc, n_lin_a=3)
-    want_b = pair_sum(_Vjp(f, "b", wrt, **kw), row(b), row((*a, *ct)), lc, n_lin_b=3)
+    got = _call_ab(*row((*a, *ct, *b)), fn=vjp, n_a=len(a) + 3, lc=lc)
+    want_a = pair_sum(vjp_a, row((*a, *ct)), row(b), lc, n_lin_a=3)
+    want_b = pair_sum(vjp_b, row(b), row((*a, *ct)), lc, n_lin_b=3)
     _close(got, [*want_a, *want_b], 1e-12)
 
 
-@requires_triton
 def test_fused_lowers_for_gpu() -> None:
     """The f64 gradient lowers to the fused Triton kernel; runs on CPU CI."""
-    from jax import export
-
-    from galax.nbody._src.pallas_direct import _Config, pallas_accelerations
-
-    cfg = _Config(
-        kernel=PlummerKernel(),
-        potential=False,
-        block_targets=16,
-        block_sources=64,
-        num_warps=4,
-        num_stages=None,
-        interpret=False,
-    )
+    run = _compiled(block_targets=16, block_sources=64)
     s, t = massive(20)
 
     def loss(q):
-        acc = pallas_accelerations(
-            Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, cfg=cfg
+        acc = run(
+            Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, potential=False
         )
         return jnp.sum(jnp.sin(acc))
 
-    triton = "__gpu$xla.gpu.triton"
-    exp = export.export(
-        jax.jit(jax.grad(loss)),
-        platforms=["cuda"],
-        disabled_checks=[export.DisabledSafetyCheck.custom_call(triton)],
-    )(s.q)
-    assert "nbody_pair_sum_fused" in exp.mlir_module()
+    assert "nbody_pair_sum_fused" in _export_cuda(jax.grad(loss), s.q)
 
 
 def test_self_pairs_in_any_tile(interpret) -> None:
@@ -799,3 +693,84 @@ def test_self_pairs_in_any_tile(interpret) -> None:
     _close(
         jax.grad(ft.partial(loss, b))(s.q), jax.grad(ft.partial(loss, DirectSum()))(s.q)
     )
+
+
+@pytest.mark.parametrize("fused", [True, False])
+@pytest.mark.parametrize("name", ["accelerations", "potential"])
+def test_reverse_over_forward_matches_direct_sum(interpret, name, fused) -> None:
+    """Transposing the JVP of a transposed pair sum (rev-over-fwd)."""
+    s, t = massive(13)
+    v = _tangents((s.q,))[0]
+    b = backend(interpret, block_targets=8, block_sources=8, fused_grad=fused)
+    _, lp = _fns(b, name, t)
+    _, ld = _fns(DirectSum(), name, t)
+
+    def rev_fwd(loss):
+        jv = lambda q: jax.jvp(lambda x: loss(x, s.m, s.h), (q,), (v,))[1]
+        return jax.grad(jv)(s.q), jax.jacrev(jax.jacfwd(loss))(s.q, s.m, s.h)
+
+    _close(rev_fwd(lp), rev_fwd(ld), 1e-9)
+
+
+def test_shard_map_grad_of_replicated_operand(interpret) -> None:
+    """Sources sharded, targets replicated: the targets' cotangent is summed."""
+    from jax.sharding import Mesh, PartitionSpec as P
+
+    mesh = Mesh(np.array(jax.devices()), ("d",))
+    s, _ = massive(8 * mesh.size)
+    tq = jnp.asarray(np.random.default_rng(2).normal(size=(5, 3)))
+    th, ti = jnp.full(5, 0.05), jnp.full(5, -1)
+
+    def loss(backend):
+        def body(q, m, h, x):
+            a = backend.accelerations(Sources(q, m, h), Targets(x, th, ti), G=G)
+            return jax.lax.psum(a, "d")
+
+        f = jax.shard_map(
+            body, mesh=mesh, in_specs=(P("d"),) * 3 + (P(),), out_specs=P()
+        )
+        return lambda x, m: jnp.sum(jnp.sin(f(s.q, m, s.h, x)))
+
+    b = backend(interpret, block_targets=8, block_sources=8)
+    _close(
+        jax.grad(loss(b), (0, 1))(tq, s.m), jax.grad(loss(DirectSum()), (0, 1))(tq, s.m)
+    )
+
+
+@pytest.mark.parametrize("name", ["accelerations", "potential"])
+def test_empty_particle_sets(interpret, name) -> None:
+    s, t = massive(5)
+    none = Sources(jnp.zeros((0, 3)), jnp.zeros(0), jnp.zeros(0))
+    t_none = Targets(jnp.zeros((0, 3)), jnp.zeros(0), jnp.zeros(0, int))
+    t_bad = Targets(t.q.at[0].set(jnp.nan), t.h, jnp.full(5, -1))
+    b = backend(interpret)
+    for src, tgt in ((none, t_bad), (s, t_none)):
+        np.testing.assert_array_equal(
+            getattr(b, name)(src, tgt, G=G), getattr(DirectSum(), name)(src, tgt, G=G)
+        )
+
+
+def test_float32_negative_masses(interpret) -> None:
+    """Recentring stays inside the sources when the masses nearly cancel."""
+    s, t = massive(40)
+    m = s.m * jnp.where(jnp.arange(40) % 2, -1.0, 1.0)
+    m = m.at[0].add(-jnp.sum(m) - 1e-6)  # total mass -1e-6
+    s = Sources(s.q, m, s.h)
+    want = DirectSum().accelerations(s, t, G=G)
+    got = backend(interpret, precision="float32").accelerations(s, t, G=G)
+    err = jnp.linalg.norm(got - want, axis=1) / jnp.linalg.norm(want, axis=1)
+    assert jnp.max(err) < 1e-4
+
+
+def test_kernel_with_array_field_is_rejected() -> None:
+    class Scaled(PlummerKernel):
+        scale: jax.Array = eqx.field(default_factory=lambda: jnp.asarray(2.0))
+
+    with pytest.raises(TypeError, match="without array fields"):
+        PallasDirectSum(kernel=Scaled())
+
+
+@pytest.mark.parametrize("bad", [0, -3, 2.5, True])
+def test_fallback_chunk_size_validated(bad) -> None:
+    with pytest.raises(ValueError, match="chunk_size"):
+        PallasDirectSum(fallback_chunk_size=bad)

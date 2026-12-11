@@ -16,8 +16,8 @@ potential, enclosed mass and gradient) loses digits for large $\alpha$ and
 large $\beta$: its small-$z$ series sums large alternating terms. The error is
 jagged in $r$ and worst near $r_s$, so the numbers are bounds. At
 $(\alpha, \beta, \gamma) = (2, 9, 0)$ every quantity is good to better than
-1e-11. At $(5, 10, 0)$ the potential is off by up to about 1e-1 and the other
-quantities by up to about 1e-3; the density stays exact. The total-mass
+1e-11. At $(5, 10, 0)$ the potential is off by up to about 2e-1 and the other
+quantities by up to about 2e-3; the density stays exact. The total-mass
 normalisation uses `spexial.incomplete_beta` directly and is accurate.
 """
 

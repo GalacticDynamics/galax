@@ -50,7 +50,6 @@ from galax.potential._src.harmonic.poisson import (
     gl_log_nodes,
     solve_poisson_profiles,
 )
-from galax.potential._src.utils import asfloat
 
 
 @ft.partial(jax.jit)
@@ -426,7 +425,6 @@ def build_expansion(
     count out of this sentence keeps the two from drifting apart.
     """
     _check_enough_knots(r_knots.shape[0])
-    r_knots = asfloat(r_knots)  # half precision cannot hold the build
     log_r = jnp.log(r_knots)
     l_per_mode = jnp.asarray([float(l) for l, _ in keys], dtype=log_r.dtype)
 

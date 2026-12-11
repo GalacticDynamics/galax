@@ -19,9 +19,8 @@ classifiers = [
 # Six galax dependencies, all downward: this portion sits above
 # `galax.coordinates`, `galax.potential`, `galax.fields`, `galax.orbits`,
 # `galax.nbody` and `galax.streams`, and below `galax.actionangle` in the import
-# graph. Not
-# `galax` -- depending on the root would recreate the very cycle this PR
-# dissolves.
+# graph. Not `galax` -- depending on the root would recreate the very cycle this
+# PR dissolves.
 #
 # `numpy` was imported at module scope by `_src/orbit/base.py`, which now lives
 # in `galax.orbits` (and declares its own floor). This portion no longer imports

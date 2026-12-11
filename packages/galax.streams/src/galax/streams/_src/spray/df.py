@@ -1,4 +1,4 @@
-"""Experimental dynamics."""
+"""Release models of the spray simulator."""
 
 __all__: tuple[str, ...] = ()
 

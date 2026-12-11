@@ -172,8 +172,7 @@ import numpy as np
 
 # The core portions must all import on a bare install; `galax.actionangle`,
 # `galax.coordinates`, `galax.dynamics`, `galax.fields`, `galax.nbody`,
-# `galax.streams` and
-# `galax.orbits` are imported for that alone.
+# `galax.streams` and `galax.orbits` are imported for that alone.
 import galax.actionangle
 import galax.coordinates
 import galax.dynamics
@@ -464,7 +463,6 @@ uv run --isolated --no-project \
   --with "$(echo "$WHEELS"/galax_streams-*.whl)" \
   python - <<'PY'
 import importlib.util
-import sys
 
 import jax.numpy as jnp
 import jax.random as jr
@@ -494,7 +492,6 @@ stream, _ = gen.run(
 )
 assert stream["lead"].q.shape == (2,), stream["lead"].q.shape
 
-assert "galax.dynamics" not in sys.modules
 for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
                "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"

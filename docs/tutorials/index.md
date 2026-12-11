@@ -32,8 +32,8 @@ one at a time. These are still to come:
   and the orbit of the star Kepler-444 next to the Sun's. Draco uses
   pericenters, apocenters and eccentricities, and Kepler-444 uses eccentricities
   and heights above the disk.
-- A first stellar stream, from gala's mock-stream tutorials, once
-  `galax.streams` lands.
+- A first stellar stream, from gala's mock-stream tutorials, once the
+  `galax.streams` guides are written.
 - The circular restricted three-body problem, once `galax` can integrate orbits
   in a rotating frame.
 - A potential from a density, with spherical splines and with SCF, once `galax`

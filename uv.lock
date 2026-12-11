@@ -1614,6 +1614,7 @@ test = [
     { name = "pytest-env" },
     { name = "pytest-xdist" },
     { name = "sybil" },
+    { name = "xmmutablemap" },
 ]
 
 [package.metadata]
@@ -1648,6 +1649,7 @@ test = [
     { name = "pytest-env", specifier = ">=1.1.5" },
     { name = "pytest-xdist", specifier = ">=3.6.1" },
     { name = "sybil", specifier = ">=9.0.0" },
+    { name = "xmmutablemap", specifier = ">=0.3.1" },
 ]
 
 [[package]]

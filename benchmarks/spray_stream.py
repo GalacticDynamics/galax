@@ -1,4 +1,4 @@
-"""Time and memory of `galax.dynamics.experimental.SpraySimulator` per mode.
+"""Time and memory of `galax.streams.spray.SpraySimulator` per mode.
 
 1002 particles (501 releases) over 5 Gyr, Leapfrog with h = 0.5 Myr, Chen+24
 with a 4 pc Plummer progenitor, NFW and Milky Way hosts. Each case is jitted

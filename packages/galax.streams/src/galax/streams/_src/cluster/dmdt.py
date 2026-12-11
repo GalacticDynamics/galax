@@ -292,7 +292,7 @@ class Baumgardt1998MassLossRate(AbstractMassRateField):
     >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([8, 0, 0], "kpc"),
     ...                              p=u.Q([0, 180, 0], "km/s"),
     ...                              t=u.Q(0, "Gyr"))
-    >>> orbit = go.compute_orbit(pot, w0, u.Q([0, 1], "Gyr"), dense=True)
+    >>> orbit = go.integrate.evaluate_orbit(pot, w0, u.Q([0, 1], "Gyr"), dense=True)
 
     >>> kwargs = {"orbit": orbit, "potential": pot, "m_avg": u.Q(3, "Msun"),
     ...           "xi0": 0.001, "alpha": 14.9, "r_hm": u.Q(1, "pc")}

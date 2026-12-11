@@ -1,4 +1,4 @@
-"""Experimental dynamics."""
+"""Legacy stream simulator."""
 
 __all__ = ["StreamSimulator"]
 

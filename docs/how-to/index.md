@@ -40,5 +40,6 @@ function or class, look in the [reference](../reference/index.md).
 - How to run an N-body integration.
 - How to solve a density for its potential, once densities and solvers land.
 - How to place and rotate a potential with transforms.
-- How to choose the solve options for streams, once `galax.streams` lands.
+- How to choose the solve options for streams, once the `galax.streams` guides
+  are written.
 - How to compute actions and angles.

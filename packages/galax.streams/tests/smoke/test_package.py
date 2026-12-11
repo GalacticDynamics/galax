@@ -174,6 +174,7 @@ def test_import_alone_registers_dispatches_without_dynamics() -> None:
         assert float(u.ustrip(AllowValue, r.unit, r)) > 0
         l1, l2 = gs.cluster.lagrange_points(pot, x, v, **kw)
         assert "galax.dynamics" not in sys.modules
+        assert "galax.nbody" not in sys.modules
         """
     )
     proc = subprocess.run(  # noqa: S603

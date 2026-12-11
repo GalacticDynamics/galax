@@ -40,5 +40,5 @@ The API reference is generated from the docstrings, one page per public module.
 It is added package by package, as each package's docstrings move from reST to
 Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
 `galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`,
-`galax.interop.gala`, `galax.orbits` (all but its summaries),
+`galax.streams`, `galax.interop.gala`, `galax.orbits` (all but its summaries),
 `galax.actionangle`, `galax.dynamics`, and `galax.potential`.

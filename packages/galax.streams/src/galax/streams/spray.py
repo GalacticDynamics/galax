@@ -20,18 +20,19 @@ __all__ = [
     "sample_releases",
 ]
 
-from ._src.spray import (
+from ._src.spray.df import (
     AbstractKinematicDF,
     Chen2024DF,
-    Copies,
     Fardal2015DF,
+    sample_releases,
+)
+from ._src.spray.schedule import Times, Uniform
+from ._src.spray.simulator import (
+    Copies,
     PerParticle,
     SharedTrack,
     SprayResult,
     SpraySimulator,
-    Times,
-    Uniform,
     WholeStream,
-    sample_releases,
     to_mockstream,
 )

@@ -14,12 +14,12 @@ __all__ = [
     "StreamSimulator",
 ]
 
-from ._src.legacy import (
+from ._src.legacy.mockstream import MockStreamGenerator
+from ._src.legacy.mockstream.df import (
     AbstractStreamDF,
     ChenStreamDF,
     ConstantMassProtenitor,
     FardalStreamDF,
-    MockStreamGenerator,
     ProgenitorMassCallable,
-    StreamSimulator,
 )
+from ._src.legacy.stream import StreamSimulator

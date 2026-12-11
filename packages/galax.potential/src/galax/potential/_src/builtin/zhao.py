@@ -11,12 +11,14 @@ is obtained by automatic differentiation: `gradient`, `hessian` and `laplacian`
 are all written analytically below. That matters for speed, because the
 alternative is differentiating through that function on every force evaluation.
 
-Accuracy: `spexial.incomplete_beta` loses digits for large $\alpha$ and large
-$\beta$ (JAXtronomy/spexial#65 fixes the cause, and this note goes away with
-it). The error is jagged in $r$, so the numbers are approximate. At
+Accuracy: `incomplete_beta_zw` (galax's two-argument variant, used for the
+potential, enclosed mass and gradient) loses digits for large $\alpha$ and
+large $\beta$: its small-$z$ series sums large alternating terms. The error is
+jagged in $r$ and worst near $r_s$, so the numbers are bounds. At
 $(\alpha, \beta, \gamma) = (2, 9, 0)$ every quantity is good to better than
-1e-11. At $(5, 10, 0)$ the potential is off by about 1e-1 and the other
-quantities by about 1e-3.
+1e-11. At $(5, 10, 0)$ the potential is off by up to about 2e-1 and the other
+quantities by up to about 2e-3; the density stays exact. The total-mass
+normalisation uses `spexial.incomplete_beta` directly and is accurate.
 """
 
 __all__ = [
@@ -39,7 +41,6 @@ from typing import final
 
 import equinox as eqx
 import jax
-import jax.scipy.special as jsp
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -339,7 +340,7 @@ def _mass_fraction_within_r_s(p: gt.Params, /) -> gt.FloatSz0:
     """
     c0, _, q0 = _cpq(p["alpha"], p["beta"], p["gamma"])
     a = c0 - q0
-    total = jnp.exp(jsp.betaln(a, q0))  # B(a, q0, 1) = B(a, q0), for q0 > 0
+    total = incomplete_beta(a, q0, jnp.asarray(1.0))
     return incomplete_beta(a, q0, jnp.asarray(0.5)) / total  # type: ignore[no-any-return]
 
 

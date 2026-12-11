@@ -248,8 +248,6 @@ def test_laplacian_is_poisson(abg, r: float) -> None:
 # ===================================================================
 # `potential` against mpmath
 
-# Small alpha and beta (alpha <= 2, beta <= 9), where `spexial.incomplete_beta` loses
-# no digits (see the accuracy note in the module docstring of `zhao.py`).
 CLEAN_ABG = [(1, 4, 1), (2, 5, 0), (1.5, 4.5, 1.2), (2, 4, 0.5), (0.5, 6, 1.5)]
 
 
@@ -287,6 +285,9 @@ FINITE_MASS_ABG = [
     (0.5, 5.0, 0.0),  # Plummer
     (0.9, 4.31, 1.2),
     (2.0, 3.5, 0.5),
+    (4.0, 3.5, 1.0),  # large alpha: B(8, 2)
+    (4.0, 10.0, 1.0),  # large alpha and q0
+    (5.0, 10.0, 0.0),
 ]
 
 

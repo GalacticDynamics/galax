@@ -5,6 +5,7 @@ from .df import (
     Chen2024DF as Chen2024DF,
     Fardal2015DF as Fardal2015DF,
 )
+from .leapfrog_scan import leapfrog_scan as leapfrog_scan
 from .schedule import Uniform as Uniform
 from .simulator import (
     Copies as Copies,

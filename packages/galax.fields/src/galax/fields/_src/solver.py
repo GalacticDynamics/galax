@@ -339,7 +339,7 @@ def integrate_field(
     --------
     - `galax.dynamics.orbit.OrbitSolver` : Orbit solver supporting many more
       input types.
-    - `galax.dynamics.cluster.MassSolver` : Cluster solver supporting many
+    - `galax.streams.cluster.MassSolver` : Cluster solver supporting many
         more input types.
 
     Examples

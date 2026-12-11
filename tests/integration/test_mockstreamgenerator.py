@@ -1,4 +1,4 @@
-"""Test :mod:`galax.dynamics.mockstream.mockstreamgenerator`."""
+"""Test :mod:`galax.streams.legacy.MockStreamGenerator`."""
 
 from jaxtyping import PRNGKeyArray
 from typing import Any
@@ -12,12 +12,12 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.dynamics as gd
 import galax.dynamics.custom_types as gt
 import galax.potential as gp
+import galax.streams as gs
 
 usys = u.unitsystem("kpc", "Myr", "Msun", "radian")
-df = gd.FardalStreamDF()
+df = gs.legacy.FardalStreamDF()
 
 
 @jax.jit
@@ -30,7 +30,7 @@ def compute_loss(
 ) -> gt.FloatSz0:
     # Generate mock stream
     pot = gp.MilkyWayPotential(**params, units=usys)
-    mockgen = gd.MockStreamGenerator(df, pot)
+    mockgen = gs.legacy.MockStreamGenerator(df, pot)
     stream, _ = mockgen.run(rng, ts, w0, M_sat)
     lead_arm, trail_arm = stream["lead"], stream["trail"]
     # Generate "observed" stream from mock

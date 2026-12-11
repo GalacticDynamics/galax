@@ -273,10 +273,7 @@ module = "galax.*"
 # itself instead of unpacking it. Only bites on py>=3.12, where
 # `DataclassFieldKwargsNotMetadata` is a real TypedDict (it's `Any` below 3.12).
 disable_error_code = ["arg-type"]
-module = [
-  "galax.dynamics._src.experimental.df",
-  "galax.potential._src.params.field",
-]
+module = ["galax.streams._src.spray.df", "galax.potential._src.params.field"]
 
 [[tool.mypy.overrides]]
 ignore_missing_imports = true

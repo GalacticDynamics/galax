@@ -26,10 +26,10 @@ import jaxmore.loop_strategies as lstrat
 
 import unxt as u
 
-import galax.dynamics as gd
 import galax.potential as gp
+import galax.streams as gs
 
-gde = gd.experimental
+gsp = gs.spray
 USYS = u.unitsystem("galactic")
 MW = gp.MilkyWayPotential(units=USYS)
 W_TODAY = jnp.concat(
@@ -42,11 +42,11 @@ MSAT = jnp.asarray(1e5)
 N_RELEASE, STEPS_PER_RELEASE = 501, 20  # 10_000 steps of 0.5 Myr
 X = (jnp.asarray(1.0), W_TODAY, jnp.asarray(5000.0))
 MODES = {
-    "whole": gde.WholeStream(),
-    "copies-vmap": gde.PerParticle(gde.Copies(), lstrat.VMap),
-    "copies-scan": gde.PerParticle(gde.Copies(), lstrat.Scan),
-    "track-vmap": gde.PerParticle(gde.SharedTrack(), lstrat.VMap),
-    "track-scan": gde.PerParticle(gde.SharedTrack(), lstrat.Scan),
+    "whole": gsp.WholeStream(),
+    "copies-vmap": gsp.PerParticle(gsp.Copies(), lstrat.VMap),
+    "copies-scan": gsp.PerParticle(gsp.Copies(), lstrat.Scan),
+    "track-vmap": gsp.PerParticle(gsp.SharedTrack(), lstrat.VMap),
+    "track-scan": gsp.PerParticle(gsp.SharedTrack(), lstrat.Scan),
 }
 
 
@@ -60,8 +60,8 @@ def host(name, s):
 
 
 def case(host_name, mode, what):
-    sim = gde.SpraySimulator(
-        gde.Chen2024DF(),
+    sim = gsp.SpraySimulator(
+        gsp.Chen2024DF(),
         mode,
         progenitor_potential=lambda m: gp.PlummerPotential(
             m_tot=m, r_s=4e-3, units=USYS
@@ -69,7 +69,7 @@ def case(host_name, mode, what):
     )
 
     def loss(s, w, t_age):
-        sched = gde.Uniform(t_age, N_RELEASE, STEPS_PER_RELEASE)
+        sched = gsp.Uniform(t_age, N_RELEASE, STEPS_PER_RELEASE)
         r = sim(jr.key(0), host(host_name, s), w, MSAT, sched)
         return jnp.sum(r.lead[:, :3]) + jnp.sum(r.trail[:, :3])
 

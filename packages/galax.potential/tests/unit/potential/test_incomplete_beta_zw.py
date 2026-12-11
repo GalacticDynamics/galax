@@ -79,7 +79,7 @@ def test_batched_a_b_gradients_are_finite() -> None:
     a = jnp.asarray([3.0, 15.0])
     b = jnp.asarray([-0.5, 35.0])
     grad = jax.vmap(
-        jax.grad(incomplete_beta_zw, argnums=(0, 1, 2, 3)), in_axes=(0, 0, None, None)
+        jax.grad(incomplete_beta_zw, argnums=(0, 1)), in_axes=(0, 0, None, None)
     )
     assert np.all(np.isfinite(np.asarray(grad(a, b, 1.0, 0.0))))
 

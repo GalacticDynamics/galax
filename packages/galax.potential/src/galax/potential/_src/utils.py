@@ -419,7 +419,7 @@ def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBt
     $B(a, b) \approx 1/b$ and $B(b, a, w)$ cancel, losing about $\log_{10}(1/b)$
     digits of the working precision: in float64 the error is below $10^{-12}$ for
     $b \geq 10^{-3}$ and below $10^{-7}$ at $b = 10^{-8}$ (with $a > 8$); in
-    float32 below $10^{-5}$ for $b \geq 10^{-2}$ only.
+    float32 below $10^{-4}$ for $b \geq 10^{-2}$ and $10^{-5}$ for $b \geq 0.1$.
     """
     reflect = z > jnp.maximum(0.5, (a + 1.0) / (a + b + 2.0))
     direct = incomplete_beta(a, b, jnp.where(reflect, 0.5, z))
@@ -434,6 +434,8 @@ def incomplete_beta_zw(
     a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /
 ) -> gt.BBtSz0:
     r"""$B(a, b, z)$ from both $z$ and $w = 1 - z$, each to full precision.
+
+    Needs $a > 0$ (spexial's domain).
 
     `spexial.incomplete_beta` takes $z$ alone and forms $1 - z$ itself, so for
     $z \to 1$ it gets only the digits of $1 - z$ that $z$ can hold: for NFW's

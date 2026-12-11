@@ -63,8 +63,6 @@ uv run pytest packages/galax.potential
 code runs, including array shapes. It is switched on from outside `galax`, by
 wrapping the first import of `galax` in jaxtyping's import hook:
 
-<!-- skip: next -->
-
 ```python
 from jaxtyping import install_import_hook
 
@@ -77,7 +75,7 @@ come before any other import of `galax`. To run the tests this way, pass the
 same two names to pytest:
 
 ```bash
-pytest --jaxtyping-packages=galax,beartype.beartype
+uv run pytest --jaxtyping-packages=galax,beartype.beartype
 ```
 
 `beartype.claw.beartype_package("galax")` is not a substitute. Today
@@ -93,11 +91,10 @@ wrong annotation, or at a wrong call, and is worth reporting.
 
 ### Comparison libraries
 
-Parts of the suite cross-check `galax` against other dynamics packages. `gala`
-and `galpy` are declared optional dependencies, so they arrive with the
-`interop-all` extra, which `--extra all` in [Setting up](#setting-up) includes.
-Tests needing them are skipped when they are absent, so a bare checkout still
-passes -- a green run does **not** mean they were exercised.
+Parts of the suite cross-check `galax` against other dynamics packages.
+[Setting up](#setting-up) installs `gala` and `galpy`. Tests needing them are
+skipped when they are absent, so a bare checkout still passes -- a green run
+does **not** mean they were exercised.
 
 `agama` is deliberately _not_ in any dependency list and has to be built by
 hand. It is useful for accuracy work on the multipole expansion, where it is the
@@ -138,9 +135,8 @@ printf 'Y\nN\nN\nN\n' | env PATH=/usr/bin:/bin \
 ```
 
 That leaves an importable `agama` package under `build/lib.*`; put that
-directory on `PYTHONPATH`. The `Y` continues without OpenMP and the `N`s decline
-the optional downloads (Eigen, CVXOPT, UNSIO), which are not needed for these
-comparisons.
+directory on `PYTHONPATH`. The `N`s decline the optional downloads (Eigen,
+CVXOPT, UNSIO), which are not needed for these comparisons.
 
 The agama module is linked against the libpython it was built with, so run the
 tests from an environment on that same interpreter. With uv, a second
@@ -219,10 +215,10 @@ Or serve it at <http://localhost:8000>, rebuilding as you edit:
 uv run zensical serve
 ```
 
-`nox -s docs` runs the same build, and `nox -s docs -- --serve` serves it.
+`uv run nox -s docs` runs the same build, and `uv run nox -s docs -- --serve`
+serves it.
 
-The code examples in the pages are tested with the rest of the tests (see
-[Running the tests](#running-the-tests)).
+To run only the examples in the pages, use `uv run pytest docs`.
 
 ### How the docs are organised
 

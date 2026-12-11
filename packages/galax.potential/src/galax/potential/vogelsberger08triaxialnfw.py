@@ -1,4 +1,4 @@
-r"""Triaxial NFW potential of Vogelsberger et al. (2008).
+r"""Triaxial NFW potential after Vogelsberger et al. (2008).
 
 The NFW potential evaluated at the radius $\tilde{r} = (r_a + r)\, r_e /
 (r_a + r_e)$, where $r_e = \sqrt{x^2 + y^2/q_1^2 + z^2/q_2^2}$ with
@@ -9,6 +9,11 @@ expression, found by automatic differentiation. Evaluate it away from the
 origin, where the Hessian and the Laplacian are set by the floor of the square
 root. The full expressions are in
 `galax.potential.Vogelsberger08TriaxialNFWPotential`.
+
+This is not the paper's parametrization (arXiv:0711.1105, Eqs. 44-45): the paper
+has axes $(a, b, c)$ with $a^2 + b^2 + c^2 = 3$ and $r_a = r_s$, while here the
+$x$ axis is 1, $q_2^2 = 3 - q_1^2$ and $r_a = a_r r_s$. The default `q1 = 1`
+gives $q_2 = \sqrt{2}$, so the default is not spherical.
 
 **Functions**
 

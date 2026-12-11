@@ -60,6 +60,15 @@ class Vogelsberger08TriaxialNFWPotential(AbstractSinglePotential):
     origin the Hessian and the Laplacian are 0, set by the floor in
     `safe_sqrt`, and not the cusp of the NFW profile, so evaluate it away from
     the origin.
+
+    !!! note
+        This class does not reproduce the parametrization of the paper
+        (arXiv:0711.1105, Eqs. 44-45). The paper's ellipsoidal radius has axes
+        $(a, b, c)$ with $a^2 + b^2 + c^2 = 3$, so two ratios are free, and its
+        transition radius is $r_a = r_s$. Here the $x$ axis is fixed to 1 and
+        $q_2^2 = 3 - q_1^2$, so only `q1` is free, and $r_a = a_r r_s$. The
+        default `q1 = 1` gives $q_2 = \sqrt{2}$, so the default is not
+        spherical. The formulas above are what the code computes.
     """
 
     m: AbstractParameter = ParameterField(dimensions="mass", doc="Scale mass.")  # type: ignore[assignment]

@@ -52,15 +52,19 @@ same name, except for the density of `TriaxialHernquistPotential` and
 `Vogelsberger08TriaxialNFWPotential`, which the module builds by autodiff and
 the class takes from the base class, and for `NullPotential`, all of whose
 methods return zeros of the shape of the input directly, written for a batch of
-points. The class `gradient`, `hessian` and `laplacian` come from the base
-class, from the class potential and density (the `laplacian` as $4 \pi G$ times
-the density for the classes that use `LaplacianFromDensityMixin`, and otherwise
-as the trace of the Hessian). Two classes override them and call the module
-function: `ZhaoPotential` for all three and `gNFWPotential` for the `gradient`.
-For `HarmonicOscillatorPotential` and `HenonHeilesPotential` the module
-`laplacian` is a hand-written closed form and the class `laplacian` is the
-base-class trace of the Hessian. A test checks that every class method agrees
-with the module function under `jax.vmap`.
+points. The class `potential` of `PlummerPotential`, `IsochronePotential`,
+`LogarithmicPotential`, `GaussianPotential` and `StoneOstriker15Potential` calls
+a private module function of $r^2$ instead, so that its derivatives of every
+order are finite at the origin. It equals the module `potential` to round-off.
+The class `gradient`, `hessian` and `laplacian` come from the base class, from
+the class potential and density (the `laplacian` as $4 \pi G$ times the density
+for the classes that use `LaplacianFromDensityMixin`, and otherwise as the trace
+of the Hessian). Two classes override them and call the module function:
+`ZhaoPotential` for all three and `gNFWPotential` for the `gradient`. For
+`HarmonicOscillatorPotential` and `HenonHeilesPotential` the module `laplacian`
+is a hand-written closed form and the class `laplacian` is the base-class trace
+of the Hessian. A test checks that every class method agrees with the module
+function under `jax.vmap`.
 
 At the origin the spherical functions follow one rule. The `gradient` is
 exactly 0. The `hessian` is `laplacian(p, 0) / 3` times the identity, which is
@@ -69,10 +73,12 @@ $\Phi''(0)$ times the identity for a cored profile. For a cusp the diagonal is
 expect `r > 0`, and several of them return NaN at exactly `r = 0`. The class
 method `pot.hessian` at exactly the origin keeps its older values and can differ
 from the module function, except for `ZhaoPotential`, whose class methods call
-the module functions. For the second derivative at the origin, call the
-`hessian`, not `jax.jacfwd` of the `gradient`: that is 0 at the origin, because
-the gradient is set to 0 there. The non-spherical functions have no such rule,
-so evaluate them away from the origin.
+the module functions, and the five classes above whose potential is written in
+$r^2$, whose class `hessian` there equals the module function to round-off. For
+the second derivative at the origin, call the `hessian`, not `jax.jacfwd` of the
+`gradient`: that is 0 at the origin, because the gradient is set to 0 there. The
+non-spherical functions have no such rule, so evaluate them away from the
+origin.
 
 ## An example
 

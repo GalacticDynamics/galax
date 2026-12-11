@@ -16,9 +16,9 @@ import equinox as eqx
 import jax
 import jax.core
 import jax.numpy as jnp
+from plum import NotFoundLookupError
 
 import unxt as u
-from dataclassish.converters import Unless
 from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
@@ -26,6 +26,34 @@ from .base import AbstractParameter
 from .constant import Constant
 
 t0 = u.Q(0, "Myr")
+
+
+def _check_rate_dimension(rate: Any, value: Any) -> None:
+    """Raise if ``rate`` times a time does not have the dimension of ``value``."""
+    rate_dim, want = u.dimension_of(rate), u.dimension_of(value)
+    got = rate_dim * u.dimension("time")
+    if got != want:
+        msg = (
+            f"A rate of {rate_dim} over a time gives {got}, not {want}, "
+            "the dimension of the value."
+        )
+        if want == u.dimension("angle"):
+            msg += " An angle needs an angular rate such as deg/Myr or rad/Myr."
+        raise ValueError(msg)
+
+
+def _as_rate(x: Any) -> AbstractParameter:
+    """Convert whatever `Constant` takes to a `Constant` rate."""
+    if isinstance(x, AbstractParameter):
+        return x
+    try:
+        return Constant(x)
+    except (TypeError, NotFoundLookupError) as e:
+        msg = (
+            "Integrated needs a rate with units: a Quantity such as "
+            f"u.Q(10.0, 'deg/Myr'), a Constant or a Linear, not {type(x).__name__}."
+        )
+        raise TypeError(msg) from e
 
 
 class Linear(AbstractParameter):
@@ -50,8 +78,7 @@ class Linear(AbstractParameter):
     Notes
     -----
     When ``point_value`` is an angle, the ``slope`` must be an angular rate such
-    as ``deg/Myr`` or ``rad/Myr``. A frequency such as ``km/(s kpc)`` gives a
-    dimensionless increment, which cannot be added to an angle, so it raises.
+    as ``deg/Myr`` or ``rad/Myr``. A frequency such as ``km/(s kpc)`` is refused.
 
     Examples
     --------
@@ -79,8 +106,8 @@ class Linear(AbstractParameter):
     point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Quantity["time"].from_)
 
     def __check_init__(self) -> None:
-        """Check the initialization of the class."""
-        # TODO: check point_value and slope * point_time have the same dimensions
+        """Check that ``slope * time`` has the dimension of ``point_value``."""
+        _check_rate_dimension(self.slope, self.point_value)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(
@@ -174,12 +201,12 @@ class Integrated(AbstractParameter):
 
     """
 
-    rate: AbstractParameter = eqx.field(converter=Unless(AbstractParameter, Constant))
+    rate: AbstractParameter = eqx.field(converter=_as_rate)
     value: gt.QuSzAny = eqx.field(converter=u.Q.from_)
     point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Quantity["time"].from_)
 
     def __check_init__(self) -> None:
-        """Check that the rate has a closed-form integral."""
+        """Check that the rate has a closed-form integral and the right unit."""
         if type(self.rate) not in (Constant, Linear):
             msg = (
                 "Integrated has a closed form only for a Constant or Linear "
@@ -187,6 +214,7 @@ class Integrated(AbstractParameter):
                 "itself as params.Custom."
             )
             raise TypeError(msg)
+        _check_rate_dimension(self.rate(self.point_time), self.value)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(

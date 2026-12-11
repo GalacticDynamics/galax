@@ -7,10 +7,10 @@ description: galax is a JAX library for galactic dynamics.
 `galax` is a library for galactic dynamics: gravitational potentials, and the
 orbits of stars, star clusters and galaxies in them. It is written in
 [JAX](https://docs.jax.dev), so its potentials and orbit integrators can be
-differentiated, compiled, batched, and run on a GPU. Every input and output
-carries its units, through [unxt](https://unxt.readthedocs.io). And the models
-are built from parts you can combine, give time-dependent parameters, or write
-yourself. `galax` is planned as the successor to
+differentiated, compiled, batched, and run on a GPU. Potentials and orbits take
+and return quantities with units, through [unxt](https://unxt.readthedocs.io).
+And the models are built from parts you can combine, give time-dependent
+parameters, or write yourself. `galax` is planned as the successor to
 [gala](https://gala.adrian.pw/en/latest/).
 
 [How to install galax](how-to/install.md) has the steps to install it. The
@@ -56,14 +56,14 @@ t = u.Q(jnp.linspace(0, 2_000, 2_001), "Myr")
 orbit = gd.evaluate_orbit(mw, w0, t)
 
 ax = orbit.plot(x="x", y="y")
+ax.set_aspect("equal")
 buffer = io.StringIO()
 ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
 print(buffer.getvalue())
 ```
 
-The positions and velocities go in with their units, and the orbit comes back
-with them. `MilkyWayPotential` is a disk, a bulge, a nucleus and a dark matter
-halo, added together.
+`MilkyWayPotential` is a disk, a bulge, a nucleus and a dark matter halo, added
+together.
 
 ## A thousand orbits in one call
 
@@ -123,7 +123,7 @@ of an NFW halo's mass parameter `m`, in km/s per dex:
 ...     halo = gp.NFWPotential(
 ...         m=u.Q(10**log10_mass, "Msun"), r_s=u.Q(15, "kpc"), units="galactic"
 ...     )
-...     return u.ustrip("km/s", halo.local_circular_velocity(x, u.Q(0, "Myr")))
+...     return u.ustrip("km/s", halo.local_circular_velocity(x))
 ...
 
 >>> round(float(v_circ(12.0)), 1)
@@ -146,10 +146,8 @@ in y, `v_y`. The default solver differentiates in forward mode, which is what
 
 ```pycon
 >>> def final_radius(v_y):
-...     w0 = gc.PhaseSpacePosition(
-...         q=u.Q([-8.1, 0, 0.02], "kpc"), p=u.Q(jnp.array([13.0, v_y, 8.0]), "km/s")
-...     )
-...     orbit = gd.evaluate_orbit(mw, w0, t)
+...     start = gc.PhaseSpacePosition(q=w0.q, p=u.Q(jnp.array([13.0, v_y, 8.0]), "km/s"))
+...     orbit = gd.evaluate_orbit(mw, start, t)
 ...     return u.ustrip("kpc", orbit.q[-1].norm())
 ...
 
@@ -161,9 +159,9 @@ in y, `v_y`. The default solver differentiates in forward mode, which is what
 
 For small changes, each extra km/s in `v_y` moves the star about 0.14 kpc
 farther out after 1 Gyr. With many parameters, reverse mode (`jax.grad`) is
-cheaper. It needs a solver that keeps checkpoints: pass
-`solver=galax.orbits.OrbitSolver(adjoint=diffrax.RecursiveCheckpointAdjoint())`
-to `evaluate_orbit`. Derivatives like these are what you need to fit a model to
+cheaper. It needs a solver that keeps checkpoints: `import diffrax` and pass
+`solver=gd.OrbitSolver(adjoint=diffrax.RecursiveCheckpointAdjoint())` to
+`evaluate_orbit`. Derivatives like these are what you need to fit a model to
 data with gradient-based optimizers or Hamiltonian Monte Carlo.
 
 ## Models built from parts
@@ -180,8 +178,7 @@ Way gets a bar that turns at a fixed pattern speed:
 ...     alpha=gp.params.Linear(slope=u.Q(-2.3, "deg/Myr"), point_value=u.Q(25.0, "deg")),
 ...     units="galactic",
 ... )
->>> barred_mw = mw + bar
->>> orbit = gd.evaluate_orbit(barred_mw, w0, t)
+>>> orbit = gd.evaluate_orbit(mw + bar, w0, t)
 >>> orbit.q.x[-1].round(2)
 Q(-2.35, 'kpc')
 ```
@@ -217,8 +214,7 @@ your own JAX code.
 - If you want to know why `galax` works the way it does, read the
   [explanation](explanation/index.md) pages.
 - If you are looking up a term, or the contracts and tables `galax` follows,
-  they are in the [reference](reference/index.md). Its API pages are being added
-  package by package.
+  they are in the [reference](reference/index.md).
 
 If you have used gala, the [tutorials](tutorials/index.md) page lists the gala
 lessons still to come.

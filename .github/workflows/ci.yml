@@ -155,7 +155,7 @@ jobs:
       - name: Test each package alone
         # Every portion runs even after one fails, so a single push reports
         # them all. `uv sync` is exact: each iteration removes what the
-        # previous portion's group installed.
+        # previous portion's group installed. 2 workers: see `checks`.
         run: |
           failed=()
           for dir in packages/*/; do
@@ -163,7 +163,7 @@ jobs:
             echo "::group::$pkg"
             uv sync --no-default-groups --locked --package "$pkg" --group test &&
               uv run --no-sync pytest "packages/$pkg" -m"not slow" \
-                -n logical --dist=loadfile ||
+                -n 2 --dist=loadfile ||
               failed+=("$pkg")
             echo "::endgroup::"
           done

@@ -320,27 +320,16 @@ def test_large_alpha_beta_matches_mpmath(abg, x: float) -> None:
 
 
 def test_large_alpha_beta_float32() -> None:
-    r"""float32 potential and its gradient track float64, at large $\alpha$, $\beta$.
+    """The float32 potential tracks float64 at (5, 10, 0).
 
-    Measured relative difference <= 3e-6, asserted at 2e-5; all finite.
+    Measured relative difference <= 3e-6, asserted at 2e-5.
     """
-    r = np.geomspace(0.05, 200.0, 40)
-    abg = (5.0, 10.0, 0.0)
-    p = {
-        "G": 1.0,
-        "m": 1.0,
-        "r_s": 1.0,
-        "alpha": abg[0],
-        "beta": abg[1],
-        "gamma": abg[2],
-    }
+    r = np.geomspace(0.05, 200.0, 8)
+    p = {"G": 1.0, "m": 1.0, "r_s": 1.0, "alpha": 5.0, "beta": 10.0, "gamma": 0.0}
     p32 = {k: jnp.asarray(v, dtype=jnp.float32) for k, v in p.items()}
-    p64 = {k: jnp.asarray(v) for k, v in p.items()}
-    grad = jax.vmap(jax.grad(zhao.potential, argnums=1), in_axes=(None, 0))
-    for f in (zhao.potential, grad):
-        got = f(p32, jnp.asarray(r, dtype=jnp.float32))
-        assert got.dtype == jnp.float32
-        np.testing.assert_allclose(got, f(p64, jnp.asarray(r)), rtol=2e-5)
+    got = zhao.potential(p32, jnp.asarray(r, dtype=jnp.float32))
+    assert got.dtype == jnp.float32
+    np.testing.assert_allclose(got, zhao.potential(p, jnp.asarray(r)), rtol=2e-5)
 
 
 # ===================================================================

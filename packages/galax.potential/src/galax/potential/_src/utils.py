@@ -402,11 +402,9 @@ def _series_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0
 
 _SERIES_A_MAX: Final = 8.0
 _SERIES_B_MAX: Final = 10.0
-r"""Where `incomplete_beta_zw` still uses its series: $a \leq 8$ and
-$b \leq 10$, spexial's own limits for its two series (``_CF_A_FROM``,
-``_CF_FROM``). In that box the series is good to better than $10^{-12}$ and
-a few times faster than the continued fraction; beyond it the error grows
-with $a$ and $b$."""
+r"""The box $a \leq 8$, $b \leq 10$ where the series is good to better than
+$10^{-12}$ and faster than spexial; spexial's own limits for its series
+(``_CF_A_FROM``, ``_CF_FROM``). Beyond it the error grows with $a$ and $b$."""
 
 
 def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
@@ -419,15 +417,16 @@ def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBt
     $B(a, b) - B(b, a, w)$ with $w \leq 1/2$ at full precision, which loses
     nothing because $B(b, a, w)$ is then the smaller part, unless $b$ is small:
     $B(a, b) \approx 1/b$ and $B(b, a, w)$ cancel, losing about $\log_{10}(1/b)$
-    digits (error below $10^{-12}$ for $b \geq 10^{-3}$, below $10^{-7}$ at
-    $b = 10^{-8}$, with $a > 8$).
+    digits of the working precision: in float64 the error is below $10^{-12}$ for
+    $b \geq 10^{-3}$ and below $10^{-7}$ at $b = 10^{-8}$ (with $a > 8$); in
+    float32 below $10^{-5}$ for $b \geq 10^{-2}$ only.
     """
     reflect = z > jnp.maximum(0.5, (a + 1.0) / (a + b + 2.0))
     direct = incomplete_beta(a, b, jnp.where(reflect, 0.5, z))
     # w = 0 only by underflow; clamped so the w-derivative stays finite.
     tiny = jnp.finfo(jnp.result_type(w, float)).tiny
     tail = incomplete_beta(b, a, jnp.where(reflect, jnp.maximum(w, tiny), 0.5))
-    complete = incomplete_beta(a, b, jnp.ones_like(z))
+    complete = incomplete_beta(a, b, jnp.ones((), jnp.result_type(z)))
     return jnp.where(reflect, complete - tail, direct)  # type: ignore[no-any-return]
 
 
@@ -445,7 +444,7 @@ def incomplete_beta_zw(
       fast, and good to better than $10^{-12}$ in that box, but its alternating
       series lose digits as $a$ or $b$ grow, and for $b \leq 0$ as $a$ grows.
     - ``_reflected_zw``, for $b > 0$ outside that box, accurate for any $a$ and
-      $b \geq 10^{-3}$ (see there for smaller $b$) but several times slower.
+      moderate $b$ (limits there) but several times slower.
 
     ``a`` and ``b`` are scalars, so the choice is a `jax.lax.cond`: only one
     route runs, also under `jax.vmap` over ``z`` and ``w``.

@@ -123,7 +123,7 @@ class SatohPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         # Parse inputs
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
 
         params = self.params(t)
         return potential(params, xyz)  # type: ignore[no-any-return]
@@ -131,7 +131,7 @@ class SatohPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         # Parse inputs
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
 
         params = self.params(t)
         return density(params, xyz)  # type: ignore[no-any-return]

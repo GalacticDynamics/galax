@@ -18,7 +18,7 @@ from galax.potential.utils import ustrip_float
 
 def _ustrip(units: u.AbstractUnitSystem, dim: str, x: Any) -> Array:
     """`ustrip_float`, strongly typed (no retrace on a weak ``t``); reject complex."""
-    out = ustrip_float(units, dim, x)
+    out = ustrip_float(units[dim], x)
     if jnp.iscomplexobj(out):
         msg = f"complex input is not supported, got dtype {out.dtype}"
         raise TypeError(msg)
@@ -52,8 +52,7 @@ def parse_qpt(
     """
     if isinstance(q, gc.AbstractPhaseSpaceCoordinate):
         msg = (
-            "q is a phase-space coordinate: it already carries its times; "
-            "pass (pot, w)"
+            "q is a phase-space coordinate: it already carries its times; pass (pot, w)"
         )
         raise TypeError(msg)
     given = (q, t) if p is None else (q, p, t)

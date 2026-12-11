@@ -73,7 +73,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         return expansion_potential(  # type: ignore[no-any-return]
             self.params(t),
             xyz,
@@ -96,7 +96,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
         ``_potential`` directly (`jax.hessian` in `AbstractPotential`), not
         this method, so second derivatives do not route through here.
         """
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         return expansion_gradient(  # type: ignore[no-any-return]
             self.params(t),
             xyz,
@@ -106,7 +106,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         return expansion_density(  # type: ignore[no-any-return]
             self.params(t),
             xyz,

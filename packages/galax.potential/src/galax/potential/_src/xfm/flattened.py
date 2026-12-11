@@ -86,7 +86,7 @@ class FlattenedInThePotential(AbstractTransformedPotential):
 
     @partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         # Transform the position
         p = self.params(t)
         xyz = xyz.at[..., 2].divide(p["q_z"].astype(xyz.dtype))

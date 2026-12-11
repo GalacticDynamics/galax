@@ -212,7 +212,7 @@ class ZhaoPotential(AbstractSinglePotential):
     @ft.partial(jax.jit)
     def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
         """Analytic, from the enclosed mass; see `gradient`."""
-        xyz = ustrip_float(self.units, DimL, xyz)
+        xyz = ustrip_float(self.units[DimL], xyz)
         return gradient(self.params(t), xyz)
 
     @ft.partial(jax.jit)
@@ -229,7 +229,7 @@ class ZhaoPotential(AbstractSinglePotential):
         already batch-native, and wrapping it in the per-point vectorize costs
         ~15%.
         """
-        xyz = ustrip_float(self.units, DimL, xyz)
+        xyz = ustrip_float(self.units[DimL], xyz)
         return hessian(self.params(t), xyz)  # type: ignore[no-any-return]
 
     # ===========================================

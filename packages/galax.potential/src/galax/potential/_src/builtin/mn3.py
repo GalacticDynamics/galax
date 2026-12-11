@@ -132,8 +132,8 @@ class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
         # TODO: swap to use mn.potential when have an easy way to construct
         # paarams dict.
         mns = self._get_mn_components(t, xyz.dtype)
@@ -144,7 +144,7 @@ class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         mns = self._get_mn_components(t, xyz.dtype)
         densities = jnp.asarray([mn._density(xyz, t) for mn in mns])  # noqa: SLF001
         return jnp.sum(densities, axis=0)  # type: ignore[no-any-return]

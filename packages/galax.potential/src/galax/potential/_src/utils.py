@@ -73,10 +73,11 @@ def asfloat(x: Any, /) -> Any:
     return x * 1.0 if getattr(x, "value", x).weak_type else x.astype(float)
 
 
-def ustrip_float(units: u.AbstractUnitSystem, dim: str, x: Any, /) -> Any:
-    """Strip ``x`` to the unit system's unit for ``dim`` and make it a float.
+def ustrip_float(unit: Any, x: Any, /) -> Any:
+    """Strip ``x`` to ``unit`` and make it a float.
 
-    The result follows `asfloat`, so a float32 input stays float32.
+    This is `u.ustrip` with `AllowValue`, so a plain array is taken to be in
+    ``unit`` already, followed by `asfloat`: a float32 input stays float32.
 
     Examples
     --------
@@ -84,12 +85,12 @@ def ustrip_float(units: u.AbstractUnitSystem, dim: str, x: Any, /) -> Any:
     >>> from galax.potential._src.utils import ustrip_float
 
     >>> usys = u.unitsystem("galactic")
-    >>> float(ustrip_float(usys, "length", u.Q(1000.0, "pc")))
+    >>> float(ustrip_float(usys["length"], u.Q(1000.0, "pc")))
     1.0
-    >>> ustrip_float(usys, "dimensionless", 2).dtype
+    >>> ustrip_float(usys["dimensionless"], 2).dtype
     dtype('float64')
     """
-    return asfloat(u.ustrip(AllowValue, units[dim], x))
+    return asfloat(u.ustrip(AllowValue, unit, x))
 
 
 def _asarray(x: Any, /, dtype: Any) -> Any:

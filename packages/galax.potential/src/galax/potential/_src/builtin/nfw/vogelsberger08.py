@@ -108,7 +108,7 @@ class Vogelsberger08TriaxialNFWPotential(AbstractSinglePotential):
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         # Parse inputs
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
 
         # Compute
         params = self.params(t)

@@ -140,8 +140,8 @@ class NBodyField(AbstractOrbitField):
         # `_check` sees their values and raises now. Traced inputs stay traced
         # and get the same checks at run time through `eqx.error_if`.
         with jax.ensure_compile_time_eval():
-            m = ustrip_float(units, "mass", masses)
-            h = ustrip_float(units, "length", softening if eps is None else eps)
+            m = ustrip_float(units["mass"], masses)
+            h = ustrip_float(units["length"], softening if eps is None else eps)
             if m.ndim != 1:
                 msg = f"masses must be 1-D, got shape {m.shape}"
                 raise ValueError(msg)
@@ -373,7 +373,7 @@ def __call__(
 ) -> tuple[Real[Array, "N 3"], Real[Array, "N 3"]]:
     units = self.units
     x, v = xv
-    x, v = ustrip_float(units, "length", x), ustrip_float(units, "speed", v)
+    x, v = ustrip_float(units["length"], x), ustrip_float(units["speed"], v)
     # The state's dtype: positions and velocities promoted together, so each
     # derivative matches its state leaf, also with float64 masses.
     dtype = jnp.result_type(x, v)

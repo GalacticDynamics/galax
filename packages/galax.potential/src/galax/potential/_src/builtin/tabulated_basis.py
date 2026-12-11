@@ -173,8 +173,8 @@ class TabulatedRadialBasisPotential(AbstractRadialBasisExpansionPotential):
         constructor (``units``, ``constants``).
         """
         units = u.unitsystem(units)
-        r = ustrip_float(units, "length", r_knots)
-        un = ustrip_float(units, "specific energy", u_nl)
+        r = ustrip_float(units["length"], r_knots)
+        un = ustrip_float(units["specific energy"], u_nl)
         du = fit_log_spline(jnp.log(r), un)
         return cls(
             r_knots=u.Q(r, units["length"]),

@@ -145,7 +145,7 @@ class KuzminPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     @ft.partial(jax.jit, inline=True)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         # Parse inputs
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
 
         # Compute
         params = self.params(t)
@@ -154,7 +154,7 @@ class KuzminPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     @ft.partial(jax.jit, inline=True)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         # Parse inputs
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
 
         # Compute
         params = self.params(t)

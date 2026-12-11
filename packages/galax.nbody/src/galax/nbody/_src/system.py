@@ -112,12 +112,12 @@ class System(eqx.Module):
             raise ValueError(msg)
         sizes = []
         for c in components:
-            q, p = ustrip_float(usys, "length", c.q), ustrip_float(usys, "speed", c.p)
+            q, p = ustrip_float(usys["length"], c.q), ustrip_float(usys["speed"], c.p)
             if q.ndim != 2 or q.shape[1] != 3 or p.shape != q.shape:
                 msg = f"{c.name!r}: q, p shapes {q.shape}, {p.shape}; need (N, 3) both"
                 raise ValueError(msg)
             n = q.shape[0]
-            m, h = ustrip_float(usys, "mass", c.m), ustrip_float(usys, "length", c.h)
+            m, h = ustrip_float(usys["mass"], c.m), ustrip_float(usys["length"], c.h)
             if m.shape not in ((), (n,)) or h.shape not in ((), (n,)):
                 msg = f"{c.name!r}: m, h shapes {m.shape}, {h.shape}; need () or ({n},)"
                 raise ValueError(msg)
@@ -143,7 +143,7 @@ class System(eqx.Module):
             return jnp.concat(
                 [
                     jnp.broadcast_to(
-                        ustrip_float(usys, unit, getattr(c, attr)), (n, *shape)
+                        ustrip_float(usys[unit], getattr(c, attr)), (n, *shape)
                     )
                     for c, n in zip(order, ns, strict=True)
                 ]

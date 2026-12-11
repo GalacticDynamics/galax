@@ -158,7 +158,7 @@ class AbstractSphericalHarmonicExpansionPotential(AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         if jnp.ndim(t) > 0:  # a time per position: coefficients differ per time
             return jnp.vectorize(self._potential, signature="(3),()->()")(xyz, t)  # type: ignore[no-any-return]
         p = self.params(t)

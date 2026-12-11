@@ -124,8 +124,8 @@ def test_ustrip_float_keeps_the_input_precision() -> None:
     """A float32 input stays float32 and a Python scalar stays weakly typed."""
     usys = u.unitsystem("galactic")
     x32 = u.Q(jnp.asarray(1000.0, dtype=jnp.float32), "pc")
-    assert ustrip_float(usys, "length", x32).dtype == jnp.float32
-    assert ustrip_float(usys, "length", u.Q(1000.0, "pc")).weak_type
+    assert ustrip_float(usys["length"], x32).dtype == jnp.float32
+    assert ustrip_float(usys["length"], u.Q(1000.0, "pc")).weak_type
 
 
 def test_float32_halo_stays_float32() -> None:

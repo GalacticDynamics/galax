@@ -289,8 +289,8 @@ class AbstractPotential(eqx.Module, metaclass=ModuleMeta):
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0, /
     ) -> gt.FloatSz3:
         """See ``gradient``."""
-        xyz = ustrip_float(self.units, DimL, xyz)
-        t = ustrip_float(self.units, DimT, t)
+        xyz = ustrip_float(self.units[DimL], xyz)
+        t = ustrip_float(self.units[DimT], t)
         grad_op = jax.grad(self._potential)
         return grad_op(xyz, t)  # type: ignore[no-any-return]
 
@@ -310,8 +310,8 @@ class AbstractPotential(eqx.Module, metaclass=ModuleMeta):
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, /, t: gt.QuSz0 | gt.Sz0
     ) -> gt.FloatSz0:
         """See ``laplacian``."""
-        xyz = ustrip_float(self.units, DimL, xyz)
-        t = ustrip_float(self.units, DimT, t)
+        xyz = ustrip_float(self.units[DimL], xyz)
+        t = ustrip_float(self.units[DimT], t)
         hess_op = jax.hessian(self._potential, argnums=0)
         return jnp.trace(hess_op(xyz, t))  # type: ignore[no-any-return]
 
@@ -349,8 +349,8 @@ class AbstractPotential(eqx.Module, metaclass=ModuleMeta):
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0 | gt.Sz0, /
     ) -> gt.Sz33:
         """See ``hessian``."""
-        xyz = ustrip_float(self.units, DimL, xyz)
-        t = ustrip_float(self.units, DimT, t)
+        xyz = ustrip_float(self.units[DimL], xyz)
+        t = ustrip_float(self.units[DimT], t)
         hess_op = jax.hessian(self._potential)
         return hess_op(xyz, t)  # type: ignore[no-any-return]
 

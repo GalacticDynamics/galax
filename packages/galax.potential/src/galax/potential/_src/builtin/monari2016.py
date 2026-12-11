@@ -204,8 +204,8 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
     @vectorize_method(signature="(3),()->()")
     def _potential(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
         # Compute parameters
         params = self.params(t)
         return potential(params, xyz, t)  # type: ignore[no-any-return]
@@ -214,8 +214,8 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
     @vectorize_method(signature="(3),()->()")
     def _density(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
         # Compute parameters
         params = self.params(t)
         return density(params, xyz, t)  # type: ignore[no-any-return]

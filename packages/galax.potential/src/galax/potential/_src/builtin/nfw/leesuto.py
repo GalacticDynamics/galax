@@ -245,7 +245,7 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
     def _potential(  # TODO: inputs w/ units
         self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /
     ) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         params = self.params(t)
         return potential(params, xyz)  # type: ignore[no-any-return]
 
@@ -253,8 +253,8 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
     @vectorize_method(signature="(3),()->()")
     def _density(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
 
         params = self.params(t)
         return density(params, xyz)  # type: ignore[no-any-return]

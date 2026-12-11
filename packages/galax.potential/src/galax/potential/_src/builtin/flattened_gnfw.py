@@ -200,19 +200,19 @@ def flattened_gnfw_halo(
     usys = u.unitsystem(units)
 
     p = {
-        "m": ustrip_float(usys, "mass", m),
-        "r_s": ustrip_float(usys, "length", r_s),
-        "gamma": ustrip_float(usys, "dimensionless", gamma),
-        "beta": ustrip_float(usys, "dimensionless", beta),
-        "q_in": ustrip_float(usys, "dimensionless", q_in),
-        "q_out": ustrip_float(usys, "dimensionless", q_out),
-        "r_q": ustrip_float(usys, "length", r_q),
-        "r_cut": ustrip_float(usys, "length", r_cut),
+        "m": ustrip_float(usys["mass"], m),
+        "r_s": ustrip_float(usys["length"], r_s),
+        "gamma": ustrip_float(usys["dimensionless"], gamma),
+        "beta": ustrip_float(usys["dimensionless"], beta),
+        "q_in": ustrip_float(usys["dimensionless"], q_in),
+        "q_out": ustrip_float(usys["dimensionless"], q_out),
+        "r_q": ustrip_float(usys["length"], r_q),
+        "r_cut": ustrip_float(usys["length"], r_cut),
     }
     out: MultipoleProfilePotential = _build(
         p,
-        ustrip_float(usys, "length", r_min),
-        ustrip_float(usys, "length", r_max),
+        ustrip_float(usys["length"], r_min),
+        ustrip_float(usys["length"], r_max),
         n_r=n_r,
         l_max=l_max,
         units=usys,

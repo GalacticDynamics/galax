@@ -206,7 +206,7 @@ class gNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     def _gradient(  # TODO: inputs w/ units
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0 | gt.Sz0, /
     ) -> gt.FloatSz3:
-        xyz = ustrip_float(self.units, DimL, xyz)
+        xyz = ustrip_float(self.units[DimL], xyz)
         params = self.params(t)
         return gradient(params, xyz)  # type: ignore[no-any-return]
 

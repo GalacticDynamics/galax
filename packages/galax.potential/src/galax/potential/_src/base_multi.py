@@ -57,8 +57,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._potential(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,
@@ -66,8 +66,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._gradient(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,
@@ -75,8 +75,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _laplacian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._laplacian(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,
@@ -84,8 +84,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._density(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,
@@ -93,8 +93,8 @@ class AbstractCompositePotential(AbstractPotential):
 
     @ft.partial(jax.jit)
     def _hessian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz33:
-        xyz = ustrip_float(self.units, "length", xyz)
-        t = ustrip_float(self.units, "time", t)
+        xyz = ustrip_float(self.units["length"], xyz)
+        t = ustrip_float(self.units["time"], t)
         return jnp.sum(  # type: ignore[no-any-return]
             jnp.array([p._hessian(xyz, t) for p in self.values()]),  # noqa: SLF001
             axis=0,

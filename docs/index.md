@@ -17,11 +17,13 @@ parameters, or write yourself. `galax` is planned as the successor to
 
 ## An orbit in the Milky Way
 
-Here is the orbit of a star near the Sun, integrated for 2 Gyr in a model of the
-Milky Way:
+The examples turn on 64-bit floats, which [Precision](explanation/precision.md)
+explains. Here is the orbit of a star near the Sun, integrated for 2 Gyr in a
+model of the Milky Way:
 
 ```pycon
 >>> import jax
+>>> jax.config.update("jax_enable_x64", True)
 >>> import jax.numpy as jnp
 >>> import unxt as u
 >>> import galax.coordinates as gc
@@ -145,7 +147,7 @@ in y, `v_y`. The default solver differentiates in forward mode, which is what
 
 ```pycon
 >>> def final_radius(v_y):
-...     start = gc.PhaseSpacePosition(q=w0.q, p=u.Q(jnp.array([13.0, v_y, 8.0]), "km/s"))
+...     start = gc.PhaseSpacePosition(q=w0.q, p=u.Q([13.0, v_y, 8.0], "km/s"))
 ...     orbit = gd.evaluate_orbit(mw, start, t)
 ...     return u.ustrip("kpc", orbit.q[-1].norm())
 ...

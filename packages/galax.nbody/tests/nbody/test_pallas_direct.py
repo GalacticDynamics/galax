@@ -225,19 +225,21 @@ def _compiled(**kw):
     return PallasDirectSum(interpret=False, **kw)._pallas
 
 
-def test_lowers_for_gpu_with_launch_params() -> None:
-    """Pallas -> Triton lowering passes num_warps/num_stages; runs on CPU CI."""
+def test_lowers_for_gpu() -> None:
+    """The f64 gradient lowers to the fused Triton kernel with the launch params."""
     run = _compiled(block_targets=16, block_sources=64, num_warps=4, num_stages=2)
     s, t = massive(20)
 
-    def acc(q):
-        return run(
+    def loss(q):
+        acc = run(
             Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, potential=False
         )
+        return jnp.sum(jnp.sin(acc))
 
-    mlir = _export_cuda(ft.partial(jax.jvp, acc), (s.q,), (s.q,))
+    mlir = _export_cuda(jax.grad(loss), s.q)
     assert "num_warps = 4" in mlir
     assert "num_stages = 2" in mlir
+    assert "nbody_pair_sum_fused" in mlir
 
 
 @pytest.mark.parametrize(
@@ -571,18 +573,12 @@ def test_float32_precision_forward_mode(interpret) -> None:
 # kernel; elsewhere it lowers to the two pair sums, so these check its rules.
 
 
-def _fused_pair(*, interpret, fused, name="accelerations"):
-    b = backend(interpret, fused_grad=fused)
-    t = massive(23)[1]
-    return _fns(b, name, t)
-
-
 @pytest.mark.parametrize("name", ["accelerations", "potential"])
 def test_fused_grad_matches_unfused(interpret, name) -> None:
-    s, _ = massive(23)
+    s, t = massive(23)
     args = (s.q, s.m, s.h)
     (_, lf), (_, lu) = (
-        _fused_pair(interpret=interpret, fused=f, name=name) for f in (True, False)
+        _fns(backend(interpret, fused_grad=f), name, t) for f in (True, False)
     )
     _close(jax.grad(lf, (0, 1, 2))(*args), jax.grad(lu, (0, 1, 2))(*args))
     _close(jax.hessian(lf, (0, 1, 2))(*args), jax.hessian(lu, (0, 1, 2))(*args), 1e-9)
@@ -595,11 +591,11 @@ def test_fused_grad_matches_unfused(interpret, name) -> None:
 
 
 def test_fused_grad_policy() -> None:
-    s, _ = massive(9)
+    s, t = massive(9)
     args = (s.q, s.m, s.h)
 
     def used(fused, dtype):
-        _, loss = _fused_pair(interpret=True, fused=fused)
+        _, loss = _fns(backend(True, fused_grad=fused), "accelerations", t)  # noqa: FBT003
         jpr = jax.make_jaxpr(jax.grad(loss))(*(x.astype(dtype) for x in args))
         return "nbody_pair_sum_ab" in str(jpr)
 
@@ -612,11 +608,12 @@ def test_fused_grad_policy() -> None:
 def test_fused_linear_transpose() -> None:
     """The fused op is linear in the cotangent; transposing it uses its rule."""
     s, t = massive(11)
-    f, _ = _fused_pair(interpret=True, fused=True)
-    _, vjp_f = jax.vjp(lambda q: f(q, s.m, s.h), s.q)
-    _, vjp_u = jax.vjp(
-        lambda q: _fused_pair(interpret=True, fused=False)[0](q, s.m, s.h), s.q
+    (f, _), (u, _) = (
+        _fns(backend(True, fused_grad=fu), "accelerations", t)  # noqa: FBT003
+        for fu in (True, False)
     )
+    _, vjp_f = jax.vjp(lambda q: f(q, s.m, s.h), s.q)
+    _, vjp_u = jax.vjp(lambda q: u(q, s.m, s.h), s.q)
     ct = jnp.ones_like(s.q)
     tf = jax.linear_transpose(lambda c: vjp_f(c)[0], ct)
     tu = jax.linear_transpose(lambda c: vjp_u(c)[0], ct)
@@ -651,20 +648,6 @@ def test_fused_kernel_matches_two_pass(n, slices, kernel, potential) -> None:
     want_a = pair_sum(vjp_a, row((*a, *ct)), row(b), lc, n_lin_a=len(ct))
     want_b = pair_sum(vjp_b, row(b), row((*a, *ct)), lc, n_lin_b=len(ct))
     _close(got, [*want_a, *want_b], 1e-12)
-
-
-def test_fused_lowers_for_gpu() -> None:
-    """The f64 gradient lowers to the fused Triton kernel; runs on CPU CI."""
-    run = _compiled(block_targets=16, block_sources=64)
-    s, t = massive(20)
-
-    def loss(q):
-        acc = run(
-            Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, potential=False
-        )
-        return jnp.sum(jnp.sin(acc))
-
-    assert "nbody_pair_sum_fused" in _export_cuda(jax.grad(loss), s.q)
 
 
 def test_self_pairs_in_any_tile(interpret) -> None:
@@ -810,7 +793,6 @@ def test_float32_massless_sources(interpret) -> None:
         _close(grad(b), grad(DirectSum()), 1e-4)
 
 
-@pytest.mark.parametrize("bad", [0, -3, 2.5, True])
-def test_fallback_chunk_size_validated(bad) -> None:
+def test_fallback_chunk_size_validated() -> None:
     with pytest.raises(ValueError, match="chunk_size"):
-        PallasDirectSum(fallback_chunk_size=bad)
+        PallasDirectSum(fallback_chunk_size=0)

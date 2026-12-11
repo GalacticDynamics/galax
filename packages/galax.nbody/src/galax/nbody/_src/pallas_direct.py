@@ -382,7 +382,7 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
     ia = pl.program_id(1) * ba + jax.lax.broadcasted_iota(jnp.int32, (ba, 1), 0)
     shape = (ba, bb)
 
-    def tile(j0: Array | int, *, masked: bool, exact: bool = True) -> _Arrs:
+    def tile(j0: Array | int, *, masked: bool, exact: bool) -> _Arrs:
         b = tuple(r[:, pl.ds(j0, bb)] for r in b_refs)
         jb = j0 + jax.lax.broadcasted_iota(jnp.int32, (1, bb), 1)
         out = fn(a, b, ia, jb, exact=exact)
@@ -489,7 +489,7 @@ def _kernel_ab(
     ia = pl.program_id(1) * ba + jax.lax.broadcasted_iota(jnp.int32, (ba, 1), 0)
     shape = (ba, bb)
 
-    def tile(j0: Array | int, acc: _Arrs, *, masked: bool, exact: bool = True) -> _Arrs:
+    def tile(j0: Array | int, acc: _Arrs, *, masked: bool, exact: bool) -> _Arrs:
         b = tuple(r[:, pl.ds(j0, bb)] for r in b_refs)
         jb = j0 + jax.lax.broadcasted_iota(jnp.int32, (1, bb), 1)
         g = fn(a, b, ia, jb, exact=exact)
@@ -509,14 +509,7 @@ def _kernel_ab(
         return tuple(s + x for s, x in zip(acc, ga, strict=True))
 
     acc = tuple(jnp.zeros(shape, o.dtype) for o in out_a)
-    acc = _sweep(
-        fn,
-        a,
-        nb,
-        lc,
-        lambda j0, c, masked, exact: tile(j0, c, masked=masked, exact=exact),
-        acc,
-    )
+    acc = _sweep(fn, a, nb, lc, tile, acc)
     for o, x in zip(out_a, acc, strict=True):
         o[...] = jnp.sum(x, axis=1, keepdims=True)
 
@@ -773,13 +766,6 @@ def _transpose(
     nfb = n - n_a if f is fn else fn.n_b
     da = tuple(_aval(x).dtype for x in ops[:nfa])
     db = tuple(_aval(x).dtype for x in ops[n_a : n_a + nfb])
-    common: dict[str, Any] = {
-        "n_ct": len(ct),
-        "dtypes_a": da,
-        "dtypes_b": db,
-        "zero_a": zero_a,
-        "zero_b": zero_b,
-    }
 
     def put(idx: tuple[int, ...], offset: int, vals: Sequence[Array]) -> None:
         for k, v in zip(idx, vals, strict=True):
@@ -789,7 +775,7 @@ def _transpose(
                 target.dtype
             )
 
-    vjp = _Vjp(f, wrt_a, wrt_b, **common)
+    vjp = _Vjp(f, wrt_a, wrt_b, len(ct), da, db, zero_a, zero_b)
     if wrt_a and wrt_b and lc.fused:
         g = _bind_ab(*fa, *ct, *fb, fn=vjp, n_fa=len(fa), n_ct=len(ct), lc=lc)
         put(und_a, 0, g[: len(wrt_a)])

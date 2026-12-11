@@ -25,6 +25,7 @@ model of the Milky Way:
 >>> import jax
 >>> jax.config.update("jax_enable_x64", True)
 >>> import jax.numpy as jnp
+>>> import jax.random as jr
 >>> import unxt as u
 >>> import galax.coordinates as gc
 >>> import galax.orbits as go
@@ -76,9 +77,9 @@ Give `compute_orbit` a batch of starting points and it integrates all of them at
 once. Here are 1,000 stars scattered around the Sun's position and velocity:
 
 ```pycon
->>> key1, key2 = jax.random.split(jax.random.key(0))
->>> q = u.Q([-8.1, 0, 0.02], "kpc") + u.Q(jax.random.normal(key1, (1_000, 3)), "kpc") * 0.5
->>> p = u.Q([13, 245, 8.0], "km/s") + u.Q(jax.random.normal(key2, (1_000, 3)), "km/s") * 20
+>>> key1, key2 = jr.split(jr.key(0))
+>>> q = u.Q([-8.1, 0, 0.02], "kpc") + u.Q(jr.normal(key1, (1_000, 3)), "kpc") * 0.5
+>>> p = u.Q([13, 245, 8.0], "km/s") + u.Q(jr.normal(key2, (1_000, 3)), "km/s") * 20
 >>> w0s = gc.PhaseSpacePosition(q=q, p=p)
 >>> t = u.Q(jnp.linspace(0, 1_000, 1_001), "Myr")
 >>> orbits = go.compute_orbit(mw, w0s, t)
@@ -87,11 +88,11 @@ once. Here are 1,000 stars scattered around the Sun's position and velocity:
 ```
 
 ```python exec="on" html="on" session="index"
-import jax
+import jax.random as jr
 
-key1, key2 = jax.random.split(jax.random.key(0))
-q = u.Q([-8.1, 0, 0.02], "kpc") + u.Q(jax.random.normal(key1, (1_000, 3)), "kpc") * 0.5
-p = u.Q([13, 245, 8.0], "km/s") + u.Q(jax.random.normal(key2, (1_000, 3)), "km/s") * 20
+key1, key2 = jr.split(jr.key(0))
+q = u.Q([-8.1, 0, 0.02], "kpc") + u.Q(jr.normal(key1, (1_000, 3)), "kpc") * 0.5
+p = u.Q([13, 245, 8.0], "km/s") + u.Q(jr.normal(key2, (1_000, 3)), "km/s") * 20
 w0s = gc.PhaseSpacePosition(q=q, p=p)
 t = u.Q(jnp.linspace(0, 1_000, 1_001), "Myr")
 orbits = go.compute_orbit(mw, w0s, t)

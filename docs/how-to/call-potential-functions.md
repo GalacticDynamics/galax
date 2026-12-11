@@ -33,7 +33,7 @@ dictionary of bare arrays in the unit system of the potential, with `G` in it:
 ```
 
 The numbers are in kpc, Myr and Msun, because the unit system is `"galactic"`.
-Give the functions positions and times in that same system. Nothing checks it.
+Give the functions positions in that same system. Nothing checks it.
 
 ## Call a function at one point
 

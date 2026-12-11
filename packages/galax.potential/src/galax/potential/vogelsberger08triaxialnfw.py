@@ -10,9 +10,11 @@ origin, where the Hessian and the Laplacian are set by the floor of the square
 root. The full expressions are in
 `galax.potential.Vogelsberger08TriaxialNFWPotential`.
 
-This is not the paper's parametrization (arXiv:0711.1105, Eqs. 44-45): the paper
-has axes $(a, b, c)$ with $a^2 + b^2 + c^2 = 3$ and $r_a = r_s$, while here the
-$x$ axis is 1, $q_2^2 = 3 - q_1^2$ and $r_a = a_r r_s$. The default `q1 = 1`
+This is not the paper's parametrization (arXiv:0711.1105 v1, Eqs. 35-36): the
+paper has axes $(a, b, c)$ with $a^2 + b^2 + c^2 = 3$ and a free scale $r_a$,
+and its example takes $r_a = r_s$. Here $a = 1$, $b = q_1$, $c = q_2$ with
+$q_2^2 = 3 - q_1^2$ and $r_a = a_r r_s$, so $a^2 + b^2 + c^2 = 4$ here, not 3,
+and the paper's sphere $q_1 = q_2 = 1$ cannot be reached. The default `q1 = 1`
 gives $q_2 = \sqrt{2}$, so the default is not spherical.
 
 **Functions**

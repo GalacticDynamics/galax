@@ -70,6 +70,7 @@ features = [
 ]
 
 [project.markdown_extensions]
+admonition = {}
 tables = {}
 toc.permalink = true
 pymdownx.arithmatex.generic = true
@@ -91,3 +92,6 @@ inventories = [
   "https://docs.astropy.org/en/stable/objects.inv",
   "https://docs.scipy.org/doc/scipy/objects.inv",
 ]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "numpy"

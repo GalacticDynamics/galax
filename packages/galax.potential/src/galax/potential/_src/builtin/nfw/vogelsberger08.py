@@ -63,12 +63,14 @@ class Vogelsberger08TriaxialNFWPotential(AbstractSinglePotential):
 
     !!! note
         This class does not reproduce the parametrization of the paper
-        (arXiv:0711.1105, Eqs. 44-45). The paper's ellipsoidal radius has axes
-        $(a, b, c)$ with $a^2 + b^2 + c^2 = 3$, so two ratios are free, and its
-        transition radius is $r_a = r_s$. Here the $x$ axis is fixed to 1 and
-        $q_2^2 = 3 - q_1^2$, so only `q1` is free, and $r_a = a_r r_s$. The
-        default `q1 = 1` gives $q_2 = \sqrt{2}$, so the default is not
-        spherical. The formulas above are what the code computes.
+        (arXiv:0711.1105 v1, Eqs. 35-36). The paper's ellipsoidal radius has
+        axes $(a, b, c)$ with $a^2 + b^2 + c^2 = 3$, so two ratios are free, and
+        $r_a$ is a free scale; its example takes $r_a = r_s$. Here $a = 1$,
+        $b = q_1$ and $c = q_2$ with $q_2^2 = 3 - q_1^2$, so $a^2 + b^2 + c^2 =
+        4$ here, not 3, only `q1` is free, and $r_a = a_r r_s$. The paper's
+        sphere $q_1 = q_2 = 1$ cannot be reached, and the default `q1 = 1` gives
+        $q_2 = \sqrt{2}$, so the default is not spherical. The formulas above
+        are what the code computes.
     """
 
     m: AbstractParameter = ParameterField(dimensions="mass", doc="Scale mass.")  # type: ignore[assignment]
@@ -79,9 +81,9 @@ class Vogelsberger08TriaxialNFWPotential(AbstractSinglePotential):
     q1: AbstractParameter = ParameterField(  # type: ignore[assignment]
         dimensions="dimensionless",
         default=u.StaticQuantity(1.0, ""),
-        doc="""y/x axis ratio.
+        doc=r"""y/x axis ratio.
 
-    The z/x axis ratio is defined as $q_2^2 = 3 - q_1^2$
+    The z/x axis ratio is $q_2 = \sqrt{3 - q_1^2}$.
     """,
     )
 

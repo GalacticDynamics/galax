@@ -46,7 +46,7 @@ from galax.potential._src.utils import safe_sqrt
 class TriaxialHernquistPotential(AbstractSinglePotential):
     r"""Triaxial Hernquist Potential.
 
-    The `~galax.potential.HernquistPotential` evaluated on the ellipsoidal
+    The `galax.potential.HernquistPotential` evaluated on the ellipsoidal
     radius
 
     $$
@@ -68,22 +68,22 @@ class TriaxialHernquistPotential(AbstractSinglePotential):
 
     Parameters
     ----------
-    m_tot : `galax.potential.AbstractParameter`['mass']
+    m_tot : galax.potential.AbstractParameter['mass']
         Mass parameter. This can be a
         `galax.potential.AbstractParameter` or an appropriate callable
         or constant, like a Quantity. See
         `galax.potential.ParameterField` for details.
-    r_s : `galax.potential.AbstractParameter`['length']
+    r_s : galax.potential.AbstractParameter['length']
         A scale length that determines the concentration of the system.  This
         can be a `galax.potential.AbstractParameter` or an appropriate
         callable or constant, like a Quantity. See
         `galax.potential.ParameterField` for details.
-    q1 : `galax.potential.AbstractParameter`['dimensionless']
+    q1 : galax.potential.AbstractParameter['dimensionless']
         Axis ratio of the y axis to the x axis.
-    q2 : `galax.potential.AbstractParameter`['dimensionless']
+    q2 : galax.potential.AbstractParameter['dimensionless']
         Axis ratio of the z axis to the x axis.
 
-    units : `unxt.AbstractUnitSystem`, keyword-only
+    units : unxt.AbstractUnitSystem, keyword-only
         The unit system to use for the potential.  This parameter accepts a
         `unxt.AbstractUnitSystem` or anything that can be converted to a
         `unxt.AbstractUnitSystem` using `unxt.unitsystem`.

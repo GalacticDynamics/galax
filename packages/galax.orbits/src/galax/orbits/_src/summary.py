@@ -39,22 +39,23 @@ def _wrap(x: Array, unit: Any) -> Any:
 
 
 def _neighbours(t: Array, f: Array) -> tuple[Array, ...]:
-    """Each interior sample of ``f`` (..., T) and ``t`` (T,) with its neighbours."""
-    t = jnp.broadcast_to(t, f.shape)
-    return (
-        f[..., :-2],
-        f[..., 1:-1],
-        f[..., 2:],
-        t[..., :-2],
-        t[..., 1:-1],
-        t[..., 2:],
-    )
+    """Each sample of ``f`` (..., T) and ``t`` (T,) with its two neighbours.
 
+    The first and last samples get NaN for their missing neighbour, so they
+    never compare as a peak or an extremum.
+    """
 
-def _pad(x: Array) -> Array:
-    """Pad the time axis of ``x`` with NaN at both ends, back to length T."""
-    nan = jnp.full((*x.shape[:-1], 1), jnp.nan, dtype=x.dtype)
-    return jnp.concat([nan, x, nan], axis=-1)  # type: ignore[no-any-return]
+    def shifted(x: Array) -> tuple[Array, Array, Array]:
+        x = x.astype(jnp.result_type(x, float))
+        nan = jnp.full((*x.shape[:-1], 1), jnp.nan, dtype=x.dtype)
+        return (
+            jnp.concat([nan, x[..., :-1]], axis=-1),
+            x,
+            jnp.concat([x[..., 1:], nan], axis=-1),
+        )
+
+    (f0, f1, f2), (t0, t1, t2) = shifted(f), shifted(jnp.broadcast_to(t, f.shape))
+    return f0, f1, f2, t0, t1, t2
 
 
 def _maxima(t: Array, f: Array, *, approximate: bool) -> tuple[Array, Array]:
@@ -91,7 +92,7 @@ def _maxima(t: Array, f: Array, *, approximate: bool) -> tuple[Array, Array]:
         flat = a == 0
         dt = jnp.where(flat, 0, -b / (2 * jnp.where(flat, 1, a)))
         val, tmax = f1 + b * dt / 2, t1 + dt
-    return _pad(jnp.where(is_max, val, jnp.nan)), _pad(jnp.where(is_max, tmax, jnp.nan))
+    return jnp.where(is_max, val, jnp.nan), jnp.where(is_max, tmax, jnp.nan)
 
 
 def _extremum(t: Any, f: Any, *, sign: int, reduce: Reduce, approximate: bool) -> Any:

@@ -141,6 +141,16 @@ def test_shoulder_is_not_an_extremum():
     assert jnp.isnan(go.apocenter(orbit))
 
 
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_too_few_samples_is_nan(n):
+    t, q = samples()
+    orbit = make_orbit(t[:n], q[:n])
+    vals, times = go.pericenter(orbit, reduce=None)
+    assert vals.shape == times.shape == (n,)
+    assert jnp.isnan(go.eccentricity(orbit))
+    assert np.isnan(u.ustrip("Myr", go.estimate_period(orbit))).all()
+
+
 def test_unbound_is_nan():
     orbit = kepler_orbit(10.0, 500.0)  # above the escape speed
     assert jnp.isnan(go.pericenter(orbit))

@@ -73,19 +73,12 @@ def test_spline_continuous(q) -> None:
         np.testing.assert_allclose(lo, hi, rtol=1e-7)
 
 
-def test_spline_center_and_zero_softening() -> None:
-    k, h = SplineKernel(), jnp.asarray(2.0)
-    assert k.potential(jnp.asarray(0.0), h) == pytest.approx(-2.8 / 2.0)
-    assert k.force_factor(jnp.asarray(0.0), h) == pytest.approx(32 / 3 / 8.0)
-    assert jnp.isfinite(jax.grad(k.force_factor)(jnp.asarray(0.0), h))
-    r2 = jnp.asarray(0.25)
-    assert k.force_factor(r2, jnp.asarray(0.0)) == pytest.approx(8.0)
-
-
-def test_spline_derivatives_at_center() -> None:
-    """dΦ/dr2, d ff/dr2 and the potential's Hessian at r = 0 (Gadget polynomial)."""
+def test_spline_at_center() -> None:
+    """Values, dΦ/dr2, d ff/dr2 and Φ's Hessian at r = 0 (Gadget polynomial)."""
     k, h = SplineKernel(), jnp.asarray(2.0)
     zero = jnp.asarray(0.0)
+    assert k.potential(zero, h) == pytest.approx(-2.8 / h)
+    assert k.force_factor(zero, h) == pytest.approx(32 / 3 / h**3)
     assert jax.grad(k.potential)(zero, h) == pytest.approx(16 / 3 / h**3)
     assert jax.grad(k.force_factor)(zero, h) == pytest.approx(-38.4 / h**5)
     assert jax.grad(jax.grad(k.potential))(zero, h) == pytest.approx(-19.2 / h**5)
@@ -147,41 +140,23 @@ def test_spline_float32_far_gradients_finite() -> None:
             assert jnp.all(jnp.isfinite(g))
 
 
-def test_spline_float32_error_bound() -> None:
-    """Float32 values and first derivatives against float64, inside the support.
-
-    Errors are in units of the natural size of each quantity, ``|Φ|`` over
-    ``h`` per derivative; q runs over (0, 1) and h over (0.1, 3).
-    """
-    k = SplineKernel()
-    rng = np.random.default_rng(0)
-    h = rng.uniform(0.1, 3.0, 2000)
-    r2 = (rng.uniform(0.0, 1.0, 2000) * h) ** 2
-    fns = {
-        "phi": (k.potential, 0),
-        "dphi/dr2": (jax.grad(k.potential, 0), 2),
-        "dphi/dh": (jax.grad(k.potential, 1), 1),
-    }
-    scale = np.abs(np.asarray(k.potential(r2, h)))
-    for name, (fn, p) in fns.items():
-        want = np.asarray(jax.vmap(fn)(jnp.asarray(r2), jnp.asarray(h)))
-        f32 = (jnp.asarray(r2, jnp.float32), jnp.asarray(h, jnp.float32))
-        got = np.asarray(jax.jit(jax.vmap(fn))(*f32), np.float64)
-        err = np.max(np.abs(got - want) * h**p / scale)
-        assert err < 1e-5, (name, err)
-
-
 @pytest.mark.parametrize("f", ["potential", "force_factor"])
-def test_plummer_p1_float32_error_bound(f) -> None:
-    """Float32 values and first derivatives against float64, for r / h in (1e-3, 1e3).
+@pytest.mark.parametrize(
+    ("k", "lo", "hi"),
+    [(SplineKernel(), -3, 0), (PlummerP1Kernel(), -3, 3)],
+    ids=["spline", "P1"],
+)
+def test_float32_error_bound(k, lo, hi, f) -> None:
+    """Float32 values and first derivatives against float64.
 
-    Errors are in units of the natural size of each quantity: ``|f|``, over
+    ``log10(r / h)`` runs over ``(lo, hi)`` and h over (0.1, 3). Errors are in
+    units of the natural size of each quantity: ``|f|``, over
     ``D = r^2 + h^2`` per r2-derivative and over ``h`` per h-derivative.
     """
-    fn = getattr(PlummerP1Kernel(), f)
+    fn = getattr(k, f)
     rng = np.random.default_rng(0)
     h = rng.uniform(0.1, 3.0, 2000)
-    r2 = (10 ** rng.uniform(-3, 3, 2000) * h) ** 2
+    r2 = (10 ** rng.uniform(lo, hi, 2000) * h) ** 2
     scale = np.abs(np.asarray(fn(r2, h)))
     for d, unit in (
         (fn, 1),

@@ -310,34 +310,6 @@ def _out_dtypes(fn: Any, da: tuple[Any, ...], db: tuple[Any, ...]) -> tuple[Any,
 # Kernel
 
 
-def _loop(
-    fn: Any,
-    a: _Arrs,
-    k0: Array,
-    k1: Array,
-    n: int,
-    bb: int,
-    step: Callable[..., Any],
-    carry: Any,
-    *,
-    split: bool,
-) -> Any:
-    """Run ``step(k, carry, exact=...)`` over tiles ``k0 <= k < k1`` of ``n``.
-
-    Exact only where needed, in three plain loops rather than a branch per
-    tile: a ``cond`` in the loop body slows the Triton kernel down more than
-    the masking costs. Off on TPU: Mosaic fails to lower the data-dependent
-    loop bounds.
-    """
-    rng = fn.exact_tiles(a, bb, n) if split else None
-    if rng is None:
-        return jax.lax.fori_loop(k0, k1, lambda k, c: step(k, c, exact=True), carry)
-    lo, hi = (jnp.clip(x.astype(jnp.int32), k0, k1) for x in rng)
-    carry = jax.lax.fori_loop(k0, lo, lambda k, c: step(k, c, exact=False), carry)
-    carry = jax.lax.fori_loop(lo, hi, lambda k, c: step(k, c, exact=True), carry)
-    return jax.lax.fori_loop(hi, k1, lambda k, c: step(k, c, exact=False), carry)
-
-
 def _sweep(
     fn: Any, a: _Arrs, nb: int, lc: _Launch, step: Callable[..., Any], carry: Any
 ) -> Any:
@@ -355,10 +327,21 @@ def _sweep(
         else (s * n_full // n_s, (s + 1) * n_full // n_s)
     )
 
-    def full(k: Array, c: Any, *, exact: bool) -> Any:
-        return step(k * bb, c, masked=False, exact=exact)
+    def full(*, exact: bool) -> Callable[[Array, Any], Any]:
+        return lambda k, c: step(k * bb, c, masked=False, exact=exact)
 
-    carry = _loop(fn, a, k0, k1, n_full, bb, full, carry, split=lc.split)
+    # Exact only where needed, in three plain loops rather than a branch per
+    # tile: a `cond` in the loop body slows the Triton kernel down more than
+    # the masking costs. Off on TPU: Mosaic fails to lower the data-dependent
+    # loop bounds.
+    rng = fn.exact_tiles(a, bb, n_full) if lc.split else None
+    if rng is None:
+        carry = jax.lax.fori_loop(k0, k1, full(exact=True), carry)
+    else:
+        lo, hi = (jnp.clip(x.astype(jnp.int32), k0, k1) for x in rng)
+        carry = jax.lax.fori_loop(k0, lo, full(exact=False), carry)
+        carry = jax.lax.fori_loop(lo, hi, full(exact=True), carry)
+        carry = jax.lax.fori_loop(hi, k1, full(exact=False), carry)
     if not rem:
         return carry
 
@@ -804,10 +787,7 @@ def _batch(
         ]
         out = jax.eval_shape(ft.partial(bind, **params), *one)
         return [jnp.zeros((0, *o.shape), o.dtype) for o in out], [0] * len(out)
-    old = max(
-        x.shape[0 if d is None or d != 0 else 1]
-        for x, d in zip(args, dims, strict=True)
-    )
+    old = max(x.shape[1 if d == 0 else 0] for x, d in zip(args, dims, strict=True))
     ops = []
     for x, d in zip(args, dims, strict=True):
         if d is None and x.shape[0] == 1:
@@ -933,7 +913,7 @@ def _ab_transpose(cts: Sequence[Any], *ops: Any, **params: Any) -> list[Any]:
         return _ab_two_pass(*full, **params)
 
     avals = [
-        _sds(ops[k].aval.shape, ops[k].aval.dtype, _vma([ops[k].aval])) for k in und
+        _sds(ops[k].aval.shape, ops[k].aval.dtype, _vma_of(ops[k].aval)) for k in und
     ]
     g = jax.linear_transpose(f, *avals)(
         [ad.instantiate_zeros(c) for c in cts]  # type: ignore[no-untyped-call]
@@ -1066,13 +1046,13 @@ class PallasDirectSum(AbstractForceBackend):
             qt, qs = qt - com, qs - com
         qt, qs = qt.astype(dtype), qs.astype(dtype)
         a = (
-            *(qt[:, k] for k in range(3)),
+            *qt.T,
             targets.h.astype(dtype),
             targets.self_index.astype(jnp.int32),
             ok.astype(jnp.int32),
         )
         b = (
-            *(qs[:, k] for k in range(3)),
+            *qs.T,
             sources.m.astype(dtype),
             sources.h.astype(dtype),
         )

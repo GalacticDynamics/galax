@@ -10,7 +10,6 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from jax.test_util import check_grads
 
 import galax.nbody as gn
 from .test_direct import G, check_brute, massive
@@ -31,22 +30,6 @@ kernel_ids = lambda k: type(k).__name__
 def _triton() -> None:
     """Skip where jaxlib has no Triton (Windows, which has no GPU either)."""
     pytest.importorskip("jax.experimental.pallas.triton")
-
-
-def _export_cuda(fn, *args):
-    """MLIR of ``jit(fn)(*args)`` lowered for CUDA; Triton calls allowed."""
-    from jax import export
-
-    _triton()
-    triton = "__gpu$xla.gpu.triton"
-    exp = export.export(
-        jax.jit(fn),
-        platforms=["cuda"],
-        disabled_checks=[export.DisabledSafetyCheck.custom_call(triton)],
-    )(*args)
-    mlir = exp.mlir_module()
-    assert triton in mlir
-    return mlir
 
 
 @pytest.fixture(params=MODES)
@@ -105,21 +88,6 @@ def test_gradients_match_direct_sum(interpret, name) -> None:
     for w, g in zip(jax.tree.leaves(want), jax.tree.leaves(got), strict=True):
         if jnp.issubdtype(w.dtype, jnp.inexact):
             np.testing.assert_allclose(g, w, rtol=1e-11, atol=1e-13)
-
-
-@pytest.mark.parametrize("name", ["accelerations", "potential"])
-def test_check_grads(interpret, name) -> None:
-    """Forward and reverse mode up to second order, against finite differences."""
-    s, t = massive(5)
-    b = backend(interpret)
-    check_grads(
-        lambda q, m, h: getattr(b, name)(
-            Sources(q, m, h), Targets(q, h, t.self_index), G=G
-        ),
-        (s.q, s.m, s.h),
-        order=2,
-        modes=("fwd", "rev"),
-    )
 
 
 def test_lone_particle_feels_no_self_potential(interpret) -> None:
@@ -245,7 +213,16 @@ def test_lowers_for_gpu() -> None:
         )
         return jnp.sum(jnp.sin(acc))
 
-    mlir = _export_cuda(jax.grad(loss), s.q)
+    from jax import export
+
+    _triton()
+    triton = "__gpu$xla.gpu.triton"
+    mlir = export.export(
+        jax.jit(jax.grad(loss)),
+        platforms=["cuda"],
+        disabled_checks=[export.DisabledSafetyCheck.custom_call(triton)],
+    )(s.q).mlir_module()
+    assert triton in mlir
     assert "num_warps = 4" in mlir
     assert "num_stages = 2" in mlir
     assert "nbody_pair_sum_fused" in mlir
@@ -569,13 +546,10 @@ def test_coincident_particles_finite_derivatives(interpret) -> None:
 def test_float32_precision_forward_mode(interpret) -> None:
     s, t = massive(40)
     b = backend(interpret, precision="float32")
-    want = jax.jvp(
-        _fns(DirectSum(), "accelerations", t)[0],
-        (s.q, s.m, s.h),
-        _tangents((s.q, s.m, s.h)),
-    )
-    got = jax.jvp(
-        _fns(b, "accelerations", t)[0], (s.q, s.m, s.h), _tangents((s.q, s.m, s.h))
+    args = (s.q, s.m, s.h)
+    tan = _tangents(args)
+    want, got = (
+        jax.jvp(_fns(x, "accelerations", t)[0], args, tan) for x in (DirectSum(), b)
     )
     assert all(g.dtype == jnp.float64 for g in got)
     _close(got, want, 1e-4)

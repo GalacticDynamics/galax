@@ -962,7 +962,8 @@ class PallasDirectSum(AbstractForceBackend):
     """`DirectSum` as a fused Pallas kernel, for GPU and TPU.
 
     Supports every autodiff mode (``grad``, ``jvp``, ``linearize``, ``vmap``,
-    and higher orders); each derivative is another Pallas pair sum. When
+    and higher orders); each derivative is another Pallas pair sum.
+    `jax.linear_transpose` in the masses isn't supported. When
     `jax.default_backend` is neither GPU nor TPU (e.g. CPU), or there are no
     sources or no targets, it runs `DirectSum` with
     ``chunk_size=fallback_chunk_size``, ignoring ``precision`` and

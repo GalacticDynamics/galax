@@ -566,11 +566,11 @@ def test_rho0_passes_runtime_type_checking(name):
 # The far field.
 #
 # At r = a r_s the integrand changes on s ~ 1 / a, which a fixed order cannot
-# resolve. The Gaussians stop the integral where their density is negligible,
-# at 10 r_s on the ellipsoid, so the far field is resolved like the near field.
-# The triaxial NFW has no such cut-off; ``adaptive_nodes=True`` moves its nodes
-# with the radius instead. The tolerances are rounded up from the largest error
-# over the points below; the old code fails them by many orders of magnitude.
+# resolve. With ``adaptive_nodes=True`` the Gaussians stop the integral where
+# their density is negligible, at 10 r_s on the ellipsoid, and the triaxial NFW
+# moves its nodes with the radius. The tolerances are rounded up from the
+# largest error over the points below; the default fixed rule fails them by
+# many orders of magnitude.
 
 FAR_RADII = (100.0, 1e3, 1e4)
 # (group, dtype) -> tolerance for the potential, the gradient and the Hessian.
@@ -599,84 +599,70 @@ def far_reference(name, group, r):
 @pytest.mark.parametrize("r", FAR_RADII)
 @pytest.mark.parametrize("name", CASES)
 def test_far_field(name, r, group, dtype):
-    """Far out the potential and its derivatives match the analytic values."""
+    """With ``adaptive_nodes`` the far field matches the analytic values."""
     module = getattr(gp, name)
     q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
     np_dtype = np.float64 if dtype == "f64" else np.float32
     p = as_dtype(with_q(name, q1, q2).params(0.0), np_dtype)
-    kw = {"adaptive_nodes": True} if name == "triaxialnfw" else {}
     tol = FAR_TOL[group, dtype]
     if (name, group, dtype) == ("triaxialnfw", "flat", "f64"):
         tol = FAR_TOL_FLAT_NFW_F64
     xyz64, phi, grad, hess = far_reference(name, group, r)
     with jax.enable_x64(dtype == "f64"):
         xyz = np.asarray(xyz64, np_dtype)
-        out = module.potential(p, xyz, **kw)
+        out = module.potential(p, xyz, adaptive_nodes=True)
         assert out.dtype == np_dtype
         assert abs(float(out) - phi) / abs(phi) <= tol[0], "potential"
-        assert worst(module.gradient(p, xyz, **kw), grad) <= tol[1], "gradient"
-        assert worst(module.hessian(p, xyz, **kw), hess) <= tol[2], "hessian"
-
-
-@pytest.mark.parametrize("r", [1e-3, 1.0, 9.9])
-@pytest.mark.parametrize("q", [(1.0, 1.0), (0.9, 0.6), (0.2, 0.1)])
-def test_gaussian_cut_off_changes_nothing_inside_10_rs(q, r):
-    """Inside 10 r_s the cut-off leaves the quadrature of the old code, bit for bit."""
-    from galax.potential._src.utils import chandrasekhar_integral
-
-    xyz = jnp.asarray(DIRECTION) * r
-    one = jnp.asarray(1.0)
-
-    def f(w):
-        return 2.0 * jnp.exp(-w / 2)
-
-    q1, q2 = jnp.asarray(q[0]), jnp.asarray(q[1])
-    cut = chandrasekhar_integral(f, xyz, q1, q2, 50, scale=one, support=10.0)
-    old = chandrasekhar_integral(f, xyz, q1, q2, 50)
-    assert np.array_equal(cut, old)
+        got = module.gradient(p, xyz, adaptive_nodes=True)
+        assert worst(got, grad) <= tol[1], "gradient"
+        got = module.hessian(p, xyz, adaptive_nodes=True)
+        assert worst(got, hess) <= tol[2], "hessian"
 
 
 @pytest.mark.parametrize("r", [1e-3, 1.0, 10.0])
 @pytest.mark.parametrize("group", ["sph", "flat"])
-def test_adaptive_nodes_change_nothing_inside_10_rs(group, r):
-    """Inside 10 r_s the NFW keeps the old quadrature with ``adaptive_nodes``."""
-    q1, q2 = (1.0, 1.0) if group == "sph" else FLAT["triaxialnfw"]
-    p = with_q("triaxialnfw", q1, q2).params(0.0)
+@pytest.mark.parametrize("name", CASES)
+def test_adaptive_nodes_change_nothing_inside_10_rs(name, group, r):
+    """Up to 10 r_s ``adaptive_nodes`` keeps the fixed rule."""
+    module = getattr(gp, name)
+    q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
+    p = with_q(name, q1, q2).params(0.0)
     xyz = jnp.asarray(DIRECTION) * r * float(p["r_s"])
-    for fn in (gp.triaxialnfw.potential, gp.triaxialnfw.gradient):
+    for fn in (module.potential, module.gradient):
         assert np.array_equal(fn(p, xyz, adaptive_nodes=True), fn(p, xyz)), fn
     np.testing.assert_allclose(
-        gp.triaxialnfw.hessian(p, xyz, adaptive_nodes=True),
-        gp.triaxialnfw.hessian(p, xyz),
+        module.hessian(p, xyz, adaptive_nodes=True),
+        module.hessian(p, xyz),
         rtol=1e-15,
         atol=0,
     )
 
 
-def test_adaptive_nodes_is_an_opt_in_static_option():
+@pytest.mark.parametrize("name", CASES)
+def test_adaptive_nodes_is_an_opt_in_static_option(name):
     """Off by default, static, passed on by the class, and vmap-able."""
-    pot = CASES["triaxialnfw"]
+    module, pot = getattr(gp, name), CASES[name]
     assert pot.adaptive_nodes is False
-    params = inspect.signature(gp.triaxialnfw.potential).parameters
+    params = inspect.signature(module.potential).parameters
     assert params["adaptive_nodes"].default is False
 
     p = pot.params(0.0)
-    xyz = jnp.asarray(DIRECTION) * 1e3 * 5.0  # 1e3 r_s
+    xyz = jnp.asarray(DIRECTION) * 1e3 * float(p["r_s"])  # 1e3 r_s
     on = dataclasses.replace(pot, adaptive_nodes=True)
-    want = gp.triaxialnfw.potential(p, xyz, adaptive_nodes=True)
-    assert want != gp.triaxialnfw.potential(p, xyz)
+    want = module.potential(p, xyz, adaptive_nodes=True)
+    assert want != module.potential(p, xyz)
     np.testing.assert_allclose(
         on.potential(u.Q(xyz, "kpc"), 0.0).value, want, rtol=1e-15
     )
     np.testing.assert_allclose(
         on.gradient(xyz, 0.0),
-        gp.triaxialnfw.gradient(p, xyz, adaptive_nodes=True),
+        module.gradient(p, xyz, adaptive_nodes=True),
         rtol=1e-12,
     )
 
     batch = jnp.stack([xyz, 2 * xyz, xyz / 300])
-    got = jax.vmap(lambda x: gp.triaxialnfw.gradient(p, x, adaptive_nodes=True))(batch)
+    got = jax.vmap(lambda x: module.gradient(p, x, adaptive_nodes=True))(batch)
     for x, g in zip(batch, got, strict=True):
         np.testing.assert_allclose(
-            g, gp.triaxialnfw.gradient(p, x, adaptive_nodes=True), rtol=1e-14
+            g, module.gradient(p, x, adaptive_nodes=True), rtol=1e-14
         )

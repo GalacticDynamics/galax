@@ -117,8 +117,8 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     Hessian are then within 3e-14 in float64 for the spherical case, within
     1e-10 (potential and gradient) and 1e-8 (Hessian) for axis ratios of 0.2
     and 0.1, and within 1e-6 in float32. These are test tolerances. It costs
-    time at every radius: on a CPU in float64 the potential is up to 11 times
-    slower, the gradient up to 4 times and the Hessian up to 3 times. The
+    time at every radius: on a CPU in float64 the potential is up to 15 times
+    slower, the gradient up to 5 times and the Hessian up to 3 times. The
     functions are in `galax.potential.triaxialnfw`. The gradient and Hessian of
     this class come from automatic differentiation of the potential.
 

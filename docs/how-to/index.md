@@ -21,6 +21,8 @@ function or class, look in the [reference](../reference/index.md).
   constants, functions, tables, and your own parameter classes.
 - [How to call a potential's functions in `jax.jit` and `jax.vmap`](call-potential-functions.md):
   the plain functions of a potential, on bare arrays.
+- [How to define your own density](define-a-density.md): subclass
+  `AbstractDensity` and check the result against a potential.
 
 ## Orbits
 

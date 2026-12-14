@@ -42,9 +42,13 @@ expected_all = [
     "triaxialnfw",
     "vogelsberger08triaxialnfw",
     "zhao",
+    # density
+    "DensityOf",
     # symmetry
     "Symmetry",
     # base
+    "AbstractMassModel",
+    "AbstractDensity",
     "AbstractPotential",
     # core
     "AbstractSinglePotential",

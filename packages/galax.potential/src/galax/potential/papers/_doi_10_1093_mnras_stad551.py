@@ -132,5 +132,5 @@ def doi_10_1093_mnras_stad551(
     n = n / jnp.linalg.norm(n)
     n = jnp.where(n[2] < 0, -n, n)  # same halo; keeps away from the pole at -z
     k = jnp.array([[0.0, 0.0, n[0]], [0.0, 0.0, n[1]], [-n[0], -n[1], 0.0]])
-    rot = jnp.eye(3) + k + k @ k / (1.0 + n[2])  # active, takes z to n
+    rot = jnp.eye(3, dtype=n.dtype) + k + k @ k / (1.0 + n[2])  # active, takes z to n
     return TransformedPotential(base_potential=halo, xop=cxo.GalileanRotation(rot))

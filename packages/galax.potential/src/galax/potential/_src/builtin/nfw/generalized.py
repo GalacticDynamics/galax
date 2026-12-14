@@ -27,7 +27,6 @@ import jax
 import jax.numpy as jnp
 
 import unxt as u
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -52,6 +51,7 @@ from galax.potential._src.utils import (
     r_spherical,
     radial_derivatives,
     shell_dphi_dr,
+    ustrip_float,
 )
 
 DimL = u.dimension("length")
@@ -206,7 +206,7 @@ class gNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     def _gradient(  # TODO: inputs w/ units
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0 | gt.Sz0, /
     ) -> gt.FloatSz3:
-        xyz = u.ustrip(AllowValue, self.units[DimL], xyz)
+        xyz = ustrip_float(self.units[DimL], xyz)
         params = self.params(t)
         return gradient(params, xyz)  # type: ignore[no-any-return]
 

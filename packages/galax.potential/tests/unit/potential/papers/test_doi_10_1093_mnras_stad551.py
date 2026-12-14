@@ -87,6 +87,24 @@ def test_koposov_axis() -> None:
     assert jnp.allclose(got, exp, rtol=1e-12, atol=0)
 
 
+def test_koposov_float32_stays_float32() -> None:
+    """A float32 axis gives a float32 rotation, so a float32 halo stays float32."""
+    f32 = jnp.float32
+    halo = koposov2023(
+        u.Q(jnp.asarray(11.22e11, dtype=f32), "Msun"),
+        u.Q(jnp.asarray(16.1, dtype=f32), "kpc"),
+        axis=AXIS.astype(f32),
+        l_max=8,
+        units="galactic",
+        **KOPOSOV,
+    )
+    assert halo.xop.rotation.dtype == f32
+    x = X.astype(f32)
+    pot = halo.potential(x, 0)
+    assert pot.dtype == f32
+    assert jnp.allclose(pot, _koposov().potential(X, 0), rtol=1e-4, atol=0)
+
+
 @pytest.mark.parametrize("axis", [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
 def test_koposov_along_z_is_unrotated(axis: list[float]) -> None:
     """Along +-z, where the axis's azimuth is undefined, nothing is rotated."""

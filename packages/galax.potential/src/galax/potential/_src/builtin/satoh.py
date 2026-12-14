@@ -21,8 +21,6 @@ from typing import final
 import jax
 
 import quaxed.numpy as jnp
-import unxt as u
-from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base_single import (
@@ -37,6 +35,7 @@ from galax.potential._src.kernels import (
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.utils import ustrip_float
 
 
 @final
@@ -124,7 +123,7 @@ class SatohPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         # Parse inputs
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
 
         params = self.params(t)
         return potential(params, xyz)  # type: ignore[no-any-return]
@@ -132,7 +131,7 @@ class SatohPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         # Parse inputs
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
 
         params = self.params(t)
         return density(params, xyz)  # type: ignore[no-any-return]

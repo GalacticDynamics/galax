@@ -18,12 +18,12 @@ import jax
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from galax.potential._src.base_single import AbstractSinglePotential
 from galax.potential._src.harmonic.ylm import iter_Ylm
 from galax.potential._src.params.base import AbstractParameter
+from galax.potential._src.utils import ustrip_float
 
 RadialFactors = Callable[
     [int], tuple[Float[Array, "l+1 *batch"], Float[Array, "l+1 *batch"]]
@@ -158,7 +158,7 @@ class AbstractSphericalHarmonicExpansionPotential(AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         if jnp.ndim(t) > 0:  # a time per position: coefficients differ per time
             return jnp.vectorize(self._potential, signature="(3),()->()")(xyz, t)  # type: ignore[no-any-return]
         p = self.params(t)

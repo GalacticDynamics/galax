@@ -43,6 +43,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.utils import ustrip_float
 
 
 class MultipoleProfileMixin(AbstractSinglePotential):
@@ -72,7 +73,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         return expansion_potential(  # type: ignore[no-any-return]
             self.params(t),
             xyz,
@@ -95,7 +96,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
         ``_potential`` directly (`jax.hessian` in `AbstractPotential`), not
         this method, so second derivatives do not route through here.
         """
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         return expansion_gradient(  # type: ignore[no-any-return]
             self.params(t),
             xyz,
@@ -105,7 +106,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        xyz = ustrip_float(self.units["length"], xyz)
         return expansion_density(  # type: ignore[no-any-return]
             self.params(t),
             xyz,
@@ -409,6 +410,11 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
     radius poisons a whole vmapped batch -- but it is a plateau, not physics.
     Choose ``r_min``/``r_max`` to bracket the region where the density will
     be evaluated.
+
+    The expansion is built in the precision of the radial bracket and ``t``,
+    at least float32: a float32 ``r_min``/``r_max`` gives float32 coefficients,
+    even for a float64 density, unless ``t`` or a custom ``G`` is strongly
+    typed float64.
 
     The origin is covered by the same continuation: the inner tail is
     evaluated on a clamped :math:`\log r`, so :math:`\Phi(0)` is finite (a
@@ -724,10 +730,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
                 msg = f"{name} must be >= 1 (got {n}); it is a quadrature node count"
                 raise ValueError(msg)
 
-        r_lo, r_hi = (
-            jnp.asarray(u.ustrip(usys["length"], u.Q.from_(r, usys["length"])))
-            for r in (r_min, r_max)
-        )
+        r_lo, r_hi = (ustrip_float(usys["length"], r) for r in (r_min, r_max))
         r_lo = _check_bracket(r_lo, r_hi)
         _warn_if_padding_is_capped(r_lo, r_hi)
 

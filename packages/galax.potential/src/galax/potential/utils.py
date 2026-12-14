@@ -7,6 +7,18 @@ plugin registers against. Not exported from `galax.potential` itself -- import
 the module explicitly.
 """
 
-__all__ = ["asfloat", "cond_reverse", "coord_dispatcher", "speed_of_light"]
+__all__ = [
+    "asfloat",
+    "cond_reverse",
+    "coord_dispatcher",
+    "speed_of_light",
+    "ustrip_float",
+]
 
-from ._src.utils import asfloat, cond_reverse, coord_dispatcher, speed_of_light
+from ._src.utils import (
+    asfloat,
+    cond_reverse,
+    coord_dispatcher,
+    speed_of_light,
+    ustrip_float,
+)

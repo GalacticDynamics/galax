@@ -45,7 +45,6 @@ import jax
 import quaxed.numpy as jnp
 import unxt as u
 from spexial import incomplete_beta
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -61,6 +60,7 @@ from galax.potential._src.utils import (
     radial_derivatives,
     safe_vector_norm,
     shell_d2phi_dr2,
+    ustrip_float,
     with_r_derivative,
 )
 
@@ -212,7 +212,7 @@ class ZhaoPotential(AbstractSinglePotential):
     @ft.partial(jax.jit)
     def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
         """Analytic, from the enclosed mass; see `gradient`."""
-        xyz = u.ustrip(AllowValue, self.units[DimL], xyz)
+        xyz = ustrip_float(self.units[DimL], xyz)
         return gradient(self.params(t), xyz)
 
     @ft.partial(jax.jit)
@@ -229,7 +229,7 @@ class ZhaoPotential(AbstractSinglePotential):
         already batch-native, and wrapping it in the per-point vectorize costs
         ~15%.
         """
-        xyz = u.ustrip(AllowValue, self.units[DimL], xyz)
+        xyz = ustrip_float(self.units[DimL], xyz)
         return hessian(self.params(t), xyz)  # type: ignore[no-any-return]
 
     # ===========================================

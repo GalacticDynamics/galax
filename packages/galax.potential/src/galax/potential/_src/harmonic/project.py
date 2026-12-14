@@ -159,13 +159,19 @@ def default_angular_resolution(l_max: int, /) -> tuple[int, int]:
     return 2 * l_max + 2, 4 * l_max + 2
 
 
+def _grid_dtype(r_knots: Array, t: Array) -> Any:
+    """Return the float precision of the radii and `t`, at least float32."""
+    return jnp.promote_types(jnp.result_type(r_knots, t, float), jnp.float32)
+
+
 def angular_grid(
-    n_theta: int, n_phi: int, /
+    n_theta: int, n_phi: int, /, dtype: Any = float
 ) -> tuple[Float[Array, "n_theta n_phi 3"], Float[Array, "n_theta n_phi"]]:
     r"""Gauss-Legendre :math:`\times` uniform-:math:`\phi` grid on the sphere.
 
     Returns Cartesian unit directions and quadrature weights such that
-    :math:`\int f \, d\Omega \approx \sum_{ij} w_{ij} f(\hat{u}_{ij})`.
+    :math:`\int f \, d\Omega \approx \sum_{ij} w_{ij} f(\hat{u}_{ij})`, in
+    ``dtype``.
 
     The GL rule is applied in :math:`\cos\theta` over :math:`[-1, 1]`, so its
     weights already carry the :math:`d(\cos\theta)` measure and no
@@ -189,7 +195,7 @@ def angular_grid(
     )
     w_scaled = w[:, None] * (2.0 * jnp.pi / n_phi)
     weights = jnp.broadcast_to(w_scaled, (n_theta, n_phi))
-    return uvec, weights
+    return uvec.astype(dtype), weights.astype(dtype)
 
 
 def _hoist_consts(
@@ -420,7 +426,7 @@ def harmonic_coeffs(
     radius, ~2% for an exponent over tens of decades in radius, and ~1e-2 if
     ``rho_fn`` computes in lower precision than its parameters.
     """
-    uvec, weights = angular_grid(n_theta, n_phi)
+    uvec, weights = angular_grid(n_theta, n_phi, _grid_dtype(r_knots, t))
     Y = real_ylm(l_max, keys, uvec)  # (n_modes, n_theta, n_phi)
 
     # Traced floats (an amplitude, a scale radius) get derivative columns;
@@ -530,7 +536,7 @@ def log_harmonic_coeffs(
     A row it cannot represent is evaluated at the middle radius instead, so
     its derivative is never formed.
     """
-    uvec, weights = angular_grid(n_theta, n_phi)
+    uvec, weights = angular_grid(n_theta, n_phi, _grid_dtype(r_knots, t))
     Yw = real_ylm(l_max, keys, uvec) * weights  # (n_modes, n_theta, n_phi)
 
     def on_grid(radii: Array) -> Array:

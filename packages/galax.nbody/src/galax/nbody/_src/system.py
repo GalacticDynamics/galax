@@ -11,10 +11,9 @@ import numpy as np
 from plum import dispatch
 
 import unxt as u
-from unxt.quantity import AllowValue
 
 from .checks import input_oks
-from galax.potential.utils import asfloat
+from galax.potential.utils import ustrip_float
 
 AnyReal = Real[Array, "..."] | Real[u.AbstractQuantity, "..."] | float
 _KINDS: Final = ("massive", "tracer")
@@ -113,12 +112,12 @@ class System(eqx.Module):
             raise ValueError(msg)
         sizes = []
         for c in components:
-            q, p = _strip(c.q, usys["length"]), _strip(c.p, usys["speed"])
+            q, p = ustrip_float(usys["length"], c.q), ustrip_float(usys["speed"], c.p)
             if q.ndim != 2 or q.shape[1] != 3 or p.shape != q.shape:
                 msg = f"{c.name!r}: q, p shapes {q.shape}, {p.shape}; need (N, 3) both"
                 raise ValueError(msg)
             n = q.shape[0]
-            m, h = _strip(c.m, usys["mass"]), _strip(c.h, usys["length"])
+            m, h = ustrip_float(usys["mass"], c.m), ustrip_float(usys["length"], c.h)
             if m.shape not in ((), (n,)) or h.shape not in ((), (n,)):
                 msg = f"{c.name!r}: m, h shapes {m.shape}, {h.shape}; need () or ({n},)"
                 raise ValueError(msg)
@@ -143,7 +142,9 @@ class System(eqx.Module):
         def flat(attr: str, unit: str, shape: tuple[int, ...]) -> Array:
             return jnp.concat(
                 [
-                    jnp.broadcast_to(_strip(getattr(c, attr), usys[unit]), (n, *shape))
+                    jnp.broadcast_to(
+                        ustrip_float(usys[unit], getattr(c, attr)), (n, *shape)
+                    )
                     for c, n in zip(order, ns, strict=True)
                 ]
             )
@@ -191,11 +192,6 @@ class System(eqx.Module):
             k: x[(*lead, slice(a, b))]
             for k, (a, b) in zip(self.names, self.slices, strict=True)
         }
-
-
-def _strip(x: Any, unit: Any) -> Array:
-    """Strip ``unit``, and follow the precision of the input (see `asfloat`)."""
-    return asfloat(u.ustrip(AllowValue, unit, x))  # type: ignore[no-any-return]
 
 
 @System.from_.dispatch

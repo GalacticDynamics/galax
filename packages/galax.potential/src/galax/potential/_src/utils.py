@@ -444,9 +444,9 @@ def _fraction(a: gt.BBtSz0, b: gt.BBtSz0, x: gt.BBtSz0, /) -> gt.BBtSz0:
     $B(a, b, x) = x^a (1-x)^b / a \cdot h$; this returns $h$, by the modified
     Lentz method in a fixed number of steps, as spexial's
     ``_continued_fraction``. It converges fast for $x \leq (a+1)/(a+b+2)$, and
-    (for $b < 1 + 2/a$) up to $a/(a+2)$. Here, not spexial's: there it only
-    sees $z$, and the routes below need it per point with $a$ and $b$ swapped
-    on some points and $1 - z$ taken from $w$.
+    (for $b < 1 + 2/a$) up to $a/(a+2)$. A copy of spexial's, not an import: it
+    unrolls the scan 16-fold, which is faster per point (spexial leaves it
+    rolled, for compile time).
     """
     tiny = float(jnp.finfo(jnp.result_type(x, float)).tiny)
 

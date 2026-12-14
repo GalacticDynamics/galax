@@ -113,16 +113,16 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     For the far field, set ``adaptive_nodes=True``. Beyond :math:`10 r_s` it
     moves the nodes with the radius. Up to :math:`10 r_s` it keeps the nodes of
-    the fixed rule: in float64 the potential and gradient are the same and the
-    Hessian agrees to 1e-15, and in float32 all three agree to 1e-6 of their
-    largest entry. From :math:`100` to :math:`10^4 r_s` the potential, gradient
-    and Hessian are then within 3e-14 in float64 for the spherical case, within
-    1e-10 (potential and gradient) and 1e-8 (Hessian) for :math:`q_1 = 0.2`,
-    :math:`q_2 = 0.1`, and within 1e-6 in float32. These are test tolerances. It
-    costs time at every radius: on a CPU in float64 the potential is up to 15
-    times slower, the gradient up to 8 times and the Hessian up to 3 times. The
-    functions are in `galax.potential.triaxialnfw`. The gradient and Hessian of
-    this class come from automatic differentiation of the potential.
+    the fixed rule, and the results agree with it to 1e-15 in float64 and 1e-6
+    in float32, relative to their largest entry. From :math:`100` to :math:`10^4
+    r_s` the potential, gradient and Hessian are then within 3e-14 in float64
+    for the spherical case, within 1e-10 (potential and gradient) and 1e-8
+    (Hessian) for :math:`q_1 = 0.2`, :math:`q_2 = 0.1`, and within 1e-6 in
+    float32. These are test tolerances. It costs time at every radius: on a CPU
+    in float64 the potential is up to 15 times slower, the gradient up to 8
+    times and the Hessian up to 3 times. The functions are in
+    `galax.potential.triaxialnfw`. The gradient and Hessian of this class come
+    from automatic differentiation of the potential.
 
     References
     ----------

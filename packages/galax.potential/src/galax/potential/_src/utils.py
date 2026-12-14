@@ -550,8 +550,8 @@ def chandrasekhar_integral(
     precision. The integral then stops at
     :math:`s_{\max} = \min(1, \mathrm{support} \cdot \max(1, q_1, q_2) / a)`,
     as :math:`\xi(s) \ge s\, r / \max(1, q_1, q_2)`, and the nodes are scaled
-    onto :math:`[0, s_{\max}]`. Where :math:`s_{\max} = 1` the result is that
-    of the plain rule, bit for bit.
+    onto :math:`[0, s_{\max}]`. Where :math:`s_{\max} = 1` the nodes are those
+    of the plain rule.
 
     Without ``support`` the plain rule is kept up to ``_FAR = 10`` times
     ``scale``, and beyond it the nodes :math:`u \in [0, 1]` are moved by
@@ -569,8 +569,10 @@ def chandrasekhar_integral(
     directly, so that :math:`f_i = q_i^2 + (1 - q_i^2)(1 - s^2)` does not
     cancel near :math:`s = 1`.
 
-    Either way the nodes do not depend on the position under differentiation:
-    moving them leaves the integral unchanged.
+    Either way the nodes do not depend on the position under differentiation.
+    The map covers all of :math:`[0, 1]`, so moving its nodes leaves the
+    integral unchanged, and the cut drops only the part beyond ``support``,
+    which ``f`` makes negligible.
     """
     # The node axis comes first: (N, 1, ..., 1) against the batch of `xyz`.
     batchdims = xyz.ndim - 1

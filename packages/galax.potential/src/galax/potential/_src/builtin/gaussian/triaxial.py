@@ -109,13 +109,14 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     For the far field, set ``adaptive_nodes=True``. The integral then stops
     where the density is below :math:`e^{-50}` of its central value, at
     :math:`\xi = 10 r_s`, and the nodes are spread over what is left. Up to
-    :math:`10 r_s` (times the largest axis ratio, if above 1) nothing is cut and
-    the results do not change. From :math:`100` to :math:`10^4 r_s` the
-    potential, gradient and Hessian are then within 3e-14 in float64 and 1e-6 in
-    float32, for the spherical case and for :math:`q_1 = 0.2`,
-    :math:`q_2 = 0.1`. These are test tolerances. It costs time at every
-    radius: on a CPU in float64 the potential is up to 4 times slower, and the
-    gradient and Hessian up to 3 times.
+    :math:`10 r_s` (times the largest axis ratio, if above 1) nothing is cut,
+    and the results agree with the fixed rule to 1e-15 in float64 and 1e-6 in
+    float32, relative to their largest entry. From :math:`100` to :math:`10^4
+    r_s` the potential, gradient and Hessian are then within 3e-14 in float64
+    and 1e-6 in float32, for the spherical case and for :math:`q_1 = 0.2`,
+    :math:`q_2 = 0.1`. These are test tolerances. It costs time at every radius:
+    on a CPU in float64 the potential is up to 4 times slower, and the gradient
+    and Hessian up to 3 times.
 
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.
@@ -165,7 +166,7 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     """
 
     adaptive_nodes: bool = eqx.field(default=False, static=True)
-    """Stop the integral where the density vanishes, beyond 10 ``r_s``.
+    """Stop the integral where the density is negligible, beyond 10 ``r_s``.
 
     This keeps the far field accurate at a cost; see the class notes.
     """

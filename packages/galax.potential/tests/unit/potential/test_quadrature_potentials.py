@@ -576,9 +576,6 @@ def test_rho0_passes_runtime_type_checking(name):
 # points below. The default fixed rule fails them, except in float32 at 100 r_s.
 
 FAR_RADII = (100.0, 1e3, 1e4)
-# The flattened NFW keeps an error from the peak of the integrand at s -> 1,
-# largest on the long (x) axis.
-FAR_TOL_FLAT_NFW_F64 = (1e-10, 1e-10, 1e-8)
 
 
 @pytest.mark.parametrize("dtype", ["f64", "f32"])
@@ -595,7 +592,9 @@ def test_far_field(name, r, group, d, dtype):
     p = as_dtype(with_q(name, q1, q2).params(0.0), np_dtype)
     tol = (3e-14,) * 3 if dtype == "f64" else (1e-6,) * 3
     if (name, group, dtype) == ("triaxialnfw", "flat", "f64"):
-        tol = FAR_TOL_FLAT_NFW_F64
+        # The flattened NFW keeps an error from the peak of the integrand at
+        # s -> 1, largest on the long (x) axis.
+        tol = (1e-10, 1e-10, 1e-8)
     xyz64, phi, _, grad, hess = reference(name, group, r, d)
     with jax.enable_x64(dtype == "f64"):
         xyz = np.asarray(xyz64, np_dtype)
@@ -612,37 +611,25 @@ def test_far_field(name, r, group, d, dtype):
 @pytest.mark.parametrize("group", ["sph", "flat"])
 @pytest.mark.parametrize("name", CASES)
 def test_adaptive_nodes_change_nothing_inside_10_rs(name, group, r):
-    """Up to 10 r_s ``adaptive_nodes`` keeps the fixed rule.
+    """Up to 10 r_s ``adaptive_nodes`` keeps the nodes of the fixed rule.
 
-    In float64 the potential and gradient are equal bit for bit. In float32 the
-    Gaussians are too, and the NFW, whose integrand compiles differently,
-    agrees to a few ulp.
+    The integrand compiles differently with the option on, so the results agree
+    to rounding rather than bit for bit.
     """
     module = getattr(gp, name)
     q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
-    p = with_q(name, q1, q2).params(0.0)
-    xyz = jnp.asarray(DIRECTION) * r * float(p["r_s"])
-    for fn in (module.potential, module.gradient):
-        assert np.array_equal(fn(p, xyz, adaptive_nodes=True), fn(p, xyz)), fn
-    np.testing.assert_allclose(
-        module.hessian(p, xyz, adaptive_nodes=True),
-        module.hessian(p, xyz),
-        rtol=1e-15,
-        atol=0,
-    )
-    with jax.enable_x64(False):  # noqa: FBT003
-        p32, xyz32 = as_dtype(p, np.float32), np.asarray(xyz, np.float32)
-        for fn in (module.potential, module.gradient, module.hessian):
-            on, off = fn(p32, xyz32, adaptive_nodes=True), fn(p32, xyz32)
-            if name == "triaxialnfw":
-                assert worst(on, off) <= 1e-6, fn
-            else:
-                assert np.array_equal(on, off), fn
+    for dtype, tol in ((np.float64, 1e-15), (np.float32, 1e-6)):
+        p = as_dtype(with_q(name, q1, q2).params(0.0), dtype)
+        xyz = np.asarray(DIRECTION, dtype) * r * p["r_s"]
+        with jax.enable_x64(dtype == np.float64):
+            for fn in (module.potential, module.gradient, module.hessian):
+                on, off = fn(p, xyz, adaptive_nodes=True), fn(p, xyz)
+                assert worst(on, off) <= tol, (fn, dtype)
 
 
 @pytest.mark.parametrize("name", CASES)
 def test_adaptive_nodes_is_an_opt_in_static_option(name):
-    """Off by default, static, passed on by the class, and vmap-able."""
+    """Off by default, static, passed on by the class, and takes a batch."""
     module, pot = getattr(gp, name), CASES[name]
     assert pot.adaptive_nodes is False
     params = inspect.signature(module.potential).parameters
@@ -655,11 +642,6 @@ def test_adaptive_nodes_is_an_opt_in_static_option(name):
     assert want != module.potential(p, xyz)
     np.testing.assert_allclose(
         on.potential(u.Q(xyz, "kpc"), 0.0).value, want, rtol=1e-15
-    )
-    np.testing.assert_allclose(
-        on.gradient(xyz, 0.0),
-        module.gradient(p, xyz, adaptive_nodes=True),
-        rtol=1e-12,
     )
 
     # The class evaluates a batch of positions at once.

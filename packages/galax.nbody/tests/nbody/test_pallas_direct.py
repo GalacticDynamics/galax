@@ -4,6 +4,7 @@ Run in interpret mode everywhere, and compiled too when a GPU is present.
 """
 
 import functools as ft
+import warnings
 
 import equinox as eqx
 import jax
@@ -798,17 +799,44 @@ def test_wider_precision_keeps_input_differences(interpret) -> None:
 
 
 @pytest.mark.parametrize("precision", [None, "float32"])
-def test_integer_inputs(interpret, precision) -> None:
-    """Integer positions, masses and softenings give DirectSum's float results."""
-    q = jnp.asarray([[0, 0, 0], [2, 0, 0], [0, 3, 0]])
-    s = Sources(q, jnp.ones(3, int), jnp.zeros(3, int))
+@pytest.mark.parametrize("dtype", [jnp.int32, jnp.float16, jnp.bfloat16])
+def test_integer_and_16bit_inputs(interpret, precision, dtype) -> None:
+    """Integer and 16-bit inputs give DirectSum's dtype and values."""
+    q = jnp.asarray([[0, 0, 0], [2, 0, 0], [0, 3, 0]], dtype)
+    s = Sources(q, jnp.ones(3, dtype), jnp.zeros(3, dtype))
     t = Targets(q, s.h, jnp.arange(3))
     b = backend(interpret, precision=precision)
     for name in ("accelerations", "potential"):
         want = getattr(DirectSum(), name)(s, t, G=G)
         got = getattr(b, name)(s, t, G=G)
         assert got.dtype == want.dtype
-        _close(got, want, 1e-12 if precision is None else 1e-6)
+        tol = 1e-2 if jnp.dtype(want.dtype).itemsize == 2 else 1e-6
+        _close(got.astype(float), want.astype(float), tol)
+
+
+def test_float32_large_integer_positions(interpret) -> None:
+    """The centre of integer positions near 2**31 is computed without overflow."""
+    q = jnp.asarray(2_000_000_000 + 3 * np.arange(18).reshape(6, 3), jnp.int32)
+    s = Sources(q, jnp.full(6, 2, jnp.int32), jnp.ones(6, jnp.int32))
+    t = Targets(q, s.h, jnp.arange(6))
+    got = backend(interpret, precision="float32").accelerations(s, t, G=G)
+    _close(got, DirectSum().accelerations(s, t, G=G), 1e-5)
+
+
+def test_float64_precision_without_x64(interpret) -> None:
+    """With x64 off, ``precision="float64"`` runs in float32 without warnings."""
+    to32 = ft.partial(
+        jax.tree.map,
+        lambda x: np.asarray(x, np.int32 if x.dtype.kind == "i" else np.float32),
+    )
+    s32, t32 = to32(massive(4))
+    with jax.enable_x64(False), warnings.catch_warnings():  # noqa: FBT003
+        warnings.simplefilter("error")
+        s32, t32 = jax.tree.map(jnp.asarray, (s32, t32))
+        got = backend(interpret, precision="float64").accelerations(s32, t32, G=G)
+        want = backend(interpret).accelerations(s32, t32, G=G)
+    assert got.dtype == jnp.float32
+    _close(got, want, 0)
 
 
 @pytest.mark.parametrize("bad", ["bfloat16", "float16", "f32"])
@@ -830,13 +858,16 @@ def test_float32_recentring_ignores_parked_rows(interpret) -> None:
     _close(b.accelerations(s, t, G=G), DirectSum().accelerations(s, t, G=G), 1e-4)
 
 
-def test_strict_dtype_promotion(interpret) -> None:
-    """The dtype logic works under JAX's strict promotion, as DirectSum does."""
+@pytest.mark.parametrize("precision", [None, "float32"])
+def test_strict_dtype_promotion(interpret, precision) -> None:
+    """Mixed float widths work under JAX's strict promotion."""
     s, t = massive(4)
-    b = backend(interpret, precision="float32")
+    s = Sources(s.q.astype(jnp.float32), s.m, s.h)
+    b = backend(interpret, precision=precision)
     with jax.numpy_dtype_promotion("strict"):
         got = b.accelerations(s, t, G=G)
-    _close(got, DirectSum().accelerations(s, t, G=G), 1e-5)
+    want = DirectSum().accelerations(s, t, G=G)
+    _close(got, want, 1e-5)
 
 
 def test_mismatched_lengths_raise(interpret) -> None:

@@ -1045,16 +1045,18 @@ class PallasDirectSum(AbstractForceBackend):
             out_dtype = jnp.result_type(
                 targets.q, sources.q, sources.m, sources.h, targets.h, 0.0
             )
-        dtype = out_dtype if precision is None else jnp.dtype(precision)
+        # "float64" means float32 when x64 is off.
+        dtype = jax.dtypes.canonicalize_dtype(precision or out_dtype)
         ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
-        qt, qs = jnp.where(ok[:, None], targets.q, 0.0), sources.q
+        qt = jnp.where(ok[:, None], targets.q, 0).astype(out_dtype)
+        qs = sources.q.astype(out_dtype)
         if dtype.itemsize < out_dtype.itemsize:
             # Recentre before narrowing; the result doesn't depend on the
             # centre. Weighting by |m| keeps it inside the sources when the
             # masses nearly cancel, and inactive (massless, parked) rows don't
             # move it. With no mass at all the median ignores parked rows while
             # they are fewer than half the sources.
-            w = jnp.abs(sources.m)
+            w = jnp.abs(sources.m).astype(out_dtype)
             wtot = jnp.sum(w)
             com = jnp.where(
                 wtot > 0,

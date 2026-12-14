@@ -41,9 +41,11 @@ limits and references are in :class:`~galax.potential.TriaxialGaussianPotential`
 The functions take bare arrays in the unit system of the potential, and
 ``pot.params(t)`` returns the dictionary ``p`` in that system, ``G`` included.
 They evaluate one point at a time, so ``xyz`` has shape ``(3,)``; use
-``jax.vmap`` to evaluate many points. The page :doc:`/potential_modules`
+``jax.vmap`` to evaluate many points. The page `kernel module contract`__
 describes the contract, the units and the float32 limits. The order of the
 quadrature is a keyword-only static argument, so it is not traced by ``jax.jit``.
+
+__ https://galax.readthedocs.io/en/latest/reference/potential/kernel-contract/
 
 .. rubric:: References
 

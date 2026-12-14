@@ -4,7 +4,7 @@ The public API is the three classes `galax.potential.MultipoleInnerPotential`,
 `galax.potential.MultipoleOuterPotential` and `galax.potential.MultipolePotential`.
 They have no public module of functions. The inner and the outer expansions are
 in `multipoleinner` and `multipoleouter`; they share the base class, the zero
-`density`, the `laplacian` and the `solid_harmonic_sum` defined here.
+`density`, the `laplacian`, `inner_sum` and `outer_sum` defined here.
 
 Every term of the expansions is a solid harmonic, so each potential solves
 Laplace's equation and its density is exactly zero. The classes describe a field.
@@ -41,7 +41,7 @@ __all__ = [
     "laplacian",
     "potential",
     "scaled_radius_and_direction",
-]  # `solid_harmonic_sum` is shared with the inner and outer modules, not public
+]  # `inner_sum` and `outer_sum` are shared with the other modules, not public
 
 import functools as ft
 from dataclasses import KW_ONLY
@@ -162,11 +162,11 @@ class MultipolePotential(AbstractMultipolePotential):
     coefficient adds nothing there, in the value, in any derivative with
     respect to the position, and in reverse-mode derivatives with respect to
     the other parameters (the derivative with respect to that coefficient is
-    :math:`s^{-(l+1)} Y_l^m`, as it should be). So with zero outer tables the
-    class equals the inner expansion at and near the origin too, except for
-    the float32 Hessian at and very near the origin, which is NaN; it is
-    finite once :math:`|x|` exceeds about :math:`3 \times 10^{-16}` in code
-    units. Forward-mode derivatives with
+    :math:`G m_\mathrm{tot} / r_s \, s^{-(l+1)} Y_l^m`, as it should be). So
+    with zero outer tables the class equals the inner expansion at and near
+    the origin too, except for the float32 Hessian at and very near the
+    origin, which is NaN; it is finite once :math:`|x|` exceeds about
+    :math:`3 \times 10^{-16}` in code units. Forward-mode derivatives with
     respect to the parameters, such as ``jax.hessian`` over the parameters
     and the position together, carry the zero coefficients' tangents and can
     be NaN there.
@@ -305,8 +305,8 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     leading batch ``(..., 3)`` also works, as the class uses it, but it is not
     part of the contract.
     """
-    return solid_harmonic_sum(
-        p, xyz, inner=(p["ISlm"], p["ITlm"]), outer=(p["OSlm"], p["OTlm"])
+    return inner_sum(p, xyz, p["ISlm"], p["ITlm"]) + outer_sum(
+        p, xyz, p["OSlm"], p["OTlm"]
     )
 
 
@@ -339,42 +339,36 @@ def _outer_term_jvp(
     return outer_term(c, y, s, n), sum(parts)
 
 
-def solid_harmonic_sum(
-    p: gt.Params,
-    xyz: gt.Sz3,
-    /,
-    inner: tuple[jax.Array, jax.Array] | None = None,
-    outer: tuple[jax.Array, jax.Array] | None = None,
-) -> gt.FloatSz0:
-    r"""Sum of the inner and the outer terms, with :math:`G m_{\mathrm{tot}} / r_s`.
+def inner_sum(p: gt.Params, xyz: gt.Sz3, S: jax.Array, T: jax.Array, /) -> gt.FloatSz0:
+    r"""Sum the inner terms :math:`s^l Y_l^m`, times :math:`G m_\mathrm{tot} / r_s`.
 
-    The ``inner`` tables multiply :math:`s^l Y_l^m` through
-    `iter_solid_harmonics`; the ``outer`` tables multiply
-    :math:`s^{-(l+1)} Y_l^m` through `iter_Ylm` and `outer_term`.
-
-    The tables are indexed ``[..., l, m]``, so a leading batch of times works.
-    The maximum degree is the number of rows minus one. The tables are not
-    checked here: a ``(5, 3)`` table is read as :math:`l_\mathrm{max} = 4` and
-    JAX clamps the out-of-range index, so no error is raised. The class checks
-    the shape when it is built.
+    Each term is the regular solid harmonic from `iter_solid_harmonics`. The
+    tables are indexed ``[..., l, m]``, so a leading batch of times works, and
+    the maximum degree is the number of rows minus one. They are not checked
+    here: a ``(5, 3)`` table is read as :math:`l_\mathrm{max} = 4` and JAX
+    clamps the out-of-range index, so no error is raised. The class checks the
+    shape when it is built. `outer_sum` reads its tables the same way.
     """
-    terms = []
-    if inner is not None:
-        S, T = inner
-        q = xyz / jnp.expand_dims(p["r_s"], -1)
-        terms += [
-            S[..., l, m] * re + T[..., l, m] * im
-            for l, m, re, im in iter_solid_harmonics(S.shape[-2] - 1, q)
-        ]
-    if outer is not None:
-        S, T = outer
-        l_max = S.shape[-2] - 1
-        s, uvec = scaled_radius_and_direction(xyz, p["r_s"])
-        terms += [
-            outer_term(S[..., l, m], cY, s, -l - 1)
-            + outer_term(T[..., l, m], sY, s, -l - 1)
-            for l, m, cY, sY in iter_Ylm(l_max, uvec)
-        ]
+    q = xyz / jnp.expand_dims(p["r_s"], -1)
+    terms = [
+        S[..., l, m] * re + T[..., l, m] * im
+        for l, m, re, im in iter_solid_harmonics(S.shape[-2] - 1, q)
+    ]
+    return p["G"] * p["m_tot"] / p["r_s"] * sum(terms)
+
+
+def outer_sum(p: gt.Params, xyz: gt.Sz3, S: jax.Array, T: jax.Array, /) -> gt.FloatSz0:
+    r"""Sum the outer terms :math:`s^{-(l+1)} Y_l^m`, with the same prefactor.
+
+    Each term goes through `iter_Ylm` and `outer_term`. The tables are read as
+    in `inner_sum`.
+    """
+    s, uvec = scaled_radius_and_direction(xyz, p["r_s"])
+    terms = [
+        outer_term(S[..., l, m], cY, s, -l - 1)
+        + outer_term(T[..., l, m], sY, s, -l - 1)
+        for l, m, cY, sY in iter_Ylm(S.shape[-2] - 1, uvec)
+    ]
     return p["G"] * p["m_tot"] / p["r_s"] * sum(terms)
 
 

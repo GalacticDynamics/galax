@@ -3,8 +3,7 @@
 The public API is `galax.potential.MultipoleInnerPotential`, which has no public
 module of functions. The overview of what the multipole classes are and how to
 use them is in the module docstring of `galax.potential._src.builtin.multipole`.
-The base class, the zero ``density``, the ``laplacian`` and
-`solid_harmonic_sum` are shared with the other multipole modules and live in
+The base class, the zero ``density``, the ``laplacian`` and `inner_sum` live in
 `galax.potential._src.builtin.multipole`.
 """
 
@@ -33,8 +32,8 @@ import galax.potential.custom_types as gt
 from .multipole import (
     AbstractMultipolePotential,
     density,
+    inner_sum,
     laplacian,
-    solid_harmonic_sum,
 )
 from galax.potential._src.kernels import (
     cartesian_gradient,
@@ -189,7 +188,7 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     leading batch ``(..., 3)`` also works, as the class uses it, but it is not
     part of the contract.
     """
-    return solid_harmonic_sum(p, xyz, inner=(p["Slm"], p["Tlm"]))
+    return inner_sum(p, xyz, p["Slm"], p["Tlm"])
 
 
 # `density` is the exact zero shared by the multipole modules (see

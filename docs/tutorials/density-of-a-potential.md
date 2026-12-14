@@ -37,7 +37,10 @@ MilkyWayPotential2022(
 
 ## Turn it into a density
 
-Now wrap the potential in `DensityOf`:
+Now wrap the potential in `DensityOf`. This direction always works, since
+Poisson's equation, $\nabla^2 \Phi = 4 \pi G \rho$, gives the density from
+derivatives of the potential. Going back from a density to a potential needs a
+force law and a solver, which `galax` does not have yet.
 
 ```pycon
 >>> rho = gp.DensityOf(mw)
@@ -143,7 +146,5 @@ disk, above the disk, and for a spherical model from a radius alone.
 
 - [How to define your own density](../how-to/define-a-density.md) shows how to
   write a density of your own and check it against a potential.
-- [Densities and potentials](../explanation/mass-models.md) explains why
-  densities and potentials are separate kinds of model that share a base class.
 - The [mass models reference](../reference/api/potential/mass-models.md)
   describes `DensityOf`, `AbstractDensity` and `Symmetry`.

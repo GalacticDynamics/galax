@@ -91,7 +91,5 @@ spherical; if your formula differs from the potential's, loosen `rtol`.
 
 - [The density of a Milky Way model](../tutorials/density-of-a-potential.md), a
   tutorial on `DensityOf`.
-- [Densities and potentials](../explanation/mass-models.md), on why densities
-  and potentials share a base class.
 - The [mass models reference](../reference/api/potential/mass-models.md) for
   `AbstractDensity`, `DensityOf` and `Symmetry`.

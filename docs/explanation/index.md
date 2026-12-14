@@ -10,16 +10,13 @@ the [reference](../reference/index.md).
 
 - [Precision](precision.md): how `galax` follows the dtype of its inputs, and
   when float32 is not enough.
-- [Densities and potentials](mass-models.md): why `galax` has densities as well
-  as potentials, and why the two share a base class.
 
 ## Not yet written
 
 - Potential parameters as callables of time.
 - The limits of the variational equations and Lyapunov exponents.
 - The multipole expansion and where it differs from Agama.
-- Solvers: how a density, a force law and a solver give a potential, once
-  solvers land.
+- Densities and solvers: a density and a solver give a potential.
 - Transforms and symmetry.
 - Stream solve options.
 - Action-angle methods.

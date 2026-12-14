@@ -20,7 +20,9 @@ class Symmetry(enum.StrEnum):
     otherwise requires choosing a direction.
 
     Being a `enum.StrEnum`, the members compare equal to, and may be passed as,
-    their plain string values.
+    their plain string values. Prefer the members: a misspelled member fails in
+    your editor and type checker, while a misspelled string fails only when it is
+    converted.
 
     Examples
     --------

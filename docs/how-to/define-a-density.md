@@ -33,7 +33,7 @@ profile, and a `_density` method:
 ...     m: float
 ...     a: float
 ...     units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
-...     symmetry = "spherical"
+...     symmetry = gp.Symmetry.SPHERICAL
 ...     def _density(self, xyz, t, /):
 ...         r = jnp.linalg.norm(xyz, axis=-1)
 ...         return self.m * self.a / (2 * jnp.pi * r * (r + self.a) ** 3)
@@ -45,11 +45,11 @@ shape `(..., 3)` and `t` of shape `(...)`. It returns bare numbers in the same
 system. Here the parameters are plain numbers too, so give them in that system:
 with `units="galactic"`, masses are in solar masses and lengths in kiloparsecs.
 
-If the profile has a symmetry, declare it as a class attribute, as a string or a
-`gp.Symmetry`. A string is converted when the class is defined, so a misspelling
-fails at once. Declare `"spherical"` only for a profile that depends on $r$
-alone. Leave `symmetry` out if the profile has none; it then defaults to
-`Symmetry.NONE`.
+If the profile has a symmetry, declare it as a class attribute with a member of
+`gp.Symmetry`. The equivalent string, such as `"spherical"`, also works, but the
+enum lets your editor and type checker catch a misspelling. Declare
+`Symmetry.SPHERICAL` only for a profile that depends on $r$ alone. Leave
+`symmetry` out if the profile has none; it then defaults to `Symmetry.NONE`.
 
 ## Evaluate it
 
@@ -65,7 +65,7 @@ Q(29473137.60961025, 'solMass / kpc3')
 `rho.density(...)` takes the same inputs as a potential's `density` method,
 including bare arrays, coordinax vectors and phase-space coordinates. A
 `coordinax.vecs.RadialPos` works only if the density declares
-`symmetry = "spherical"`.
+`symmetry = gp.Symmetry.SPHERICAL`.
 
 ## Check it against a potential
 

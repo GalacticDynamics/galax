@@ -447,7 +447,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
     ...                              r_s=u.Q(10.0, "kpc"), units="galactic")
     >>> pot = gp.MultipoleProfilePotential.from_potential(
     ...     hern, r_min=u.Q(1e-2, "kpc"), r_max=u.Q(1e4, "kpc"),
-    ...     n_r=256, l_max=0, symmetry="spherical")
+    ...     n_r=256, l_max=0, symmetry=gp.Symmetry.SPHERICAL)
     >>> pot.l_max, pot.symmetry
     (0, <Symmetry.SPHERICAL: 'spherical'>)
     """

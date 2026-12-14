@@ -22,9 +22,9 @@ class AbstractMassModel(eqx.Module):
 
     Examples
     --------
-    A subclass defines ``__call__`` and holds a unit system. A class-level
-    ``symmetry`` written as a string (or `None`) becomes a `Symmetry` when the
-    class is defined, so a misspelling fails there:
+    A subclass defines ``__call__``, holds a unit system and may declare a
+    `Symmetry`. A class-level ``symmetry`` written as the equivalent string (or
+    `None`) is also converted to a `Symmetry` when the class is defined:
 
     >>> import equinox as eqx
     >>> import quaxed.numpy as jnp
@@ -33,7 +33,7 @@ class AbstractMassModel(eqx.Module):
 
     >>> class Toy(gp.AbstractMassModel):
     ...     units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
-    ...     symmetry = "spherical"
+    ...     symmetry = gp.Symmetry.SPHERICAL
     ...
     ...     def __call__(self, xyz, t):
     ...         return jnp.exp(-jnp.sum(xyz**2, axis=-1))

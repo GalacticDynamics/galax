@@ -140,13 +140,19 @@ def test_spline_float32_far_gradients_finite() -> None:
             assert jnp.all(jnp.isfinite(g))
 
 
-@pytest.mark.parametrize("f", ["potential", "force_factor"])
 @pytest.mark.parametrize(
-    ("k", "lo", "hi"),
-    [(SplineKernel(), -3, 0), (PlummerP1Kernel(), -3, 3)],
-    ids=["spline", "P1"],
+    ("k", "f", "lo", "hi", "bound"),
+    [
+        (SplineKernel(), "potential", -3, 0, 1e-5),
+        # d/dh cancels near q = 1; main's polynomial reaches 1.4e-5 here (up
+        # to 1.7e-5 with other seeds).
+        (SplineKernel(), "force_factor", -3, 0, 3e-5),
+        (PlummerP1Kernel(), "potential", -3, 3, 1e-5),
+        (PlummerP1Kernel(), "force_factor", -3, 3, 1e-5),
+    ],
+    ids=["spline-potential", "spline-force_factor", "P1-potential", "P1-force_factor"],
 )
-def test_float32_error_bound(k, lo, hi, f) -> None:
+def test_float32_error_bound(k, f, lo, hi, bound) -> None:
     """Float32 values and first derivatives against float64.
 
     ``log10(r / h)`` runs over ``(lo, hi)`` and h over (0.1, 3). Errors are in
@@ -166,4 +172,4 @@ def test_float32_error_bound(k, lo, hi, f) -> None:
         want = np.asarray(jax.vmap(d)(jnp.asarray(r2), jnp.asarray(h)))
         f32 = (jnp.asarray(r2, jnp.float32), jnp.asarray(h, jnp.float32))
         got = np.asarray(jax.jit(jax.vmap(d))(*f32), np.float64)
-        assert np.max(np.abs(got - want) / (scale * unit)) < 1e-5
+        assert np.max(np.abs(got - want) / (scale * unit)) < bound

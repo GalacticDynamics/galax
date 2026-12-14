@@ -118,6 +118,7 @@ def test_non_finite_target_is_nan_and_isolated(interpret, name) -> None:
 
 @pytest.mark.parametrize("policy", ["stop", "none"])
 def test_grad_policies(interpret, policy) -> None:
+    """Same values as DirectSum; "stop" zeroes gradients, "none" refuses them."""
     s, t = massive(9)
     b = backend(interpret, grad=policy)
     np.testing.assert_allclose(
@@ -125,6 +126,12 @@ def test_grad_policies(interpret, policy) -> None:
         DirectSum().accelerations(s, t, G=G),
         rtol=1e-12,
     )
+    grad = jax.grad(lambda m: jnp.sum(b.accelerations(Sources(s.q, m, s.h), t, G=G)))
+    if policy == "stop":
+        assert not jnp.any(grad(s.m))
+    else:
+        with pytest.raises(NotImplementedError, match="NoGrad"):
+            grad(s.m)
 
 
 def test_drop_in_for_nbody_field(interpret) -> None:
@@ -284,7 +291,7 @@ def test_tpu_defaults_to_float32(monkeypatch) -> None:
 def test_kernels_match_direct_sum(interpret, kernel) -> None:
     """Values, gradients and Hessians, with some pairs inside the spline support."""
     s, t = massive(13)
-    s = Sources(s.q, s.m, 5 * s.h)
+    s = Sources(s.q, s.m, 30 * s.h)
     t = Targets(t.q, s.h, t.self_index)
     args = (s.q, s.m, s.h)
     b = backend(interpret, kernel=kernel, block_targets=8, block_sources=8)
@@ -314,24 +321,26 @@ def test_float32_precision(interpret, compensated) -> None:
 
 
 def test_kahan_reduces_error(interpret) -> None:
-    """Float32 sum of exactly representable terms: Kahan removes the drift.
+    """Float32 sum of exactly representable terms: Kahan keeps what plain loses.
 
-    One target at the origin, sources at unit distance (so each potential
-    term is exactly ``-m``), masses paired on opposite sides (so the centre
-    is exactly 0) with random low bits.
+    One target at the origin, sources at ``±x`` (unit distance, so each
+    potential term is exactly ``-m``, and the centre is exactly 0). Each
+    lane's sum starts at 1, then adds 1024 terms of ``2^-25``, each below
+    half an ulp of 1, which a plain float32 sum drops.
     """
-    n = 6 * 4096
-    k = np.repeat(np.arange(n // 2), 2)
-    m = 1 + np.random.default_rng(0).integers(0, 2**23, n // 2)[k] * 2.0**-23
-    q = np.tile(np.concat([np.eye(3), -np.eye(3)]), (n // 6, 1))
-    s = Sources(jnp.asarray(q), jnp.asarray(m), jnp.zeros(n))
+    lanes, n_small = 16, 1024
+    m = np.concat([np.ones(lanes), np.full(lanes * n_small, 2.0**-25)])
+    x = np.where(np.arange(m.size) % 2, -1.0, 1.0)
+    q = np.stack([x, 0 * x, 0 * x], axis=1)
+    s = Sources(jnp.asarray(q), jnp.asarray(m), jnp.zeros(m.size))
     t = Targets(jnp.zeros((1, 3)), jnp.zeros(1), jnp.full(1, -1))
 
     def err(*, c):
-        b = backend(interpret, precision="float32", compensated=c)
+        b = backend(interpret, precision="float32", compensated=c, block_sources=lanes)
         return abs(float(b.potential(s, t, G=1.0)[0]) / -np.sum(m) - 1)
 
-    assert err(c=True) < 0.25 * err(c=False)
+    assert err(c=False) > 1e-5  # the dropped terms: 2^-11 / 16
+    assert err(c=True) < 1e-6
 
 
 # --- Full autodiff ------------------------------------------------------------
@@ -765,6 +774,27 @@ def test_disable_jit(interpret) -> None:
     with jax.disable_jit():
         got = backend(interpret).accelerations(s, t, G=G)
     _close(got, DirectSum().accelerations(s, t, G=G))
+
+
+def test_wider_precision_keeps_input_differences(interpret) -> None:
+    """A precision wider than the inputs upcasts them without re-rounding.
+
+    Pairs 1e-5 apart, spread around the centre: subtracting the centre in
+    float32 would round each coordinate and cost the pairs ~3 digits.
+    """
+    rng = np.random.default_rng(6)
+    base = 0.3 + 0.5 * rng.normal(size=(8, 3))
+    q = np.concat([base, base + 1e-5 * rng.normal(size=(8, 3))])
+    q = jnp.asarray(q, jnp.float32)
+    s = Sources(q, jnp.ones(16, jnp.float32), jnp.full(16, 1e-7, jnp.float32))
+    t = Targets(q, s.h, jnp.arange(16))
+    got = backend(interpret, precision="float64").accelerations(s, t, G=G)
+    up = lambda x: x.astype(jnp.float64)
+    want = DirectSum().accelerations(
+        Sources(up(q), up(s.m), up(s.h)), Targets(up(q), up(s.h), t.self_index), G=G
+    )
+    assert got.dtype == jnp.float32
+    _close(got, want, 1e-6)
 
 
 def test_float32_massless_sources(interpret) -> None:

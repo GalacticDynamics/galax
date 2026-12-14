@@ -282,7 +282,7 @@ def test_tpu_defaults_to_float32(monkeypatch) -> None:
 
     monkeypatch.setattr(jax, "default_backend", lambda: "tpu")
     assert pair_sum_dtype(PallasDirectSum()) == jnp.float32
-    assert pair_sum_dtype(PallasDirectSum(precision="bfloat16")) == jnp.bfloat16
+    assert pair_sum_dtype(PallasDirectSum(precision="float64")) == jnp.float64
     monkeypatch.setattr(jax, "default_backend", lambda: "gpu")
     assert pair_sum_dtype(PallasDirectSum()) == jnp.float64
 
@@ -811,23 +811,10 @@ def test_integer_inputs(interpret, precision) -> None:
         _close(got, want, 1e-12 if precision is None else 1e-6)
 
 
-def test_float16_inputs_bfloat16_precision(interpret) -> None:
-    """bfloat16 narrows float16, so the inputs are recentred (in float32).
-
-    Unrecentred, the 1000 offset leaves bfloat16 too few digits for the
-    separations (errors over 100%); in float16, sum(|m| q) would overflow.
-    """
-    rng = np.random.default_rng(7)
-    q = jnp.asarray(1e3 + 50 * rng.normal(size=(16, 3)), jnp.float16)
-    s = Sources(q, jnp.full(16, 1e3, jnp.float16), jnp.full(16, 0.1, jnp.float16))
-    t = Targets(q, s.h, jnp.arange(16))
-    got = backend(interpret, precision="bfloat16").accelerations(s, t, G=G)
-    up = lambda x: x.astype(jnp.float64)
-    want = DirectSum().accelerations(
-        Sources(up(q), up(s.m), up(s.h)), Targets(up(q), up(s.h), t.self_index), G=G
-    )
-    assert got.dtype == jnp.float16
-    _close(got.astype(jnp.float64), want, 5e-2)
+@pytest.mark.parametrize("bad", ["bfloat16", "float16", "f32"])
+def test_precision_validated(bad) -> None:
+    with pytest.raises(ValueError, match="precision"):
+        PallasDirectSum(precision=bad)
 
 
 def test_float32_recentring_ignores_parked_rows(interpret) -> None:

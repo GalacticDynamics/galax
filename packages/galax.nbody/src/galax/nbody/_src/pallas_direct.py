@@ -955,12 +955,11 @@ class PallasDirectSum(AbstractForceBackend):
     raises `TypeError`, and changing a field's value recompiles. Swap it with
     `dataclasses.replace`; `equinox.tree_at` can't replace a static field.
 
-    ``precision`` (``"float32"``, ``"bfloat16"``, ...) evaluates the pair sum
-    in that dtype and returns the inputs' promoted float dtype (float for
-    integer inputs). When it is narrower than the inputs, positions are first
-    recentred on the sources' centre weighted by ``|m|``. ``"float16"``
-    overflows past 65504, which `NBodyField`'s parked rows reach; use
-    ``"bfloat16"`` there. ``compensated=True`` adds Kahan summation to the
+    ``precision`` (``"float32"`` or ``"float64"``) evaluates the pair sum in
+    that dtype and returns the inputs' promoted float dtype (float for integer
+    inputs). When it is narrower than the inputs, positions are first
+    recentred on the sources' centre weighted by ``|m|``.
+    ``compensated=True`` adds Kahan summation to the
     forward pass. On TPU, which has no float64, ``precision`` defaults to
     ``"float32"``.
 
@@ -1010,6 +1009,11 @@ class PallasDirectSum(AbstractForceBackend):
         except TypeError:
             msg = "PallasDirectSum needs a hashable kernel (no array or list fields)"
             raise TypeError(msg) from None
+        # ponytail: 16-bit precisions need more dtype care; revisit with
+        # double-word types (two float16 ~ one float32).
+        if self.precision not in (None, "float32", "float64"):
+            msg = f"precision must be 'float32' or 'float64', got {self.precision!r}"
+            raise ValueError(msg)
 
     def _fallback(self) -> DirectSum:
         return DirectSum(
@@ -1041,21 +1045,16 @@ class PallasDirectSum(AbstractForceBackend):
             out_dtype = jnp.result_type(
                 targets.q, sources.q, sources.m, sources.h, targets.h, 0.0
             )
-            dtype = out_dtype if precision is None else jnp.dtype(precision)
-            # float16 and bfloat16 each narrow the other.
-            narrow = jnp.promote_types(dtype, out_dtype) != dtype
-            wide = jnp.promote_types(out_dtype, jnp.float32)
+        dtype = out_dtype if precision is None else jnp.dtype(precision)
         ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
         qt, qs = jnp.where(ok[:, None], targets.q, 0.0), sources.q
-        if narrow:
+        if dtype.itemsize < out_dtype.itemsize:
             # Recentre before narrowing; the result doesn't depend on the
             # centre. Weighting by |m| keeps it inside the sources when the
             # masses nearly cancel, and inactive (massless, parked) rows don't
             # move it. With no mass at all the median ignores parked rows while
-            # they are fewer than half the sources. At least float32, so 16-bit
-            # sums can't overflow.
-            qt, qs = qt.astype(wide), qs.astype(wide)
-            w = jnp.abs(sources.m).astype(wide)
+            # they are fewer than half the sources.
+            w = jnp.abs(sources.m)
             wtot = jnp.sum(w)
             com = jnp.where(
                 wtot > 0,

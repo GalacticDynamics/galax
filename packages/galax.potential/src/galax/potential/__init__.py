@@ -120,8 +120,6 @@ __all__ = [
     "gNFWPotential",
     "gNFWDensity",
     "flattened_gnfw_halo",
-    "x_shaped_bar",
-    "cylindrically_cut_bar",
     "ZhaoPotential",
     "ZhaoDensity",
     "SCFPotential",
@@ -273,11 +271,9 @@ from ._src.builtin import (
     Vogelsberger08TriaxialNFWPotential,
     ZhaoDensity,
     ZhaoPotential,
-    cylindrically_cut_bar,
     flattened_gnfw_halo,
     gNFWDensity,
     gNFWPotential,
-    x_shaped_bar,
 )
 from ._src.composite import CompositePotential
 from ._src.density import AbstractSingleDensity, DensityOf

@@ -12,15 +12,13 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
-from galax.potential._src.builtin.bars import (
-    _cut_bar_log_density,
-    _x_shaped_log_density,
-)
 from galax.potential.papers._doi_10_1093_mnrasl_slac046 import (
     _BAR_1,
     _BAR_2,
     _LONG_BAR,
     _M_TOT,
+    _cut_bar_log_density,
+    _x_shaped_log_density,
 )
 
 G = 4.498502151469554e-12  # kpc^3 / (Msun Myr^2)

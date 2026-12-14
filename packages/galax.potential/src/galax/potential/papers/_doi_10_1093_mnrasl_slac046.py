@@ -2,13 +2,188 @@
 
 __all__ = ["doi_10_1093_mnrasl_slac046"]
 
+import functools as ft
+import math
+
+from collections.abc import Callable
 from typing import Any, Final
 
+import quaxed.numpy as jnp
 import unxt as u
 
+import galax.potential.custom_types as gt
 from galax.potential._src.base import default_constants
-from galax.potential._src.builtin.bars import cylindrically_cut_bar, x_shaped_bar
+from galax.potential._src.builtin.multipole_profile import MultipoleProfilePotential
 from galax.potential._src.composite import CompositePotential
+from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.utils import ustrip_float
+
+# exp(80) is finite in float32. A cut this large already makes the density 0.
+_MAX_LOG_CUT: Final = 80.0
+
+
+def _log_sech(x: gt.Sz0, /) -> gt.Sz0:
+    """Log of ``sech`` that does not overflow at large ``|x|``."""
+    out: gt.Sz0 = math.log(2.0) - jnp.logaddexp(x, -x)
+    return out
+
+
+# Every parameter is dimensionless except these.
+_DIMENSION = {
+    "rho0": "mass density",
+    **dict.fromkeys(
+        ("x0", "y0", "z0", "r_cut", "x_c", "y_c", "r_out", "r_in"), "length"
+    ),
+}
+
+
+def _abs_pow(x: gt.Sz0, p: gt.Sz0, /) -> gt.Sz0:
+    """``|x| ** p`` for ``p > 0``, with a finite gradient at ``x = 0``.
+
+    For ``p < 1`` the slope of the power is infinite at 0, so the gradient with
+    respect to ``p``, and to the length that ``x`` is divided by, is NaN at the
+    quadrature nodes that lie on an axis.
+    """
+    ax = jnp.abs(x)
+    pos = ax > 0
+    out: gt.Sz0 = jnp.where(pos, jnp.where(pos, ax, 1.0) ** p, 0.0)
+    return out
+
+
+def _cut(ratio: gt.Sz0, p: gt.Sz0, /) -> gt.Sz0:
+    """``ratio ** p`` for ``ratio >= 0``, capped so it cannot overflow.
+
+    The cap keeps the gradient finite in float32, where a large power of a small
+    ratio is ``inf``. The density is ``exp(-cut)``, which is 0 at the cap.
+    """
+    out: gt.Sz0 = jnp.exp(jnp.minimum(p * jnp.log(ratio), _MAX_LOG_CUT))
+    return out
+
+
+def _x_shaped_log_density(
+    p: dict[str, Any], xyz: gt.BBtSz3, t: gt.BBtSz0, /
+) -> gt.BBtSz0:
+    r"""Log of the X-shaped bar's density, Eq. 2 of Sormani et al. (2022).
+
+    .. math::
+
+        \rho = \rho_0\,\mathrm{sech}\left(a^{m}\right)
+               \left[1 + \alpha\left(e^{-a_+^n} + e^{-a_-^n}\right)\right]
+               e^{-(r/r_\mathrm{cut})^2},
+
+    with
+
+    .. math::
+
+        a = \left\{\left[\left(\frac{|x|}{x_0}\right)^{c_\perp}
+            + \left(\frac{|y|}{y_0}\right)^{c_\perp}\right]^{c_\parallel/c_\perp}
+            + \left(\frac{|z|}{z_0}\right)^{c_\parallel}\right\}^{1/c_\parallel},
+        \qquad
+        a_\pm = \sqrt{\left(\frac{x \pm c z}{x_c}\right)^2
+                + \left(\frac{y}{y_c}\right)^2}.
+
+    ``p`` holds the 13 parameters (``rho0``, ``x0``, ``y0``, ``z0``, ``c_par``,
+    ``c_perp``, ``m_sech``, ``r_cut``, ``alpha``, ``c``, ``n``, ``x_c``,
+    ``y_c``) as bare arrays in one unit system. The long axis is along
+    :math:`x`, and the density is symmetric under :math:`x \to -x`,
+    :math:`y \to -y` and :math:`z \to -z`. ``t`` is ignored.
+    """
+    del t
+    x, y, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
+    r2 = x**2 + y**2 + z**2
+    a = (
+        (_abs_pow(x / p["x0"], p["c_perp"]) + _abs_pow(y / p["y0"], p["c_perp"]))
+        ** (p["c_par"] / p["c_perp"])
+        + _abs_pow(z / p["z0"], p["c_par"])
+    ) ** (1 / p["c_par"])
+    a_p = jnp.hypot((x + p["c"] * z) / p["x_c"], y / p["y_c"])
+    a_m = jnp.hypot((x - p["c"] * z) / p["x_c"], y / p["y_c"])
+    out: gt.BBtSz0 = (
+        jnp.log(p["rho0"])
+        + _log_sech(a ** p["m_sech"])
+        + jnp.log1p(
+            p["alpha"] * (jnp.exp(-(a_p ** p["n"])) + jnp.exp(-(a_m ** p["n"])))
+        )
+        - r2 / p["r_cut"] ** 2
+    )
+    return out
+
+
+def _cut_bar_log_density(
+    p: dict[str, Any], xyz: gt.BBtSz3, t: gt.BBtSz0, /
+) -> gt.BBtSz0:
+    r"""Log of the cylindrically cut bar's density, Eq. 6 of Sormani et al. (2022).
+
+    .. math::
+
+        \rho = \rho_0\,e^{-a^n}\,\mathrm{sech}^2\left(\frac{z}{z_0}\right)
+               e^{-(R/R_\mathrm{out})^{n_\mathrm{out}}}
+               e^{-(R_\mathrm{in}/R)^{n_\mathrm{in}}},
+
+    with
+
+    .. math::
+
+        a = \left[\left(\frac{|x|}{x_0}\right)^{c_\perp}
+            + \left(\frac{|y|}{y_0}\right)^{c_\perp}\right]^{1/c_\perp},
+        \qquad
+        R = \sqrt{x^2 + y^2}.
+
+    A positive ``n_out`` cuts the bar off outside ``r_out`` and a negative one
+    cuts it off inside ``r_out``. A positive ``n_in`` cuts it off inside
+    ``r_in``. ``p`` holds the 10 parameters (``rho0``, ``x0``, ``y0``, ``z0``,
+    ``c_perp``, ``n``, ``r_out``, ``n_out``, ``r_in``, ``n_in``) as bare arrays
+    in one unit system. The long axis is along :math:`x`, and the density is
+    symmetric under :math:`x \to -x`, :math:`y \to -y` and :math:`z \to -z`.
+    ``t`` is ignored.
+    """
+    del t
+    x, y, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
+    R = jnp.hypot(x, y)
+    a = (_abs_pow(x / p["x0"], p["c_perp"]) + _abs_pow(y / p["y0"], p["c_perp"])) ** (
+        1 / p["c_perp"]
+    )
+    # At R = 0 the cut is at its cap, so the density is 0.
+    cut = _cut(R / p["r_out"], p["n_out"]) + _cut(p["r_in"] / R, p["n_in"])
+    out: gt.BBtSz0 = jnp.log(p["rho0"]) - a ** p["n"] - cut + 2 * _log_sech(z / p["z0"])
+    return out
+
+
+_R_MIN: Final = u.Q(1e-2, "kpc")
+_R_MAX: Final = u.Q(100.0, "kpc")
+
+
+def _expand(
+    log_density: Callable[..., Any],
+    values: dict[str, Any],
+    *,
+    n_r: int,
+    l_max: int,
+    n_theta: int | None,
+    n_phi: int | None,
+    units: Any,
+    constants: Any,
+) -> MultipoleProfilePotential:
+    """Strip ``values`` (``name: value``) and expand the density."""
+    usys = u.unitsystem(units)
+    p = {
+        k: ustrip_float(usys[_DIMENSION.get(k, "dimensionless")], v)
+        for k, v in values.items()
+    }
+    out: MultipoleProfilePotential = MultipoleProfilePotential.from_density(
+        log_rho=ft.partial(log_density, p),
+        r_min=ustrip_float(usys["length"], _R_MIN),
+        r_max=ustrip_float(usys["length"], _R_MAX),
+        n_r=n_r,
+        l_max=l_max,
+        n_theta=n_theta,
+        n_phi=n_phi,
+        symmetry=Symmetry.PLANE_REFLECTION,
+        units=usys,
+        constants=constants,
+    )
+    return out
+
 
 _KPC: Final = "kpc"
 _RHO: Final = "Msun/kpc3"
@@ -80,13 +255,16 @@ def doi_10_1093_mnrasl_slac046(
     is the long bar. Their axisymmetric disc (Eq. 9) is not part of the bar and
     is not included.
 
-    Each component is an expansion of its own density: Eq. 2 is
-    `galax.potential.x_shaped_bar` and Eq. 6 is
-    `galax.potential.cylindrically_cut_bar`, for the second component and again
-    for the long bar. The result is a `galax.potential.CompositePotential` of
-    them, with keys ``"bar_1"``, ``"bar_2"`` and ``"long_bar"``. The bar is
-    static and its long axis is along :math:`x`. To orient it, wrap the result
-    in a `galax.potential.TransformedPotential` with a rotation.
+    The paper gives the density and no closed-form potential: its potential is
+    the one Agama computes from the density. Here each component is a multipole
+    expansion of its own density, Eq. 2 for the first component and Eq. 6 for
+    the second and for the long bar, made with
+    `galax.potential.MultipoleProfilePotential.from_density`, keeping the
+    even-:math:`l`, even-:math:`m` modes of `galax.potential.Symmetry.PLANE_REFLECTION`.
+    The result is a `galax.potential.CompositePotential` of them, with keys
+    ``"bar_1"``, ``"bar_2"`` and ``"long_bar"``. The bar is static and its long
+    axis is along :math:`x`. To orient it, wrap the result in a
+    `galax.potential.TransformedPotential` with a rotation.
 
     **Mass.** The parameters give component masses of 1.277, 0.333 and 0.215
     :math:`\times 10^{10}\,M_\odot`, the paper's 1.28, 0.33 and 0.22, and
@@ -188,7 +366,7 @@ def doi_10_1093_mnrasl_slac046(
         return {**p, "rho0": p["rho0"] * scale}
 
     return CompositePotential(
-        bar_1=x_shaped_bar(**scaled(_BAR_1), **kw),
-        bar_2=cylindrically_cut_bar(**scaled(_BAR_2), **kw),
-        long_bar=cylindrically_cut_bar(**scaled(_LONG_BAR), **kw),
+        bar_1=_expand(_x_shaped_log_density, scaled(_BAR_1), **kw),
+        bar_2=_expand(_cut_bar_log_density, scaled(_BAR_2), **kw),
+        long_bar=_expand(_cut_bar_log_density, scaled(_LONG_BAR), **kw),
     )

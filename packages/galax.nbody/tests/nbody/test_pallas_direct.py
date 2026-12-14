@@ -797,6 +797,74 @@ def test_wider_precision_keeps_input_differences(interpret) -> None:
     _close(got, want, 1e-6)
 
 
+@pytest.mark.parametrize("precision", [None, "float32"])
+def test_integer_inputs(interpret, precision) -> None:
+    """Integer positions, masses and softenings give DirectSum's float results."""
+    q = jnp.asarray([[0, 0, 0], [2, 0, 0], [0, 3, 0]])
+    s = Sources(q, jnp.ones(3, int), jnp.zeros(3, int))
+    t = Targets(q, s.h, jnp.arange(3))
+    b = backend(interpret, precision=precision)
+    for name in ("accelerations", "potential"):
+        want = getattr(DirectSum(), name)(s, t, G=G)
+        got = getattr(b, name)(s, t, G=G)
+        assert got.dtype == want.dtype
+        _close(got, want, 1e-12 if precision is None else 1e-6)
+
+
+def test_float16_inputs_bfloat16_precision(interpret) -> None:
+    """bfloat16 narrows float16, so the inputs are recentred (in float32).
+
+    Unrecentred, the 1000 offset leaves bfloat16 too few digits for the
+    separations (errors over 100%); in float16, sum(|m| q) would overflow.
+    """
+    rng = np.random.default_rng(7)
+    q = jnp.asarray(1e3 + 50 * rng.normal(size=(16, 3)), jnp.float16)
+    s = Sources(q, jnp.full(16, 1e3, jnp.float16), jnp.full(16, 0.1, jnp.float16))
+    t = Targets(q, s.h, jnp.arange(16))
+    got = backend(interpret, precision="bfloat16").accelerations(s, t, G=G)
+    up = lambda x: x.astype(jnp.float64)
+    want = DirectSum().accelerations(
+        Sources(up(q), up(s.m), up(s.h)), Targets(up(q), up(s.h), t.self_index), G=G
+    )
+    assert got.dtype == jnp.float16
+    _close(got.astype(jnp.float64), want, 5e-2)
+
+
+def test_float32_recentring_ignores_parked_rows(interpret) -> None:
+    """Massless sources parked far away (as NBodyField does) don't move the centre."""
+    s, t = massive(12)
+    far = jnp.zeros((4, 3)).at[:, 0].set(1e10 * (1.0 + jnp.arange(4)))
+    s = Sources(
+        jnp.concat([s.q, far]),
+        jnp.concat([s.m, jnp.zeros(4)]),
+        jnp.concat([s.h, s.h[:4]]),
+    )
+    b = backend(interpret, precision="float32")
+    _close(b.accelerations(s, t, G=G), DirectSum().accelerations(s, t, G=G), 1e-4)
+
+
+def test_strict_dtype_promotion(interpret) -> None:
+    """The dtype logic works under JAX's strict promotion, as DirectSum does."""
+    s, t = massive(4)
+    b = backend(interpret, precision="float32")
+    with jax.numpy_dtype_promotion("strict"):
+        got = b.accelerations(s, t, G=G)
+    _close(got, DirectSum().accelerations(s, t, G=G), 1e-5)
+
+
+def test_mismatched_lengths_raise(interpret) -> None:
+    s, t = massive(4)
+    b = backend(interpret)
+    for bad_s, bad_t in (
+        (Sources(s.q, s.m[:3], s.h), t),
+        (Sources(s.q, s.m, s.h[:, None]), t),
+        (s, Targets(t.q, t.h[:2], t.self_index)),
+        (s, Targets(t.q, t.h, t.self_index[:2])),
+    ):
+        with pytest.raises(ValueError, match="one row per particle"):
+            b.accelerations(bad_s, bad_t, G=G)
+
+
 def test_float32_massless_sources(interpret) -> None:
     """With no mass to weight by, recentring still lands among the sources."""
     s, t = massive(40)

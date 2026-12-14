@@ -955,10 +955,14 @@ class PallasDirectSum(AbstractForceBackend):
     raises `TypeError`, and changing a field's value recompiles. Swap it with
     `dataclasses.replace`; `equinox.tree_at` can't replace a static field.
 
-    ``precision="float32"`` evaluates the pair sum in float32 (positions
-    recentred on the sources' centre weighted by ``|m|``) and returns the input
-    dtype. ``compensated=True`` adds Kahan summation to the forward pass. On
-    TPU, which has no float64, ``precision`` defaults to ``"float32"``.
+    ``precision`` (``"float32"``, ``"bfloat16"``, ...) evaluates the pair sum
+    in that dtype and returns the inputs' promoted float dtype (float for
+    integer inputs). When it is narrower than the inputs, positions are first
+    recentred on the sources' centre weighted by ``|m|``. ``"float16"``
+    overflows past 65504, which `NBodyField`'s parked rows reach; use
+    ``"bfloat16"`` there. ``compensated=True`` adds Kahan summation to the
+    forward pass. On TPU, which has no float64, ``precision`` defaults to
+    ``"float32"``.
 
     ``fused_grad``: on GPU, compute reverse-mode cotangents of targets and
     sources in one pass, adding the sources' atomically (their summation order,
@@ -1021,21 +1025,37 @@ class PallasDirectSum(AbstractForceBackend):
         self, sources: Sources, targets: Targets, *, G: float | Array, potential: bool
     ) -> Array:
         """Return the accelerations (Nt, 3) or potentials (Nt,) by the pair sum."""
-        out_dtype = jnp.result_type(
-            targets.q, sources.q, sources.m, sources.h, targets.h
-        )
+        n_t, n_s = targets.q.shape[0], sources.q.shape[0]
+        if {targets.h.shape, targets.self_index.shape} != {(n_t,)} or {
+            sources.m.shape,
+            sources.h.shape,
+        } != {(n_s,)}:
+            msg = "every Sources and Targets field needs one row per particle"
+            raise ValueError(msg)
         tpu = jax.default_backend() == "tpu"
-        precision = self.precision or ("float32" if tpu else None)
-        dtype = out_dtype if precision is None else jnp.dtype(precision)
+        precision = self.precision
+        if precision is None and tpu:
+            precision = "float32"
+        with jax.numpy_dtype_promotion("standard"):  # also under "strict"
+            # The weak 0.0 makes integer inputs float, as in DirectSum.
+            out_dtype = jnp.result_type(
+                targets.q, sources.q, sources.m, sources.h, targets.h, 0.0
+            )
+            dtype = out_dtype if precision is None else jnp.dtype(precision)
+            # float16 and bfloat16 each narrow the other.
+            narrow = jnp.promote_types(dtype, out_dtype) != dtype
+            wide = jnp.promote_types(out_dtype, jnp.float32)
         ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
         qt, qs = jnp.where(ok[:, None], targets.q, 0.0), sources.q
-        if dtype.itemsize < out_dtype.itemsize:
+        if narrow:
             # Recentre before narrowing; the result doesn't depend on the
             # centre. Weighting by |m| keeps it inside the sources when the
             # masses nearly cancel, and inactive (massless, parked) rows don't
             # move it. With no mass at all the median ignores parked rows while
-            # they are fewer than half the sources.
-            w = jnp.abs(sources.m)
+            # they are fewer than half the sources. At least float32, so 16-bit
+            # sums can't overflow.
+            qt, qs = qt.astype(wide), qs.astype(wide)
+            w = jnp.abs(sources.m).astype(wide)
             wtot = jnp.sum(w)
             com = jnp.where(
                 wtot > 0,

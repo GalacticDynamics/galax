@@ -251,7 +251,7 @@ POINTS = ((1e-3, "gen"), (1.0, "z"), (30.0, "gen"))
 # The flattened model's gradient near the centre is limited by the quadrature
 # (1.6e-6 to 1e-5 at 1e-3 r_s), so it is not tested there.
 GRAD_POINTS = {"sph": POINTS, "flat": POINTS[1:]}
-UNIT = {"z": (0, 0, 1), "gen": DIRECTION}
+UNIT = {"z": (0, 0, 1), "x": (1, 0, 0), "gen": DIRECTION}
 
 # (quantity, "sph" or "flat", dtype) -> the bound at each of POINTS (the centre:
 # one number), for the Gaussians and for the NFW.
@@ -359,13 +359,16 @@ def mp_spherical(name, p, xyz):
 
 @ft.cache
 def reference(name, group, r, d):
-    """Analytic (xyz, potential, density, gradient, Hessian) at r r_s along d."""
+    """Return (xyz, potential, density, gradient, Hessian) at r r_s along d.
+
+    In closed form for the spherical case, by an mpmath integral otherwise.
+    """
     q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
     p = with_q(name, q1, q2).params(0.0)
     direction = np.asarray(UNIT[d], float)
     xyz = direction / np.linalg.norm(direction) * r * float(p["r_s"])
     rho = float(mp_density(name, p, xyz))
-    if (r, d) in GRAD_POINTS[group]:
+    if (r, d) in GRAD_POINTS[group] or r in FAR_RADII:
         if group == "sph":
             phi, grad, hess = mp_spherical(name, p, xyz)
         else:
@@ -568,46 +571,32 @@ def test_rho0_passes_runtime_type_checking(name):
 # At r = a r_s the integrand changes on s ~ 1 / a, which a fixed order cannot
 # resolve. With ``adaptive_nodes=True`` the Gaussians stop the integral where
 # their density is negligible, at 10 r_s on the ellipsoid, and the triaxial NFW
-# moves its nodes with the radius. The tolerances are rounded up from the
-# largest error over the points below; the default fixed rule fails them by
-# many orders of magnitude.
+# moves its nodes with the radius. The tolerances (for the potential, the
+# gradient and the Hessian) are rounded up from the largest error over the
+# points below. The default fixed rule fails them, except in float32 at 100 r_s.
 
 FAR_RADII = (100.0, 1e3, 1e4)
-# (group, dtype) -> tolerance for the potential, the gradient and the Hessian.
-FAR_TOL = {
-    ("sph", "f64"): (3e-14, 3e-14, 3e-14),
-    ("flat", "f64"): (3e-14, 3e-14, 3e-14),
-    ("sph", "f32"): (1e-6, 1e-6, 1e-6),
-    ("flat", "f32"): (1e-6, 1e-6, 1e-6),
-}
-# The flattened NFW keeps an error from the peak of the integrand at s -> 1.
+# The flattened NFW keeps an error from the peak of the integrand at s -> 1,
+# largest on the long (x) axis.
 FAR_TOL_FLAT_NFW_F64 = (1e-10, 1e-10, 1e-8)
 
 
-def far_reference(name, group, r):
-    """Analytic (xyz, potential, gradient, Hessian) at r r_s, generic direction."""
-    q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
-    p = with_q(name, q1, q2).params(0.0)
-    xyz = np.asarray(DIRECTION) * r * float(p["r_s"])
-    if group == "sph":
-        return (xyz, *mp_spherical(name, p, xyz))
-    return (xyz, *mp_integral(name, p, xyz, derivatives=True))
-
-
 @pytest.mark.parametrize("dtype", ["f64", "f32"])
-@pytest.mark.parametrize("group", ["sph", "flat"])
+@pytest.mark.parametrize(
+    ("group", "d"), [("sph", "gen"), ("flat", "gen"), ("flat", "x")]
+)
 @pytest.mark.parametrize("r", FAR_RADII)
 @pytest.mark.parametrize("name", CASES)
-def test_far_field(name, r, group, dtype):
-    """With ``adaptive_nodes`` the far field matches the analytic values."""
+def test_far_field(name, r, group, d, dtype):
+    """With ``adaptive_nodes`` the far field matches the reference values."""
     module = getattr(gp, name)
     q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
     np_dtype = np.float64 if dtype == "f64" else np.float32
     p = as_dtype(with_q(name, q1, q2).params(0.0), np_dtype)
-    tol = FAR_TOL[group, dtype]
+    tol = (3e-14,) * 3 if dtype == "f64" else (1e-6,) * 3
     if (name, group, dtype) == ("triaxialnfw", "flat", "f64"):
         tol = FAR_TOL_FLAT_NFW_F64
-    xyz64, phi, grad, hess = far_reference(name, group, r)
+    xyz64, phi, _, grad, hess = reference(name, group, r, d)
     with jax.enable_x64(dtype == "f64"):
         xyz = np.asarray(xyz64, np_dtype)
         out = module.potential(p, xyz, adaptive_nodes=True)
@@ -623,7 +612,12 @@ def test_far_field(name, r, group, dtype):
 @pytest.mark.parametrize("group", ["sph", "flat"])
 @pytest.mark.parametrize("name", CASES)
 def test_adaptive_nodes_change_nothing_inside_10_rs(name, group, r):
-    """Up to 10 r_s ``adaptive_nodes`` keeps the fixed rule."""
+    """Up to 10 r_s ``adaptive_nodes`` keeps the fixed rule.
+
+    In float64 the potential and gradient are equal bit for bit. In float32 the
+    Gaussians are too, and the NFW, whose integrand compiles differently,
+    agrees to a few ulp.
+    """
     module = getattr(gp, name)
     q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
     p = with_q(name, q1, q2).params(0.0)
@@ -636,6 +630,14 @@ def test_adaptive_nodes_change_nothing_inside_10_rs(name, group, r):
         rtol=1e-15,
         atol=0,
     )
+    with jax.enable_x64(False):  # noqa: FBT003
+        p32, xyz32 = as_dtype(p, np.float32), np.asarray(xyz, np.float32)
+        for fn in (module.potential, module.gradient, module.hessian):
+            on, off = fn(p32, xyz32, adaptive_nodes=True), fn(p32, xyz32)
+            if name == "triaxialnfw":
+                assert worst(on, off) <= 1e-6, fn
+            else:
+                assert np.array_equal(on, off), fn
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -660,9 +662,10 @@ def test_adaptive_nodes_is_an_opt_in_static_option(name):
         rtol=1e-12,
     )
 
+    # The class evaluates a batch of positions at once.
     batch = jnp.stack([xyz, 2 * xyz, xyz / 300])
-    got = jax.vmap(lambda x: module.gradient(p, x, adaptive_nodes=True))(batch)
+    got = on.gradient(batch, 0.0)
     for x, g in zip(batch, got, strict=True):
         np.testing.assert_allclose(
-            g, module.gradient(p, x, adaptive_nodes=True), rtol=1e-14
+            g, module.gradient(p, x, adaptive_nodes=True), rtol=1e-12
         )

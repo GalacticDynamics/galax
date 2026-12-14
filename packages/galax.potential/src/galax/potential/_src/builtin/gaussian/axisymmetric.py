@@ -101,20 +101,19 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     potential is at most 3e-14 from :math:`10^{-3}` to :math:`30 r_s`, 2e-8 at
     :math:`100 r_s`, 1.1e-3 at :math:`300 r_s` and 2e-2 at :math:`10^3 r_s`. The
     gradient and Hessian, which are derivatives of the quadrature, lose accuracy
-    faster: for :math:`q_2 = 0.6` the largest gradient error over six
-    directions is below 5e-15 at :math:`30 r_s`, 3.3e-6 at :math:`100 r_s`,
-    9e-4 at :math:`300 r_s` and 0.41 at :math:`10^3 r_s`.
+    faster: for :math:`q_2 = 0.6` the largest gradient error over six directions
+    is below 5e-15 at :math:`30 r_s`, 3.3e-6 at :math:`100 r_s`, 9e-4 at
+    :math:`300 r_s` and 0.41 at :math:`10^3 r_s`.
 
     For the far field, set ``adaptive_nodes=True``. The integral then stops
     where the density is below :math:`e^{-50}` of its central value, at
     :math:`\xi = 10 r_s`, and the nodes are spread over what is left. Up to
-    :math:`10 r_s` (times the largest axis ratio, if above 1) nothing is cut
-    and the results do not change. From :math:`100` to :math:`10^4 r_s` the
-    potential, gradient and Hessian are then within 3e-14 in float64 and 1e-6
-    in float32, for the spherical case and for axis ratios down to 0.1. These
-    are test tolerances. It costs time at every radius: on a CPU in float64
-    the potential is up to 4 times slower, and the gradient and Hessian up to
-    3 times.
+    :math:`10 r_s` (times the largest axis ratio, if above 1) nothing is cut and
+    the results do not change. From :math:`100` to :math:`10^4 r_s` the
+    potential, gradient and Hessian are then within 3e-14 in float64 and 1e-6 in
+    float32, for the spherical case and for :math:`q_2 = 0.1`. These are test
+    tolerances. It costs time at every radius: on a CPU in float64 the potential
+    is up to 4 times slower, and the gradient and Hessian up to 3 times.
 
     The functions are in `galax.potential.axisymmetricgaussian`. The gradient
     and Hessian of this class come from automatic differentiation of the
@@ -161,10 +160,7 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     adaptive_nodes: bool = eqx.field(default=False, static=True)
     """Stop the integral where the density vanishes, beyond 10 ``r_s``.
 
-    Off, the far-field accuracy and the cost are those of the fixed rule, as
-    in the class notes. On, the potential and its derivatives stay accurate to
-    1e4 ``r_s`` at a higher cost everywhere. Up to 10 ``r_s`` the results are
-    the same either way.
+    This keeps the far field accurate at a cost; see the class notes.
     """
     # ==========================================================================
 
@@ -266,10 +262,8 @@ def potential(
         \xi^2(s) = s^2 \left[R^2 + \frac{z^2}{1 + (q_2^2 - 1) s^2}\right],
 
     by Gauss-Legendre quadrature of order ``integration_order``, which is a
-    static argument. ``adaptive_nodes``, also static, stops the integral where
-    the density vanishes, beyond :math:`10 r_s`, which keeps the far field
-    accurate at a cost at every radius (see
-    :class:`~galax.potential.AxisymmetricGaussianPotential`). Without runtime
+    static argument. ``adaptive_nodes`` is static too; see
+    :class:`~galax.potential.AxisymmetricGaussianPotential`. Without runtime
     typechecking a leading batch of positions also works, as the class uses it,
     but it is not part of the contract. The result has the dtype of ``xyz`` and
     ``p``: float32 stays float32 with x64 on, and an integer position gives the

@@ -112,13 +112,15 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     r_s`, 5.3e-5 at :math:`300 r_s` and 3.6e-3 at :math:`10^3 r_s`.
 
     For the far field, set ``adaptive_nodes=True``. Beyond :math:`10 r_s` it
-    moves the nodes with the radius (up to :math:`10 r_s` the results do not
-    change). From :math:`100` to :math:`10^4 r_s` the potential, gradient and
-    Hessian are then within 3e-14 in float64 for the spherical case, within
-    1e-10 (potential and gradient) and 1e-8 (Hessian) for axis ratios of 0.2
-    and 0.1, and within 1e-6 in float32. These are test tolerances. It costs
-    time at every radius: on a CPU in float64 the potential is up to 15 times
-    slower, the gradient up to 5 times and the Hessian up to 3 times. The
+    moves the nodes with the radius. Up to :math:`10 r_s` it keeps the nodes of
+    the fixed rule: in float64 the potential and gradient are the same and the
+    Hessian agrees to 1e-15, and in float32 all three agree to 1e-6 of their
+    largest entry. From :math:`100` to :math:`10^4 r_s` the potential, gradient
+    and Hessian are then within 3e-14 in float64 for the spherical case, within
+    1e-10 (potential and gradient) and 1e-8 (Hessian) for :math:`q_1 = 0.2`,
+    :math:`q_2 = 0.1`, and within 1e-6 in float32. These are test tolerances. It
+    costs time at every radius: on a CPU in float64 the potential is up to 15
+    times slower, the gradient up to 8 times and the Hessian up to 3 times. The
     functions are in `galax.potential.triaxialnfw`. The gradient and Hessian of
     this class come from automatic differentiation of the potential.
 
@@ -169,10 +171,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     adaptive_nodes: bool = eqx.field(default=False, static=True)
     """Move the quadrature nodes with the radius beyond 10 ``r_s``.
 
-    Off, the far-field accuracy and the cost are those of the fixed rule, as
-    in the class notes. On, the potential and its derivatives stay accurate to
-    1e4 ``r_s`` at a higher cost everywhere. Up to 10 ``r_s`` the results are
-    the same either way.
+    This keeps the far field accurate at a cost; see the class notes.
     """
     # ==========================================================================
 
@@ -261,14 +260,12 @@ def potential(
 
     with :math:`\xi^2(s) = s^2 \left[x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 /
     (1 + (q_2^2 - 1) s^2)\right]`, by Gauss-Legendre quadrature of order
-    ``integration_order``, which is a static argument. ``adaptive_nodes``, also
-    static, moves the nodes with the radius beyond :math:`10 r_s`, which keeps
-    the far field accurate at a cost at every radius (see
-    :class:`~galax.potential.TriaxialNFWPotential`). Without runtime
-    typechecking a leading batch of positions also works, as the class uses it,
-    but it is not part of the contract. The result has the dtype of ``xyz`` and
-    ``p``: float32 stays float32 with x64 on, and an integer position gives the
-    default float.
+    ``integration_order``, which is a static argument. ``adaptive_nodes`` is
+    static too; see :class:`~galax.potential.TriaxialNFWPotential`. Without
+    runtime typechecking a leading batch of positions also works, as the class
+    uses it, but it is not part of the contract. The result has the dtype of
+    ``xyz`` and ``p``: float32 stays float32 with x64 on, and an integer
+    position gives the default float.
 
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]

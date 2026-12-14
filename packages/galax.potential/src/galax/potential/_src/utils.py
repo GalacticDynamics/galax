@@ -520,7 +520,7 @@ def chandrasekhar_integral(
     order: int,
     /,
     *,
-    scale: Shaped[Array, ""] | None = None,
+    scale: Shaped[Array, ""],
     support: float | None = None,
     adaptive_nodes: bool = False,
 ) -> Shaped[Array, "*batch"]:
@@ -541,19 +541,20 @@ def chandrasekhar_integral(
     The positions may carry leading batch axes.
 
     At :math:`r = a\, \mathrm{scale}` with :math:`a \gg 1` the integrand
-    changes on :math:`s \sim 1 / a`, which a fixed order cannot resolve. Two
-    keyword-only options deal with it; both need ``scale``.
+    changes on :math:`s \sim 1 / a`, which a fixed order cannot resolve. With
+    ``adaptive_nodes=False`` the plain rule is used anyway. With
+    ``adaptive_nodes=True`` the nodes move with :math:`a`, in one of two ways.
 
-    ``support`` is the dimensionless radius :math:`\xi / \mathrm{scale}` beyond
-    which ``f`` is negligible in the working precision. The integral then stops
-    at :math:`s_{\max} = \min(1, \mathrm{support} \cdot \max(1, q_1, q_2) / a)`,
+    If ``support`` is given, it is the dimensionless radius
+    :math:`\xi / \mathrm{scale}` beyond which ``f`` is negligible in the working
+    precision. The integral then stops at
+    :math:`s_{\max} = \min(1, \mathrm{support} \cdot \max(1, q_1, q_2) / a)`,
     as :math:`\xi(s) \ge s\, r / \max(1, q_1, q_2)`, and the nodes are scaled
     onto :math:`[0, s_{\max}]`. Where :math:`s_{\max} = 1` the result is that
     of the plain rule, bit for bit.
 
-    ``adaptive_nodes=True`` (not with ``support``) keeps the plain rule up
-    to ``_FAR = 10`` times ``scale``, and beyond it moves the nodes
-    :math:`u \in [0, 1]` by
+    Without ``support`` the plain rule is kept up to ``_FAR = 10`` times
+    ``scale``, and beyond it the nodes :math:`u \in [0, 1]` are moved by
 
     .. math::
 
@@ -580,14 +581,18 @@ def chandrasekhar_integral(
         s2 = s**2
         return s2, (q1**2 - 1) * s2 + 1, (q2**2 - 1) * s2 + 1
 
-    if adaptive_nodes and support is not None:
-        msg = "`support` and `adaptive_nodes` cannot be combined"
-        raise ValueError(msg)
-    if adaptive_nodes or support is not None:
+    def kernel(s2: Array, f1: Array, f2: Array, /) -> Array:
+        return f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)  # type: ignore[no-any-return]
+
+    smax = 1.0  # the plain rule: x * 1.0 is exact
+    if adaptive_nodes:
         # r / scale, which sets the nodes; they are not differentiated.
         a = jax.lax.stop_gradient(jnp.sqrt(x2 + y2 + z2) / scale)
+        if support is not None:
+            qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
+            smax = jax.lax.stop_gradient(jnp.minimum(1.0, support * qmax / a))
 
-    if adaptive_nodes:
+    if adaptive_nodes and support is None:
         far = a > _FAR
         b = jnp.where(far, a - _FAR, 1.0)  # 1 is a finite stand-in where unused
         L, beta = jnp.log1p(b), b / (1 + b)
@@ -609,23 +614,15 @@ def chandrasekhar_integral(
             s2 = jnp.where(far, (e / b) ** 2, s2)
             f1 = jnp.where(far, q1**2 + (1 - q1**2) * x, f1)
             f2 = jnp.where(far, q2**2 + (1 - q2**2) * x, f2)
-            out = f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)
+            out = kernel(s2, f1, f2)
             jac = (1 + e) * L / b * (1 + beta * (v - u))
             return jnp.where(far, jac * out, out)  # type: ignore[no-any-return]
-
-    elif support is not None:
-        qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
-        smax = jax.lax.stop_gradient(jnp.minimum(1.0, support * qmax / a))
-
-        def integrand(u: Array) -> Array:
-            s2, f1, f2 = plain(u.reshape(u.shape + (1,) * batchdims) * smax)
-            return smax * f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)  # type: ignore[no-any-return]
 
     else:
 
         def integrand(u: Array) -> Array:
-            s2, f1, f2 = plain(u.reshape(u.shape + (1,) * batchdims))
-            return f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)  # type: ignore[no-any-return]
+            u = u.reshape(u.shape + (1,) * batchdims)
+            return smax * kernel(*plain(u * smax))
 
     # An integer position is promoted to the default float, as in the classes.
     return gauss_legendre(integrand, order, dtype=jnp.result_type(xyz.dtype, float))

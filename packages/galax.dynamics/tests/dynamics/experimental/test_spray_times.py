@@ -373,28 +373,45 @@ def test_list_w_today() -> None:
 def test_vmap_and_bad_points(mode, solver) -> None:
     """Under jit(vmap), good lanes equal separate calls; bad lanes give NaN.
 
-    The bad lanes are a NaN release time, a release after t1, and a NaN or
-    negative ``t_age``. They never raise (that they don't grind to
-    ``max_steps`` is checked in test_spray_per_particle.py and
-    test_spray_whole_stream.py), and leave the good
-    lanes as they are, to round-off. Batch size changes round-off in the last
+    The bad lanes are a NaN release time, a release after t1, a NaN or
+    negative ``t_age``, a NaN ``w_today``, and a host with a NaN mass. They
+    never raise (that they don't grind to ``max_steps`` is checked in
+    test_spray_per_particle.py and test_spray_whole_stream.py), and leave the
+    good lanes as they are, to round-off. Batch size changes round-off in the last
     bits, which adaptive step control amplifies to about its tolerance, so the
     adaptive comparisons are at 1e-7.
     """
     sim = make_sim(mode, SOLVERS[solver])
     atol = 1e-12 if solver == "leapfrog" else 1e-7
     bad_ts = [TS.at[2].set(jnp.nan), TS.at[2].set(40.0)]
+    uniform = gde.Uniform(jnp.asarray(300.0), 4, 5)
+
+    def nfw(mr):
+        return gp.NFWPotential(m=mr[0], r_s=mr[1], units=USYS)
+
     cases = (
-        (lambda ts: gde.Times(ts, 30, T1), jnp.stack([TS, TS + 3.1, *bad_ts])),
         (
-            lambda t_age: gde.Uniform(t_age, 4, 5),
+            lambda ts: (HOST, W_TODAY, gde.Times(ts, 30, T1)),
+            jnp.stack([TS, TS + 3.1, *bad_ts]),
+        ),
+        (
+            lambda t_age: (HOST, W_TODAY, gde.Uniform(t_age, 4, 5)),
             jnp.asarray([300.0, 250.0, jnp.nan, -300.0]),
+        ),
+        (
+            lambda w: (HOST, w, uniform),
+            jnp.stack([W_TODAY, W_TODAY * 1.01, W_TODAY.at[0].set(jnp.nan)]),
+        ),
+        (
+            lambda mr: (nfw(mr), W_TODAY, uniform),
+            jnp.asarray([[1e12, 15.0], [1.1e12, 15.0], [jnp.nan, 15.0]]),
         ),
     )
     for make, xs in cases:
 
         def run(x, make=make):
-            return flat(sim(KEY, HOST, W_TODAY, MSAT, make(x)))
+            host, w_today, sched = make(x)
+            return flat(sim(KEY, host, w_today, MSAT, sched))
 
         got = jax.jit(jax.vmap(run))(xs)
         for k in range(2):

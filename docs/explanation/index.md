@@ -10,8 +10,8 @@ the [reference](../reference/index.md).
 
 - [Precision](precision.md): how `galax` follows the dtype of its inputs, and
   when float32 is not enough.
-- [About mass models](mass-models.md): why `galax` has densities as well as
-  potentials, and why the two share a base class.
+- [Densities and potentials](mass-models.md): why `galax` has densities as well
+  as potentials, and why the two share a base class.
 
 ## Not yet written
 

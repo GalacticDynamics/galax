@@ -4,68 +4,64 @@ description:
   class.
 ---
 
-# About mass models: densities and potentials
+# Densities and potentials
 
-`galax.potential` describes a distribution of mass in two ways: as a
-gravitational potential $\Phi(\mathbf{x}, t)$ or as a mass density
-$\rho(\mathbf{x}, t)$. This page is about why these are two separate kinds of
-object, and why they still share a base class, `AbstractMassModel`.
+A distribution of mass can be described by its gravitational potential $\Phi$ or
+by its mass density $\rho$. Most of the time we work with potentials, since
+integrating an orbit only needs the force, $-\nabla \Phi$. But many models start
+life as a density, like a halo profile fit to cosmological simulations or the
+stellar density of a disk, and we often want to know the density of a potential
+we already have. This page describes how `galax` handles the two and why they
+are separate classes with a common parent.
 
-## Two descriptions of the same mass
+## From a potential to a density, and back
 
-Under Newtonian gravity the two are tied together by Poisson's equation,
+For Newtonian gravity, the potential and the density are related through
+Poisson's equation,
 
 $$
 \nabla^2 \Phi = 4 \pi G \rho .
 $$
 
-Going from a potential to its density needs only derivatives. Every potential in
-`galax` has a `density` method: classes with a closed-form density use it, and
-the rest return $\nabla^2 \Phi / (4 \pi G)$, the density that would produce the
-potential under Newtonian gravity.
+Going from a potential to its density only takes derivatives, so every potential
+in `galax` has a `density` method. Most of the built-in potentials have a
+closed-form density; for the rest, `galax` computes the Laplacian of the
+potential with automatic differentiation and divides by $4 \pi G$.
 
-Going from a density to its potential is harder. It needs an integral over the
-whole distribution, and the answer depends on the force law. The same density
-gives a different potential under Newtonian gravity, under a softened force, or
-under a Yukawa force. A density on its own therefore does not determine a
-potential: it needs a force law and a method to solve for $\Phi$.
+Going the other way is harder. To get $\Phi$ from $\rho$ we have to integrate
+over the whole mass distribution, and the result depends on the force law: the
+same density gives a different potential under Newtonian gravity than under a
+softened or a Yukawa force. A density on its own does not pick out a potential.
 
-## Why neither is a subclass of the other
+## Why a density is not a potential
 
-If a density were a kind of potential, every density would have to carry a
-potential, and so a force law and a solver, before it could be used at all. A
-profile that someone writes down as $\rho(r)$ would then not be a valid density
-until it was solved.
+Because of this asymmetry, `galax` keeps densities and potentials as sibling
+classes, `AbstractDensity` and `AbstractPotential`, rather than making one a
+subclass of the other. If every density were a potential, we could not write
+down a density without also choosing a force law and solving for its potential.
+If every potential were a density, the density it carried would quietly assume
+Newtonian gravity.
 
-If a potential were a kind of density, it would inherit a density whose meaning
-depends on Newtonian gravity, the one assumption that a density alone avoids.
+`DensityOf` connects the two in the direction that always works. Wrap any
+potential in it and you get that potential's density, with the same units and
+the same symmetry. Going from a density to a potential needs a solver, which
+`galax` does not have yet.
 
-So `AbstractPotential` and `AbstractDensity` are siblings. `DensityOf` connects
-them in the direction that always works: it takes any potential and gives its
-density, with the potential's units and symmetry. The other direction waits for
-solvers, which take a density and a force law and return a potential.
+## What they share
 
-## Why they share a base
+Densities and potentials still behave alike in most ways. Both are functions of
+position and time, both carry a unit system, and both accept the same kinds of
+positions: Quantities, coordinax vectors, phase-space coordinates, or bare
+arrays in their units. These shared pieces live on a common base class,
+`AbstractMassModel`, so code that needs only them works with either kind of
+model.
 
-Even as separate kinds, a potential and a density have the same shape as
-objects. Each is a function of position and time, each holds a unit system, and
-each can assert a symmetry. They take the same position inputs, too: Quantities,
-coordinax vectors, phase-space coordinates and bare arrays in the unit system.
-
-`AbstractMassModel` holds exactly that shared part: evaluation, `units` and
-`symmetry`. Code that needs only those, such as reading a position into
-Cartesian coordinates, works on either kind of model without knowing which it
-has.
-
-The symmetry matters more than it might seem. A radius alone, given as a
-`coordinax.vecs.RadialPos`, fixes a point only in a spherical model, so a
-density and a potential accept one only if they declare `Symmetry.SPHERICAL`.
-Putting `symmetry` on the base means a density gets the same check, and the same
-conversion of a declared string to a `Symmetry`, as a potential.
-
-The base lives in `galax.potential`, next to the potentials and densities that
-use it, and apart from the fields of `galax.fields`, which are the right-hand
-sides of differential equations.
+The base class also holds the model's symmetry. This matters for an input like
+`coordinax.vecs.RadialPos`, which gives only a radius. A radius is enough to
+locate a point in a spherical model but not in a flattened one, so `galax` only
+accepts a `RadialPos` for a model that declares `Symmetry.SPHERICAL`. Since the
+symmetry is on the shared base, a density is checked the same way as a
+potential.
 
 ## Further reading
 

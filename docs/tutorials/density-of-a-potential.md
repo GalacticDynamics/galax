@@ -143,7 +143,7 @@ disk, above the disk, and for a spherical model from a radius alone.
 
 - [How to define your own density](../how-to/define-a-density.md) shows how to
   write a density of your own and check it against a potential.
-- [About mass models](../explanation/mass-models.md) explains why densities and
-  potentials are separate kinds of model that share a base class.
+- [Densities and potentials](../explanation/mass-models.md) explains why
+  densities and potentials are separate kinds of model that share a base class.
 - The [mass models reference](../reference/api/potential/mass-models.md)
   describes `DensityOf`, `AbstractDensity` and `Symmetry`.

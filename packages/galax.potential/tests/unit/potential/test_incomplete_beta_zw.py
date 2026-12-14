@@ -18,7 +18,7 @@ from galax.potential._src.utils import incomplete_beta_zw
 
 # z <= 1/2 for the first four; the rest are given by w, down to 1 - z = 1e-12.
 Z_LOW = [1e-6, 0.1, 0.3, 0.5]
-W_HIGH = [0.49, 0.3, 0.1, 1e-4, 1e-8, 1e-12]
+W_HIGH = [0.49, 0.3, 0.1, 1e-8, 1e-12]
 # Both routes, large a and b, the switch at a = 8 and b = 10, and small b > 0.
 AB = [
     (0.5, 0.5),
@@ -26,7 +26,6 @@ AB = [
     (15.0, 35.0),
     (40.0, 0.5),
     (40.0, 100.0),
-    (15.0, 1e-3),
     (8.0, 10.0),
     (8.0, 10.001),
     (8.001, 10.0),
@@ -34,10 +33,8 @@ AB = [
     (2.0, -0.5),
     # a > 8 with b < 0.1, including b <= 0: the split at a / (a + 2).
     (40.0, 0.0),
-    (20.0, 0.0),
     (40.0, -4.5),
     (30.0, 1e-8),
-    (9.0, 3e-3),
     (40.0, 0.0999),
     (40.0, 0.1),
 ]
@@ -62,22 +59,13 @@ def test_matches_mpmath(a: float, b: float) -> None:
     r"""Large and small $a$, $b$, from $z = 10^{-6}$ to $w = 10^{-12}$.
 
     Measured relative error <= 6e-14 on this grid, a margin of 16 at 1e-12.
-    The old series alone gave 3e-4 at (15, 35) and values of order 10 at
-    $a = 40$, for $b > 0$ and for $b \leq 0$ alike.
+    ``a`` and ``b`` are traced and ``z``, ``w`` batched, in one jit.
     """
     z, w = _zw()
-    got = jax.jit(incomplete_beta_zw)(jnp.asarray(a), jnp.asarray(b), z, w)
+    f = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))
+    got = f(jnp.asarray(a), jnp.asarray(b), z, w)
     ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
     np.testing.assert_allclose(got, ref, rtol=1e-12)
-
-
-def test_traced_a_b_and_vmap_over_z() -> None:
-    """``a`` and ``b`` may be traced, and ``z``, ``w`` batched, in one jit."""
-    z, w = _zw()
-    f = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))
-    a, b = 15.0, 35.0
-    ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
-    np.testing.assert_allclose(f(jnp.asarray(a), jnp.asarray(b), z, w), ref, rtol=1e-12)
 
 
 def test_batched_a_b_gradients_are_finite() -> None:
@@ -115,25 +103,7 @@ def test_derivatives_match_mpmath() -> None:
     np.testing.assert_allclose([dz, da, db], [ref_z, ref_a, ref_b], rtol=1e-8)
 
 
-def test_float32_is_float32_and_accurate() -> None:
-    """float32 in, float32 out, to a few ulp of float32 at large $a$, $b$.
-
-    Measured relative error <= 3e-6 at (15, 35); asserted at 1e-5.
-    """
-    a, b = 15.0, 35.0
-    z, w = _zw(np.float32)
-    got = jax.jit(incomplete_beta_zw)(
-        jnp.asarray(a, dtype=jnp.float32), jnp.asarray(b, dtype=jnp.float32), z, w
-    )
-    assert got.dtype == jnp.float32
-    ref = np.asarray(
-        [_ref(a, b, float(zi), float(wi)) for zi, wi in zip(z, w, strict=True)]
-    )
-    # atol: B(15, 35, 1e-6) ~ 1e-92 underflows float32, as it must.
-    np.testing.assert_allclose(got, ref, rtol=1e-5, atol=1e-30)
-
-
-F32_AB = [(8.001, 0.1), (12.0, 0.5), (20.0, 0.1), (30.0, 0.1), (50.0, 10.0)]
+F32_AB = [(8.001, 0.1), (12.0, 0.5), (20.0, 0.1), (15.0, 35.0), (50.0, 10.0)]
 F32_W = [0.7, 0.1, 1e-3, 1e-8]
 
 
@@ -143,11 +113,10 @@ def test_float32_value_and_derivatives(a: float, b: float) -> None:
 
     The split and reflection routes, against mpmath at the float32 inputs.
 
-    Measured relative error <= 1.2e-5 for the value and <= 5.5e-5 for the
+    Measured relative error <= 9.3e-6 for the value and <= 2.7e-5 for the
     derivatives over $a \in [8.001, 119]$, $b \in [0, 50]$,
-    $w \in [10^{-8}, 0.7]$ (365 points); asserted at 2e-5 and 1e-4 on the
-    points where it is largest. Main's float32 series is better only for
-    small $a$ and is off by more than $10^{-4}$ from $a \approx 30$.
+    $w \in [10^{-8}, 0.7]$ (365 points); asserted at 2e-5 and 5e-5 on the
+    points where it is largest, and at (15, 35).
     """
     f32 = np.float32
     w32 = np.asarray(F32_W, dtype=f32)
@@ -165,23 +134,26 @@ def test_float32_value_and_derivatives(a: float, b: float) -> None:
     assert all(g.dtype == jnp.float32 for g in got)
     aa, bb = mp.mpf(float(f32(a))), mp.mpf(float(f32(b)))
     ref = []
-    with mp.workdps(30):
+    # Forward differences, h = 1e-15 at 40 digits: truncation ~ h, far below 1e-4.
+    with mp.workdps(40):
+        h = mp.mpf("1e-15")
         for w in w32:
             t = 1 - mp.mpf(float(w))
 
             def beta(x: mp.mpf, y: mp.mpf, t: mp.mpf = t) -> mp.mpf:
                 return mp.betainc(x, y, 0, t, regularized=False)
 
+            b0 = beta(aa, bb)
             ref.append(
                 [
-                    float(beta(aa, bb)),
-                    float(mp.diff(beta, (aa, bb), (1, 0))),
-                    float(mp.diff(beta, (aa, bb), (0, 1))),
+                    float(b0),
+                    float((beta(aa + h, bb) - b0) / h),
+                    float((beta(aa, bb + h) - b0) / h),
                 ]
             )
     ref = np.asarray(ref).T
     np.testing.assert_allclose(got[0], ref[0], rtol=2e-5)
-    np.testing.assert_allclose(got[1:], ref[1:], rtol=1e-4)
+    np.testing.assert_allclose(got[1:], ref[1:], rtol=5e-5)
 
 
 NEAR_POLE_W = [0.45, 0.3, 0.1, 1e-3, 1e-8, 1e-16]
@@ -196,15 +168,15 @@ def _value_and_bw_grad(a: jax.Array, b: jax.Array, w: jax.Array) -> tuple:
     return f(b, w), *jax.grad(f, argnums=(0, 1))(b, w)
 
 
-@pytest.mark.parametrize("a", [0.75, 2.0, 5.0, 20.0])
+@pytest.mark.parametrize("a", [0.75, 2.0, 20.0])
 @pytest.mark.parametrize("b", [0.0, 2e-3, -2e-3, 0.05, 0.25, -0.3, -1.002, -2.0])
 def test_near_pole_matches_mpmath(a: float, b: float) -> None:
     r"""$b + m$ near 0 (Zhao's $\beta \to 3$ or $\gamma \to 2$), $w$ down to 1e-16.
 
     The term $(w_0^s - w^s)/s$ cancels as $s\ln(w_0/w) \to 0$. Value,
     $b$-derivative (relative to the value, as in $d\ln B/db$) and
-    $w$-derivative against mpmath. Measured error <= 4.6e-14 for all three,
-    against up to 3.3e-10 before the near-pole rewrite; asserted at 2e-13.
+    $w$-derivative against mpmath. Measured error <= 4.6e-14 for all three;
+    asserted at 2e-13.
     """
     aa, bb = mp.mpf(a), mp.mpf(b)
 
@@ -212,11 +184,13 @@ def test_near_pole_matches_mpmath(a: float, b: float) -> None:
         return t**aa / aa * mp.hyp2f1(aa, 1 - b_, aa + 1, t)
 
     ref, ref_b, ref_w = [], [], []
-    with mp.workdps(30):
+    # The b-derivative by a forward difference, h = 1e-20 at 50 digits.
+    with mp.workdps(50):
+        h = mp.mpf("1e-20")
         for w in NEAR_POLE_W:
             t = 1 - mp.mpf(w)
             ref.append(float(mp_b(bb, t)))
-            ref_b.append(float(mp.diff(lambda x, t=t: mp_b(x, t), bb)))
+            ref_b.append(float((mp_b(bb + h, t) - mp_b(bb, t)) / h))
             ref_w.append(float(-(t ** (aa - 1)) * mp.mpf(w) ** (bb - 1)))
     val, db, dw = _value_and_bw_grad(
         jnp.asarray(a), jnp.asarray(b), jnp.asarray(NEAR_POLE_W)

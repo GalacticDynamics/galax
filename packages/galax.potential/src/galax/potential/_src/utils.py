@@ -433,9 +433,7 @@ loses about $\log_{10}(1/b)$ digits, and it does not exist for $b \leq 0$."""
 
 
 _CF_STEPS: Final = 64
-"""Steps of `_fraction`, spexial's ``_CF_STEPS``. At its slowest point, the
-switch, for $a, b$ up to 1000: 48 steps are good to $10^{-12}$, 32 to
-$10^{-6}$ and 24 only to $10^{-4}$."""
+"""Steps of `_fraction`: spexial's ``_CF_STEPS``."""
 
 
 def _fraction(a: gt.BBtSz0, b: gt.BBtSz0, x: gt.BBtSz0, /) -> gt.BBtSz0:
@@ -475,6 +473,19 @@ def _fraction(a: gt.BBtSz0, b: gt.BBtSz0, x: gt.BBtSz0, /) -> gt.BBtSz0:
     return h
 
 
+def _power_t(a: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
+    r"""$t^a$ at the point $t = z$, or $t = 1 - w$ above $1/2$.
+
+    Above $1/2$ from $w$ alone, as $\exp(a \log(1 - w))$ by `log1p`: $z$ and $w$
+    are rounded apart, so $z$ is $1 - w$ only to an ulp, and $a$ multiplies it
+    (up to $5 \times 10^{-6}$ in float32 at $a = 50$). A power rather than
+    ``exp(a log z)``, whose logarithm's rounding $a$ multiplies as well.
+    """
+    big = z > 0.5
+    log_t = jnp.log1p(-jnp.where(big, w, 0.0))
+    return jnp.where(big, jnp.exp(a * log_t), jnp.where(big, 0.5, z) ** a)  # type: ignore[no-any-return]
+
+
 def _split_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
     r"""$B(a, b, z)$ for $a > 8$ and $b <$ `_SPLIT_B_MAX`, including $b \leq 0$.
 
@@ -498,9 +509,11 @@ def _split_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
     # z = 0 (r = 0) is clamped, as w is in `_tail_zw`: the term is then 0 with
     # finite derivatives, not log(0) times 0.
     tiny = jnp.finfo(jnp.result_type(z, float)).tiny
-    x = jnp.where(upper, s, jnp.where(z > tiny, z, tiny))
+    zc = jnp.where(z > tiny, z, tiny)
+    x = jnp.where(upper, s, zc)
     x1 = jnp.where(upper, w0, w)
-    lower = jnp.exp(a * jnp.log(x) + b * jnp.log(x1)) * _fraction(a, b, x) / a
+    front = jnp.where(upper, s**a, _power_t(a, zc, w))
+    lower = front * x1**b * _fraction(a, b, x) / a
     tail = _tail_zw(a, b, jnp.where(upper, w, w0), w0)
     return jnp.where(upper, lower + tail, lower)  # type: ignore[no-any-return]
 
@@ -523,7 +536,7 @@ def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBt
     swap = z > (a + 1.0) / (a + b + 2.0)
     first = jnp.where(swap, b, a)
     h = _fraction(first, jnp.where(swap, a, b), jnp.where(swap, wc, zc))
-    term = jnp.exp(a * jnp.log(zc) + b * jnp.log(wc)) * h / first
+    term = _power_t(a, zc, wc) * wc**b * h / first
     complete = incomplete_beta(a, b, jnp.ones((), jnp.result_type(z)))
     return jnp.where(swap, complete - term, term)  # type: ignore[no-any-return]
 
@@ -550,11 +563,9 @@ def incomplete_beta_zw(
 
     The last two run a continued fraction per point and are a few times
     slower than the series. In float32 `_split_zw` overflows to NaN from
-    about $a = 130$ (as main does for every route), so use float64 there.
+    about $a = 130$, so use float64 there.
     Below that, float32 values are good to about $2 \times 10^{-5}$ relative
-    and the $a$- and $b$-derivatives to about $10^{-4}$ (pinned by a test). Main's
-    float32 series is better only for small $a$ and is off by more than
-    $10^{-4}$ from about $a = 30$.
+    and the $a$- and $b$-derivatives to about $5 \times 10^{-5}$ (pinned by a test).
     ``a`` and ``b`` are scalars, so the choice is a `jax.lax.switch`: only one
     route runs, also under `jax.vmap` over ``z`` and ``w``.
     """

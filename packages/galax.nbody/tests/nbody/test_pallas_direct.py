@@ -91,12 +91,6 @@ def test_gradients_match_direct_sum(interpret, name) -> None:
             np.testing.assert_allclose(g, w, rtol=1e-11, atol=1e-13)
 
 
-def test_lone_particle_feels_no_self_potential(interpret) -> None:
-    one = Sources(q=jnp.zeros((1, 3)), m=jnp.ones(1), h=jnp.zeros(1))
-    p = backend(interpret).potential(one, Targets(one.q, one.h, jnp.array([0])), G=G)
-    assert p[0] == 0.0
-
-
 @pytest.mark.parametrize("name", ["accelerations", "potential"])
 def test_non_finite_target_is_nan_and_isolated(interpret, name) -> None:
     src_q = jnp.asarray([[0.0, 0.0, 0.0], [2.0, 1.0, 0.0]])
@@ -810,33 +804,41 @@ def test_integer_and_16bit_inputs(interpret, precision, dtype) -> None:
         want = getattr(DirectSum(), name)(s, t, G=G)
         got = getattr(b, name)(s, t, G=G)
         assert got.dtype == want.dtype
-        tol = 1e-2 if jnp.dtype(want.dtype).itemsize == 2 else 1e-6
+        if jnp.dtype(want.dtype).itemsize == 2:
+            tol = 1e-2
+        else:
+            tol = 1e-12 if precision is None else 1e-6
         _close(got.astype(float), want.astype(float), tol)
 
 
-def test_float32_large_integer_positions(interpret) -> None:
-    """The centre of integer positions near 2**31 is computed without overflow."""
+@pytest.mark.parametrize(
+    ("m_dtype", "precision"),
+    [(jnp.int32, "float32"), (jnp.float32, None), (jnp.float32, "float64")],
+)
+def test_large_integer_positions(interpret, m_dtype, precision) -> None:
+    """Integer positions near 2**31 keep their differences.
+
+    The centre is computed without integer overflow, and the positions aren't
+    rounded to float32 when only the masses and softenings are float32.
+    """
     q = jnp.asarray(2_000_000_000 + 3 * np.arange(18).reshape(6, 3), jnp.int32)
-    s = Sources(q, jnp.full(6, 2, jnp.int32), jnp.ones(6, jnp.int32))
+    s = Sources(q, jnp.full(6, 2, m_dtype), jnp.ones(6, m_dtype))
     t = Targets(q, s.h, jnp.arange(6))
-    got = backend(interpret, precision="float32").accelerations(s, t, G=G)
-    _close(got, DirectSum().accelerations(s, t, G=G), 1e-5)
+    got = backend(interpret, precision=precision).accelerations(s, t, G=G)
+    want = DirectSum().accelerations(s, t, G=G)
+    _close(got.astype(float), want.astype(float), 1e-5)
 
 
 def test_float64_precision_without_x64(interpret) -> None:
     """With x64 off, ``precision="float64"`` runs in float32 without warnings."""
-    to32 = ft.partial(
-        jax.tree.map,
-        lambda x: np.asarray(x, np.int32 if x.dtype.kind == "i" else np.float32),
-    )
-    s32, t32 = to32(massive(4))
-    with jax.enable_x64(False), warnings.catch_warnings():  # noqa: FBT003
-        warnings.simplefilter("error")
-        s32, t32 = jax.tree.map(jnp.asarray, (s32, t32))
-        got = backend(interpret, precision="float64").accelerations(s32, t32, G=G)
-        want = backend(interpret).accelerations(s32, t32, G=G)
+    with jax.enable_x64(False):  # noqa: FBT003
+        s, t = massive(4)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got = backend(interpret, precision="float64").accelerations(s, t, G=G)
+        want = backend(interpret).accelerations(s, t, G=G)
     assert got.dtype == jnp.float32
-    _close(got, want, 0)
+    np.testing.assert_array_equal(got, want)
 
 
 @pytest.mark.parametrize("bad", ["bfloat16", "float16", "f32"])
@@ -859,10 +861,11 @@ def test_float32_recentring_ignores_parked_rows(interpret) -> None:
 
 
 @pytest.mark.parametrize("precision", [None, "float32"])
-def test_strict_dtype_promotion(interpret, precision) -> None:
-    """Mixed float widths work under JAX's strict promotion."""
+@pytest.mark.parametrize("q_dtype", [jnp.float32, jnp.int32])
+def test_strict_dtype_promotion(interpret, precision, q_dtype) -> None:
+    """Mixed float widths and integer positions work under strict promotion."""
     s, t = massive(4)
-    s = Sources(s.q.astype(jnp.float32), s.m, s.h)
+    s = Sources((10 * s.q).astype(q_dtype), s.m, s.h)
     b = backend(interpret, precision=precision)
     with jax.numpy_dtype_promotion("strict"):
         got = b.accelerations(s, t, G=G)

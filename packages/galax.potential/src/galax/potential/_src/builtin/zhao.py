@@ -24,6 +24,7 @@ normalisation uses `spexial.incomplete_beta` directly and is accurate.
 __all__ = [
     # class
     "ZhaoPotential",
+    "ZhaoDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -50,6 +51,7 @@ from xmmutablemap import ImmutableMap
 import galax.potential.custom_types as gt
 from galax.potential._src.base import default_constants
 from galax.potential._src.base_single import AbstractSinglePotential
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import spherical_gradient
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
@@ -282,6 +284,72 @@ class ZhaoPotential(AbstractSinglePotential):
             units=units,
             constants=constants,
         )
+
+
+@final
+class ZhaoDensity(AbstractSingleDensity):
+    r"""The Zhao density, a double power law.
+
+    The density goes as $r^{-\gamma}$ well inside the scale radius `r_s` and as
+    $r^{-\beta}$ well outside it, and `alpha` sets how sharply the slope changes
+    between the two. The parameter `m` is the mass inside `r_s`.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `ZhaoPotential`, with the same
+    names, order and defaults, and computes its density with
+    `galax.potential.zhao.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.ZhaoPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.ZhaoDensity(m=u.Q(1e11, "Msun"), r_s=u.Q(10, "kpc"), alpha=1.0,
+    ...                      beta=4.0, gamma=1.0, units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(1.8420711e+08, 'solMass / kpc3')
+
+    The module function `galax.potential.zhao.density` gives the same value from
+    bare numbers in the unit system of the density, with the parameters from
+    `params`:
+
+    >>> gp.zhao.density(rho.params(0.0), 2.0)
+    Array(1.8420711e+08, dtype=float64, weak_type=True)
+
+    """
+
+    m: AbstractParameter = ParameterField(
+        dimensions="mass",
+        doc=(
+            "Scale mass parameter. This is equivalent to the mass enclosed within the "
+            "scale radius. When beta > 3, the model has finite mass, but when beta <= 3"
+            " the total mass is infinite."
+        ),
+    )  # type: ignore[assignment]
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale radius.")  # type: ignore[assignment]
+
+    alpha: AbstractParameter = ParameterField(
+        dimensions="dimensionless", doc="Transition width (alpha > 0)."
+    )  # type: ignore[assignment]
+
+    beta: AbstractParameter = ParameterField(
+        dimensions="dimensionless", doc="Outer slope (finite mass when beta > 3)."
+    )  # type: ignore[assignment]
+
+    gamma: AbstractParameter = ParameterField(
+        dimensions="dimensionless", doc="Inner slope (0 <= gamma < 3)."
+    )  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

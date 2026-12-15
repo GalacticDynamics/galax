@@ -6,6 +6,7 @@ The public API is `galax.potential.plummer`.
 __all__ = [
     # class
     "PlummerPotential",
+    "PlummerDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -35,6 +36,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -132,6 +134,52 @@ class PlummerPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         r2 = r2_spherical(xyz, self.units["length"])
         return _potential_r2(self.params(t), r2)
+
+
+@final
+class PlummerDensity(AbstractSingleDensity):
+    """The Plummer density, a cored sphere with a finite total mass.
+
+    The density is flat inside the scale radius `r_s` and falls as $r^{-5}$ well
+    outside it.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `PlummerPotential`, with the
+    same names, order and defaults, and computes its density with
+    `galax.potential.plummer.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.PlummerPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.PlummerDensity(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(5, "kpc"),
+    ...                         units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(1.31782094e+08, 'solMass / kpc3')
+
+    The module function `galax.potential.plummer.density` gives the same value
+    from bare numbers in the unit system of the density, with the parameters
+    from `params`:
+
+    >>> gp.plummer.density(rho.params(0.0), 2.0)
+    Array(1.31782094e+08, dtype=float64, weak_type=True)
+
+    """
+
+    m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass.")  # type: ignore[assignment]
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale length.")  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

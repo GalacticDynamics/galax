@@ -22,6 +22,8 @@ and references are in :class:`~galax.potential.BurkertPotential`.
 
     * - :class:`~galax.potential.BurkertPotential`
       - the potential class, with parameters ``m``, ``r_s``
+    * - :class:`~galax.potential.BurkertDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -56,6 +58,7 @@ dwarf spiral galaxies. The reference list is in the docstring of
 
 __all__ = [
     "BurkertPotential",
+    "BurkertDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -69,6 +72,7 @@ __all__ = [
 ]
 
 from ._src.builtin.burkert import (
+    BurkertDensity,
     BurkertPotential,
     d2potential_dr2,
     density,

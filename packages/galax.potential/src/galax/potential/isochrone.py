@@ -24,6 +24,8 @@ gravitational constant. The full expressions, limits and references are in
 
     * - :class:`~galax.potential.IsochronePotential`
       - the potential class, with parameters ``m_tot``, ``r_s``
+    * - :class:`~galax.potential.IsochroneDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -52,6 +54,7 @@ Hénon (1959) introduced the model. The reference list is in the docstring of
 
 __all__ = [
     "IsochronePotential",
+    "IsochroneDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -63,6 +66,7 @@ __all__ = [
 ]
 
 from ._src.builtin.isochrone import (
+    IsochroneDensity,
     IsochronePotential,
     d2potential_dr2,
     density,

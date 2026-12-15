@@ -6,6 +6,7 @@ The public API is `galax.potential.burkert`.
 __all__ = [
     # class
     "BurkertPotential",
+    "BurkertDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -38,6 +39,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -215,6 +217,55 @@ class BurkertPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         """
         m = jnp.pi * rho_0 * r_s**3 * CONST_BURKER
         return cls(m=m, r_s=r_s, **kwargs)
+
+
+@final
+class BurkertDensity(AbstractSingleDensity):
+    """The Burkert density, a cored halo profile.
+
+    The density is flat inside the core radius `r_s` and falls as $r^{-3}$ well
+    outside it. The parameter `m` is the mass inside `r_s`.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `BurkertPotential`, with the
+    same names, order and defaults, and computes its density with
+    `galax.potential.burkert.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.BurkertPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.BurkertDensity(m=u.Q(1e11, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                         units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(50144185.1964341, 'solMass / kpc3')
+
+    The module function `galax.potential.burkert.density` gives the same value
+    from bare numbers in the unit system of the density, with the parameters
+    from `params`:
+
+    >>> gp.burkert.density(rho.params(0.0), 2.0)
+    Array(50144185.1964341, dtype=float64, weak_type=True)
+
+    """
+
+    m: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass",
+        doc="Core mass of the density (i.e. the mass within r_s).",
+    )
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale radius")  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

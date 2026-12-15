@@ -6,6 +6,7 @@ The public API is `galax.potential.hardcutoffnfw`.
 __all__ = [
     # class
     "HardCutoffNFWPotential",
+    "HardCutoffNFWDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -41,6 +42,7 @@ from galax.potential._src.base_single import (
     LaplacianFromDensityMixin,
 )
 from galax.potential._src.builtin import kepler
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -255,6 +257,62 @@ class HardCutoffNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential)
 
         params = self.params(t)
         return density(params, r)  # type: ignore[no-any-return]
+
+
+@final
+class HardCutoffNFWDensity(AbstractSingleDensity):
+    """The NFW density cut off at a truncation radius.
+
+    The density is the NFW density inside the truncation radius `r_t` and zero
+    outside it, so the total mass is finite.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `HardCutoffNFWPotential`, with
+    the same names, order and defaults, and computes its density with
+    `galax.potential.hardcutoffnfw.density`, the function the potential also
+    uses.
+
+    For more information, see `galax.potential.HardCutoffNFWPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.HardCutoffNFWDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"),
+    ...                               r_t=u.Q(200, "kpc"), units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(1.37677286e+08, 'solMass / kpc3')
+
+    The module function `galax.potential.hardcutoffnfw.density` gives the same
+    value from bare numbers in the unit system of the density, with the
+    parameters from `params`:
+
+    >>> gp.hardcutoffnfw.density(rho.params(0.0), 2.0)
+    Array(1.37677286e+08, dtype=float64, weak_type=True)
+
+    """
+
+    m: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass",
+        doc=r"""Characteristic mass of the untruncated NFW profile. This is not the
+        total mass, which is ``m`` times :math:`\ln(1 + c) - c / (1 + c)` with
+        :math:`c = r_t / r_s`.""",
+    )
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale radius.")  # type: ignore[assignment]
+
+    r_t: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="length", doc="Truncation radius."
+    )
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

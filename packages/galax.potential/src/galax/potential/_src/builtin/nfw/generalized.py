@@ -6,6 +6,7 @@ The public API is `galax.potential.gnfw`.
 __all__ = [
     # class
     "gNFWPotential",
+    "gNFWDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -36,6 +37,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.kernels import (
     poisson_laplacian,
@@ -209,6 +211,61 @@ class gNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         xyz = ustrip_float(self.units[DimL], xyz)
         params = self.params(t)
         return gradient(params, xyz)  # type: ignore[no-any-return]
+
+
+@final
+class gNFWDensity(AbstractSingleDensity):
+    r"""The generalized NFW density, an NFW profile with a free inner slope.
+
+    The density goes as $r^{-\gamma}$ well inside the scale radius `r_s` and as
+    $r^{-3}$ well outside it. The parameter `m` is the characteristic mass $4
+    \pi \rho_s r_s^3$.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `gNFWPotential`, with the same
+    names, order and defaults, and computes its density with
+    `galax.potential.gnfw.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.gNFWPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.gNFWDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"), gamma=0.5,
+    ...                      units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(47222919.65172416, 'solMass / kpc3')
+
+    The module function `galax.potential.gnfw.density` gives the same value from
+    bare numbers in the unit system of the density, with the parameters from
+    `params`:
+
+    >>> gp.gnfw.density(rho.params(0.0), 2.0)
+    Array(47222919.65172416, dtype=float64, weak_type=True)
+
+    """
+
+    m: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="mass",
+        doc="""Scale mass. This is NOT the total mass.""",
+    )
+
+    r_s: AbstractParameter = ParameterField(dimensions="length", doc="Scale radius.")  # type: ignore[assignment]
+
+    gamma: AbstractParameter = ParameterField(  # type: ignore[assignment]
+        dimensions="dimensionless",
+        doc="Slope of the density profile at small radii.",
+    )
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

@@ -86,6 +86,35 @@ DimL = u.dimension("length")
 DimT = u.dimension("time")
 
 
+def _rebuild_param_objs(cls: type, /) -> None:
+    """Rebuild the ``param_objs`` descriptor around ``cls``'s ParameterFields."""
+    paramattr = replace(
+        all_vars(cls)["param_objs"],
+        param_objs=MappingProxyType(all_parameters(cls)),
+    )
+    paramattr.__set_name__(cls, "param_objs")
+    type(cls).__setattr__(cls, "param_objs", paramattr)
+
+
+def _convert_fields(obj: Any, /) -> None:
+    """Convert the fields of ``obj`` to its unit system, once ``units`` is known."""
+    usys = obj.units
+    for f in fields(obj):
+        # Process ParameterFields
+        param = getattr(type(obj), f.name, None)
+        if isinstance(param, ParameterField):
+            # Re-call setter, since the ``.units`` are now known
+            param.__set__(obj, getattr(obj, f.name))  # pylint: disable=C2801
+
+        # Other fields, check their metadata
+        elif "dimensions" in f.metadata:
+            value = getattr(obj, f.name)
+            # Only need to set again if a conversion is needed
+            if isinstance(value, u.AbstractQuantity | APYQuantity):
+                value = u.uconvert(usys[f.metadata.get("dimensions")], value)
+                object.__setattr__(obj, f.name, value)
+
+
 ##############################################################################
 
 
@@ -122,35 +151,14 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
         """Initialize the subclass."""
         super().__init_subclass__(**kwargs)
 
-        # Rebuild the ``param_objs`` descriptor around this class's ParameterFields
-        paramattr = replace(
-            all_vars(cls)["param_objs"],
-            param_objs=MappingProxyType(all_parameters(cls)),
-        )
-        paramattr.__set_name__(cls, "param_objs")
-        type(cls).__setattr__(cls, "param_objs", paramattr)
+        _rebuild_param_objs(cls)
 
     ###########################################################################
     # Parsing
 
     def _apply_unitsystem(self) -> None:
         usys = self.units
-
-        # Handle unit conversion for all fields, e.g. the parameters.
-        for f in fields(self):
-            # Process ParameterFields
-            param = getattr(self.__class__, f.name, None)
-            if isinstance(param, ParameterField):
-                # Re-call setter, since the ``.units`` are now known
-                param.__set__(self, getattr(self, f.name))  # pylint: disable=C2801
-
-            # Other fields, check their metadata
-            elif "dimensions" in f.metadata:
-                value = getattr(self, f.name)
-                # Only need to set again if a conversion is needed
-                if isinstance(value, u.AbstractQuantity | APYQuantity):
-                    value = u.uconvert(usys[f.metadata.get("dimensions")], value)
-                    object.__setattr__(self, f.name, value)
+        _convert_fields(self)
 
         # Make the constants JAX Quantities, and do their unit conversion
         to = None if self.units == u.unitsystems.dimensionless else usys
@@ -569,6 +577,17 @@ def from_(
 ##############################################################################
 
 
+def _eval_fields(obj: Any, t: Any, /, *, ustrip: bool) -> dict[str, Any]:
+    """Evaluate the `ParameterField` values of ``obj`` at time ``t``."""
+    t = u.Q.from_(t, obj.units["time"])
+    return {
+        name: getattr(obj, name)(
+            t, ustrip=obj.units[field.dimensions] if ustrip else None
+        )
+        for name, field in type(obj).param_objs.items()
+    }
+
+
 @dispatch
 def eval_params(
     pot: AbstractPotential, t: Any, /, *, ustrip: bool = True
@@ -611,13 +630,7 @@ def eval_params(
     Q(1.e+12, 'solMass')
 
     """
-    t = u.Q.from_(t, pot.units["time"])
-    out = {
-        name: getattr(pot, name)(
-            t, ustrip=pot.units[field.dimensions] if ustrip else None
-        )
-        for name, field in type(pot).param_objs.items()
-    }
+    out = _eval_fields(pot, t, ustrip=ustrip)
     # `constants` need not hold G: not every potential uses it.
     if "G" in pot.constants:
         G = pot.constants["G"]

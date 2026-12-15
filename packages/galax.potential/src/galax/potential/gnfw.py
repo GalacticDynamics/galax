@@ -24,6 +24,8 @@ and references are in :class:`~galax.potential.gNFWPotential`.
 
     * - :class:`~galax.potential.gNFWPotential`
       - the potential class, with parameters ``m``, ``r_s``, ``gamma``
+    * - :class:`~galax.potential.gNFWDensity`
+      - the density class, with the same parameters as the potential class
     * - ``potential(p, r)``, ``density(p, r)``, ``laplacian(p, r)``
       - the potential, the density and the Laplacian of the potential
     * - ``mass_enclosed(p, r)``
@@ -54,6 +56,7 @@ of :class:`~galax.potential.gNFWPotential`.
 
 __all__ = [
     "gNFWPotential",
+    "gNFWDensity",
     "d2potential_dr2",
     "density",
     "dpotential_dr",
@@ -68,6 +71,7 @@ from ._src.builtin.nfw.generalized import (
     d2potential_dr2,
     density,
     dpotential_dr,
+    gNFWDensity,
     gNFWPotential,
     gradient,
     hessian,

@@ -6,6 +6,7 @@ The public API is `galax.potential.stoneostriker15`.
 __all__ = [
     # class
     "StoneOstriker15Potential",
+    "CoredTruncatedIsothermalDensity",
     # functions
     "d2potential_dr2",
     "density",
@@ -19,7 +20,7 @@ __all__ = [
 
 import functools as ft
 
-from typing import Final
+from typing import Final, final
 
 import jax
 
@@ -32,6 +33,7 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_gradient,
@@ -148,6 +150,57 @@ class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotentia
     def _potential(self, xyz: gt.BBtQuSz3, t: gt.BBtQuSz0, /) -> gt.BtSz0:
         xyz = u.ustrip(AllowValue, self.units["length"], xyz)
         return _potential_xyz(self.params(t), xyz)
+
+
+@final
+class CoredTruncatedIsothermalDensity(AbstractSingleDensity):
+    """The cored, truncated isothermal density of Stone and Ostriker (2015).
+
+    The density is flat inside the core radius `r_c`, falls as $r^{-2}$ between
+    `r_c` and the halo radius `r_h`, and as $r^{-4}$ beyond `r_h`, with total
+    mass `m_tot`.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `StoneOstriker15Potential`,
+    with the same names, order and defaults, and computes its density with
+    `galax.potential.stoneostriker15.density`, the function the potential also
+    uses.
+
+    For more information, see `galax.potential.StoneOstriker15Potential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.CoredTruncatedIsothermalDensity(m_tot=u.Q(1e11, "Msun"), r_c=u.Q(1,
+    ...                                          "kpc"), r_h=u.Q(50, "kpc"),
+    ...                                          units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(20636503.05814388, 'solMass / kpc3')
+
+    The module function `galax.potential.stoneostriker15.density` gives the same
+    value from bare numbers in the unit system of the density, with the
+    parameters from `params`:
+
+    >>> gp.stoneostriker15.density(rho.params(0.0), 2.0)
+    Array(20636503.05814388, dtype=float64, weak_type=True)
+
+    """
+
+    m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass")  # type: ignore[assignment]
+
+    r_c: AbstractParameter = ParameterField(dimensions="length", doc="Core radius.")  # type: ignore[assignment]
+
+    r_h: AbstractParameter = ParameterField(dimensions="length", doc="Halo radius.")  # type: ignore[assignment]
+
+    symmetry = Symmetry.SPHERICAL
+    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        r = r_spherical(xyz, self.units["length"])
+        return density(self.params(t), r)  # type: ignore[no-any-return]
 
 
 # ===================================================================

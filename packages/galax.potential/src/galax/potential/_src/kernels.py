@@ -63,7 +63,7 @@ import jax
 import quaxed.numpy as jnp
 
 import galax.potential.custom_types as gt
-from .powers import Powers, noted
+from .powers import Powers, noted, powers_of
 from .utils import RadialFn, safe_vector_norm
 
 
@@ -205,13 +205,16 @@ def spherical_hessian(
 def poisson_laplacian(
     density: Callable[..., Any], /, *, powers: Powers | None = None
 ) -> Callable[..., Any]:
-    r"""``laplacian`` from ``density`` by Poisson: $\nabla^2\Phi = 4\pi G\rho$."""
+    r"""``laplacian`` from ``density`` by Poisson: $\nabla^2\Phi = 4\pi G\rho$.
+
+    It forms the density, so its note defaults to the density's.
+    """
 
     def laplacian(p: gt.Params, x: Any, *rest: Any, **static: Any) -> Any:
         """``laplacian = 4 * pi * p["G"] * density(p, x, *rest, **static)``."""
         return 4 * jnp.pi * p["G"] * density(p, x, *rest, **static)
 
-    return _signed(density, noted(laplacian, powers))
+    return _signed(density, noted(laplacian, powers or powers_of(density)))
 
 
 def poisson_density(

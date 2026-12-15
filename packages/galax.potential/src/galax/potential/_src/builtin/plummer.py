@@ -244,7 +244,7 @@ dpotential_dr = radial_gradient(potential, powers=Powers(length=3, mass=2))
 d2potential_dr2 = radial_second_derivative(
     dpotential_dr, powers=Powers(length=4, mass=2)
 )
-laplacian = poisson_laplacian(density, powers=Powers(length=4, mass=2))
+laplacian = poisson_laplacian(density)
 gradient = spherical_gradient(dpotential_dr, powers=Powers(length=3, mass=2))
 hessian = spherical_hessian(
     dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=4, mass=2)

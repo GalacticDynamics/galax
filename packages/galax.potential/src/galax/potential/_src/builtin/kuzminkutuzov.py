@@ -267,6 +267,6 @@ def density(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=8, mas
 
 
 # Derived quantities, built from the kernels above.
-laplacian = poisson_laplacian(density, powers=Powers(length=8, mass=2))
+laplacian = poisson_laplacian(density)
 gradient = cartesian_gradient(potential, powers=Powers(length=5, mass=2))
 hessian = cartesian_hessian(potential, powers=Powers(length=6, mass=2))

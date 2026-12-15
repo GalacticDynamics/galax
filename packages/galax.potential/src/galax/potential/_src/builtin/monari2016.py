@@ -331,6 +331,6 @@ def density(
 
 
 # Derived quantities, built from the kernels above.
-laplacian = poisson_laplacian(density, powers=Powers(length=4, other=3))
+laplacian = poisson_laplacian(density)
 gradient = cartesian_gradient(potential, powers=Powers(length=6, other=4))
 hessian = cartesian_hessian(potential, powers=Powers(length=7, other=5))

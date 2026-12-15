@@ -162,7 +162,7 @@ def d2potential_dr2(
 # Derived quantities, built from the kernels above.
 dpotential_dr = radial_gradient(potential, powers=Powers(length=3, other=3))
 mass_enclosed = mass_from_dpotential(dpotential_dr, powers=Powers(length=3, other=3))
-laplacian = poisson_laplacian(density, powers=Powers(length=4, other=3))
+laplacian = poisson_laplacian(density)
 gradient = spherical_gradient(dpotential_dr, powers=Powers(length=3, other=3))
 hessian = spherical_hessian(
     dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=4, other=3)

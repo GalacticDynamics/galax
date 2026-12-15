@@ -66,7 +66,6 @@ def test_spline_small_q_derivatives(dtype) -> None:
     k, h = SplineKernel(), jnp.asarray(1.0, dtype)
     tiny = jnp.finfo(dtype).tiny
     r2 = jnp.asarray([tiny, 1e-30, 1e-20, 1e-12, 1e-6], dtype)
-    r2 = r2[r2 >= tiny]
     q = np.sqrt(np.asarray(r2, np.float64))
     rtol = 1e-5 if dtype == jnp.float32 else 1e-12
     d = jax.vmap(jax.grad(k.force_factor), (0, None))(r2, h)

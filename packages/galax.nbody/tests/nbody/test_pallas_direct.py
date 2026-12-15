@@ -27,11 +27,6 @@ if jax.default_backend() == "gpu":
 KERNELS = [k for k in ALL if not isinstance(k, PlummerKernel)]  # Plummer: default
 
 
-def _triton() -> None:
-    """Skip where jaxlib has no Triton (Windows, which has no GPU either)."""
-    pytest.importorskip("jax.experimental.pallas.triton")
-
-
 @pytest.fixture(params=MODES)
 def interpret(request):
     return request.param
@@ -169,8 +164,7 @@ def test_evolve_matches_direct_sum(interpret) -> None:
     def final(f, q):
         return gn.evolve(f, q, p0, 0.0, 0.1, 20).ys[0][-1]
 
-    if interpret or jax.default_backend() == "gpu":  # not the CPU fallback
-        assert "nbody_pair_sum" in str(jax.make_jaxpr(ft.partial(final, fp))(s.q))
+    assert "nbody_pair_sum" in str(jax.make_jaxpr(ft.partial(final, fp))(s.q))
     _close(final(fp, s.q), final(fd, s.q))
     loss = lambda f: jax.grad(lambda q: jnp.sum(jnp.sin(final(f, q))))
     _close(loss(fp)(s.q), loss(fd)(s.q))
@@ -216,7 +210,7 @@ def test_lowers_for_gpu() -> None:
 
     from jax import export
 
-    _triton()
+    pytest.importorskip("jax.experimental.pallas.triton")  # none on Windows
     triton = "__gpu$xla.gpu.triton"
     mlir = export.export(
         jax.jit(jax.grad(loss)),
@@ -356,7 +350,9 @@ def _fns(b, name, t):
 
 def _close(got, want, rtol=1e-10) -> None:
     for g, w in zip(jax.tree.leaves(got), jax.tree.leaves(want), strict=True):
-        np.testing.assert_allclose(g, w, rtol=rtol, atol=rtol * float(jnp.max(abs(w))))
+        np.testing.assert_allclose(
+            g, w, rtol=rtol, atol=rtol * float(jnp.nanmax(abs(w)))
+        )
 
 
 def _tangents(args):
@@ -616,21 +612,31 @@ def test_fused_linear_transpose() -> None:
 
 
 @pytest.mark.parametrize(
-    ("n", "slices", "kernel", "potential"),
+    ("n", "slices", "kernel", "potential", "mixed"),
     [
-        (5, 1, NewtonianKernel(), False),
-        (37, 1, NewtonianKernel(), False),
-        (37, 3, SplineKernel(), True),
+        (5, 1, NewtonianKernel(), False, False),
+        (37, 1, NewtonianKernel(), False, False),
+        (37, 3, SplineKernel(), True, False),
+        (37, 3, SplineKernel(), False, True),
     ],
 )
-def test_fused_kernel_matches_two_pass(n, slices, kernel, potential) -> None:
-    """The atomic kernel itself, in interpret mode (padding on both sides)."""
+def test_fused_kernel_matches_two_pass(n, slices, kernel, potential, mixed) -> None:
+    """The atomic kernel itself, in interpret mode (padding on both sides).
+
+    ``mixed``: self pairs off the diagonal tiles, tracers and an ``ok = 0`` row.
+    """
     from galax.nbody._src.pallas_direct import _Base, _call_ab, _Launch, _Vjp, pair_sum
 
-    _triton()  # atomic_add
+    pytest.importorskip("jax.experimental.pallas.triton")  # atomic_add
     s, t = massive(n)
     rng = np.random.default_rng(3)
-    a = (*s.q.T, s.h, t.self_index.astype(jnp.int32), jnp.ones(n, jnp.int32))
+    si, ok = t.self_index.astype(jnp.int32), jnp.ones(n, jnp.int32)
+    if mixed:
+        perm = rng.permutation(n)
+        s = Sources(s.q[perm], s.m[perm], s.h[perm])
+        si = jnp.asarray(np.where(rng.uniform(size=n) < 0.3, -1, np.argsort(perm)))
+        ok = ok.at[5].set(0)
+    a = (*t.q.T, t.h, si, ok)
     b = (*s.q.T, s.m, s.h)
     ct = tuple(jnp.asarray(rng.normal(size=n)) for _ in range(1 if potential else 3))
     da, db = tuple(x.dtype for x in a), tuple(x.dtype for x in b)
@@ -808,6 +814,7 @@ def test_integer_and_16bit_inputs(interpret, precision, dtype) -> None:
         want = getattr(DirectSum(), name)(s, t, G=G)
         got = getattr(b, name)(s, t, G=G)
         assert got.dtype == want.dtype
+        assert not jax.typeof(got).weak_type
         small = jnp.dtype(want.dtype).itemsize == 2
         tol = 1e-2 if small else 1e-12 if precision is None else 1e-6
         _close(got.astype(float), want.astype(float), tol)
@@ -872,6 +879,12 @@ def test_output_dtype_follows_kernel(interpret, k, q, h) -> None:
         _close(got, want, 1e-6)
 
 
+def test_scalar_G_required(interpret) -> None:
+    s, t = massive(4)
+    with pytest.raises(ValueError, match="scalar G"):
+        backend(interpret).potential(s, t, G=jnp.ones(3))
+
+
 def test_precision_validated() -> None:
     with pytest.raises(ValueError, match="precision"):
         PallasDirectSum(precision="bfloat16")
@@ -888,6 +901,38 @@ def test_float32_recentring_ignores_parked_rows(interpret) -> None:
     )
     b = backend(interpret, precision="float32")
     _close(b.accelerations(s, t, G=G), DirectSum().accelerations(s, t, G=G), 1e-4)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("q", jnp.inf), ("q", jnp.nan), ("m", jnp.inf), ("q0", jnp.nan)],
+    ids=["inf-position", "nan-position", "inf-mass", "nan-position-massless"],
+)
+def test_float32_recentring_non_finite_source(interpret, field, value) -> None:
+    """A non-finite source doesn't move the centre: potentials match DirectSum."""
+    s, t = massive(12)
+    if field == "q0":  # no mass: the median centre
+        s = Sources(s.q.at[3, 0].set(value), 0 * s.m, s.h)
+    elif field == "q":
+        s = Sources(s.q.at[3, 0].set(value), s.m, s.h)
+    else:
+        s = Sources(s.q, s.m.at[3].set(value), s.h)
+    b = backend(interpret, precision="float32")
+    _close(b.potential(s, t, G=G), DirectSum().potential(s, t, G=G), 1e-5)
+
+
+def test_array_G_keeps_precision(interpret) -> None:
+    """``G`` multiplies before the cast, so float64 precision survives it."""
+    s, t = massive(16)
+    to32 = lambda x: x.astype(jnp.float32)
+    s32 = Sources(to32(s.q), to32(s.m), to32(s.h))
+    t32 = Targets(s32.q, s32.h, t.self_index)
+    up = Sources(*(x.astype(jnp.float64) for x in (s32.q, s32.m, s32.h)))
+    g = jnp.float64(1.7)  # strong, unlike jnp.asarray(1.7)
+    got = backend(interpret, precision="float64").accelerations(s32, t32, G=g)
+    want = DirectSum().accelerations(up, Targets(up.q, up.h, t.self_index), G=g)
+    assert got.dtype == jnp.float64
+    _close(got, want, 1e-12)
 
 
 @pytest.mark.parametrize("precision", [None, "float32"])

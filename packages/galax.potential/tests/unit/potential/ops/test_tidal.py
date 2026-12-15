@@ -69,14 +69,15 @@ def _legendre_series(x: np.ndarray, l_max: int) -> float:
 POINTS = [[1.0, 2.0, -1.5], [3.0, -4.0, 2.0], [0.0, 0.0, 0.0]]
 
 
+@pytest.mark.parametrize("l_max", [2, 4, 6])
 @pytest.mark.parametrize("x", POINTS)
-def test_point_mass_legendre_series(x: list[float]) -> None:
+def test_point_mass_legendre_series(x: list[float], l_max: int) -> None:
     """The expansion of a distant point mass is its Legendre series."""
     src = _kepler_at([0.0, 0.0, D])
-    pot = _expansion(src, [0.0, 0.0, 0.0], l_max=4, l_min=0)
+    pot = _expansion(src, [0.0, 0.0, 0.0], l_max=l_max, l_min=0)
     xa = jnp.asarray(x)
     got = float(pot._potential(xa, T0))
-    want = _legendre_series(np.asarray(x), 4)
+    want = _legendre_series(np.asarray(x), l_max)
     assert got == pytest.approx(want, rel=1e-12)
 
 
@@ -89,6 +90,51 @@ def test_hessian_equals_source_hessian(source, center, offset) -> None:
     want = jax.hessian(source._potential)(c, T0)
     got = jax.hessian(pot._potential)(c + jnp.asarray(offset), T0)
     assert jnp.allclose(got, want, rtol=1e-10, atol=0)
+
+
+def _plummer() -> gp.PlummerPotential:
+    return gp.PlummerPotential(
+        m_tot=u.Q(1e10, "Msun"), r_s=u.Q(1.0, "kpc"), units=UNITS
+    )
+
+
+def test_plummer_converges_only_inside_radius() -> None:
+    """About R from a Plummer centre the series converges within sqrt(R^2 + b^2)."""
+    src = _plummer()
+    center = [1.0, 0.0, 0.0]
+    radius = math.sqrt(2.0)  # R = b = 1 kpc
+    c = jnp.asarray(center)
+
+    def err(l_max: int, frac: float) -> float:
+        pot = _expansion(src, center, l_max=l_max, l_min=0)
+        x = c + frac * radius * jnp.asarray([0.0, 0.6, 0.8])
+        return abs(float(pot._potential(x, T0) - src._potential(x, T0)))
+
+    assert err(8, 0.5) < 0.05 * err(2, 0.5)
+    assert err(8, 1.3) > err(2, 1.3)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        _plummer(),
+        gp.IsochronePotential(
+            m_tot=u.Q(1e10, "Msun"), r_s=u.Q(1.0, "kpc"), units=UNITS
+        ),
+    ],
+    ids=["plummer", "isochrone"],
+)
+def test_r_squared_kernel_exact_at_origin(source) -> None:
+    """A centre at the origin of an r^2 kernel gives finite terms and its Hessian."""
+    pot = _expansion(source, [0.0, 0.0, 0.0], l_max=6, l_min=0)
+    x = jnp.asarray([0.05, -0.1, 0.08])
+    assert float(pot._potential(x, T0)) == pytest.approx(
+        float(source._potential(x, T0)),
+        rel=1e-6,  # truncation at l_max = 6
+    )
+    o = jnp.zeros(3)
+    want = jax.hessian(source._potential)(o, T0)
+    assert jnp.allclose(jax.hessian(pot._potential)(o, T0), want, rtol=1e-10, atol=0)
 
 
 def test_density_vanishes_in_vacuum() -> None:

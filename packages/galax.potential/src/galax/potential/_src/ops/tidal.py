@@ -115,15 +115,15 @@ class TidalExpansion(AbstractPotential):
     about a point at distance :math:`R` from that centre the radius of
     convergence is :math:`\sqrt{R^2 + b^2}`.
 
-    Near the origin of a source whose kernel takes :math:`r = |x|` (Plummer,
-    isochrone, ...) the derivatives lose digits through :math:`\sqrt{r^2}`,
-    more at higher degree and closer in, with no NaN to show it. Exactly at
-    the origin they give NaN from degree 3. For a Plummer sphere, a centre
-    :math:`10^{-3} b` from the origin leaves the degree-6 term good to only
-    about :math:`3 \times 10^{-4}`, and the error grows as the fourth power
-    of the inverse distance. ``to_multipole`` inherits it, so its high-degree
-    coefficients there are rounding noise. Keep such a centre well away from
-    the origin, or use a lower ``l_max``.
+    Sources whose kernel is written in :math:`r^2` (Plummer, isochrone,
+    logarithmic, Gaussian, Stone--Ostriker) give exact terms at and near their
+    origin. For a kernel in :math:`r = |x|` (Hernquist, NFW, Burkert, Jaffe,
+    Kepler, ...) a centre exactly at the source's origin gives a wrong
+    degree-2 term with no warning (NaN for Jaffe and Kepler, which diverge
+    there), and NaN from degree 3. Most of these have a cusp, a kink or a
+    point mass there, which is a real singularity, so about a centre
+    :math:`c` near it the series converges only within :math:`|c|`.
+    ``to_multipole`` inherits both.
 
     ``l_min`` sets the lowest degree kept, and has no default because the
     right value depends on the frame:
@@ -223,7 +223,8 @@ class TidalExpansion(AbstractPotential):
 
         Returns ``TranslatedPotential(MultipoleInnerPotential(...),
         translation=center)``, with ``m_tot`` and ``r_s`` equal to 1 in the unit
-        system. For a scalar ``t`` the coefficients are constants at :math:`c(t)`.
+        system. For a scalar ``t`` the coefficients are constants at :math:`c(t)`,
+        while the translation still follows the centre at other times.
         For a 1D array of times they are computed at each time and interpolated
         between them with a cubic. Outside the table the coefficients are held
         at its end values, while the translation still follows :math:`c(t)`, so
@@ -232,8 +233,10 @@ class TidalExpansion(AbstractPotential):
         It is exact only where the source has no mass near the centre. Where it
         has, each degree keeps only its harmonic part: at :math:`l = 2` the
         traceless tidal tensor, `galax.potential.tidal_tensor`, without the
-        :math:`4\pi G\rho(c)` trace. Add that mass back as its own potential,
-        or use the operator itself, which keeps it.
+        :math:`4\pi G\rho(c)` trace. For an NFW halo with the centre at
+        :math:`r_s` that leaves the radial tidal term off by about 60%. Add
+        that mass back as its own potential, or use the operator itself, which
+        keeps it.
         """
         tu = self.units["time"]
         t = u.ustrip(AllowValue, tu, t)

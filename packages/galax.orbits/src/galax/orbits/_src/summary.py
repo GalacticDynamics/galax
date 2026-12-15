@@ -130,7 +130,9 @@ def pericenter(
 
     Unlike gala, a sample equal to both neighbours also counts. A circular
     orbit, whose $r$ is the same at every sample, therefore has a pericenter
-    equal to its radius, where gala finds no minimum. In the same way a planar
+    equal to its radius, where gala finds no minimum. An integrated circular
+    orbit has round-off wiggles in $r$, so its pericenter and apocenter differ
+    from the radius by about that round-off. In the same way a planar
     orbit in Cartesian or cylindrical positions has
     [`zmax`][galax.orbits.zmax] 0 where gala gives NaN (other position types
     may leave round-off in $z$). A sample equal to only one neighbour does not
@@ -212,7 +214,8 @@ def apocenter(
 
     This is [`pericenter`][galax.orbits.pericenter] with maxima in place of
     minima; see it for the arguments and the details. A circular orbit has an
-    apocenter equal to its radius, and an orbit with no local maximum gives NaN.
+    apocenter equal to its radius (to round-off, once integrated), and an orbit
+    with no local maximum gives NaN.
 
     Examples
     --------
@@ -293,8 +296,9 @@ def eccentricity(
     with the mean apocenter and pericenter from
     [`apocenter`][galax.orbits.apocenter] and
     [`pericenter`][galax.orbits.pericenter], as in
-    `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0, and an orbit
-    without both a local minimum and a local maximum of $r$ gives NaN.
+    `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0 to
+    round-off, and an orbit without both a local minimum and a local maximum of
+    $r$ gives NaN.
 
     Parameters
     ----------
@@ -387,8 +391,9 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     - `estimate_period(t, f, *, amplitude_threshold=Q(0.01, "kpc"))` returns
       the period of one series `f` of shape `(*batch, T)` sampled at times `t`
       of shape `(T,)`, with shape `(*batch,)`. Use it for, say, the radial
-      period. `amplitude_threshold` must be in the units of `f`: for a plain
-      array `f`, pass a plain number.
+      period. For a Quantity `f`, `amplitude_threshold` may be in any
+      compatible unit; for a plain array `f`, pass a plain number in the units
+      of `f`.
 
     Examples
     --------

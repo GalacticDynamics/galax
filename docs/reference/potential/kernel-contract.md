@@ -176,11 +176,13 @@ range.
 
 A note describes what a change of units does. Changing units scales every length
 by one factor and every `G m` by another, so ratios such as `r / r_s` stay the
-same. The tests check radii from 0.01 to 100 scale lengths at the edge. Ratios
-far outside that, such as `r / r_s = 1e8`, can lose float32 accuracy in any unit
-system. So can a few kernels inside that range: the `d2potential_dr2` of Zhao
-with `gamma = 1` near the centre, Long-Murali's `density` and `laplacian` beyond
-about 3 `a`, the rotating bar of Monari et al. at large `Omega t`, and the
+same. The tests check radii from 0.01 to 1 and from 1 to 100 scale lengths at
+the edge, since a narrower range leaves room for more extreme parameters. Ratios
+far outside 0.01 to 100, such as `r / r_s = 1e8`, can lose float32 accuracy in
+any unit system. So can a few kernels inside that range: the `d2potential_dr2`
+of Zhao with `gamma = 1` near the centre, Long-Murali's `density` and
+`laplacian` beyond about 3 `a` for `b = 0.25 a` and `c = 0.15 a`, and closer in
+for thinner bars, the rotating bar of Monari et al. at large `Omega t`, and the
 `density` and `laplacian` of the Gaussian potentials and of PowerLawCutoff from
 about 6 to 9 scale radii out, where their `exp` cutoff falls below float32's
 range before the result does. The match is relative, so it can also fail where a

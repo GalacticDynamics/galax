@@ -20,7 +20,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -44,6 +44,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import r2_spherical, r_spherical
 
@@ -107,7 +108,9 @@ class LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def potential(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=2, other=2)]:
     r"""Potential for the logarithmic potential.
 
     $$
@@ -126,7 +129,9 @@ def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def density(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=4, other=3)]:
     r"""Density for the logarithmic potential.
 
     $$
@@ -140,7 +145,9 @@ def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def d2potential_dr2(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def d2potential_dr2(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=4, other=3)]:
     r"""Second radial derivative of the logarithmic potential.
 
     $$
@@ -153,8 +160,10 @@ def d2potential_dr2(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 # Derived quantities, built from the kernels above.
-dpotential_dr = radial_gradient(potential)
-mass_enclosed = mass_from_dpotential(dpotential_dr)
-laplacian = poisson_laplacian(density)
-gradient = spherical_gradient(dpotential_dr)
-hessian = spherical_hessian(dpotential_dr, d2potential_dr2, laplacian)
+dpotential_dr = radial_gradient(potential, powers=Powers(length=3, other=3))
+mass_enclosed = mass_from_dpotential(dpotential_dr, powers=Powers(length=3, other=3))
+laplacian = poisson_laplacian(density, powers=Powers(length=4, other=3))
+gradient = spherical_gradient(dpotential_dr, powers=Powers(length=3, other=3))
+hessian = spherical_hessian(
+    dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=4, other=3)
+)

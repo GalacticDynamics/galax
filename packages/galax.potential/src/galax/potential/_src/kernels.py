@@ -35,16 +35,9 @@ they differentiate with respect to all of ``xyz``. A module with a hand-written
 radial derivative, such as Zhao, the gnfw `gradient` and Null, also accepts a
 leading batch without runtime typechecking, which is not part of the contract.
 
-`spherical_gradient` and `spherical_hessian` are tested in float32 with SI-scale
-values when the parameters are traced arguments, for example when ``p`` is an
-argument of the jitted function. With float32 and SI-scale values an
-intermediate such as ``r**3`` can overflow. When the parameters are compile-time
-constants closed over by `jax.jit`, XLA can fold the arithmetic into that form,
-so the results are not guaranteed and some come out as 0. Use float64, or a unit
-system in which typical values are of order 1, such as galactic. In float32
-with SI-scale values the Hessian at exactly ``xyz = 0`` can also contain NaN,
-because it is ``laplacian(p, 0) / 3`` and several potentials, NFW and Hernquist
-among them, return NaN for ``laplacian(p, 0)`` there.
+Every factory takes a keyword-only ``powers``, the `Powers` note it puts on
+the function it builds. The kernel contract's Units section says what the note
+promises and how `fits_dtype` uses it.
 """
 
 __all__ = (
@@ -63,14 +56,14 @@ __all__ = (
 import inspect
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Any
 
 import jax
 
 import quaxed.numpy as jnp
 
 import galax.potential.custom_types as gt
-from .powers import Powers
+from .powers import Powers, noted
 from .utils import RadialFn, safe_vector_norm
 
 
@@ -96,14 +89,6 @@ def _signed(source: Callable[..., Any], f: Callable[..., Any], /) -> Callable[..
     return jax.jit(f, static_argnames=kwonly)
 
 
-def _noted(f: Callable[..., Any], powers: Powers | None, /) -> Callable[..., Any]:
-    """Put ``powers`` on ``f``'s return annotation, before `jax.jit` wraps it."""
-    if powers is not None:
-        ret = f.__annotations__.get("return", Any)
-        f.__annotations__["return"] = Annotated[ret, powers]
-    return f
-
-
 # ==============================================================================
 # Radial
 
@@ -117,7 +102,7 @@ def radial_gradient(
         """``dpotential_dr`` as ``jax.grad(potential, argnums=1)``."""
         return jax.grad(potential, argnums=1)(p, r)  # type: ignore[no-any-return]
 
-    return jax.jit(_noted(dpotential_dr, powers))
+    return jax.jit(noted(dpotential_dr, powers))
 
 
 def radial_second_derivative(
@@ -129,7 +114,7 @@ def radial_second_derivative(
         """``d2potential_dr2`` as ``jax.grad(dpotential_dr, argnums=1)``."""
         return jax.grad(dpotential_dr, argnums=1)(p, r)  # type: ignore[no-any-return]
 
-    return jax.jit(_noted(d2potential_dr2, powers))
+    return jax.jit(noted(d2potential_dr2, powers))
 
 
 def mass_from_dpotential(
@@ -141,7 +126,7 @@ def mass_from_dpotential(
         """``mass_enclosed = r**2 * dpotential_dr(p, r) / p["G"]``."""
         return r**2 * dpotential_dr(p, r) / p["G"]
 
-    return jax.jit(_noted(mass_enclosed, powers))
+    return jax.jit(noted(mass_enclosed, powers))
 
 
 # ==============================================================================
@@ -169,7 +154,7 @@ def spherical_gradient(
         out = dpotential_dr(p, r)[..., None] * (xyz / r[..., None])
         return jnp.where(origin[..., None], 0.0, out)  # type: ignore[no-any-return]
 
-    return jax.jit(_noted(gradient, powers))
+    return jax.jit(noted(gradient, powers))
 
 
 def spherical_hessian(
@@ -210,7 +195,7 @@ def spherical_hessian(
         iso_eye = jnp.where(eye, iso[..., None, None], 0.0)
         return iso_eye + coeff[..., None, None] * outer  # type: ignore[no-any-return]
 
-    return jax.jit(_noted(hessian, powers))
+    return jax.jit(noted(hessian, powers))
 
 
 # ==============================================================================
@@ -226,7 +211,7 @@ def poisson_laplacian(
         """``laplacian = 4 * pi * p["G"] * density(p, x, *rest, **static)``."""
         return 4 * jnp.pi * p["G"] * density(p, x, *rest, **static)
 
-    return _signed(density, _noted(laplacian, powers))
+    return _signed(density, noted(laplacian, powers))
 
 
 def poisson_density(
@@ -238,7 +223,7 @@ def poisson_density(
         """``density = laplacian(p, x, *rest, **static) / (4 * pi * p["G"])``."""
         return laplacian(p, x, *rest, **static) / (4 * jnp.pi * p["G"])
 
-    return _signed(laplacian, _noted(density, powers))
+    return _signed(laplacian, noted(density, powers))
 
 
 # ==============================================================================
@@ -254,7 +239,7 @@ def cartesian_gradient(
         """``gradient`` as ``jax.grad(potential, argnums=1)``."""
         return jax.grad(potential, argnums=1)(p, xyz, *rest, **static)
 
-    return _signed(potential, _noted(gradient, powers))
+    return _signed(potential, noted(gradient, powers))
 
 
 def cartesian_hessian(
@@ -266,7 +251,7 @@ def cartesian_hessian(
         """``hessian`` as ``jax.hessian(potential, argnums=1)``."""
         return jax.hessian(potential, argnums=1)(p, xyz, *rest, **static)
 
-    return _signed(potential, _noted(hessian, powers))
+    return _signed(potential, noted(hessian, powers))
 
 
 def cartesian_laplacian(
@@ -279,4 +264,4 @@ def cartesian_laplacian(
         """``laplacian`` as the trace of ``jax.hessian(potential, argnums=1)``."""
         return jnp.trace(hess(p, xyz, *rest, **static))
 
-    return _signed(potential, _noted(laplacian, powers))
+    return _signed(potential, noted(laplacian, powers))

@@ -64,7 +64,8 @@ def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray, 
         lmax, numr, cmap = int(a["lmax"]), int(a["numr"]), int(a["cmap"])
         rmin, rmax, rmap = float(a["rmin"]), float(a["rmax"]), float(a["rmapping"])
         ef = np.stack([f[f"Harmonic/{l}/ef"][()] for l in range(lmax + 1)])
-        ev = np.stack([f[f"Harmonic/{l}/ev"][()] for l in range(lmax + 1)])
+        # EXP writes ev with shape (nmax, 1).
+        ev = np.stack([np.ravel(f[f"Harmonic/{l}/ev"]) for l in range(lmax + 1)])
         cache_model = text(a["model"])
 
     if pathlib.Path(cache_model).name != pathlib.Path(model).name:

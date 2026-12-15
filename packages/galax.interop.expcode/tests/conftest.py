@@ -78,7 +78,7 @@ def write_cache(
                 f.attrs[k] = v
         for l in range(lmax + 1):
             g = f.create_group(f"Harmonic/{l}")
-            g["ev"] = np.ones(nmax)
+            g["ev"] = np.ones((nmax, 1))  # the shape EXP writes
             g["ef"] = phi[:, l, :] * -(1 + r)  # phi_nl / Phi_0
 
 
@@ -116,7 +116,7 @@ def write_coefs(
         for i, t in enumerate(times):
             g = f.create_group(f"snapshots/{i:08d}")
             g.attrs["Time"] = t
-            g.attrs["Center"] = np.zeros(3) if centers is None else centers[i]
+            g.attrs["Center"] = np.zeros((3, 1)) if centers is None else centers[i]
             g.attrs["Rotation"] = np.eye(3) if rotations is None else rotations[i]
             g["coefficients"] = values[i]
 

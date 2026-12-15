@@ -112,8 +112,8 @@ minima, so `reduce=jnp.nanmin` gives the smallest pericenter and
 
 With `reduce=None` the function returns every extremum and its time, as two
 arrays with one entry per sample. Both are NaN at the samples that are not
-extrema. This replaces gala's `func=None, return_times=True`. The first three
-pericenters are half a radial period, then one and a half, then two and a half:
+extrema. The first three pericenters are half a radial period, then one and a
+half, then two and a half:
 
 ```pycon
 >>> peris, times = go.pericenter(orbit, reduce=None)
@@ -126,11 +126,11 @@ Q([ 89. , 266.9, 444.8], 'Myr')
 ## Choose how finely to sample
 
 The summaries are estimated from the samples, so the spacing of the samples sets
-their accuracy. A local minimum of $r$ is a sample below both neighbours, and by
-default each one moves to the vertex of the parabola through it and its two
-neighbours. This is the `approximate=False` behaviour. With `approximate=True`
-the summary uses the sampled values themselves and is cheaper, but its error
-falls more slowly as the samples get closer.
+their accuracy. A local minimum of $r$ is a sample below both neighbours, or
+equal to both, and by default each one moves to the vertex of the parabola
+through it and its two neighbours. This is the `approximate=False` behaviour.
+With `approximate=True` the summary uses the sampled values themselves, and its
+error falls more slowly as the samples get closer.
 
 With 2001 samples the samples are 1 Myr apart. The pericenter with the parabola
 is within $10^{-5}$ kpc of the exact value, and without it within $10^{-3}$ kpc.
@@ -171,8 +171,9 @@ integrate for many periods and keep several samples per period.
 ## Summarize many orbits at once
 
 Initial conditions with a batch shape give an orbit with a batch shape, and
-every summary has that shape, except that `estimate_period` of an orbit adds a
-trailing axis of 3, one period each for $x$, $y$ and $z$:
+every summary with the default `reduce` has that shape, except that
+`estimate_period` of an orbit adds a trailing axis of 3, one period each for
+$x$, $y$ and $z$:
 
 ```pycon
 >>> w0s = gc.PhaseSpaceCoordinate(

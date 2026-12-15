@@ -16,7 +16,7 @@ __all__ = [
 
 import functools as ft
 
-from typing import final
+from typing import Annotated, final
 
 import jax
 
@@ -34,6 +34,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float, with_r_derivative
 
@@ -256,7 +257,9 @@ def _potential_impl(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
+def potential(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.Sz0, Powers(length=2, mass=2)]:
     r"""Specific potential energy of the Long & Murali bar (eq. 8b).
 
     .. math::
@@ -283,7 +286,9 @@ _potential_jvp = with_r_derivative(
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
+def density(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.Sz0, Powers(length=4, mass=2)]:
     r"""Density for the Long & Murali (1992) bar potential.
 
     The convolution of the needle with the Miyamoto-Nagai density of scales
@@ -388,6 +393,6 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
 
 
 # Derived quantities, built from the kernels above.
-laplacian = poisson_laplacian(density)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+laplacian = poisson_laplacian(density, powers=Powers(length=4, mass=2))
+gradient = cartesian_gradient(potential, powers=Powers(length=3, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=6, mass=2))

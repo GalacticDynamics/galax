@@ -21,7 +21,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -47,6 +47,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers, noted
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
     incomplete_beta_zw,
@@ -272,7 +273,9 @@ class gNFWDensity(AbstractSingleDensity):
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def density(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=4, mass=2)]:
     r"""Density profile for the gNFW model.
 
     .. math::
@@ -331,7 +334,9 @@ def density(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
 
 
 @ft.partial(jax.jit)
-def mass_enclosed(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def mass_enclosed(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(mass=2)]:
     r"""Enclosed mass for the gNFW model.
 
     .. math::
@@ -373,7 +378,9 @@ def dmass_dr(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
 
 @ft.partial(jax.jit)
 @radial_derivatives(mass_enclosed, dmass_dr)
-def potential(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def potential(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=2, mass=2)]:
     r"""Potential for the gNFW model.
 
     With :math:`x = r / r_s`,
@@ -444,7 +451,7 @@ def potential(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
     return -p["G"] * (inner + outer)  # type: ignore[no-any-return]
 
 
-dpotential_dr = shell_dphi_dr(mass_enclosed, dmass_dr)
+dpotential_dr = noted(shell_dphi_dr(mass_enclosed, dmass_dr), Powers(length=2, mass=2))
 r""":math:`d\Phi/dr = G M(<r) / r^2`, whose :math:`r`-derivative is exact.
 
 A ``jax.custom_jvp`` from ``galax.potential._src.utils.shell_dphi_dr``: its
@@ -459,7 +466,9 @@ _spherical_gradient = spherical_gradient(dpotential_dr)
 
 
 @ft.partial(jax.jit)
-def gradient(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz3:
+def gradient(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.FloatSz3, Powers(length=3, mass=2)]:
     r"""Gradient of the potential for the gNFW model.
 
     .. math::
@@ -493,6 +502,10 @@ def gradient(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz3:
 
 # Derived quantities, built from the kernels above. `dpotential_dr` and
 # `gradient` are defined above.
-d2potential_dr2 = radial_second_derivative(dpotential_dr)
-laplacian = poisson_laplacian(density)
-hessian = spherical_hessian(dpotential_dr, d2potential_dr2, laplacian)
+d2potential_dr2 = radial_second_derivative(
+    dpotential_dr, powers=Powers(length=3, mass=2)
+)
+laplacian = poisson_laplacian(density, powers=Powers(length=4, mass=2))
+hessian = spherical_hessian(
+    dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=3, mass=2)
+)

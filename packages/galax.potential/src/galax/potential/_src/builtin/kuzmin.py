@@ -17,7 +17,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -39,6 +39,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float
 
@@ -165,7 +166,9 @@ class KuzminPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:
+def potential(
+    p: gt.Params, xyz: gt.BBtSz3
+) -> Annotated[gt.BBtSz0, Powers(length=2, mass=2)]:
     r"""Potential for the Kuzmin potential.
 
     .. math::
@@ -183,7 +186,7 @@ def potential(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:  # noqa: ARG001
+def density(p: gt.Params, xyz: gt.BBtSz3) -> Annotated[gt.BBtSz0, Powers()]:  # noqa: ARG001
     r"""Density for the Kuzmin potential: exactly zero.
 
     Razor-thin disk: zero volume density off the :math:`z = 0` plane. All of the
@@ -195,6 +198,6 @@ def density(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:  # noqa: ARG001
 
 
 # Derived quantities, built from the kernels above.
-laplacian = poisson_laplacian(density)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+laplacian = poisson_laplacian(density, powers=Powers())
+gradient = cartesian_gradient(potential, powers=Powers(length=3, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=4, mass=2))

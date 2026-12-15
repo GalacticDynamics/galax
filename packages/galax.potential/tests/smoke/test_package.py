@@ -51,6 +51,7 @@ expected_all = [
     "TimeSymmetry",
     "Powers",
     "dtype_bound",
+    "fits_dtype",
     "powers_of",
     # base
     "AbstractMassModel",

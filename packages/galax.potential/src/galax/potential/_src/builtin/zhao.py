@@ -38,7 +38,7 @@ __all__ = [
 
 import functools as ft
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -55,6 +55,7 @@ from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import spherical_gradient
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
     incomplete_beta_zw,
@@ -440,7 +441,9 @@ def _norm(p: gt.Params, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def density(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=4, mass=2)]:
     r"""Density profile of the Zhao model (Eq. 1).
 
     .. math::
@@ -467,7 +470,9 @@ def density(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
 
 
 @ft.partial(jax.jit)
-def mass_enclosed(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def mass_enclosed(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(mass=2)]:
     r"""Mass enclosed within radius ``r`` (Eq. 15, without the black hole term).
 
     .. math::
@@ -498,7 +503,9 @@ def dmass_dr(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
 
 @ft.partial(jax.jit)
 @radial_derivatives(mass_enclosed, dmass_dr)
-def potential(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def potential(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=4, mass=2)]:
     r"""Specific potential energy of the Zhao model (Eqs. 6 and 7).
 
     .. math::
@@ -540,7 +547,9 @@ def potential(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
 
 
 @ft.partial(jax.jit)
-def dpotential_dr(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def dpotential_dr(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=2, mass=2)]:
     r"""Radial derivative of the potential.
 
     The model is spherical, so by Newton's shell theorem only the mass interior
@@ -555,7 +564,9 @@ def dpotential_dr(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
 
 
 @ft.partial(jax.jit)
-def d2potential_dr2(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def d2potential_dr2(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=3, mass=2)]:
     r"""Second radial derivative of the potential.
 
     Differentiating :func:`dpotential_dr` and substituting
@@ -581,7 +592,9 @@ dpotential_dr = with_r_derivative(dpotential_dr, d2potential_dr2)  # type: ignor
 
 
 @ft.partial(jax.jit)
-def laplacian(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
+def laplacian(
+    p: gt.Params, r: gt.BBtSz0, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=4, mass=2)]:
     r"""Laplacian of the potential, i.e. Poisson's equation with Eq. 1.
 
     .. math::
@@ -593,11 +606,13 @@ def laplacian(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
 
 
 # $\nabla\Phi = \Phi'(r)\,\hat{r}$, exactly zero at the origin.
-gradient = spherical_gradient(dpotential_dr)
+gradient = spherical_gradient(dpotential_dr, powers=Powers(length=3, mass=2))
 
 
 @ft.partial(jax.jit)
-def hessian(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz33:
+def hessian(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.Sz33, Powers(length=3, mass=2)]:
     r"""Hessian of the potential.
 
     For any spherical potential,

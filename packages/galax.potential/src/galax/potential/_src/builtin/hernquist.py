@@ -21,7 +21,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -47,6 +47,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import r_spherical
 
@@ -199,7 +200,9 @@ class HernquistDensity(AbstractSingleDensity):
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def density(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=4, mass=2)]:
     r"""Density profile for the Hernquist potential.
 
     .. math::
@@ -215,7 +218,7 @@ def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, r: gt.Sz0, /) -> gt.Sz0:
+def potential(p: gt.Params, r: gt.Sz0, /) -> Annotated[gt.Sz0, Powers(mass=2)]:
     r"""Specific potential energy for the Hernquist potential.
 
     .. math::
@@ -229,9 +232,13 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.Sz0:
 
 
 # Derived quantities, built from the kernels above.
-dpotential_dr = radial_gradient(potential)
-d2potential_dr2 = radial_second_derivative(dpotential_dr)
-mass_enclosed = mass_from_dpotential(dpotential_dr)
-laplacian = poisson_laplacian(density)
-gradient = spherical_gradient(dpotential_dr)
-hessian = spherical_hessian(dpotential_dr, d2potential_dr2, laplacian)
+dpotential_dr = radial_gradient(potential, powers=Powers(length=2, mass=2))
+d2potential_dr2 = radial_second_derivative(
+    dpotential_dr, powers=Powers(length=3, mass=2)
+)
+mass_enclosed = mass_from_dpotential(dpotential_dr, powers=Powers(length=2, mass=2))
+laplacian = poisson_laplacian(density, powers=Powers(length=4, mass=2))
+gradient = spherical_gradient(dpotential_dr, powers=Powers(length=3, mass=2))
+hessian = spherical_hessian(
+    dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=3, mass=2)
+)

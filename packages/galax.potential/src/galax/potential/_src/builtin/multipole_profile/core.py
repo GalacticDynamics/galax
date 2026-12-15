@@ -848,8 +848,9 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         t : Quantity, optional
             Time(s) at which to build the expansion. Defaults to 0 Gyr. A 1-D
             ``t`` builds the expansion on a time grid; see
-            `MultipoleProfilePotential.from_density`. A time-dependent ``pot``
-            requires one, since a single-time expansion cannot track it.
+            `MultipoleProfilePotential.from_density`. A ``pot`` that is not
+            `TimeSymmetry.STATIC` requires one, since a single-time expansion
+            cannot track it.
 
         Returns
         -------
@@ -859,7 +860,8 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         Raises
         ------
         ValueError
-            If ``pot`` is time-dependent *and* ``t`` is a single time -- a
+            If ``pot`` is not `TimeSymmetry.STATIC` *and* ``t`` is a single
+            time -- a
             lone expansion cannot track a varying source, while a 1-D ``t``
             is precisely how one is tracked, so a grid is accepted. Also if
             ``n_r < 4``, ``l_max < 0``, ``n_theta`` or ``n_phi`` is given and

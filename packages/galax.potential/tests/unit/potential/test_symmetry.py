@@ -596,6 +596,13 @@ def test_static_may_leave_out_the_time(method: str) -> None:
     f = getattr(_HERNQUIST, method)
     assert jnp.array_equal(f(_XYZ, t=None), f(_XYZ, T))
     assert jnp.array_equal(f(_XYZ), f(_XYZ, T))
+    for q in (
+        cx.vecs.KinematicSpace(length=XYZ),
+        cx.Coordinate({"length": XYZ}, frame=gc.frames.simulation_frame),
+        gc.PhaseSpacePosition(q=XYZ, p=cx.vecs.CartesianVel3D.from_([0, 0, 0], "km/s")),
+    ):
+        got, exp = jax.tree.leaves(f(q)), jax.tree.leaves(f(q, T))
+        assert all(map(jnp.array_equal, got, exp)), type(q)
 
 
 @pytest.mark.parametrize("method", ["potential", "density", "gradient", "hessian"])

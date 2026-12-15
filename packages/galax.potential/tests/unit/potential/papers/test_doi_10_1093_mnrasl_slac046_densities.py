@@ -11,6 +11,7 @@ import unxt as u
 from galax.potential.papers._doi_10_1093_mnrasl_slac046 import (
     _cut_bar_log_density,
     _expand,
+    _log_sech,
     _x_shaped_log_density,
 )
 
@@ -127,3 +128,10 @@ def test_gradient_of_a_negative_power_in_float32() -> None:
 
     grads = jax.grad(log_rho, argnums=(0, 1))(p["n_out"], p["r_out"])
     assert all(jnp.isfinite(g) for g in grads)
+
+
+def test_log_sech_does_not_overflow() -> None:
+    """``log sech x`` is ``log 2 - |x|`` for large ``|x|``, where ``cosh`` overflows."""
+    x = jnp.asarray([-200.0, 0.0, 200.0], dtype=jnp.float32)
+    expect = jnp.asarray([jnp.log(2.0) - 200.0, 0.0, jnp.log(2.0) - 200.0])
+    assert jnp.allclose(_log_sech(x), expect, atol=1e-4)

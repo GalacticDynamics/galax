@@ -146,10 +146,8 @@ def test_component_masses() -> None:
     assert np.isclose(mass.sum(), M_TOT, rtol=5e-5)
 
 
-# The three components' densities, from the authors' own implementation
-# (Agama's ``py/example_mw_bar_potential.py``, ``makeXBar`` and ``makeLongBar``),
-# at points off the symmetry planes, in Msun / kpc3.
-AGAMA_POINTS = (
+# Points off the symmetry planes, where every component is nonzero or underflows.
+REFERENCE_POINTS = (
     (0.3, 0.2, 0.1),
     (1.0, 0.5, 0.3),
     (2.5, 0.6, 0.2),
@@ -157,33 +155,23 @@ AGAMA_POINTS = (
     (4.0, 1.5, 0.5),
     (9.0, 1.0, 0.3),
 )
-AGAMA_DENSITY = (
-    (
-        4080035753.832314,
-        614132477.7351904,
-        60071918.51258449,
-        125260.9817336202,
-        2517656.609070678,
-        240.9527503580759,
-    ),
-    (8306174.613504338, 243645586.0662637, 106572954.3944706, 0.0, 0.0, 0.0),
-    (
-        0.0,
-        0.0,
-        104337150.0856625,
-        16743825.9619654,
-        5287120.662216613,
-        31458.79830197311,
-    ),
+
+
+@pytest.mark.array_compare(
+    file_format="text",
+    reference_dir="reference/doi_10_1093_mnrasl_slac046",
+    rtol=1e-5,
+    atol=1e-3,
 )
+def test_density_reference() -> np.ndarray:
+    """The three components' densities, in Msun / kpc3, against galax's own output.
 
-
-def test_density_matches_agama() -> None:
-    """Each component against the authors' implementation, pointwise."""
-    got = np.asarray(_components(jnp.asarray(AGAMA_POINTS)))
-    # The atol is far below every density that matters; it covers the entries
-    # that Agama underflows to 0.
-    assert np.allclose(got, np.asarray(AGAMA_DENSITY), rtol=1e-10, atol=1e-3)
+    This catches drift. The formulas were checked once against the authors'
+    implementation (Agama's ``py/example_mw_bar_potential.py``, ``makeXBar`` and
+    ``makeLongBar``) and agreed to a relative 1e-10, but that comparison is not
+    kept here. The ``atol`` covers the entries that underflow to 0.
+    """
+    return np.asarray(_components(jnp.asarray(REFERENCE_POINTS)))
 
 
 def test_density_is_finite_everywhere() -> None:

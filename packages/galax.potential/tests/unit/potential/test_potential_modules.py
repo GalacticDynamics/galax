@@ -491,8 +491,8 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     # Relative error 1e-3 at 1e-3 kpc and 3e-4 at 0.013 kpc (r_s = 5 kpc).
     ("nfw", "d2potential_dr2"): (0.03, np.inf),
     ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),
-    # gamma = 1: order 1 at 1e-3 kpc, still 7e-4 at 0.075 kpc.
-    ("zhao", "d2potential_dr2"): (0.1, np.inf),
+    # gamma = 1: order 1 at 1e-3 kpc, 7e-4 at 0.075 kpc, 1e-4 at 0.25 kpc.
+    ("zhao", "d2potential_dr2"): (0.25, np.inf),
     # Beyond about 3 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc.
     ("longmuralibar", "density"): (0.0, 15.0),
     ("longmuralibar", "laplacian"): (0.0, 15.0),
@@ -526,11 +526,13 @@ def f32_vs_f64(pot, fns, p64, r64, t, mode="traced"):
     ``traced`` passes the parameters as an argument of the jitted function,
     ``closed`` closes over them, so XLA can fold them as constants.
     """
-    p32, r32, t32 = as_float32(p64), r64.astype(jnp.float32), jnp.float32(t)
+    p32, r32 = as_float32(p64), r64.astype(jnp.float32)
+    t32 = jnp.float32(t) if module_name(pot) in TIME_EXPLICIT else t
     if mode == "traced":
         got = jax.jit(lambda p, r: evaluate_at(pot, fns, p, r, t32))(p32, r32)
     else:
         got = jax.jit(lambda r: evaluate_at(pot, fns, p32, r, t32))(r32)
+    assert all(v.dtype == jnp.float32 for v in got.values()), got
     return got, evaluate_at(pot, fns, p64, r64, t)
 
 
@@ -543,7 +545,6 @@ def test_float32_galactic(pot, mode):
     for name in want:
         lo, hi = KNOWN_F32_LOSSES.get((module_name(pot), name), (0.0, np.inf))
         keep = (lo <= F32_RADII) & (hi >= F32_RADII)
-        assert got[name].dtype == jnp.float32, name
         assert_f32_matches(
             got[name][keep], want[name][keep], rtol=F32_RTOL, err_msg=name
         )
@@ -682,6 +683,16 @@ def assert_at_the_edge(pot, name, got, want, base, msg):
     )
 
 
+def rebuilt(pot, direction, s, log_g):
+    """Rebuild ``pot`` ``s`` steps along ``direction`` with ``G = 10**log_g``.
+
+    Returns ``(pot, radii, t)`` in the new units.
+    """
+    (d_len, d_mass, d_time), _ = moved_values(pot, *(s * np.array(direction)), log_g)
+    pot_e = rescaled(pot, length=10.0**d_len, mass=10.0**d_mass, time=10.0**d_time)
+    return pot_e, base_radii(pot) * 10.0**d_len, T * 10.0**d_time
+
+
 # Every corner of the (length, G * m) plane, one decade per step.
 DIRECTIONS = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
 G_VALUES = {"galactic": None, "low": G_RANGE[0], "high": G_RANGE[1]}
@@ -713,23 +724,18 @@ def test_float32_at_the_note(pot, g, mode):
             s = corner(pot, powers, direction, log_g)
             if s is None:
                 continue
-            (d_len, d_mass, d_time), _ = moved_values(
-                pot, *(s * np.array(direction)), log_g
-            )
-            pot_e = rescaled(
-                pot, length=10.0**d_len, mass=10.0**d_mass, time=10.0**d_time
-            )
-            radii, t = base_radii(pot) * 10.0**d_len, T * 10.0**d_time
-            if not checked:
-                out = gp.fits_dtype(pot_e, jnp.float32, radii[0], radii[-1], t=t)
-                assert all(out[n] is None for n in fns), out
+            if not checked:  # fits_dtype agrees: in at the edge, out just past it
+                for step, fit in ((s, True), (s + 0.01, False)):
+                    pe, r, tt = rebuilt(pot, direction, step, log_g)
+                    out = gp.fits_dtype(pe, jnp.float32, r[0], r[-1], t=tt)
+                    assert all((out[n] is None) == fit for n in fns), (step, out)
                 checked = True
+            pot_e, radii, t = rebuilt(pot, direction, s, log_g)
             got, want = f32_vs_f64(
                 pot_e, fns, pot_e.params(t), jnp.asarray(radii), t, mode
             )
             for name in want:
                 msg = f"{name}: {powers} at {direction} * {s:.2f} decades, G = {g}"
-                assert got[name].dtype == jnp.float32, msg
                 assert_at_the_edge(pot, name, got[name], want[name], base[name], msg)
 
 

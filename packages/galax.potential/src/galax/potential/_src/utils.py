@@ -338,8 +338,7 @@ aside; `spexial`'s ``_NEAR``. At most one ``m`` falls in it."""
 
 _EXPRL_COEFFS: Final = tuple(1.0 / math.factorial(k + 1) for k in reversed(range(18)))
 """Taylor coefficients of ``expm1(y) / y``, highest first; the first omitted
-term is ``0.5^18 / 19! ~ 3e-23`` at ``|y| < 1/2``. Python floats, so Horner's
-rule keeps the argument's dtype."""
+term is ``0.5^18 / 19! ~ 3e-23`` at ``|y| < 1/2``. For `horner`."""
 
 
 def _tail_zw(a: gt.Sz0, b: gt.Sz0, w: gt.BBtSz0, w0: gt.Sz0 | float, /) -> gt.BBtSz0:
@@ -386,9 +385,7 @@ def _tail_zw(a: gt.Sz0, b: gt.Sz0, w: gt.BBtSz0, w0: gt.Sz0 | float, /) -> gt.BB
     y = near_s * delta
     small = jnp.abs(y) < 0.5
     y_small = jnp.where(small, y, 0.0)
-    expm1_over = _EXPRL_COEFFS[0]
-    for coeff in _EXPRL_COEFFS[1:]:
-        expm1_over = expm1_over * y_small + coeff
+    expm1_over = horner(_EXPRL_COEFFS, y_small)
     s_far = jnp.where(small, 1.0, near_s)
     near_term = jnp.where(
         small, w**near_s * delta * expm1_over, (w0**near_s - w**near_s) / s_far
@@ -399,11 +396,9 @@ def _tail_zw(a: gt.Sz0, b: gt.Sz0, w: gt.BBtSz0, w0: gt.Sz0 | float, /) -> gt.BB
 def _series_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
     r"""$B(a, b, z)$ from $z$ and $w = 1 - z$ by series, for $a \leq 8$, $b \leq 10$.
 
-    `spexial.incomplete_beta` takes $z$ alone and forms $1 - z$ itself, so for
-    $z \to 1$ it gets only the digits of $1 - z$ that $z$ can hold: for NFW's
-    $z = x/(1+x)$ at $x = 10^8$, half of them. These are spexial's two series:
-    for $z \leq 1/2$ the defining one (its ``_small_z``), and above its
-    reflection about $t = 1/2$ (its ``_large_z``), evaluated from $w$:
+    These are spexial's two series: for $z \leq 1/2$ the defining one (its
+    ``_small_z``), and above its reflection about $t = 1/2$ (its ``_large_z``),
+    evaluated from $w$:
     $B(a, b, z) = B(a, b, 1/2) + \int_w^{1/2} u^{b-1}(1-u)^{a-1}\,du$, the
     second term by `_tail_zw`. The terms fall off like $2^{-m}$, so 64 reach
     round-off.

@@ -48,9 +48,9 @@ def _ref(a: float, b: float, z: float, w: float) -> float:
     return float(mp.betainc(mp.mpf(a), mp.mpf(b), 0, _point(z, w)))
 
 
-def _zw(dtype: type = np.float64) -> tuple[np.ndarray, np.ndarray]:
-    z = np.asarray(Z_LOW + [1.0 - w for w in W_HIGH], dtype)
-    w = np.asarray([1.0 - v for v in Z_LOW] + W_HIGH, dtype)
+def _zw() -> tuple[np.ndarray, np.ndarray]:
+    z = np.asarray(Z_LOW + [1.0 - w for w in W_HIGH])
+    w = np.asarray([1.0 - v for v in Z_LOW] + W_HIGH)
     return z, w
 
 

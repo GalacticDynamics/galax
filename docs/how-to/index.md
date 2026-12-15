@@ -26,6 +26,9 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Orbits
 
+- [How to summarize an orbit](summarize-an-orbit.md): the pericenter, apocenter,
+  eccentricity, maximum height and period, and how the sampling sets their
+  accuracy.
 - [How to compute variational equations and Lyapunov exponents](variational-equations.md):
   the state-transition matrix, deviation vectors, and the Lyapunov spectrum.
 

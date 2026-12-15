@@ -43,6 +43,7 @@ nav = [
     "reference/api/orbits/summaries.md",
     "reference/api/orbits/dynamical-friction.md",
     "reference/api/potential/mass-models.md",
+    "reference/api/potential/jeans.md",
     { "Potential kernel modules" = [
       "reference/api/potential/harmonicoscillator.md",
       "reference/api/potential/henonheiles.md",

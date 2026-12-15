@@ -139,6 +139,7 @@ expected_all = [
     "spherical_mass_enclosed",
     "dpotential_dr",
     "d2potential_dr2",
+    "radial_velocity_dispersion",
 ]
 
 

@@ -17,7 +17,8 @@ import unxt as u
 import galax.coordinates as gc
 import galax.potential.custom_types as gt
 from . import api
-from .base import AbstractDensity, AbstractPotential
+from .base import AbstractPotential
+from .mass_model import AbstractMassModel
 from .utils import parse_pot_to_xyz_t
 from galax.coordinates.utils import batched_shape
 from galax.potential._src.shape import expand_arr_dims, expand_batch_dims
@@ -218,8 +219,6 @@ def laplacian(
 # =============================================================================
 # Density
 
-_DensityLike = AbstractDensity | AbstractPotential
-
 # ---------------------------
 # Arrays
 
@@ -228,7 +227,7 @@ _DensityLike = AbstractDensity | AbstractPotential
 @dispatch  # special-case Array input to not return Quantity
 @ft.partial(jax.jit, inline=True)
 def density(
-    pot: _DensityLike, xyz: gt.XYZArrayLike, t: gt.BBtLikeSz0 | None, /
+    pot: AbstractMassModel, xyz: gt.XYZArrayLike, t: gt.BBtLikeSz0 | None, /
 ) -> gt.BBtSz0:
     """Compute the density at the given position(s).
 
@@ -244,7 +243,7 @@ def density(
 @dispatch  # special-case Array input to not return Quantity
 @ft.partial(jax.jit, inline=True)
 def density(
-    pot: _DensityLike, xyz: gt.XYZArrayLike, /, *, t: gt.BBtLikeSz0 | None = None
+    pot: AbstractMassModel, xyz: gt.XYZArrayLike, /, *, t: gt.BBtLikeSz0 | None = None
 ) -> gt.BBtSz0:
     return api.density(pot, xyz, t)
 
@@ -254,7 +253,7 @@ def density(
 
 @dispatch
 def density(
-    pot: _DensityLike, tq: Any, /, *, t: Any = None
+    pot: AbstractMassModel, tq: Any, /, *, t: Any = None
 ) -> Real[u.Q["mass density"], "*#batch"]:
     """Compute from a q + t object."""
     xyz, t = parse_pot_to_xyz_t(pot, tq, t, ustrip=pot.units)
@@ -264,7 +263,7 @@ def density(
 
 @dispatch
 def density(
-    pot: _DensityLike, q: Any, t: Any, /
+    pot: AbstractMassModel, q: Any, t: Any, /
 ) -> Real[u.Q["mass density"], "*#batch"]:
     """Compute the density at the given position(s)."""
     xyz, t = parse_pot_to_xyz_t(pot, q, t, ustrip=pot.units)

@@ -18,6 +18,7 @@ Potentials and densities in `galax.potential` share the base class
 ::: galax.potential.AbstractDensity
     options:
       show_root_heading: true
+      inherited_members: true
       members:
         - density
         - _density

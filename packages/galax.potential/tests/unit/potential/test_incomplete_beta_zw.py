@@ -58,8 +58,7 @@ def _zw(dtype: type = np.float64) -> tuple[np.ndarray, np.ndarray]:
 def test_matches_mpmath(a: float, b: float) -> None:
     r"""Large and small $a$, $b$, from $z = 10^{-6}$ to $w = 10^{-12}$.
 
-    Measured relative error <= 6e-14 on this grid, a margin of 16 at 1e-12.
-    ``a`` and ``b`` are traced and ``z``, ``w`` batched, in one jit.
+    Asserted at 1e-12. ``a`` and ``b`` are traced and ``z``, ``w`` batched, in one jit.
     """
     z, w = _zw()
     f = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))
@@ -72,8 +71,8 @@ def test_matches_mpmath(a: float, b: float) -> None:
 def test_large_a_mid_w(a: float, b: float) -> None:
     r"""$w \approx 0.4$, with XLA CPU's `log1p` 3e-14 off (relative), times $a$.
 
-    Measured relative error <= 1e-13 over $a \leq 1000$ (6e-12 with `log1p`);
-    asserted at 1e-12.
+    Asserted at 1e-12; with `log1p` it is off by several times that at
+    $a = 1000$.
     """
     w = np.linspace(0.35, 0.45, 11)
     got = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))(

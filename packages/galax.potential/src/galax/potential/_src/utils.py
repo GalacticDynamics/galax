@@ -423,7 +423,7 @@ def _series_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0
 _SERIES_A_MAX: Final = 8.0
 _SERIES_B_MAX: Final = 10.0
 r"""The box $a \leq 8$, $b \leq 10$ where the series is good to better than
-$10^{-12}$ and faster than spexial; spexial's own limits for its series
+$10^{-12}$ and no slower than spexial; spexial's own limits for its series
 (``_CF_A_FROM``, ``_CF_FROM``). Beyond it the error grows with $a$ and $b$."""
 
 _SPLIT_B_MAX: Final = 0.1
@@ -465,7 +465,7 @@ def _fraction(a: gt.BBtSz0, b: gt.BBtSz0, x: gt.BBtSz0, /) -> gt.BBtSz0:
 
     d = 1.0 / guard(1.0 - (a + b) * x / (a + 1.0))
     # A `scan`, unrolled 16-fold: fully unrolled in Python, XLA fused it with
-    # `_tail_zw`'s loop into code an order of magnitude slower.
+    # `_tail_zw`'s loop and the gradient took many minutes to compile.
     steps = jnp.arange(1, _CF_STEPS + 1, dtype=jnp.result_type(x, float))
     (_, _, h), _ = jax.lax.scan(
         jax.checkpoint(step), (jnp.ones_like(d), d, d), steps, unroll=16
@@ -567,11 +567,12 @@ def incomplete_beta_zw(
 
     The last two run a continued fraction per point and are up to about ten
     times slower than the series. In float32 `_split_zw` overflows to NaN from
-    about $a = 130$, so use float64 there.
+    about $a = 127$, so use float64 there.
     Below that, float32 values and the $a$- and $b$-derivatives are good to
     about $2 \times 10^{-5}$ and $5 \times 10^{-5}$ on the last two routes
     (pinned by a test), where $B$ is above about $10^{-20}$, and to about
-    $5 \times 10^{-4}$ on the series, whose tail sum cancels near $w = 1/2$.
+    $5 \times 10^{-4}$ on the series, whose tail sum cancels near $w = 1/2$,
+    where $B$ is below the float32 maximum (above it the value is NaN).
     ``a`` and ``b`` are scalars, so the choice is a `jax.lax.switch`: only one
     route runs, also under `jax.vmap` over ``z`` and ``w``; a batched ``a`` or
     ``b`` runs every route and selects.

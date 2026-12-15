@@ -98,7 +98,7 @@ def test_fits_dtype_si_galaxy_nfw_names_the_mass():
 def test_fits_dtype_adds_the_dimensions():
     """Lengths and ``G * m`` share one budget, so two halves at their edges fail.
 
-    ``2 * 8.5`` for the lengths and ``2 * 17`` for ``G * m`` each fit on their
+    ``4 * 8.5`` for the lengths and ``2 * 17`` for ``G * m`` each fit on their
     own, but their sum is over 35, and float32 Plummer density overflows there.
     """
     r_s = 3.2e-7
@@ -133,13 +133,8 @@ def test_fits_dtype_wants_normal_numbers():
 
 def test_fits_dtype_skips_zeros():
     """A parameter that is exactly zero has no magnitude to check."""
-    pot = gp.ZhaoPotential(
-        m=u.Q(1e12, "Msun"),
-        r_s=u.Q(5.0, "kpc"),
-        alpha=1.0,
-        beta=4.0,
-        gamma=0.0,
-        units="galactic",
+    pot = gp.HarmonicOscillatorPotential(
+        omega=u.Q([0.0, 1.0, 2.0], "1/Myr"), units="galactic"
     )
     out = gp.fits_dtype(pot, jnp.float32, 1e-3, 1e3)
     assert all(v is None for v in out.values()), out

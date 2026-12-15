@@ -496,6 +496,13 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     # Beyond about 3 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc.
     ("longmuralibar", "density"): (0.0, 15.0),
     ("longmuralibar", "laplacian"): (0.0, 15.0),
+    # The exp factor underflows float32 while the density is still a normal
+    # number: zero at 8.7 to 9.5 r_s (triaxial), 9.4 to 10.2 r_c
+    # (PowerLawCutoff), 10.1 to 11.0 (axisymmetric) and 13.3 to 14.6 r_s.
+    ("gaussian", "density"): (0.0, 40.0),
+    ("axisymmetricgaussian", "density"): (0.0, 40.0),
+    ("triaxialgaussian", "density"): (0.0, 40.0),
+    ("powerlawcutoff", "density"): (0.0, 40.0),
 }
 
 # Losses only at the edge of the note. These densities fall off like a Gaussian
@@ -673,7 +680,7 @@ def fits(rows, powers, log_g):
     # In float64: float32 rounding of log10(max) would land above it.
     lo = np.log10(float(fi.tiny)) + 1e-6
     hi = np.log10(float(fi.max)) - 1e-6
-    if raw and not lo <= min(raw) <= max(raw) <= hi:
+    if not lo <= min(raw) <= max(raw) <= hi:
         return False
     worst = {}
     for kind, x in rows:

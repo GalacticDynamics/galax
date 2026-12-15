@@ -17,7 +17,6 @@ from unxt.quantity import AllowValue
 from galax.potential._src.base import default_constants
 from galax.potential._src.builtin.nfw.base import NFWPotential
 from galax.potential._src.utils import (
-    safe_sqrt,
     safe_vector_norm,
     ustrip_float,
 )
@@ -82,7 +81,7 @@ class _TriaxialToSpherical(cxo.AbstractOperator):  # type: ignore[misc]
         s = jnp.where(
             at_origin,
             1.0,
-            safe_sqrt(jnp.sum((x_n / axes) ** 2, axis=-1)) / safe_vector_norm(x_n),
+            safe_vector_norm(x_n / axes) / safe_vector_norm(x_n),
         )
         if self.inverted:  # T: |T x| = r~ = (r_a + r) r_E / (r_a + r_E)
             scale = (r_a + r) * s / (r_a + s * r)
@@ -181,7 +180,13 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     r_a = eqx.error_if(
         r_a, ~(jnp.isfinite(r_a) & (r_a > 0)), "r_a must be finite and positive"
     )
-    r_a = u.Q(r_a, units["length"])
+    # The potential's precision is that of its arrays together, so a float64 shape
+    # must not promote a float32 `m` and `r_s`.
+    dtype = jnp.result_type(
+        *(x for x in jax.tree.leaves(nfw) if eqx.is_inexact_array(x))
+    )
+    r_a = u.Q(r_a.astype(dtype), units["length"])
+    axes = axes.astype(dtype)
     return TransformedPotential(
         base_potential=nfw, xop=_TriaxialToSpherical(axes=axes, r_a=r_a)
     )

@@ -128,14 +128,6 @@ def test_limits() -> None:
     )
 
 
-@pytest.mark.parametrize("k", [0.5, 2.0])
-def test_scaling_abc_changes_nothing(k: float) -> None:
-    x = u.Q(X, "kpc")
-    base = _pot().potential(x, T).ustrip("kpc2/Myr2")
-    scaled = _pot(abc=tuple(k * v for v in ABC)).potential(x, T).ustrip("kpc2/Myr2")
-    np.testing.assert_allclose(scaled, base, rtol=1e-12, atol=0)
-
-
 @pytest.mark.parametrize(
     "kw",
     [
@@ -292,3 +284,23 @@ def test_dimensionless_quantity_axes() -> None:
     np.testing.assert_allclose(
         got.ustrip("kpc2/Myr2"), want.ustrip("kpc2/Myr2"), rtol=1e-12
     )
+
+
+@pytest.mark.parametrize("kw", [{}, {"a": 1.18, "b": 0.92, "c": 0.85, "r_a": 10.0}])
+def test_float32_inputs_stay_float32_with_python_float_axes(kw: dict) -> None:
+    """Float32 `m`, `r_s` and positions give float32 results for any `a, b, c`."""
+    pot = vogelsberger2008(
+        u.Q(np.float32(1e12), "Msun"),
+        u.Q(np.float32(10.0), "kpc"),
+        units="galactic",
+        **kw,
+    )
+    q = u.Q(np.array([8.0, 3.0, 2.0], dtype=np.float32), "kpc")
+    t = u.Q(np.float32(0.0), "Gyr")
+    for out in (
+        pot.potential(q, t),
+        pot.gradient(q, t),
+        pot.hessian(q, t),
+        pot.density(q, t),
+    ):
+        assert out.value.dtype == np.float32

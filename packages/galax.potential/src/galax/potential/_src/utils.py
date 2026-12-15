@@ -574,19 +574,8 @@ def incomplete_beta_zw(
         0,
         jnp.where(b < _SPLIT_B_MAX, 1, 2),
     )
-    # The reflection needs b > 0; where it is not taken (and a batched
-    # ``b`` runs every route), a stand-in keeps its gradients finite.
     return jax.lax.switch(  # type: ignore[no-any-return]
-        route,
-        [
-            _series_zw,
-            _split_zw,
-            lambda a, b, z, w: _reflected_zw(a, jnp.where(b > 0, b, 1.0), z, w),
-        ],
-        a,
-        b,
-        z,
-        w,
+        route, [_series_zw, _split_zw, _reflected_zw], a, b, z, w
     )
 
 

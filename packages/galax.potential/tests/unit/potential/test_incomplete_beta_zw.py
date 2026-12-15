@@ -103,7 +103,17 @@ def test_derivatives_match_mpmath() -> None:
     np.testing.assert_allclose([dz, da, db], [ref_z, ref_a, ref_b], rtol=1e-8)
 
 
-F32_AB = [(8.001, 0.1), (12.0, 0.5), (20.0, 0.1), (15.0, 35.0), (50.0, 10.0)]
+# The first two are on the split route; the rest on the reflected one, b = 0.1
+# included (float32(0.1) > 0.1, so `b < _SPLIT_B_MAX` is False).
+F32_AB = [
+    (12.0, 0.09),
+    (20.0, 0.0),
+    (8.001, 0.1),
+    (12.0, 0.5),
+    (20.0, 0.1),
+    (15.0, 35.0),
+    (50.0, 10.0),
+]
 F32_W = [0.7, 0.1, 1e-3, 1e-8]
 
 

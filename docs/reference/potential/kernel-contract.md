@@ -210,8 +210,8 @@ kernels.
 Each kernel's return annotation carries a `gp.Powers` note with the highest
 powers of a length, a mass and any other unit the kernel forms. Plummer's
 `potential` returns `Annotated[gt.FloatSz0, Powers(length=2, mass=2)]`. A mass
-counts as `G m`. In float32 the kernel matches float64, and its result is a
-normal float32 number, when
+counts as `G m`. In float32 the kernel matches float64 to a relative 1e-4 of the
+largest entry at each point, and its result is a normal float32 number, when
 
 - every parameter with a unit is a normal float32 number,
 - `G` is between 1e-13 and 1e3, which covers galactic, SI, cgs and N-body units,

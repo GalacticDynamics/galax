@@ -533,8 +533,8 @@ def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBt
     $\log_{10}(1/b)$ digits; this route only sees $b \geq$ `_SPLIT_B_MAX`
     (or $b > 10$), where that is about one digit.
     """
-    # z = 0 or w = 0 only at the ends (r = 0, or past ~1e154 r_s): clamped, as
-    # in `_split_zw`.
+    # z = 0 or w = 0 only at the ends (r = 0, or far outside any physical
+    # radius): clamped, as in `_split_zw`.
     tiny = jnp.finfo(jnp.result_type(z, float)).tiny
     zc, wc = jnp.where(z > tiny, z, tiny), jnp.where(w > tiny, w, tiny)
     swap = z > (a + 1.0) / (a + b + 2.0)

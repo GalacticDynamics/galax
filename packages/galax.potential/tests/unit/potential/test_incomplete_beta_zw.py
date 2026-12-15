@@ -19,7 +19,7 @@ from galax.potential._src.utils import incomplete_beta_zw
 # z <= 1/2 for the first four; the rest are given by w, down to 1 - z = 1e-12.
 Z_LOW = [1e-6, 0.1, 0.3, 0.5]
 W_HIGH = [0.49, 0.3, 0.1, 1e-8, 1e-12]
-# Both routes, large a and b, the switch at a = 8 and b = 10, and small b > 0.
+# All three routes, large a and b, the switch at a = 8 and b = 10, and small b > 0.
 AB = [
     (0.5, 0.5),
     (0.5, 100.0),

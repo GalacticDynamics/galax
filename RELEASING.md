@@ -15,6 +15,7 @@ alone — but the usual case is a coordinated release of all of them.
 | `galax.dynamics`           | `galax-dynamics-v`           | `packages/galax.dynamics`           |
 | `galax.fields`             | `galax-fields-v`             | `packages/galax.fields`             |
 | `galax.interop.astropy`    | `galax-interop-astropy-v`    | `packages/galax.interop.astropy`    |
+| `galax.interop.expcode`    | `galax-interop-expcode-v`    | `packages/galax.interop.expcode`    |
 | `galax.interop.gala`       | `galax-interop-gala-v`       | `packages/galax.interop.gala`       |
 | `galax.interop.galpy`      | `galax-interop-galpy-v`      | `packages/galax.interop.galpy`      |
 | `galax.interop.matplotlib` | `galax-interop-matplotlib-v` | `packages/galax.interop.matplotlib` |
@@ -101,7 +102,7 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
 ## Trusted publishers
 
 **Each distribution needs its own trusted publisher on both PyPI and TestPyPI,
-keyed to its own workflow filename.** Twenty-eight configurations. A publisher
+keyed to its own workflow filename.** Thirty configurations. A publisher
 registered against the wrong filename fails with `invalid-publisher` at publish
 time, after the tag exists — so verify one end to end on TestPyPI before tagging
 the rest.
@@ -115,6 +116,7 @@ the rest.
 | `galax.dynamics`           | `cd-galax-dynamics.yml`           |
 | `galax.fields`             | `cd-galax-fields.yml`             |
 | `galax.interop.astropy`    | `cd-galax-interop-astropy.yml`    |
+| `galax.interop.expcode`    | `cd-galax-interop-expcode.yml`    |
 | `galax.interop.gala`       | `cd-galax-interop-gala.yml`       |
 | `galax.interop.galpy`      | `cd-galax-interop-galpy.yml`      |
 | `galax.interop.matplotlib` | `cd-galax-interop-matplotlib.yml` |

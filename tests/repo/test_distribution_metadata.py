@@ -1,6 +1,6 @@
 """`pip install galax` installs the core portions and the astropy interop.
 
-gala, galpy and matplotlib stay optional, behind extras.
+EXP, gala, galpy and matplotlib stay optional, behind extras.
 """
 
 import re
@@ -50,10 +50,16 @@ def test_astropy_interop_is_required_not_an_extra() -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["galax-interop-gala", "galax-interop-galpy", "galax-interop-matplotlib"]
+    "name",
+    [
+        "galax-interop-expcode",
+        "galax-interop-gala",
+        "galax-interop-galpy",
+        "galax-interop-matplotlib",
+    ],
 )
 def test_heavy_interop_stays_optional(name: str) -> None:
-    """gala, galpy and matplotlib are extras, not required dependencies."""
+    """EXP, gala, galpy and matplotlib are extras, not required dependencies."""
     assert name not in _required_names()
 
 
@@ -63,6 +69,7 @@ def test_heavy_interop_stays_optional(name: str) -> None:
         "all",
         "interop-all",
         "interop-astropy",
+        "interop-expcode",
         "interop-gala",
         "interop-galpy",
         "plot-all",
@@ -123,6 +130,7 @@ def test_no_distribution_depends_on_the_root() -> None:
         "galax.nbody",
         "galax.streams",
         "galax.interop.astropy",
+        "galax.interop.expcode",
         "galax.interop.gala",
         "galax.interop.galpy",
         "galax.interop.matplotlib",

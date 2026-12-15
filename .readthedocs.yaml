@@ -38,4 +38,5 @@ python:
       groups:
         - docs
       extras:
+        - interop-expcode
         - plot-matplotlib

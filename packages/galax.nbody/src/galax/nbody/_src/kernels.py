@@ -174,7 +174,10 @@ class PlummerP2Kernel(AbstractSofteningKernel):
 
 
 def _spline_q(r2: Array, h: Array) -> tuple[Array, Array, Array, Array, Array]:
-    """Return ``(r, q, q^2, 1/h, inside)`` for ``q = r / h``.
+    """Return ``(r_out, q, q^2, 1/h, inside)`` for ``q = r / h``.
+
+    ``r_out`` is ``r`` outside the support and 1 inside, for the Newtonian
+    branch.
 
     The square root is masked at ``r = 0``. ``q^2`` comes straight from ``r2``,
     so the inner branch's even powers keep exact derivatives there. Outside
@@ -187,7 +190,7 @@ def _spline_q(r2: Array, h: Array) -> tuple[Array, Array, Array, Array, Array]:
     hinv = 1.0 / jnp.where(inside, h, jnp.ones_like(h))
     q = jnp.where(inside, r * hinv, zero)
     q2 = jnp.where(inside, r2 * hinv * hinv, zero)
-    return r, q, q2, hinv, inside
+    return jnp.where(inside, one, r), q, q2, hinv, inside
 
 
 class SplineKernel(AbstractSofteningKernel):
@@ -198,17 +201,16 @@ class SplineKernel(AbstractSofteningKernel):
 
     def force_factor(self, r2: Array, h: Array) -> Array:
         """Return the spline force factor."""
-        r, q, q2, hinv, inside = _spline_q(r2, h)
+        rs, q, q2, hinv, inside = _spline_q(r2, h)
         qo = jnp.where(q > 0.5, q, jnp.ones_like(q))  # outer branch only
         inner = 32.0 / 3 + q2 * (32.0 * q - 38.4)
         outer = 64.0 / 3 + q * (-48.0 + q * (38.4 - 32.0 / 3 * q)) - 1 / 15 / qo**3
         soft = hinv**3 * jnp.where(q <= 0.5, inner, outer)
-        rs = jnp.where(inside, jnp.ones_like(r), r)
         return jnp.where(inside, soft, 1.0 / rs**3)
 
     def potential(self, r2: Array, h: Array) -> Array:
         """Return the spline potential."""
-        r, q, q2, hinv, inside = _spline_q(r2, h)
+        rs, q, q2, hinv, inside = _spline_q(r2, h)
         qo = jnp.where(q > 0.5, q, jnp.ones_like(q))  # outer branch only
         inner = -2.8 + q2 * (16.0 / 3 + q2 * (6.4 * q - 9.6))
         outer = (
@@ -217,5 +219,4 @@ class SplineKernel(AbstractSofteningKernel):
             + q * q * (32.0 / 3 + q * (-16.0 + q * (9.6 - 32.0 / 15 * q)))
         )
         soft = hinv * jnp.where(q <= 0.5, inner, outer)
-        rs = jnp.where(inside, jnp.ones_like(r), r)
         return jnp.where(inside, soft, -1.0 / rs)

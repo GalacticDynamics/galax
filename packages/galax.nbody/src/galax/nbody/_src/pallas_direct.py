@@ -43,7 +43,12 @@ from jax.extend.core import Primitive
 from jax.interpreters import ad, batching, mlir
 
 from .backend import AbstractForceBackend
-from .direct import DirectSum, _as_chunk_size
+from .direct import (
+    DirectSum,
+    _as_chunk_size,
+    direct_sum_accelerations,
+    direct_sum_potential,
+)
 from .kernels import AbstractSofteningKernel, PlummerKernel
 from .particles import Sources, Targets
 
@@ -353,7 +358,7 @@ def _sweep(
     return jax.lax.cond(s == n_s - 1, last, lambda c: c, carry)
 
 
-def _i32(x: int) -> Array:
+def _i32(x: int | Array) -> Array:
     """Loop bounds as int32; Mosaic (TPU) can't lower int64 under x64."""
     return jnp.asarray(x, dtype=jnp.int32)
 
@@ -395,7 +400,7 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
 
 
 def _pad_to(n: int, b: int) -> int:
-    return -(-n // b) * b
+    return pl.cdiv(n, b) * b
 
 
 def _call(
@@ -476,7 +481,7 @@ def _kernel_ab(
             )
             for xs, outs in ((g[:n_ga], out_a), (g[n_ga:], out_b))
         )
-        idx = (pl.ds(_i32(0), 1), pl.ds(jnp.asarray(j0, jnp.int32), bb))  # int32 (x64)
+        idx = (pl.ds(_i32(0), 1), pl.ds(_i32(j0), bb))
         for o, x in zip(out_b, gb, strict=True):
             pltr.atomic_add(o, idx, x.sum(0, keepdims=True))
         return tuple(s + x for s, x in zip(acc, ga, strict=True))
@@ -627,13 +632,13 @@ def _slices(lc: _Launch, avals: Sequence[Any], n_a: int, *, gpu: bool) -> int:
     if lc.slices is not None or lc.interpret:
         return max(1, lc.slices or 1)
     lead = max(x.shape[0] for x in avals)
-    programs = lead * _pad_to(avals[0].shape[1], lc.block_a) // lc.block_a
+    programs = lead * pl.cdiv(avals[0].shape[1], lc.block_a)
     target = _SPLIT_FILL * _sm_count()
     if programs >= target:
         return 1
     tiles = avals[n_a].shape[1] // lc.block_b
     return int(
-        max(1, min(-(-target // programs), tiles // _SPLIT_MIN_TILES, _SPLIT_MAX))
+        max(1, min(pl.cdiv(target, programs), tiles // _SPLIT_MIN_TILES, _SPLIT_MAX))
     )
 
 
@@ -947,9 +952,10 @@ class PallasDirectSum(AbstractForceBackend):
 
     ``precision`` (``"float32"`` or ``"float64"``, which means float32 when
     x64 is off) evaluates the pair sum in that dtype; the result has
-    `DirectSum`'s dtype either way. ``None`` (default) picks a dtype that holds
-    both the positions (float64 for integers under x64) and the other inputs;
-    on TPU, which has no float64, it is ``"float32"``. When the pair sum is
+    `DirectSum`'s dtype either way, though never a weak type. ``None``
+    (default) picks a dtype wide enough for the positions (float64 for
+    integers under x64) and for that result; on TPU, which has no float64, it
+    is ``"float32"``. When the pair sum is
     narrower than the positions, they are first recentred on the sources'
     centre weighted by ``|m|``, which stays among the sources when the masses
     nearly cancel and ignores massless (parked) rows. ``compensated=True`` adds
@@ -1022,18 +1028,17 @@ class PallasDirectSum(AbstractForceBackend):
             msg = "every Sources and Targets field needs one row per particle"
             raise ValueError(msg)
         tpu = jax.default_backend() == "tpu"
-        fb = self._fallback()
-        run = fb.potential if potential else fb.accelerations
+        run = direct_sum_potential if potential else direct_sum_accelerations
         with jax.numpy_dtype_promotion("standard"):  # also under "strict"
             # DirectSum's dtype, which follows the kernel (G applied below).
             out_dtype = jax.eval_shape(
-                lambda s, t: run(s, t, G=1.0), sources, targets
+                ft.partial(run, kernel=self.kernel, G=1.0, chunk_size=1),
+                sources,
+                targets,
             ).dtype
             # The weak 0.0 makes integer positions float, as in DirectSum.
             q_dtype = jnp.result_type(targets.q, sources.q, 0.0)
             wide = jnp.promote_types(out_dtype, q_dtype)
-        # By default no wider than the inputs need; "float64" means float32
-        # when x64 is off.
         dtype = jax.dtypes.canonicalize_dtype(
             self.precision or ("float32" if tpu else wide)
         )

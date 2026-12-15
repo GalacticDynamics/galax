@@ -246,7 +246,6 @@ def test_lowers_for_tpu(name, transform) -> None:
         kernel=SplineKernel(),
         block_targets=8,
         block_sources=128,
-        num_warps=None,
         precision="float32",
         compensated=True,
     )
@@ -360,8 +359,8 @@ def _close(got, want, rtol=1e-10) -> None:
         np.testing.assert_allclose(g, w, rtol=rtol, atol=rtol * float(jnp.max(abs(w))))
 
 
-def _tangents(args, seed=2):
-    rng = np.random.default_rng(seed)
+def _tangents(args):
+    rng = np.random.default_rng(2)
     return tuple(jnp.asarray(rng.normal(size=x.shape)) for x in args)
 
 
@@ -853,14 +852,19 @@ def test_float64_precision_without_x64(interpret) -> None:
 
 
 @pytest.mark.parametrize(
-    ("q", "h"), [(jnp.float32, jnp.float64), (jnp.int32, jnp.float16)]
+    ("k", "q", "h"),
+    [
+        (NewtonianKernel(), jnp.float32, jnp.float64),
+        (NewtonianKernel(), jnp.int32, jnp.float16),
+        (PlummerKernel(), jnp.float32, jnp.float64),
+    ],
+    ids=["newtonian-f64h", "newtonian-f16h", "plummer-f64h"],
 )
-def test_output_dtype_follows_kernel(interpret, q, h) -> None:
-    """A kernel that ignores ``h`` gives DirectSum's dtype, whatever ``h``'s."""
+def test_output_dtype_follows_kernel(interpret, k, q, h) -> None:
+    """The result has DirectSum's dtype, which follows the kernel's use of ``h``."""
     pos = jnp.asarray([[0, 0, 0], [2, 0, 0], [0, 3, 0]], q)
-    s = Sources(pos, jnp.ones(3, q), jnp.zeros(3, h))
+    s = Sources(pos, jnp.ones(3, q), jnp.full(3, 0.1, h))
     t = Targets(pos, s.h, jnp.arange(3))
-    k = NewtonianKernel()
     for name in ("accelerations", "potential"):
         want = getattr(DirectSum(kernel=k), name)(s, t, G=G)
         got = getattr(backend(interpret, kernel=k), name)(s, t, G=G)

@@ -97,25 +97,18 @@ radius. The result has the unit of the times:
 Q(177.9, 'Myr')
 ```
 
-The series can be in any unit. The function ignores an oscillation whose mean
-peak and mean dip differ by less than `amplitude_threshold`, which is 0.01 kpc
-by default. For a series that is not a length, pass the threshold in the unit of
-the series, as a Quantity for a Quantity series and as a plain number for a
-plain array.
+The function ignores an oscillation whose mean peak and mean dip differ by less
+than `amplitude_threshold`, which is 0.01 kpc by default. A plain array needs a
+plain-number threshold, and a Quantity that is not a length needs a threshold in
+its own unit.
 
 ## Get every extremum and its time
 
 By default the pericenter is the mean of the local minima of $r$ over the orbit,
 as in gala. To reduce them differently, pass a function as `reduce`. It is
 called as `reduce(values, axis=-1)`, with NaN at the samples that are not
-minima:
-
-```pycon
->>> go.pericenter(orbit, reduce=jnp.nanmin).round(3)
-Q(4.237, 'kpc')
->>> go.apocenter(orbit, reduce=jnp.nanmax).round(3)
-Q(10., 'kpc')
-```
+minima, so `reduce=jnp.nanmin` gives the smallest pericenter and
+`reduce=jnp.nanmax` the largest apocenter.
 
 With `reduce=None` the function returns every extremum and its time, as two
 arrays with one entry per sample. Both are NaN at the samples that are not
@@ -144,17 +137,14 @@ is within $10^{-5}$ kpc of the exact value, and without it within $10^{-3}$ kpc.
 The eccentricity is within $10^{-6}$, and the radial period is within 0.1 Myr:
 
 ```pycon
->>> def error(x, x_true):
-...     return abs(x - x_true)
-...
->>> bool(error(go.pericenter(orbit), peri_true) < u.Q(1e-5, "kpc"))
+>>> bool(abs(go.pericenter(orbit) - peri_true) < u.Q(1e-5, "kpc"))
 True
->>> bool(error(go.pericenter(orbit, approximate=True), peri_true) < u.Q(1e-3, "kpc"))
+>>> bool(abs(go.pericenter(orbit, approximate=True) - peri_true) < u.Q(1e-3, "kpc"))
 True
->>> bool(error(go.eccentricity(orbit), e_true) < 1e-6)
+>>> bool(abs(go.eccentricity(orbit) - e_true) < 1e-6)
 True
 >>> T = go.estimate_period(orbit.t, orbit.q.norm())
->>> bool(error(T, T_true) < u.Q(0.1, "Myr"))
+>>> bool(abs(T - T_true) < u.Q(0.1, "Myr"))
 True
 ```
 
@@ -163,14 +153,14 @@ $2 \times 10^{-2}$ kpc, $10^{-1}$ kpc, $2 \times 10^{-3}$ and 1 Myr:
 
 ```pycon
 >>> orbit_coarse = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 201), "Gyr"))
->>> bool(error(go.pericenter(orbit_coarse), peri_true) < u.Q(2e-2, "kpc"))
+>>> bool(abs(go.pericenter(orbit_coarse) - peri_true) < u.Q(2e-2, "kpc"))
 True
->>> bool(error(go.pericenter(orbit_coarse, approximate=True), peri_true) < u.Q(1e-1, "kpc"))
+>>> bool(abs(go.pericenter(orbit_coarse, approximate=True) - peri_true) < u.Q(1e-1, "kpc"))
 True
->>> bool(error(go.eccentricity(orbit_coarse), e_true) < 2e-3)
+>>> bool(abs(go.eccentricity(orbit_coarse) - e_true) < 2e-3)
 True
 >>> T = go.estimate_period(orbit_coarse.t, orbit_coarse.q.norm())
->>> bool(error(T, T_true) < u.Q(1.0, "Myr"))
+>>> bool(abs(T - T_true) < u.Q(1.0, "Myr"))
 True
 ```
 
@@ -181,7 +171,8 @@ integrate for many periods and keep several samples per period.
 ## Summarize many orbits at once
 
 Initial conditions with a batch shape give an orbit with a batch shape, and
-every summary has that shape:
+every summary has that shape, except that `estimate_period` of an orbit adds a
+trailing axis of 3, one period each for $x$, $y$ and $z$:
 
 ```pycon
 >>> w0s = gc.PhaseSpaceCoordinate(
@@ -205,7 +196,7 @@ with the closed form for each speed to within $2 \times 10^{-4}$ kpc:
 >>> speeds = u.Q([120.0, 160.0, 190.0], "km/s")
 >>> a = 1 / (2 / u.Q(10.0, "kpc") - speeds**2 / GM)
 >>> peri_each = (2 * a - u.Q(10.0, "kpc")).uconvert("kpc")
->>> bool(jnp.all(error(go.pericenter(orbits), peri_each) < u.Q(2e-4, "kpc")))
+>>> bool(jnp.all(abs(go.pericenter(orbits) - peri_each) < u.Q(2e-4, "kpc")))
 True
 ```
 
@@ -230,11 +221,11 @@ True
 
 ## Differentiate a summary
 
-A summary has a derivative with respect to the initial conditions. The
-integration uses an adaptive solver, which JAX cannot differentiate in reverse
-mode, so use `jax.jacfwd`. Here is the derivative of the pericenter with respect
-to the initial speed, in kpc per km/s, against the closed form
-$\mathrm{d}r_\mathrm{peri}/\mathrm{d}v_0 = 4a^2 v_0/GM$:
+A summary has a derivative with respect to the initial conditions. The default
+orbit solver differentiates in forward mode only, so use `jax.jacfwd`, not
+`jax.jacrev` or `jax.grad`, through `compute_orbit`. Here is the derivative of
+the pericenter with respect to the initial speed, in kpc per km/s, against the
+closed form $\mathrm{d}r_\mathrm{peri}/\mathrm{d}v_0 = 4a^2 v_0/GM$:
 
 ```pycon
 >>> d_peri = jax.jacfwd(pericenter_of)(160.0)
@@ -275,14 +266,15 @@ Q(4.237, 'kpc')
 ```
 
 Each summary computes the radius or height it needs from the positions, so the
-representation does not change the answer.
+representation changes the answer only by round-off.
 
 ## Expect NaN when no extremum was sampled
 
 The first and last samples never count as extrema, because they have only one
 neighbour. An orbit that is too short to pass a pericenter has no local minimum
-of $r$, and its pericenter, apocenter and eccentricity are NaN. This orbit
-covers only the first 50 Myr, while the star is falling in from the apocenter:
+of $r$, so its pericenter and eccentricity are NaN. This orbit covers only the
+first 50 Myr, while the star is falling in from the apocenter. Its apocenter is
+NaN as well, because the apocenter is the first sample:
 
 ```pycon
 >>> short = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 0.05, 51), "Gyr"))
@@ -296,18 +288,19 @@ The period is NaN when the series has fewer than two peaks or two dips.
 
 ## Compare with gala
 
-The summaries follow gala's, and these are the differences.
+The summaries follow gala's, with these differences.
 
 - `reduce` replaces gala's `func`, and `reduce=None` replaces
   `func=None, return_times=True`. `jnp.nanmin` replaces `np.min`, because the
   values passed to `reduce` have NaN at the samples that are not extrema.
 - gala's `estimate_period(radial=True)` is
   `estimate_period(orbit.t, orbit.q.norm())`. `estimate_period(orbit)` is gala's
-  `radial=False`.
+  `radial=False` for a Cartesian orbit, and always gives the periods of $x$, $y$
+  and $z$.
 - A sample equal to both neighbours counts as an extremum, so a circular orbit
   has its radius as the pericenter and apocenter, and eccentricity 0, where gala
-  finds no extremum. For an integrated circular orbit these hold to the
-  integration error, which is below $10^{-5}$ kpc here:
+  finds no extremum for an exactly constant radius. For an integrated circular
+  orbit these hold to the integration error, which is below $10^{-5}$ kpc here:
 
   ```pycon
   >>> vc = jnp.sqrt(GM / u.Q(8.0, "kpc"))
@@ -315,7 +308,7 @@ The summaries follow gala's, and these are the differences.
   ...     q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0, 1, 0], "") * vc, t=u.Q(0.0, "Gyr")
   ... )
   >>> circ = go.compute_orbit(pot, w_circ, u.Q(jnp.linspace(0, 1, 101), "Gyr"))
-  >>> bool(error(go.pericenter(circ), u.Q(8.0, "kpc")) < u.Q(1e-5, "kpc"))
+  >>> bool(abs(go.pericenter(circ) - u.Q(8.0, "kpc")) < u.Q(1e-5, "kpc"))
   True
   >>> bool(go.eccentricity(circ) < 1e-6)
   True

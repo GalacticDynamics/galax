@@ -49,12 +49,14 @@ all = ["galax[interop-all,plot-all]"]
 # Interoperability dependencies
 interop-all = [
   "galax[interop-astropy]",
+  "galax[interop-expcode]",
   "galax[interop-gala]",
   "galax[interop-galpy]",
 ]
 # `galax.interop.astropy` is a required dependency, so this extra adds
 # nothing. Kept as a no-op alias so `galax[interop-astropy]` does not break.
 interop-astropy = ["galax.interop.astropy>0.0.3"]
+interop-expcode = ["galax.interop.expcode>0.0.3"]
 interop-gala = ["galax.interop.gala>0.0.3"]
 interop-galpy = ["galax.interop.galpy>0.0.3"]
 # No agama extra: it has no wheels and its build is interactive, so it
@@ -82,6 +84,7 @@ members = ["packages/*"]
 "galax.dynamics" = { workspace = true }
 "galax.fields" = { workspace = true }
 "galax.interop.astropy" = { workspace = true }
+"galax.interop.expcode" = { workspace = true }
 "galax.interop.gala" = { workspace = true }
 "galax.interop.galpy" = { workspace = true }
 "galax.interop.matplotlib" = { workspace = true }
@@ -214,6 +217,7 @@ run.source = [
   "packages/galax.dynamics/src",
   "packages/galax.fields/src",
   "packages/galax.interop.astropy/src",
+  "packages/galax.interop.expcode/src",
   "packages/galax.interop.gala/src",
   "packages/galax.interop.galpy/src",
   "packages/galax.interop.matplotlib/src",
@@ -239,6 +243,7 @@ mypy_path = [
   "packages/galax.dynamics/src",
   "packages/galax.fields/src",
   "packages/galax.interop.astropy/src",
+  "packages/galax.interop.expcode/src",
   "packages/galax.interop.gala/src",
   "packages/galax.interop.galpy/src",
   "packages/galax.interop.matplotlib/src",

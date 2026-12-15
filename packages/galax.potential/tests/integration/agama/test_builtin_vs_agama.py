@@ -38,12 +38,13 @@ def _mn(p: gp.MiyamotoNagaiPotential) -> dict[str, Any]:
 
 def _mn3_disk(p: gp.MN3Sech2Potential) -> list[dict[str, Any]]:
     """Return the three Miyamoto-Nagai disks of an MN3 disk, in Msun and kpc."""
+    assert p.units == u.unitsystem("galactic")
     return [
         {
             "type": "MiyamotoNagai",
-            "mass": c["m_tot"],
-            "scaleRadius": c["a"],
-            "scaleHeight": c["b"],
+            "mass": float(c["m_tot"]),
+            "scaleRadius": float(c["a"]),
+            "scaleHeight": float(c["b"]),
         }
         for c in components(p.params(T0), MN3_B_COEFFS_SECH2, p.positive_density, float)
     ]

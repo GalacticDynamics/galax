@@ -167,9 +167,13 @@ def mw2022_parts() -> list[tuple[str, dict[str, float]]]:
     """
     mw = gp.MilkyWayPotential2022()
     t = u.Q(0.0, "Myr")
-    disk = mw["disk"]  # in the galactic unit system: kpc and Msun
+    disk = mw["disk"]
+    assert disk.units == u.unitsystem("galactic")  # components are in kpc and Msun
     parts = [
-        ("MiyamotoNagai", {"m": c["m_tot"], "a": c["a"], "b": c["b"]})
+        (
+            "MiyamotoNagai",
+            {"m": float(c["m_tot"]), "a": float(c["a"]), "b": float(c["b"])},
+        )
         for c in components(
             disk.params(t), MN3_B_COEFFS_SECH2, disk.positive_density, float
         )

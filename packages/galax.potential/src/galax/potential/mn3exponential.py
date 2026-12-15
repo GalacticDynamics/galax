@@ -2,9 +2,6 @@ r"""MN3 disk potential, an exponential vertical profile.
 
 The sum of three Miyamoto-Nagai disk potentials that approximates the potential
 of an exponential disk with an exponential vertical profile (Smith et al. 2015).
-The masses, the scale lengths and the thickness of the three components are
-fitted functions of `h_z / h_R`. `positive_density` chooses the fit table; the
-class says which.
 The full description and the reference are in
 `galax.potential.MN3ExponentialPotential`.
 

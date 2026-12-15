@@ -95,8 +95,7 @@ def potential(
     with $R^2 = x^2 + y^2$. The masses $m_i$, the scale lengths $a_i$ and the
     thickness $b$ are fitted functions of `p["h_z"] / p["h_R"]`, in proportion to
     `p["m_tot"]` and `p["h_R"]`, and `positive_density` chooses the fit tables.
-    `p["G"]` is the gravitational constant. `positive_density` is a static
-    argument of `jax.jit`.
+    `p["G"]` is the gravitational constant.
 
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.

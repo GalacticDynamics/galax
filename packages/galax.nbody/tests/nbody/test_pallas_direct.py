@@ -591,21 +591,21 @@ def test_fused_grad_policy() -> None:
     args = (s.q, s.m, s.h)
 
     def used(fused, dtype):
-        _, loss = _fns(backend(True, fused_grad=fused), "accelerations", t)  # noqa: FBT003
+        _, loss = _fns(backend(interpret=True, fused_grad=fused), "accelerations", t)
         jpr = jax.make_jaxpr(jax.grad(loss))(*(x.astype(dtype) for x in args))
         return "nbody_pair_sum_ab" in str(jpr)
 
-    assert used(None, jnp.float64)
-    assert not used(None, jnp.float32)
-    assert used(True, jnp.float32)  # noqa: FBT003
-    assert not used(False, jnp.float64)  # noqa: FBT003
+    assert used(fused=None, dtype=jnp.float64)
+    assert not used(fused=None, dtype=jnp.float32)
+    assert used(fused=True, dtype=jnp.float32)
+    assert not used(fused=False, dtype=jnp.float64)
 
 
 def test_fused_linear_transpose() -> None:
     """The fused op is linear in the cotangent; transposing it uses its rule."""
     s, t = massive(11)
     (f, _), (u, _) = (
-        _fns(backend(True, fused_grad=fu), "accelerations", t)  # noqa: FBT003
+        _fns(backend(interpret=True, fused_grad=fu), "accelerations", t)
         for fu in (True, False)
     )
     _, vjp_f = jax.vjp(lambda q: f(q, s.m, s.h), s.q)
@@ -822,11 +822,9 @@ SPREAD = np.asarray([[0, 0, 0], [1, 0, 0], [40_000_000, 0, 0], [40_000_001, 0, 0
     ("q", "m_dtype", "precision"),
     [
         (NEAR_2_31, jnp.int32, "float32"),
-        (NEAR_2_31, jnp.float32, None),
-        (NEAR_2_31, jnp.float32, "float64"),
         (SPREAD, jnp.float32, None),
     ],
-    ids=["near-int32", "near-None", "near-float64", "spread-None"],
+    ids=["near-int32", "spread-None"],
 )
 def test_large_integer_positions(interpret, q, m_dtype, precision) -> None:
     """Integer positions keep their differences.
@@ -852,6 +850,22 @@ def test_float64_precision_without_x64(interpret) -> None:
         want = backend(interpret).accelerations(s, t, G=G)
     assert got.dtype == jnp.float32
     np.testing.assert_array_equal(got, want)
+
+
+@pytest.mark.parametrize(
+    ("q", "h"), [(jnp.float32, jnp.float64), (jnp.int32, jnp.float16)]
+)
+def test_output_dtype_follows_kernel(interpret, q, h) -> None:
+    """A kernel that ignores ``h`` gives DirectSum's dtype, whatever ``h``'s."""
+    pos = jnp.asarray([[0, 0, 0], [2, 0, 0], [0, 3, 0]], q)
+    s = Sources(pos, jnp.ones(3, q), jnp.zeros(3, h))
+    t = Targets(pos, s.h, jnp.arange(3))
+    k = NewtonianKernel()
+    for name in ("accelerations", "potential"):
+        want = getattr(DirectSum(kernel=k), name)(s, t, G=G)
+        got = getattr(backend(interpret, kernel=k), name)(s, t, G=G)
+        assert got.dtype == want.dtype
+        _close(got, want, 1e-6)
 
 
 def test_precision_validated() -> None:

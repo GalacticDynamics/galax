@@ -946,11 +946,14 @@ class PallasDirectSum(AbstractForceBackend):
     `dataclasses.replace`; `equinox.tree_at` can't replace a static field.
 
     ``precision`` (``"float32"`` or ``"float64"``, which means float32 when
-    x64 is off) evaluates the pair sum in that dtype and returns the inputs'
-    promoted float dtype (float for integer inputs). When it is narrower than
-    the positions, they are first recentred on the sources' centre weighted by
-    ``|m|``. ``compensated=True`` adds Kahan summation to the forward pass. On
-    TPU, which has no float64, ``precision`` defaults to ``"float32"``.
+    x64 is off) evaluates the pair sum in that dtype; the result has
+    `DirectSum`'s dtype either way. ``None`` (default) picks a dtype that holds
+    both the positions (float64 for integers under x64) and the other inputs;
+    on TPU, which has no float64, it is ``"float32"``. When the pair sum is
+    narrower than the positions, they are first recentred on the sources'
+    centre weighted by ``|m|``, which stays among the sources when the masses
+    nearly cancel and ignores massless (parked) rows. ``compensated=True`` adds
+    Kahan summation to the forward pass.
 
     ``fused_grad``: on GPU, compute reverse-mode cotangents of targets and
     sources in one pass, adding the sources' atomically (their summation order,
@@ -1007,11 +1010,6 @@ class PallasDirectSum(AbstractForceBackend):
             kernel=self.kernel, chunk_size=self.fallback_chunk_size, grad=self.grad
         )
 
-    def _use_pallas(self, sources: Sources, targets: Targets) -> bool:
-        if 0 in (sources.q.shape[0], targets.q.shape[0]):
-            return False  # nothing to tile
-        return self.interpret or jax.default_backend() in ("gpu", "tpu")
-
     def _pallas(
         self, sources: Sources, targets: Targets, *, G: float | Array, potential: bool
     ) -> Array:
@@ -1024,11 +1022,14 @@ class PallasDirectSum(AbstractForceBackend):
             msg = "every Sources and Targets field needs one row per particle"
             raise ValueError(msg)
         tpu = jax.default_backend() == "tpu"
+        fb = self._fallback()
+        run = fb.potential if potential else fb.accelerations
         with jax.numpy_dtype_promotion("standard"):  # also under "strict"
-            # The weak 0.0 makes integer inputs float, as in DirectSum.
-            out_dtype = jnp.result_type(
-                targets.q, sources.q, sources.m, sources.h, targets.h, 0.0
-            )
+            # DirectSum's dtype, which follows the kernel (G applied below).
+            out_dtype = jax.eval_shape(
+                lambda s, t: run(s, t, G=1.0), sources, targets
+            ).dtype
+            # The weak 0.0 makes integer positions float, as in DirectSum.
             q_dtype = jnp.result_type(targets.q, sources.q, 0.0)
             wide = jnp.promote_types(out_dtype, q_dtype)
         # By default no wider than the inputs need; "float64" means float32
@@ -1084,20 +1085,23 @@ class PallasDirectSum(AbstractForceBackend):
         """Return ``sources`` unchanged."""
         return sources
 
+    def _run(
+        self, s: Sources, t: Targets, G: float | Array, *, potential: bool
+    ) -> Array:
+        empty = 0 in (s.q.shape[0], t.q.shape[0])  # nothing to tile
+        if empty or not (self.interpret or jax.default_backend() in ("gpu", "tpu")):
+            fb = self._fallback()
+            return (fb.potential if potential else fb.accelerations)(s, t, G=G)
+        return self.grad.apply(ft.partial(self._pallas, G=G, potential=potential), s, t)
+
     def accelerations(
         self, prepared: Sources, targets: Targets, *, G: float | Array
     ) -> Array:
         """Return the accelerations (Nt, 3) at ``targets``."""
-        if not self._use_pallas(prepared, targets):
-            return self._fallback().accelerations(prepared, targets, G=G)
-        fn = ft.partial(self._pallas, G=G, potential=False)
-        return self.grad.apply(fn, prepared, targets)
+        return self._run(prepared, targets, G, potential=False)
 
     def potential(
         self, prepared: Sources, targets: Targets, *, G: float | Array
     ) -> Array:
         """Return the potentials (Nt,) at ``targets``."""
-        if not self._use_pallas(prepared, targets):
-            return self._fallback().potential(prepared, targets, G=G)
-        fn = ft.partial(self._pallas, G=G, potential=True)
-        return self.grad.apply(fn, prepared, targets)
+        return self._run(prepared, targets, G, potential=True)

@@ -16,8 +16,7 @@ from .utils import gauss_legendre, ustrip_float
 
 _POWER: Final = 4.0
 r"""$k$ in the substitution $r' = r (1 - s)^{-k}$, which maps $[r, \infty)$ to
-$s \in [0, 1)$. With $k = 4$ the last node of the order-96 rule is at
-$r' \approx 2 \times 10^{15} r$, inside the float32 range."""
+$s \in [0, 1)$."""
 
 
 @ft.partial(jax.jit, static_argnames=("order",))
@@ -48,13 +47,16 @@ def radial_velocity_dispersion(
     after the substitution $r' = r (1 - s)^{-4}$, which maps $[r, \infty)$ to
     $s \in [0, 1)$. The map scales with $r$, so at radii far inside the
     scale radius the nodes that resolve the scale radius are few and the
-    error grows; a higher `order` brings it back down.
+    error grows. It also grows at every radius for a tracer that falls off as
+    slowly as $r^{-2}$ with $\beta$ near 1. A higher `order` brings it back
+    down in float64.
 
-    The result has the precision of `r` and `t`, unless the potential or
-    `beta` holds a float64 array (see the precision explanation page). At the
-    default order the last node is at $r' \approx 2 \times 10^{15} r$, so in
-    float32 the density and gradient must stay finite that far out. Those of
-    `IsochronePotential` do not, so it can give NaN in float32.
+    The result has the precision of `r` and `t`, unless the potential,
+    `density` or `beta` holds a float64 array. In float32 use the default
+    order. Its last node is at $r' \approx 2 \times 10^{15} r$, so the density
+    and gradient must stay finite that far out. The density of
+    `IsochronePotential` does not, so it can give NaN in float32. A higher
+    order moves the last node further out and can overflow at any radius.
 
     Parameters
     ----------
@@ -67,11 +69,12 @@ def radial_velocity_dispersion(
         The time, a Quantity or an array in the units of `potential`. It
         broadcasts against `r`.
     beta
-        The constant velocity anisotropy, $\beta \leq 1$.
+        The constant velocity anisotropy, a scalar with $\beta \leq 1$.
     density
         The tracer density $\nu$: a potential or a density. Its normalization
         does not matter, but it must be positive at `r`. The default `None`
-        uses `potential`'s own density.
+        uses `potential`'s own density, so a point mass such as
+        `KeplerPotential` needs a `density`.
     order
         The order of the Gauss-Legendre rule. At the default, 96, the tests
         hold $\sigma_r$ for a Hernquist model with $\beta = 0$ and a Plummer

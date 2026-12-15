@@ -27,10 +27,14 @@ keyword-only parameters of the source function, such as the
 ``integration_order`` of a quadrature, keyword-only, forward them to the source
 and make them static under `jax.jit`. The radial and spherical factories take
 none. The `gradient` and `hessian` built from a `jax.grad` radial derivative take
-one point of shape ``(3,)``, so use `jax.vmap` for many points. A module with a
-hand-written radial derivative, such as Zhao, the gnfw `gradient` and Null, also
-accepts a leading batch without runtime typechecking, which is not part of the
-contract.
+one point of shape ``(3,)``, so use `jax.vmap` for many points. So do the
+functions that `cartesian_gradient`, `cartesian_hessian` and `cartesian_laplacian`
+build from a potential, and the `density` that `poisson_density` builds from such
+a `laplacian`: for a batch of points the gradient raises and the others return an
+array of the wrong shape, because they differentiate with respect to all of
+``xyz``. A module with a hand-written radial derivative, such as Zhao, the gnfw
+`gradient` and Null, also accepts a leading batch without runtime typechecking,
+which is not part of the contract.
 
 `spherical_gradient` and `spherical_hessian` are tested in float32 with SI-scale
 values when the parameters are traced arguments, for example when ``p`` is an

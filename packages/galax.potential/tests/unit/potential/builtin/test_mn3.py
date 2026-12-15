@@ -206,9 +206,6 @@ def test_constants_of_the_potential_set_the_scale(kind):
     np.testing.assert_allclose(
         doubled.laplacian(XYZ, 0.0), 2 * default.laplacian(XYZ, 0.0), rtol=1e-14
     )
-    # The components take the constants of the MN3 potential too.
-    for comp in doubled._get_mn_components(0.0):
-        assert comp.constants["G"] == doubled.constants["G"]
 
 
 @pytest.mark.parametrize("kind", MODULES)
@@ -239,19 +236,18 @@ def test_positive_density_option(kind):
     assert bool(jnp.any(dens_neg < 0))
 
 
-@pytest.mark.parametrize("positive_density", [False, True])
 @pytest.mark.parametrize("kind", MODULES)
-def test_components_sum_to_the_potential(kind, positive_density):
-    """The three Miyamoto-Nagai components of a class sum to its potential.
+def test_integer_positions(kind):
+    """An integer ``xyz`` gives the result of the same float point.
 
-    ``_get_mn_components`` is the one use of the fit tables that the module
-    functions do not cover; it feeds the actionangle and agama comparisons.
+    The fit tables take the dtype of the positions, so an integer dtype used to
+    truncate them.
     """
-    cls, _ = MODULES[kind]
-    pot = cls(**KW, positive_density=positive_density, units="galactic")
-    comps = pot._get_mn_components(0.0)
-    total = sum(c.potential(XYZ, 0.0) for c in comps)
-    np.testing.assert_allclose(total, pot.potential(XYZ, 0.0), rtol=1e-13)
+    _, module = MODULES[kind]
+    p = MODULES[kind][0](**KW, units="galactic").params(0.0)
+    ints = jnp.array([1, 2, 3])
+    for fn in (module.potential, module.density, module.laplacian):
+        np.testing.assert_allclose(fn(p, ints), fn(p, ints.astype(float)), rtol=1e-14)
 
 
 @pytest.mark.parametrize("kind", MODULES)

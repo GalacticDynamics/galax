@@ -28,7 +28,7 @@ from galax.potential._src.kernels import (
     cartesian_hessian,
     poisson_laplacian,
 )
-from galax.potential._src.utils import ustrip_float
+from galax.potential._src.utils import asfloat, ustrip_float
 
 
 @final
@@ -52,12 +52,7 @@ class MN3ExponentialPotential(AbstractMN3Potential):
     scale lengths, and (2) with `positive_density=False`, the density is negative
     in some regions, but is a better approximation out to about 7 or 8 disk scale
     lengths.
-
-    The gravitational constant is that of `constants`, which each of the three
-    components uses.
     """
-
-    _b_coeffs = MN3_B_COEFFS_EXP
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
@@ -108,7 +103,7 @@ def potential(
     """
     return sum(  # type: ignore[no-any-return]
         mn.potential(c, xyz)
-        for c in components(p, MN3_B_COEFFS_EXP, positive_density, xyz.dtype)
+        for c in components(p, MN3_B_COEFFS_EXP, positive_density, asfloat(xyz).dtype)
     )
 
 
@@ -125,7 +120,7 @@ def density(p: gt.Params, xyz: gt.Sz3, /, *, positive_density: bool = False) -> 
     """
     return sum(  # type: ignore[no-any-return]
         mn.density(c, xyz)
-        for c in components(p, MN3_B_COEFFS_EXP, positive_density, xyz.dtype)
+        for c in components(p, MN3_B_COEFFS_EXP, positive_density, asfloat(xyz).dtype)
     )
 
 

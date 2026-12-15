@@ -26,7 +26,6 @@ from .logarithmic import LogarithmicPotential as LogarithmicPotential
 from .longmurali import *
 from .milkyway import *
 from .miyamotonagai import *
-from .mn3 import AbstractMN3Potential as AbstractMN3Potential
 from .mn3exponential import MN3ExponentialPotential as MN3ExponentialPotential
 from .mn3sech2 import MN3Sech2Potential as MN3Sech2Potential
 from .monari2016 import *

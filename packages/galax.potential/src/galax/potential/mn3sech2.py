@@ -3,9 +3,8 @@ r"""MN3 disk potential, a $\mathrm{sech}^2$ vertical profile.
 The sum of three Miyamoto-Nagai disk potentials that approximates the potential
 of an exponential disk with a $\mathrm{sech}^2$ vertical profile (Smith et al. 2015).
 The masses, the scale lengths and the thickness of the three components are
-fitted functions of `h_z / h_R`. `positive_density` chooses between a density
-that is positive everywhere for a thin disk (checked up to
-`h_z / h_R = 0.5`) and a better fit out to 7 or 8 disk scale lengths.
+fitted functions of `h_z / h_R`. `positive_density` chooses the fit table; the
+class says which.
 The full description and the reference are in
 `galax.potential.MN3Sech2Potential`.
 
@@ -28,8 +27,7 @@ The functions take bare arrays in the unit system of the potential, and
 evaluate one point at a time, so `xyz` has shape `(3,)`; use `jax.vmap` to
 evaluate many points. The [kernel module
 contract](../../potential/kernel-contract.md) describes the contract, the units,
-the rule at the origin and the float32 limits. `positive_density` is a
-keyword-only static argument of `jax.jit`.
+the rule at the origin and the float32 limits.
 """
 
 __all__ = [

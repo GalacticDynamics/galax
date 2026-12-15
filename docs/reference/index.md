@@ -7,6 +7,13 @@ description: Technical description of the galax API.
 This section describes `galax` as it is: the contracts, the tables, and the API.
 It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
+## Orbits
+
+- [Orbit summaries](api/orbits/summaries.md): `pericenter`, `apocenter`, `zmax`,
+  `eccentricity` and `estimate_period`, with the `AbstractOrbit` methods that
+  call them. The rest of `galax.orbits` gets its pages when the package moves to
+  Markdown docstrings.
+
 ## Potentials
 
 - [Kernel module contract](potential/kernel-contract.md): the plain-function

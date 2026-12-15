@@ -131,11 +131,12 @@ def pericenter(
     Unlike gala, a sample equal to both neighbours also counts. A circular
     orbit, whose $r$ is the same at every sample, therefore has a pericenter
     equal to its radius, where gala finds no minimum. In the same way a planar
-    orbit in Cartesian or cylindrical positions has `zmax` 0 where gala gives
-    NaN (other position types may leave round-off in $z$). A sample equal to
-    only one neighbour does not count, so a minimum exactly two samples wide is
-    missed, as in gala. An orbit with no local minimum (an unbound orbit, or
-    one too short to pass a pericenter) gives NaN.
+    orbit in Cartesian or cylindrical positions has
+    [`zmax`][galax.orbits.zmax] 0 where gala gives NaN (other position types
+    may leave round-off in $z$). A sample equal to only one neighbour does not
+    count, so a minimum exactly two samples wide is missed, as in gala. An
+    orbit with no local minimum (an unbound orbit, or one too short to pass a
+    pericenter) gives NaN.
 
     Parameters
     ----------
@@ -209,9 +210,9 @@ def apocenter(
 ) -> Any:
     r"""Return the apocenter of an orbit: the mean of the local maxima of $r$.
 
-    This is `pericenter` with maxima in place of minima; see it for the
-    arguments and the details. A circular orbit has an apocenter equal to its
-    radius, and an orbit with no local maximum gives NaN.
+    This is [`pericenter`][galax.orbits.pericenter] with maxima in place of
+    minima; see it for the arguments and the details. A circular orbit has an
+    apocenter equal to its radius, and an orbit with no local maximum gives NaN.
 
     Examples
     --------
@@ -249,9 +250,10 @@ def zmax(
 ) -> Any:
     r"""Return the mean of the local maxima of $|z|$ over an orbit.
 
-    This follows `gala.dynamics.Orbit.zmax` and works as `pericenter` does, with
-    the local maxima of $|z|$ in place of the local minima of $r$; see it for
-    the arguments and the details.
+    This follows `gala.dynamics.Orbit.zmax` and works as
+    [`pericenter`][galax.orbits.pericenter] does, with the local maxima of $|z|$
+    in place of the local minima of $r$; see it for the arguments and the
+    details.
 
     Examples
     --------
@@ -288,16 +290,19 @@ def eccentricity(
 
     $$ e = \frac{r_\mathrm{apo} - r_\mathrm{peri}}{r_\mathrm{apo} + r_\mathrm{peri}} $$
 
-    with the mean apocenter and pericenter from `apocenter` and `pericenter`,
-    as in `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0, and an
-    orbit without both a local minimum and a local maximum of $r$ gives NaN.
+    with the mean apocenter and pericenter from
+    [`apocenter`][galax.orbits.apocenter] and
+    [`pericenter`][galax.orbits.pericenter], as in
+    `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0, and an orbit
+    without both a local minimum and a local maximum of $r$ gives NaN.
 
     Parameters
     ----------
     orbit
         The orbit, with positions of shape `(*batch, T)`.
     approximate
-        Passed on to `apocenter` and `pericenter`.
+        Passed on to [`apocenter`][galax.orbits.apocenter] and
+        [`pericenter`][galax.orbits.pericenter].
 
     Returns
     -------
@@ -312,8 +317,9 @@ def eccentricity(
     >>> import galax.potential as gp
     >>> import galax.orbits as go
 
-    The Kepler orbit of `pericenter`'s example has apocenter 10 kpc and
-    semi-major axis $a = 7.119$ kpc, so $e = 10/a - 1 = 0.405$:
+    The Kepler orbit in the example of [`pericenter`][galax.orbits.pericenter]
+    has apocenter 10 kpc and semi-major axis $a = 7.119$ kpc, so
+    $e = 10/a - 1 = 0.405$:
 
     >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
     >>> w0 = gc.PhaseSpaceCoordinate(
@@ -411,8 +417,9 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     >>> orbit.estimate_period().round(1)
     Q([212., 212.,  nan], 'Myr')
 
-    The radial period of the eccentric orbit in `pericenter`'s example, from
-    $r(t)$, is $2 \pi \sqrt{a^3 / G M} = 177.9$ Myr:
+    The radial period of the eccentric orbit in the example of
+    [`pericenter`][galax.orbits.pericenter], from $r(t)$, is
+    $2 \pi \sqrt{a^3 / G M} = 177.9$ Myr:
 
     >>> w0 = gc.PhaseSpaceCoordinate(
     ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
@@ -425,8 +432,8 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     raise NotImplementedError  # pragma: no cover
 
 
-@dispatch
-def estimate_period(
+@estimate_period.dispatch
+def _estimate_period_series(
     t: Any, f: Any, /, *, amplitude_threshold: Any = _AMPLITUDE_THRESHOLD
 ) -> Any:
     if jnp.ndim(t) != 1:
@@ -447,8 +454,8 @@ def estimate_period(
     return _wrap(_period(tv, fv, threshold), tunit)
 
 
-@dispatch
-def estimate_period(
+@estimate_period.dispatch
+def _estimate_period_orbit(
     orbit: gc.AbstractBasicPhaseSpaceCoordinate,
     /,
     *,

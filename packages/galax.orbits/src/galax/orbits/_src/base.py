@@ -79,23 +79,43 @@ class AbstractOrbit(gc.AbstractBasicPhaseSpaceCoordinate):
     # Summaries
 
     def pericenter(self, **kwargs: Any) -> Any:
-        """Return the pericenter; calls `galax.orbits.pericenter`."""
+        """Return the pericenter.
+
+        This calls [`pericenter`][galax.orbits.pericenter] on the orbit; see it for
+        the keyword arguments.
+        """
         return pericenter(self, **kwargs)
 
     def apocenter(self, **kwargs: Any) -> Any:
-        """Return the apocenter; calls `galax.orbits.apocenter`."""
+        """Return the apocenter.
+
+        This calls [`apocenter`][galax.orbits.apocenter] on the orbit; see it for
+        the keyword arguments.
+        """
         return apocenter(self, **kwargs)
 
     def zmax(self, **kwargs: Any) -> Any:
-        """Return the mean maximum |z|; calls `galax.orbits.zmax`."""
+        """Return the mean maximum $|z|$.
+
+        This calls [`zmax`][galax.orbits.zmax] on the orbit; see it for
+        the keyword arguments.
+        """
         return zmax(self, **kwargs)
 
     def eccentricity(self, **kwargs: Any) -> Array:
-        """Return the eccentricity; calls `galax.orbits.eccentricity`."""
+        """Return the eccentricity.
+
+        This calls [`eccentricity`][galax.orbits.eccentricity] on the orbit; see
+        it for the keyword arguments.
+        """
         return eccentricity(self, **kwargs)
 
     def estimate_period(self, **kwargs: Any) -> Any:
-        """Estimate the x, y, z periods; calls `galax.orbits.estimate_period`."""
+        """Estimate the periods in $x$, $y$ and $z$.
+
+        This calls [`estimate_period`][galax.orbits.estimate_period] on the orbit; see
+        it for the keyword arguments.
+        """
         return estimate_period(self, **kwargs)
 
     # ==========================================================================

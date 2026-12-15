@@ -36,8 +36,9 @@ radial derivative, such as Zhao, the gnfw `gradient` and Null, also accepts a
 leading batch without runtime typechecking, which is not part of the contract.
 
 Every factory takes a keyword-only ``powers``, the `Powers` note it puts on
-the function it builds. The kernel contract's Units section says what the note
-promises and how `fits_dtype` uses it.
+the function it builds; `poisson_laplacian` defaults to its density's note.
+The kernel contract's Units section says what the note promises and how
+`fits_dtype` uses it.
 """
 
 __all__ = (

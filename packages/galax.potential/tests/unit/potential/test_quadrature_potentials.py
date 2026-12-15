@@ -4,7 +4,7 @@ The potential of `AxisymmetricGaussianPotential`, `TriaxialGaussianPotential`
 and `TriaxialNFWPotential` is Chandrasekhar's integral, which the kernels
 evaluate by Gauss-Legendre quadrature. The references here are `mpmath.quad`
 of the same integral in its original form, the one over :math:`\tau \in
-[0, \infty)`, at 30 digits.
+[0, \infty)`, at 30 or 40 digits.
 """
 
 import dataclasses
@@ -55,12 +55,14 @@ def mp_rho0(name, p):
 
 
 def mp_integral(name, p, xyz, *, derivatives=False):  # noqa: C901
-    """Chandrasekhar's integral over tau in [0, inf) at 30 digits.
+    """Chandrasekhar's integral over tau in [0, inf) at 40 digits.
+
+    At 30 digits it loses 6e-14 at 1e4 r_s for the flattened Gaussian.
 
     Returns the potential, and with derivatives also its gradient and Hessian,
     which are the integrals of the derivatives of the integrand.
     """
-    with mp.workdps(30):
+    with mp.workdps(40):
         G_, rs = mp.mpf(float(p["G"])), mp.mpf(float(p["r_s"]))
         q1 = mp.mpf(float(p["q1"])) if "q1" in p else mp.mpf(1)
         q2 = mp.mpf(float(p["q2"]))
@@ -249,7 +251,7 @@ POINTS = ((1e-3, "gen"), (1.0, "z"), (30.0, "gen"))
 # The flattened model's gradient near the centre is limited by the quadrature
 # (1.6e-6 to 1e-5 at 1e-3 r_s), so it is not tested there.
 GRAD_POINTS = {"sph": POINTS, "flat": POINTS[1:]}
-UNIT = {"z": (0, 0, 1), "gen": DIRECTION}
+UNIT = {"z": (0, 0, 1), "x": (1, 0, 0), "gen": DIRECTION}
 
 # (quantity, "sph" or "flat", dtype) -> the bound at each of POINTS (the centre:
 # one number), for the Gaussians and for the NFW.
@@ -357,13 +359,16 @@ def mp_spherical(name, p, xyz):
 
 @ft.cache
 def reference(name, group, r, d):
-    """Analytic (xyz, potential, density, gradient, Hessian) at r r_s along d."""
+    """Return (xyz, potential, density, gradient, Hessian) at r r_s along d.
+
+    In closed form for the spherical case, by an mpmath integral otherwise.
+    """
     q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
     p = with_q(name, q1, q2).params(0.0)
     direction = np.asarray(UNIT[d], float)
     xyz = direction / np.linalg.norm(direction) * r * float(p["r_s"])
     rho = float(mp_density(name, p, xyz))
-    if (r, d) in GRAD_POINTS[group]:
+    if (r, d) in GRAD_POINTS[group] or r in FAR_RADII:
         if group == "sph":
             phi, grad, hess = mp_spherical(name, p, xyz)
         else:
@@ -558,3 +563,91 @@ def test_rho0_passes_runtime_type_checking(name):
         [sys.executable, "-c", code], capture_output=True, text=True, check=False
     )
     assert proc.returncode == 0, proc.stderr[-3000:]
+
+
+# ---------------------------------------------------------------------------
+# The far field.
+#
+# At r = a r_s the integrand changes on s ~ 1 / a, which a fixed order cannot
+# resolve. With ``adaptive_nodes=True`` the Gaussians stop the integral where
+# their density is negligible, at 10 r_s on the ellipsoid, and the triaxial NFW
+# moves its nodes with the radius. The tolerances (for the potential, the
+# gradient and the Hessian) are rounded up from the largest error over the
+# points below. The default fixed rule fails them, except in float32 at 100 r_s.
+
+FAR_RADII = (100.0, 1e3, 1e4)
+
+
+@pytest.mark.parametrize("dtype", ["f64", "f32"])
+@pytest.mark.parametrize(
+    ("group", "d"), [("sph", "gen"), ("flat", "gen"), ("flat", "x")]
+)
+@pytest.mark.parametrize("r", FAR_RADII)
+@pytest.mark.parametrize("name", CASES)
+def test_far_field(name, r, group, d, dtype):
+    """With ``adaptive_nodes`` the far field matches the reference values."""
+    module = getattr(gp, name)
+    q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
+    np_dtype = np.float64 if dtype == "f64" else np.float32
+    p = as_dtype(with_q(name, q1, q2).params(0.0), np_dtype)
+    tol = (3e-14,) * 3 if dtype == "f64" else (1e-6,) * 3
+    if (name, group, dtype) == ("triaxialnfw", "flat", "f64"):
+        # The flattened NFW keeps an error from the peak of the integrand at
+        # s -> 1, largest on the long (x) axis.
+        tol = (1e-10, 1e-10, 1e-8)
+    xyz64, phi, _, grad, hess = reference(name, group, r, d)
+    with jax.enable_x64(dtype == "f64"):
+        xyz = np.asarray(xyz64, np_dtype)
+        out = module.potential(p, xyz, adaptive_nodes=True)
+        assert out.dtype == np_dtype
+        assert abs(float(out) - phi) / abs(phi) <= tol[0], "potential"
+        got = module.gradient(p, xyz, adaptive_nodes=True)
+        assert worst(got, grad) <= tol[1], "gradient"
+        got = module.hessian(p, xyz, adaptive_nodes=True)
+        assert worst(got, hess) <= tol[2], "hessian"
+
+
+@pytest.mark.parametrize("r", [1e-3, 1.0, 10.0])
+@pytest.mark.parametrize("group", ["sph", "flat"])
+@pytest.mark.parametrize("name", CASES)
+def test_adaptive_nodes_change_nothing_inside_10_rs(name, group, r):
+    """Up to 10 r_s ``adaptive_nodes`` keeps the nodes of the fixed rule.
+
+    The integrand compiles differently with the option on, so the results agree
+    to rounding rather than bit for bit.
+    """
+    module = getattr(gp, name)
+    q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
+    for dtype, tol in ((np.float64, 1e-15), (np.float32, 1e-6)):
+        p = as_dtype(with_q(name, q1, q2).params(0.0), dtype)
+        xyz = np.asarray(DIRECTION, dtype) * r * p["r_s"]
+        with jax.enable_x64(dtype == np.float64):
+            for fn in (module.potential, module.gradient, module.hessian):
+                on, off = fn(p, xyz, adaptive_nodes=True), fn(p, xyz)
+                assert worst(on, off) <= tol, (fn, dtype)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_adaptive_nodes_is_an_opt_in_static_option(name):
+    """Off by default, static, passed on by the class, and takes a batch."""
+    module, pot = getattr(gp, name), CASES[name]
+    assert pot.adaptive_nodes is False
+    params = inspect.signature(module.potential).parameters
+    assert params["adaptive_nodes"].default is False
+
+    p = pot.params(0.0)
+    xyz = jnp.asarray(DIRECTION) * 1e3 * float(p["r_s"])  # 1e3 r_s
+    on = dataclasses.replace(pot, adaptive_nodes=True)
+    want = module.potential(p, xyz, adaptive_nodes=True)
+    assert want != module.potential(p, xyz)
+    np.testing.assert_allclose(
+        on.potential(u.Q(xyz, "kpc"), 0.0).value, want, rtol=1e-15
+    )
+
+    # The class evaluates a batch of positions at once.
+    batch = jnp.stack([xyz, 2 * xyz, xyz / 300])
+    got = on.gradient(batch, 0.0)
+    for x, g in zip(batch, got, strict=True):
+        np.testing.assert_allclose(
+            g, module.gradient(p, x, adaptive_nodes=True), rtol=1e-12
+        )

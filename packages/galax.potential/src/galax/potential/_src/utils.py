@@ -508,6 +508,10 @@ def gauss_legendre(
     return jnp.sum(y * w, axis=0)
 
 
+_FAR: Final = 10.0
+"""`chandrasekhar_integral` moves its nodes beyond this many scale radii."""
+
+
 def chandrasekhar_integral(
     f: Callable[[Array], Array],
     xyz: Shaped[Array, "*batch 3"],
@@ -515,6 +519,10 @@ def chandrasekhar_integral(
     q2: Shaped[Array, ""],
     order: int,
     /,
+    *,
+    scale: Shaped[Array, ""],
+    support: float | None = None,
+    adaptive_nodes: bool = False,
 ) -> Shaped[Array, "*batch"]:
     r"""Chandrasekhar's ellipsoid integral by Gauss-Legendre quadrature.
 
@@ -531,15 +539,92 @@ def chandrasekhar_integral(
     (the units of ``xyz`` squared), so ``f`` forms the dimensionless radius from
     it in the way it chooses, e.g. by dividing by a squared scale radius.
     The positions may carry leading batch axes.
+
+    At :math:`r = a\, \mathrm{scale}` with :math:`a \gg 1` the integrand
+    changes on :math:`s \sim 1 / a`, which a fixed order cannot resolve. With
+    ``adaptive_nodes=False`` the plain rule is used anyway. With
+    ``adaptive_nodes=True`` the nodes move with :math:`a`, in one of two ways.
+
+    If ``support`` is given, it is the dimensionless radius
+    :math:`\xi / \mathrm{scale}` beyond which ``f`` is negligible in the working
+    precision. The integral then stops at
+    :math:`s_{\max} = \min(1, \mathrm{support} \cdot \max(1, q_1, q_2) / a)`,
+    as :math:`\xi(s) \ge s\, r / \max(1, q_1, q_2)`, and the nodes are scaled
+    onto :math:`[0, s_{\max}]`. Where :math:`s_{\max} = 1` the nodes are those
+    of the plain rule.
+
+    Without ``support`` the plain rule is kept up to ``_FAR = 10`` times
+    ``scale``, and beyond it the nodes :math:`u \in [0, 1]` are moved by
+
+    .. math::
+
+        s = \frac{\exp(L\, h(u)) - 1}{b}, \qquad
+        h(u) = u + \beta u (1 - u), \qquad L = \ln(1 + b),
+
+    with :math:`b = a - 10` and :math:`\beta = b / (1 + b)`. It is log-uniform
+    in :math:`s` above :math:`1 / b`, which resolves :math:`s \sim 1 / a`, and
+    :math:`h` keeps nodes near :math:`s = 1`, where :math:`1 / \sqrt{f_1 f_2}`
+    peaks with a width :math:`\sim q^2` for a strongly flattened model. The map
+    tends to :math:`s = u` as :math:`b \to 0`. :math:`1 - s` is formed
+    directly, so that :math:`f_i = q_i^2 + (1 - q_i^2)(1 - s^2)` does not
+    cancel near :math:`s = 1`.
+
+    Either way the nodes do not depend on the position under differentiation.
+    The map covers all of :math:`[0, 1]`, so moving its nodes leaves the
+    integral unchanged, and the cut drops only the part beyond ``support``,
+    which ``f`` makes negligible.
     """
     # The node axis comes first: (N, 1, ..., 1) against the batch of `xyz`.
     batchdims = xyz.ndim - 1
     x2, y2, z2 = xyz[..., 0] ** 2, xyz[..., 1] ** 2, xyz[..., 2] ** 2
 
-    def integrand(s: Array) -> Array:
-        s2 = s.reshape(s.shape + (1,) * batchdims) ** 2
-        f1, f2 = (q1**2 - 1) * s2 + 1, (q2**2 - 1) * s2 + 1
+    def plain(s: Array, /) -> tuple[Array, Array, Array]:
+        """s^2, f1 and f2 at the nodes s, as the plain rule forms them."""
+        s2 = s**2
+        return s2, (q1**2 - 1) * s2 + 1, (q2**2 - 1) * s2 + 1
+
+    def kernel(s2: Array, f1: Array, f2: Array, /) -> Array:
         return f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)  # type: ignore[no-any-return]
+
+    smax = 1.0  # the plain rule: x * 1.0 is exact
+    if adaptive_nodes:
+        # r / scale, which sets the nodes; they are not differentiated.
+        a = jax.lax.stop_gradient(jnp.sqrt(x2 + y2 + z2) / scale)
+        if support is not None:
+            qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
+            smax = jax.lax.stop_gradient(jnp.minimum(1.0, support * qmax / a))
+
+    if adaptive_nodes and support is None:
+        far = a > _FAR
+        b = jnp.where(far, a - _FAR, 1.0)  # 1 is a finite stand-in where unused
+        L, beta = jnp.log1p(b), b / (1 + b)
+
+        def integrand(u: Array) -> Array:
+            u = u.reshape(u.shape + (1,) * batchdims)
+            v = 1 - u  # exact on the upper half of the nodes, where 1 - s is small
+            h, g = u + beta * u * v, v * (1 - beta * u)  # h(u) and 1 - h(u)
+            # e = exp(L h) - 1 and e1 = exp(L (1 - h)) - 1 with one expm1: as
+            # (1 + e)(1 + e1) = 1 + b, each half of the nodes gets the other
+            # one without cancellation.
+            lower = u < 0.5
+            E = jnp.expm1(L * jnp.where(lower, h, g))
+            other = (b - E) / (1 + E)
+            e, e1 = jnp.where(lower, E, other), jnp.where(lower, other, E)
+            t = (1 + e) * e1 / b  # 1 - s
+            x = t * (2 - t)  # 1 - s^2
+            s2, f1, f2 = plain(u)
+            s2 = jnp.where(far, (e / b) ** 2, s2)
+            f1 = jnp.where(far, q1**2 + (1 - q1**2) * x, f1)
+            f2 = jnp.where(far, q2**2 + (1 - q2**2) * x, f2)
+            out = kernel(s2, f1, f2)
+            jac = (1 + e) * L / b * (1 + beta * (v - u))
+            return jnp.where(far, jac * out, out)  # type: ignore[no-any-return]
+
+    else:
+
+        def integrand(u: Array) -> Array:
+            u = u.reshape(u.shape + (1,) * batchdims)
+            return smax * kernel(*plain(u * smax))
 
     # An integer position is promoted to the default float, as in the classes.
     return gauss_legendre(integrand, order, dtype=jnp.result_type(xyz.dtype, float))

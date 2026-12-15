@@ -24,8 +24,9 @@ limits and references are in :class:`~galax.potential.TriaxialGaussianPotential`
 
     * - :class:`~galax.potential.TriaxialGaussianPotential`
       - the potential class, with parameters ``m_tot``, ``r_s``, ``q1``, ``q2``
-    * - ``potential(p, xyz, *, integration_order=50)``
-      - the potential, by Gauss-Legendre quadrature of order ``integration_order``
+    * - ``potential(p, xyz, *, integration_order=50, adaptive_nodes=False)``
+      - the potential, by Gauss-Legendre quadrature of order ``integration_order``;
+        ``adaptive_nodes=True`` keeps it accurate far out, at a cost
     * - ``density(p, xyz)``, ``laplacian(p, xyz)``
       - the density and the Laplacian of the potential, ``4 pi G`` times the density
     * - ``rho0_of_m(p)``
@@ -34,7 +35,8 @@ limits and references are in :class:`~galax.potential.TriaxialGaussianPotential`
       - the gradient, shape ``(3,)``, and the Hessian, shape ``(3, 3)``,
         by automatic differentiation of ``potential``
 
-``gradient`` and ``hessian`` also take the keyword-only ``integration_order``.
+``gradient`` and ``hessian`` also take the keyword-only ``integration_order``
+and ``adaptive_nodes``.
 
 .. rubric:: Units and shapes
 
@@ -43,7 +45,8 @@ The functions take bare arrays in the unit system of the potential, and
 They evaluate one point at a time, so ``xyz`` has shape ``(3,)``; use
 ``jax.vmap`` to evaluate many points. The page `kernel module contract`__
 describes the contract, the units and the float32 limits. The order of the
-quadrature is a keyword-only static argument, so it is not traced by ``jax.jit``.
+quadrature and ``adaptive_nodes`` are keyword-only static arguments, so they are
+not traced by ``jax.jit``.
 
 __ https://galax.readthedocs.io/en/latest/reference/potential/kernel-contract/
 

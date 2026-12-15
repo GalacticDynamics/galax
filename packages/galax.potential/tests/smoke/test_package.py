@@ -42,7 +42,6 @@ expected_all = [
     "triaxialgaussian",
     "triaxialhernquist",
     "triaxialnfw",
-    "vogelsberger08triaxialnfw",
     "zhao",
     # density
     "DensityOf",
@@ -86,7 +85,6 @@ expected_all = [
     "NFWPotential",
     "NFWDensity",
     "TriaxialNFWPotential",
-    "Vogelsberger08TriaxialNFWPotential",
     "NullPotential",
     "BovyMWPotential2014",
     "LM10Potential",

@@ -294,22 +294,6 @@ case("StoneOstriker15-rc>rh")(ft.partial(_so15, RS, u.Q(1.0, KPC)))
 # Non-spherical: Phi transcribed
 
 
-@case("Vogelsberger08TriaxialNFW")
-def _vogelsberger() -> General:
-    pot = gp.Vogelsberger08TriaxialNFWPotential(
-        m=M, r_s=RS, q1=0.8, a_r=1.5, units="galactic"
-    )
-    Gm, a, q1 = _G(pot) * _mp(pot, "m"), _mp(pot, "r_s"), _mp(pot, "q1")
-    ra = _mp(pot, "a_r") * a
-
-    def phi(x: mp.mpf, y: mp.mpf, z: mp.mpf) -> mp.mpf:
-        re = mp.sqrt(x**2 + y**2 / q1**2 + z**2 / (3 - q1**2))
-        rt = (ra + mp.sqrt(x**2 + y**2 + z**2)) * re / (ra + re)
-        return -Gm * mp.log1p(rt / a) / rt
-
-    return General(pot, phi, a)
-
-
 @case("LeeSutoTriaxialNFW")
 def _leesuto() -> General:
     pot = gp.LeeSutoTriaxialNFWPotential(
@@ -516,7 +500,6 @@ CUSTOM_JVP = {
     "Zhao-b": "r_s",
     "PowerLawCutoff": "r_c",
     "StoneOstriker15": "r_h",
-    "Vogelsberger08TriaxialNFW": "r_s",
     "LeeSutoTriaxialNFW": "r_s",
     "LongMuraliBar": "a",
 }

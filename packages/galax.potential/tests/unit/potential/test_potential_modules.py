@@ -96,9 +96,6 @@ INSTANCES: list[gp.AbstractSinglePotential] = [
         units=G,
     ),
     gp.TriaxialHernquistPotential(m_tot=M, r_s=RS, q1=0.9, q2=0.7, units=G),
-    gp.Vogelsberger08TriaxialNFWPotential(
-        m=M, r_s=RS, q1=1.1, a_r=u.Q(1.5, ""), units=G
-    ),
     # The two fit tables of the density, and both vertical profiles.
     gp.MN3ExponentialPotential(m_tot=M, h_R=RS, h_z=u.Q(0.4, "kpc"), units=G),
     gp.MN3Sech2Potential(m_tot=M, h_R=RS, h_z=u.Q(0.4, "kpc"), units=G),
@@ -112,7 +109,7 @@ INSTANCES: list[gp.AbstractSinglePotential] = [
 
 # Modules whose `density` a helper builds by autodiff: the class keeps the
 # base-class default, which is the same computation.
-HELPER_DENSITY: set[str] = {"triaxialhernquist", "vogelsberger08triaxialnfw"}
+HELPER_DENSITY: set[str] = {"triaxialhernquist"}
 # Modules whose `mass_enclosed` is not the integral of `4 pi r^2 density`.
 # Kepler: point mass, so the density is a delta.
 NO_MASS_QUADRATURE: set[str] = {"kepler"}
@@ -236,7 +233,6 @@ ONE_POINT_MODULES = (
     "logarithmic",
     "lmj09logarithmic",
     "triaxialhernquist",
-    "vogelsberger08triaxialnfw",
     "gnfw",
     "mn3exponential",
     "mn3sech2",

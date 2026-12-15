@@ -16,7 +16,11 @@ from unxt.quantity import AllowValue
 
 from galax.potential._src.base import default_constants
 from galax.potential._src.builtin.nfw.base import NFWPotential
-from galax.potential._src.utils import asfloat, safe_sqrt, safe_vector_norm
+from galax.potential._src.utils import (
+    safe_sqrt,
+    safe_vector_norm,
+    ustrip_float,
+)
 from galax.potential._src.xfm.xop import TransformedPotential
 
 
@@ -26,19 +30,15 @@ class _TriaxialToSpherical(cxo.AbstractOperator):  # type: ignore[misc]
 
     With the semi-axes $(a, b, c)$ and $r_E = |(x/a, y/b, z/c)|$, the pull-back
     $T(\mathbf{x}) = (\tilde{r} / r)\, \mathbf{x}$ has the norm
-    $\tilde{r} = (r_a + r)\, r_E / (r_a + r_E)$ of Eq. 44, so $\Phi_\mathrm{NFW}$ at
+    $\tilde{r} = (r_a + r)\, r_E / (r_a + r_E)$ of Eq. 35, so $\Phi_\mathrm{NFW}$ at
     $T(\mathbf{x})$ is the paper's potential. The operator ``inverted=False`` is the
     active map $F = T^{-1}$ (it takes the sphere to the halo), and ``inverse`` is $T$.
     Along a ray $F$ solves $s r^2 + s (r_a - \rho) r - \rho r_a = 0$, with
     $s = r_E / r$ and $\rho = |F(\mathbf{x})|$.
     """
 
-    a: u.AbstractQuantity
-    """Semi-axis along $x$, dimensionless."""
-    b: u.AbstractQuantity
-    """Semi-axis along $y$, dimensionless."""
-    c: u.AbstractQuantity
-    """Semi-axis along $z$, dimensionless."""
+    axes: jax.Array
+    """Semi-axes $(a, b, c)$ along $x$, $y$, $z$, dimensionless, shape ``(3,)``."""
     r_a: u.AbstractQuantity
     """Transition radius, a length."""
     inverted: bool = eqx.field(default=False, static=True)
@@ -64,13 +64,11 @@ class _TriaxialToSpherical(cxo.AbstractOperator):  # type: ignore[misc]
         """Move the positions ``q`` of shape ``(..., 3)``; the time is unchanged."""
         unit = q.unit
         x = u.ustrip(AllowValue, unit, q)
-        axes = jnp.stack(
-            [u.ustrip(AllowValue, "", v) for v in (self.a, self.b, self.c)]
-        )
+        axes = self.axes
         r_a = u.ustrip(AllowValue, unit, self.r_a)
         # s = r_E / r is the ratio along the ray. The map is homogeneous of degree
         # one but not linear, so it has no derivative at x = 0; there we take s = 1,
-        # which gives the zero gradient and Hessian that the deleted class had.
+        # which gives a zero gradient and Hessian.
         r = safe_vector_norm(x)
         at_origin = jnp.all(x == 0, axis=-1)
         x_safe = jnp.where(
@@ -112,7 +110,7 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     r"""NFW halo of Vogelsberger et al. (2008) with a radius-dependent shape.
 
     Vogelsberger, White, Helmi & Springel (2008, MNRAS 385, 236; Sec. 6,
-    Eqs. 44-45) replace the radius in the NFW potential by
+    Eqs. 35-36) replace the radius in the NFW potential by
 
     $$
     \tilde{r} = \frac{(r_a + r)\, r_E}{r_a + r_E}, \qquad
@@ -127,12 +125,14 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     its ray to the radius $\tilde{r}$.
 
     **Mass.** ``m`` and ``r_s`` are those of `galax.potential.NFWPotential`; the
-    paper fixes a concentration $r_{200} / r_s = 7$ but no mass.
+    paper fixes a concentration $r_{200} / r_s = 7$ but no mass. When ``r_a`` is not
+    given, ``r_s`` must be a length or a plain number, not a time-dependent
+    parameter.
 
     **Axes.** ``a``, ``b`` and ``c`` are the paper's semi-axes, which it requires
     to satisfy $a^2 + b^2 + c^2 = 3$. Only their ratios matter, so they are
-    rescaled to meet that condition; they must be finite and positive (otherwise
-    it raises, also under `jax.jit`). The defaults give a sphere. The paper's
+    rescaled to meet that condition; they are dimensionless, finite and positive
+    (otherwise it raises, also under `jax.jit`). The defaults give a sphere. The paper's
     example $(a, b, c) = (1.18, 0.92, 0.85)$ is rounded, with $a^2 + b^2 + c^2 =
     2.96$, so it is rescaled by 0.65%. The deleted
     ``Vogelsberger08TriaxialNFWPotential`` fixed $a = 1$ and tied
@@ -168,7 +168,7 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     units = u.unitsystem(units)
     nfw = NFWPotential(m, r_s, units=units, constants=constants)
 
-    axes = jnp.stack([asfloat(a), asfloat(b), asfloat(c)])
+    axes = jnp.stack([ustrip_float("", v) for v in (a, b, c)])
     axes = eqx.error_if(
         axes,
         ~jnp.all(jnp.isfinite(axes) & (axes > 0)),
@@ -177,12 +177,11 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     axes = axes * jnp.sqrt(3 / jnp.sum(axes**2))
 
     r_a = r_s if r_a is None else r_a
-    r_a = jnp.asarray(u.ustrip(AllowValue, units["length"], r_a))
+    r_a = ustrip_float(units["length"], r_a)
     r_a = eqx.error_if(
         r_a, ~(jnp.isfinite(r_a) & (r_a > 0)), "r_a must be finite and positive"
     )
     r_a = u.Q(r_a, units["length"])
-    op = _TriaxialToSpherical(
-        a=u.Q(axes[0], ""), b=u.Q(axes[1], ""), c=u.Q(axes[2], ""), r_a=r_a
+    return TransformedPotential(
+        base_potential=nfw, xop=_TriaxialToSpherical(axes=axes, r_a=r_a)
     )
-    return TransformedPotential(base_potential=nfw, xop=op)

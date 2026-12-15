@@ -1,0 +1,226 @@
+"""EXP spherical (`SLGridSph`) expansions as galax potentials."""
+
+__all__ = ["load_spherical"]
+
+import math
+import os
+import pathlib
+import warnings
+
+from typing import Any
+
+import numpy as np
+
+import unxt as u
+
+import galax.potential as gp
+from ._coefs import (
+    Path,
+    centre_translation,
+    exp_units,
+    interpolate_in_time,
+    open_h5,
+    read_gravity,
+    read_series,
+    text,
+)
+
+
+def _read_model(path: Path, /) -> tuple[np.ndarray, np.ndarray]:
+    """Read the radius and potential columns of an EXP model file.
+
+    The format is `SphericalModelTable`'s (`exputil/massmodel.cc`): lines
+    holding `#` or `!` are skipped, the next line gives the row count, and
+    each row is `r rho M(r) Phi(r)`.
+    """
+    lines = pathlib.Path(path).read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if not {"#", "!"} & set(line))
+    n = int(lines[start].split()[0])
+    rows = np.loadtxt(lines[start + 1 : start + 1 + n], ndmin=2)
+    return rows[:, 0], rows[:, 3]
+
+
+def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray, int]:
+    r"""Read the knot radii, $u_{nl}$ at the knots `(n_r, nmax, lmax+1)`, and `nmax`.
+
+    From `SLGridSph` (`exputil/SLGridMP2.cc`): `init_table` puts the knots
+    uniformly in the mapped radius `xi` (`r_to_xi`), and `get_pot` gives
+    $u_{nl}(r_i) = \mathrm{ef}_l[n, i] \, \Phi_0(r_i) / \sqrt{\mathrm{ev}_l[n]}$,
+    with $\Phi_0$ the model's potential.
+    """
+    with open_h5(cache) as f:
+        a = f.attrs
+        kind = (text(a.get("geometry", "")), text(a.get("forceID", "")))
+        if kind != ("sphere", "SLGridSph"):
+            msg = f"{os.fspath(cache)!r} is not an EXP SLGridSph cache: {kind}"
+            raise ValueError(msg)
+        if "Version" not in a or "rmapping" not in a:
+            msg = (
+                f"{os.fspath(cache)!r} is an SLGridSph cache in EXP's older layout "
+                "(no Version or rmapping attribute), which is not supported. "
+                "Remake the cache with a current EXP."
+            )
+            raise ValueError(msg)
+        lmax, numr, cmap = int(a["lmax"]), int(a["numr"]), int(a["cmap"])
+        rmin, rmax, rmap = float(a["rmin"]), float(a["rmax"]), float(a["rmapping"])
+        ef = np.stack([f[f"Harmonic/{l}/ef"][()] for l in range(lmax + 1)])
+        ev = np.stack([f[f"Harmonic/{l}/ev"][()] for l in range(lmax + 1)])
+        cache_model = text(a["model"])
+
+    if pathlib.Path(cache_model).name != pathlib.Path(model).name:
+        warnings.warn(
+            f"the cache was built from {cache_model!r}, but the model given is "
+            f"{os.fspath(model)!r}",
+            stacklevel=3,
+        )
+
+    # SLGridSph::r_to_xi and xi_to_r.
+    if cmap == 1:
+        xmin, xmax = ((x / rmap - 1) / (x / rmap + 1) for x in (rmin, rmax))
+        xi = np.linspace(xmin, xmax, numr)
+        r = rmap * (1 + xi) / (1 - xi)
+    elif cmap == 2:
+        r = np.exp(np.linspace(math.log(rmin), math.log(rmax), numr))
+    else:
+        r = np.linspace(rmin, rmax, numr)
+
+    model_r, model_pot = _read_model(model)
+    if r[0] < model_r[0] * (1 - 1e-12) or r[-1] > model_r[-1] * (1 + 1e-12):
+        msg = (
+            f"the model {os.fspath(model)!r} covers r = [{model_r[0]}, "
+            f"{model_r[-1]}], but the cache needs [{r[0]}, {r[-1]}]: "
+            "is it the model the cache was built from?"
+        )
+        raise ValueError(msg)
+    # SphericalModelTable::get_pot is linear interpolation (`odd2`) here.
+    pot0 = np.interp(r, model_r, model_pot)
+    u_nl = ef / np.sqrt(ev)[..., None] * pot0  # (lmax+1, nmax, numr)
+    keep = r > 0  # a knot at r = 0 has no log; the class continues as r^l there
+    return r[keep], np.moveaxis(u_nl, -1, 0)[keep].swapaxes(1, 2), ef.shape[1]
+
+
+def load_spherical(
+    *,
+    cache: Path,
+    model: Path,
+    coefs: Path,
+    units: Any = None,
+    snapshots: Any = None,
+    l_max: int | None = None,
+    n_max: int | None = None,
+) -> gp.AbstractPotential:
+    r"""Load an EXP spherical expansion as a galax potential.
+
+    Parameters
+    ----------
+    cache
+        The expansion's `SLGridSph` basis cache (HDF5, current layout).
+    model
+        The model file the cache was built from. The cache stores only its
+        name, and the basis is the cache's eigenfunctions times the model's
+        potential.
+    coefs
+        The HDF5 coefficient file (with `CoefficientOutputVersion`).
+    units
+        The run's unit system. Defaults to `exp_units(coefs)`, which needs the
+        file to record its length and mass scales.
+    snapshots
+        Which snapshots to load, by position in the file: an int, a slice or a
+        sequence of ints. Defaults to all.
+    l_max, n_max
+        Truncate the expansion to these highest degree and radial order
+        (inclusive). Default to the file's.
+
+    Returns
+    -------
+    galax.potential.AbstractPotential
+        A `galax.potential.TabulatedRadialBasisPotential` in `units`, wrapped
+        in a `galax.potential.TranslatedPotential` when the expansion centre is
+        not the origin. With more than one snapshot the coefficients and the
+        centre are linear in time between the snapshot times and NaN outside
+        them. With one snapshot the potential does not depend on time.
+
+    Raises
+    ------
+    ValueError
+        For files in EXP's older layouts or its native binary format, for a
+        model that does not cover the cache's radii, and for truncations past
+        the file's `lmax` or `nmax`.
+    NotImplementedError
+        For snapshots with a non-identity `Rotation` attribute.
+
+    Notes
+    -----
+    EXP's spherical expansion (`Spherical::sph_eval` and
+    `Spherical::computeAccel` in `expui/BiorthBasis.cc`) is
+
+    $$
+    \Phi(x) = \frac{G}{s} \sum_{lmn} N_{lm} c_m P_l^m(\cos\theta)
+        [a_{lmn} \cos m\phi + b_{lmn} \sin m\phi] \, u_{nl}(r / s)
+    $$
+
+    evaluated at $x - x_c$, with $x_c$ the snapshot's `Center`. Here $s$ is the
+    file's `scale`, $G$ its `Units` value (1 by default),
+    $N_{lm} = \sqrt{(2l+1)(l-m)!/(4\pi(l+m)!)}$, $c_m = \sqrt{2}$ for $m > 0$
+    and 1 for $m = 0$ (`factorial` in `Spherical::initialize`), $P_l^m$ has the
+    Condon-Shortley phase (`BiorthBasis::legendre_R`), and $a + ib$ is the
+    stored complex coefficient (`Spherical::set_coefs`).
+
+    galax's $Y_l^m = N_{lm} P_l^m(\cos\theta) e^{im\phi}$ has the same
+    normalisation and phase, so the coefficients map as $S_{nlm} = c_m a_{lmn}$
+    and $T_{nlm} = c_m b_{lmn}$, the knots as $r_i \to s r_i$, and the basis as
+    $u_{nl} \to (G/s) u_{nl}$.
+
+    EXP interpolates the eigenfunctions and the model's potential linearly in
+    its mapped radius between knots. galax fits a cubic spline in $\ln r$
+    through the same knot values, so the two agree at the knots. EXP's knots
+    are uniform in its mapped radius, which puts them far apart in $\ln r$
+    near both ends of the table, so the spline is least accurate there.
+    Beyond the outermost knot each term continues as $r^{-(l+1)}$, as in EXP's
+    N-body code (`SphericalBasis::determine_acceleration_and_potential_thread`
+    in `src/SphericalBasis.cc`).
+    """
+    units = exp_units(coefs) if units is None else u.unitsystem(units)
+    r, u_nl, cache_nmax = _radial_basis(cache, model)
+    cache_lmax = u_nl.shape[2] - 1
+
+    with open_h5(coefs) as f:
+        if text(f.attrs.get("geometry", "")) != "sphere":
+            msg = f"{os.fspath(coefs)!r} does not hold spherical coefficients"
+            raise ValueError(msg)
+        lmax, nmax = int(f.attrs["lmax"]), int(f.attrs["nmax"])
+        scale = float(f.attrs["scale"])
+        g = read_gravity(f)
+        series = read_series(f, snapshots)
+    if (lmax, nmax) != (cache_lmax, cache_nmax):
+        msg = (
+            f"the coefficients have (lmax, nmax) = {(lmax, nmax)} but the cache "
+            f"has {(cache_lmax, cache_nmax)}"
+        )
+        raise ValueError(msg)
+    l_max = lmax if l_max is None else l_max
+    n_max = nmax - 1 if n_max is None else n_max
+    if not (0 <= l_max <= lmax and 0 <= n_max < nmax):
+        msg = (
+            f"l_max must be in [0, {lmax}] and n_max in [0, {nmax - 1}], "
+            f"got {l_max} and {n_max}"
+        )
+        raise ValueError(msg)
+
+    # (nt, (lmax+1)(lmax+2)/2, nmax), rows l-major then m, to (nt, n, l, m).
+    ls, ms = np.tril_indices(lmax + 1)
+    c = np.zeros((len(series.times), nmax, lmax + 1, lmax + 1), dtype=complex)
+    c[:, :, ls, ms] = np.swapaxes(series.coefs, 1, 2)
+    c = c * np.where(np.arange(lmax + 1) > 0, math.sqrt(2), 1.0)
+    c = c[:, : n_max + 1, : l_max + 1, : l_max + 1]
+
+    times = u.Q(series.times, units["time"])
+    pot = gp.TabulatedRadialBasisPotential.from_knots(
+        u.Q(scale * r, units["length"]),
+        u.Q(g / scale * u_nl[:, : n_max + 1, : l_max + 1], units["specific energy"]),
+        interpolate_in_time(times, c.real),
+        interpolate_in_time(times, c.imag),
+        units=units,
+    )
+    shift = centre_translation(series.times, series.centers, units)
+    return pot if shift is None else gp.TranslatedPotential(pot, translation=shift)

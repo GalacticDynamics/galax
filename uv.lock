@@ -1301,6 +1301,7 @@ test = [
 name = "galax-interop-expcode"
 source = { editable = "packages/galax.interop.expcode" }
 dependencies = [
+    { name = "astropy" },
     { name = "galax-potential" },
     { name = "h5py" },
     { name = "interpax" },
@@ -1322,6 +1323,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
+    { name = "astropy", specifier = ">=7.0.0" },
     { name = "galax-potential", editable = "packages/galax.potential" },
     { name = "h5py", specifier = ">=3.10" },
     { name = "interpax", specifier = ">=0.3.16" },

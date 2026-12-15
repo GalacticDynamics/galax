@@ -25,7 +25,7 @@ _MN = gp.MiyamotoNagaiPotential(m_tot=M, a=RS, b=u.Q(1, "kpc"), units=G)
 _LM = jnp.zeros((3, 3)).at[0, 0].set(1.0).at[2, 1].set(0.3)
 _NLM = jnp.zeros((2, 3, 3)).at[0, 0, 0].set(1.0).at[1, 2, 1].set(0.3)
 _SCF = gp.SCFPotential(m_tot=M, r_s=RS, Snlm=_NLM, Tnlm=jnp.zeros_like(_NLM), units=G)
-# SCF's own radial functions as a table, for `TabulatedRadialBasisPotential`.
+# SCF's own radial functions as a table, for `SphericalBasisPotential`.
 _R_KNOTS = jnp.logspace(-2, 3, 200)
 _SCF_TABLE = u.Q(
     4.498502151469554e-12
@@ -128,7 +128,7 @@ BUILTINS = [
     gp.PlummerPotential(m_tot=M, r_s=RS, units=G),
     gp.PowerLawCutoffPotential(m_tot=M, alpha=1.5, r_c=RS, units=G),
     _SCF,
-    gp.TabulatedRadialBasisPotential.from_knots(
+    gp.SphericalBasisPotential.from_knots(
         u.Q(_R_KNOTS, "kpc"), _SCF_TABLE, _NLM, jnp.zeros_like(_NLM), units=G
     ),
     gp.SatohPotential(m_tot=M, a=RS, b=u.Q(1, "kpc"), units=G),

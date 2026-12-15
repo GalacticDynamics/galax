@@ -61,8 +61,8 @@ from .sph_expansion import (
     AbstractRadialBasisExpansionPotential as AbstractRadialBasisExpansionPotential,
     AbstractSphericalHarmonicExpansionPotential as AbstractSphericalHarmonicExpansionPotential,  # noqa: E501
 )
+from .spherical_basis import *
 from .stoneostriker15 import *
-from .tabulated_basis import *
 from .triaxialhernquist import (
     TriaxialHernquistPotential as TriaxialHernquistPotential,
 )

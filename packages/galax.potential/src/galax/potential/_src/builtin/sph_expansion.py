@@ -181,7 +181,7 @@ class AbstractRadialBasisExpansionPotential(
     ``(n_max+1, l_max+1, l_max+1)``; any parameter, including a time-dependent
     one) and the ``n_max`` and ``l_max`` fields, which this class fills in from
     the coefficient shape. `SCFPotential` has an analytic basis;
-    `TabulatedRadialBasisPotential` takes one as a table.
+    `SphericalBasisPotential` takes one as a table.
     """
 
     Snlm: eqx.AbstractVar[AbstractParameter]

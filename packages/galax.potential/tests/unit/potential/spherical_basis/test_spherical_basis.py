@@ -1,4 +1,4 @@
-"""Tests of `TabulatedRadialBasisPotential`.
+"""Tests of `SphericalBasisPotential`.
 
 The oracle is `SCFPotential`: a table of its own Hernquist radial functions must
 reproduce it, so the tabulated class is checked against an independent analytic
@@ -39,9 +39,9 @@ def _table() -> u.Quantity:
 
 
 @pytest.fixture(scope="module")
-def pair() -> tuple[gp.TabulatedRadialBasisPotential, gp.SCFPotential]:
+def pair() -> tuple[gp.SphericalBasisPotential, gp.SCFPotential]:
     S, T = _coeffs()
-    tab = gp.TabulatedRadialBasisPotential.from_knots(
+    tab = gp.SphericalBasisPotential.from_knots(
         u.Q(R_KNOTS, "kpc"), _table(), S, T, units="galactic"
     )
     scf = gp.SCFPotential(
@@ -85,7 +85,7 @@ def test_every_term_matches_scf() -> None:
                 for which in ("S", "T") if m > 0 else ("S",):
                     c = zero.at[n, l, m].set(1.0)
                     S, T = (c, zero) if which == "S" else (zero, c)
-                    tab = gp.TabulatedRadialBasisPotential.from_knots(
+                    tab = gp.SphericalBasisPotential.from_knots(
                         u.Q(R_KNOTS, "kpc"), _table(), S, T, units="galactic"
                     )
                     scf = gp.SCFPotential(
@@ -129,14 +129,14 @@ def test_time_dependent_coefficients() -> None:
     def ramp(t, s0):  # linear in time: s0 at t = 0, 2 s0 at t = 1 Gyr
         return s0 * (1.0 + u.ustrip("Gyr", t))
 
-    tdep = gp.TabulatedRadialBasisPotential.from_knots(
+    tdep = gp.SphericalBasisPotential.from_knots(
         u.Q(R_KNOTS, "kpc"),
         _table(),
         Custom(func=ramp, args=(S,)),
         T,
         units="galactic",
     )
-    snap = gp.TabulatedRadialBasisPotential.from_knots(
+    snap = gp.SphericalBasisPotential.from_knots(
         u.Q(R_KNOTS, "kpc"), _table(), 1.5 * S, T, units="galactic"
     )
     t = u.Q(0.5, "Gyr")
@@ -168,7 +168,7 @@ def test_outside_the_knots(pair) -> None:
 def test_a_time_per_position() -> None:
     """With time-dependent coefficients, one time per position."""
     S, T = _coeffs()
-    tdep = gp.TabulatedRadialBasisPotential.from_knots(
+    tdep = gp.SphericalBasisPotential.from_knots(
         u.Q(R_KNOTS, "kpc"),
         _table(),
         Custom(func=lambda t, s0: s0 * (1.0 + u.ustrip("Gyr", t)), args=(S,)),
@@ -187,7 +187,7 @@ def test_knot_checks() -> None:
     S, T = _coeffs()
     bad = R_KNOTS.at[3].set(R_KNOTS[2])  # not strictly increasing
     with pytest.raises(ValueError, match="strictly increasing"):
-        gp.TabulatedRadialBasisPotential.from_knots(
+        gp.SphericalBasisPotential.from_knots(
             u.Q(bad, "kpc"), _table(), S, T, units="galactic"
         )
 
@@ -195,10 +195,10 @@ def test_knot_checks() -> None:
 def test_shape_checks() -> None:
     S, T = _coeffs()
     with pytest.raises(ValueError, match="Snlm and Tnlm"):
-        gp.TabulatedRadialBasisPotential.from_knots(
+        gp.SphericalBasisPotential.from_knots(
             u.Q(R_KNOTS, "kpc"), _table(), S, T[:, :2, :2], units="galactic"
         )
     with pytest.raises(ValueError, match="u_nl must have shape"):
-        gp.TabulatedRadialBasisPotential.from_knots(
+        gp.SphericalBasisPotential.from_knots(
             u.Q(R_KNOTS, "kpc"), _table()[:, :2], S, T, units="galactic"
         )

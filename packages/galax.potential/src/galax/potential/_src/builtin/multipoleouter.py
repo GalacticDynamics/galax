@@ -3,9 +3,8 @@
 The public API is `galax.potential.MultipoleOuterPotential`, which has no public
 module of functions. The overview of what the multipole classes are and how to
 use them is in the module docstring of `galax.potential._src.builtin.multipole`.
-The base class, the zero ``density``, the ``laplacian``,
-`scaled_radius_and_direction` and `solid_harmonic_sum` are shared with the other
-multipole modules and live in `galax.potential._src.builtin.multipole`.
+The base class, the zero ``density``, the ``laplacian`` and `outer_sum` live in
+`galax.potential._src.builtin.multipole`.
 """
 
 __all__ = [
@@ -34,7 +33,7 @@ from .multipole import (
     AbstractMultipolePotential,
     density,
     laplacian,
-    solid_harmonic_sum,
+    outer_sum,
 )
 from galax.potential._src.kernels import (
     cartesian_gradient,
@@ -94,11 +93,12 @@ class MultipoleOuterPotential(AbstractMultipolePotential):
     Every term falls to zero at large radius, so the potential is that of an
     isolated source. It diverges at the origin whenever a coefficient is
     non-zero, because :math:`s^{-(l+1)} \to \infty` there. At the exact origin
-    the radius is floored and the result is not meaningful. The value, the gradient
-    and the Hessian can be NaN or huge, and which of them are NaN depends on
-    :math:`l_\mathrm{max}` and :math:`r_s`. Evaluate the class away from
-    :math:`r = 0`. The gradient and Hessian are finite on the :math:`z`
-    axis. For the field inside the sources use
+    the radius is floored and the terms with non-zero coefficients are not
+    meaningful: the value, the gradient and the Hessian can be NaN or huge.
+    Evaluate the class away from :math:`r = 0`. A degree whose coefficients are
+    all zero adds nothing there, as described in the Notes of
+    :class:`~galax.potential.MultipolePotential`. The gradient and Hessian are
+    finite on the :math:`z` axis. For the field inside the sources use
     :class:`~galax.potential.MultipoleInnerPotential`, and for both together
     :class:`~galax.potential.MultipolePotential`.
 
@@ -187,7 +187,7 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     leading batch ``(..., 3)`` also works, as the class uses it, but it is not
     part of the contract.
     """
-    return solid_harmonic_sum(p, xyz, (p["Slm"], p["Tlm"], lambda l: -l - 1))
+    return outer_sum(p, xyz, p["Slm"], p["Tlm"])
 
 
 # Derived quantities, built from the kernels above.

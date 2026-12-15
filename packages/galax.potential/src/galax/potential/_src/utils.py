@@ -996,7 +996,7 @@ def parse_to_xyz_t(
     """Parse input arguments to position & time."""
     q = space["length"]
 
-    # Case 1: 3D position, `t=None` is the default time
+    # Case 1: 3D position; `parse_pot_to_xyz_t` decides whether `t` may be None
     if isinstance(q, cx.vecs.AbstractPos3D):
         return parse_to_xyz_t(to_frame, q, t, dtype=dtype, ustrip=ustrip)
 
@@ -1149,22 +1149,14 @@ def parse_pot_to_xyz_t(
     RadialPos needs 'spherical'. Pass a 3D position instead, e.g.
     coordinax.vecs.SphericalPos.
 
-    A time-dependent potential needs a time:
+    A time-dependent potential called without a time raises a `TypeError`
+    (see `galax.potential.TimeSymmetry`), unless the input carries its own:
 
     >>> pot = gp.HernquistPotential(
     ...     m_tot=gp.params.Linear(slope=u.Q(1e9, "Msun/Gyr"),
     ...                            point_value=u.Q(1e12, "Msun")),
     ...     r_s=u.Q(5, "kpc"), units="galactic")
     >>> xyz = u.Q([8.0, 0.0, 0.0], "kpc")
-    >>> try:
-    ...     parse_pot_to_xyz_t(pot, xyz, None)
-    ... except TypeError as e:
-    ...     print(e)
-    HernquistPotential declares time symmetry 'none'; a call without a time
-    needs 'static'. Pass the time t.
-
-    unless the input carries its own:
-
     >>> parse_pot_to_xyz_t(pot, cx.vecs.FourVector(q=xyz, t=t), None)
     (Q([8., 0., 0.], 'kpc'), Q(0., 'Gyr'))
 
@@ -1184,8 +1176,9 @@ def parse_pot_to_xyz_t(
     # A call with no time is allowed only for a static potential, which is then
     # evaluated at t = 0. Otherwise the input must carry its own time, so the
     # `None` is dropped to parse the input alone; a bare position can't be.
-    no_t = bool(args) and args[0] is None
-    no_t = no_t and pot.time_symmetry is not TimeSymmetry.STATIC
+    no_t = (
+        bool(args) and args[0] is None and pot.time_symmetry is not TimeSymmetry.STATIC
+    )
     if no_t:
         args = args[1:]
 

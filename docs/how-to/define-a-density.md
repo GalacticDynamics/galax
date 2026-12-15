@@ -65,7 +65,9 @@ Q(29473137.60961025, 'solMass / kpc3')
 `rho.density(...)` takes the same inputs as a potential's `density` method,
 including bare arrays, coordinax vectors and phase-space coordinates. A
 `coordinax.vecs.RadialPos` works only if the density declares
-`symmetry = gp.Symmetry.SPHERICAL`.
+`symmetry = gp.Symmetry.SPHERICAL`. In the same way, leaving out the time works
+only if the density declares `time_symmetry = gp.TimeSymmetry.STATIC`, which
+says that it doesn't depend on time.
 
 ## Check it against a potential
 

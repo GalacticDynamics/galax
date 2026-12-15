@@ -75,7 +75,8 @@ def plot_potential_contours(
         Coordinate grids or slice value for each dimension. Should be a
         tuple of 1D arrays or numbers.
     t : u.Quantity["time"], optional
-        The time to evaluate at.
+        The time to evaluate at, 0 by default. Plotting a time-dependent
+        potential at 0 is a choice, so pass the time you want to see.
 
     filled : bool, optional keyword-only
         Use :func:`~matplotlib.pyplot.contourf` instead of
@@ -228,7 +229,8 @@ def plot_density_contours(
         Coordinate grids or slice value for each dimension. Should be a tuple of
         1D arrays or numbers.
     t : quantity-like (optional)
-        The time to evaluate at.
+        The time to evaluate at, 0 by default. Plotting a time-dependent
+        potential at 0 is a choice, so pass the time you want to see.
     filled : bool (optional)
         Use :func:`~matplotlib.pyplot.contourf` instead of
         :func:`~matplotlib.pyplot.contour`. Default is ``True``.

@@ -195,7 +195,11 @@ class AbstractPotential_Test(GalaIOMixin, metaclass=ABCMeta):
     def test_default_time(
         self, func: Any, pot: gp.AbstractPotential, x: gt.QuSz3
     ) -> None:
-        """Omitting the time is the same as passing ``t=0``."""
+        """Omitting the time is ``t=0`` for a static potential, else an error."""
+        if pot.time_symmetry is not gp.TimeSymmetry.STATIC:
+            with pytest.raises(TypeError, match="Pass the time t"):
+                func(pot, x)
+            return
         # Quantity
         got, exp = func(pot, x), func(pot, x, u.Q(0.0, "Myr"))
         assert type(got) is type(exp)
@@ -349,8 +353,8 @@ class TestAbstractPotential(AbstractPotential_Test):
 ##############################################################################
 
 
-class TestDefaultTimeDependent:
-    """A time-dependent potential needs a time: there is no default for it."""
+class TestTimeDependentOwnTime:
+    """A time-dependent potential reads the time its input carries."""
 
     @pytest.fixture(scope="class")
     def pot(self) -> gp.AbstractPotential:
@@ -365,22 +369,8 @@ class TestDefaultTimeDependent:
     def q(self) -> gt.QuSz3:
         return u.Q([8.0, 0.0, 0.0], "kpc")
 
-    def test_no_default(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
-        """Leaving out the time raises, for every kind of bare position."""
-        cq = cx.CartesianPos3D.from_(q)
-        for pos in (
-            q,
-            q.value,
-            cq,
-            cx.vecs.KinematicSpace(length=cq),
-            cx.Coordinate({"length": cq}, frame=gc.frames.simulation_frame),
-            gc.PhaseSpacePosition(q=q, p=u.Q([0.0, 0, 0], "km/s")),
-        ):
-            with pytest.raises(TypeError, match="Pass the time t"):
-                pot.potential(pos)
-
     def test_own_time_wins(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
-        """Inputs that carry a time use it rather than the default."""
+        """Inputs that carry a time use it."""
         t = u.Q(10, "Myr")
         exp = pot.potential(q, t)
         cq = cx.CartesianPos3D.from_(q)
@@ -389,13 +379,6 @@ class TestDefaultTimeDependent:
             gc.PhaseSpaceCoordinate(q=q, p=u.Q([0.0, 0, 0], "km/s"), t=t),
         ):
             assert jnp.allclose(pot.potential(pos).value, exp.value), type(pos)
-
-    def test_jit(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
-        """The error is raised while tracing under `jax.jit`."""
-        with pytest.raises(TypeError, match="Pass the time t"):
-            jax.jit(gp.gradient)(pot, q)
-        with pytest.raises(TypeError, match="Pass the time t"):
-            jax.jit(gp.gradient)(pot, q.value)
 
 
 def test_default_constants() -> None:

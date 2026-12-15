@@ -262,15 +262,15 @@ def common_time_symmetry(models: Iterable[Any], /) -> TimeSymmetry:
     <TimeSymmetry.STATIC: 'static'>
 
     """
-    models = tuple(models)
-    rotating = [m for m in models if m.time_symmetry == TimeSymmetry.ZROTATING]
-    others = [m for m in models if m.time_symmetry != TimeSymmetry.ZROTATING]
-    if any(m.time_symmetry != TimeSymmetry.STATIC for m in others):
+    pairs = [(m.time_symmetry, m) for m in models]
+    others = [(ts, m) for ts, m in pairs if ts is not TimeSymmetry.ZROTATING]
+    n_rotating = len(pairs) - len(others)
+    if any(ts is not TimeSymmetry.STATIC for ts, _ in others):
         return TimeSymmetry.NONE
-    if not rotating:
+    if n_rotating == 0:
         return TimeSymmetry.STATIC
-    if len(rotating) == 1 and all(
-        "z_rotation" in invariances(m.symmetry) for m in others
+    if n_rotating == 1 and all(
+        "z_rotation" in invariances(m.symmetry) for _, m in others
     ):
         return TimeSymmetry.ZROTATING
     return TimeSymmetry.NONE

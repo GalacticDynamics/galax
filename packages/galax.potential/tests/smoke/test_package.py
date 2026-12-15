@@ -47,6 +47,7 @@ expected_all = [
     "DensityOf",
     # symmetry
     "Symmetry",
+    "TimeSymmetry",
     # base
     "AbstractMassModel",
     "AbstractDensity",

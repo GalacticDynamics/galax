@@ -465,12 +465,6 @@ class _Rotating(gp.KeplerPotential):
     time_symmetry = gp.TimeSymmetry.ZROTATING
 
 
-class _Static(gp.KeplerPotential):
-    """A static potential with no spatial symmetry asserted."""
-
-    symmetry = gp.Symmetry.NONE
-
-
 _ROT = _Rotating(m_tot=M, units=G)
 
 
@@ -610,9 +604,18 @@ def test_static_without_time_is_at_zero(method: str) -> None:
         _XYZ,
         _XYZ.ustrip("kpc"),
         XYZ,
+        cx.vecs.KinematicSpace(length=XYZ),
+        cx.Coordinate({"length": XYZ}, frame=gc.frames.simulation_frame),
         gc.PhaseSpacePosition(q=XYZ, p=cx.vecs.CartesianVel3D.from_([0, 0, 0], "km/s")),
     ],
-    ids=["Quantity", "Array", "CartesianPos3D", "PhaseSpacePosition"],
+    ids=[
+        "Quantity",
+        "Array",
+        "CartesianPos3D",
+        "KinematicSpace",
+        "Coordinate",
+        "PhaseSpacePosition",
+    ],
 )
 def test_not_static_without_time_raises(method: str, q: object) -> None:
     with pytest.raises(TypeError, match=r"time symmetry 'none'.*Pass the time t"):

@@ -22,7 +22,7 @@ from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
 from .base import AbstractPotential, _jax_constant, default_constants, eval_params
-from .symmetry import Symmetry, common_symmetry
+from .symmetry import Symmetry, TimeSymmetry, common_symmetry, common_time_symmetry
 from galax.potential._src.utils import ustrip_float
 
 if TYPE_CHECKING:
@@ -52,6 +52,39 @@ class AbstractCompositePotential(AbstractPotential):
 
         """
         return common_symmetry(p.symmetry for p in self.values())
+
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """The time symmetry of the sum of the components.
+
+        It is `TimeSymmetry.STATIC` when every component is static, and
+        `TimeSymmetry.ZROTATING` when exactly one component rotates about z and
+        every other one is static and invariant under rotation about z.
+        Anything else is `TimeSymmetry.NONE`.
+
+        Examples
+        --------
+        >>> import unxt as u
+        >>> import galax.potential as gp
+
+        >>> halo = gp.NFWPotential(m=1e12, r_s=20, units="galactic")
+        >>> pot = gp.CompositePotential(halo=halo)
+        >>> pot.time_symmetry
+        <TimeSymmetry.STATIC: 'static'>
+
+        A growing disk makes the sum time dependent:
+
+        >>> m = gp.params.Linear(slope=u.Q(1e9, "Msun/Gyr"),
+        ...                      point_value=u.Q(1e11, "Msun"))
+        >>> pot = gp.CompositePotential(
+        ...     halo=halo,
+        ...     disk=gp.MiyamotoNagaiPotential(m_tot=m, a=3, b=0.3,
+        ...                                    units="galactic"))
+        >>> pot.time_symmetry
+        <TimeSymmetry.NONE: 'none'>
+
+        """
+        return common_time_symmetry(self.values())
 
     # === Potential ===
 

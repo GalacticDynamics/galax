@@ -248,6 +248,10 @@ class TestAbstractPotential(AbstractPotential_Test):
         }
 
         class TestPotential(gp.AbstractPotential):
+            # A direct subclass of `AbstractPotential` asserts no time symmetry
+            # unless it declares one; the tests below call it without a time.
+            time_symmetry = gp.TimeSymmetry.STATIC
+
             m_tot: gpp.AbstractParameter = gpp.ParameterField(
                 dimensions="mass", default=u.Q(1e12, "Msun")
             )
@@ -346,7 +350,7 @@ class TestAbstractPotential(AbstractPotential_Test):
 
 
 class TestDefaultTimeDependent:
-    """The default time for a time-dependent potential."""
+    """A time-dependent potential needs a time: there is no default for it."""
 
     @pytest.fixture(scope="class")
     def pot(self) -> gp.AbstractPotential:
@@ -361,24 +365,19 @@ class TestDefaultTimeDependent:
     def q(self) -> gt.QuSz3:
         return u.Q([8.0, 0.0, 0.0], "kpc")
 
-    def test_default_is_zero(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
-        """Omitting the time is ``t=0``, not some other time."""
-        assert jnp.array_equal(pot.potential(q), pot.potential(q, u.Q(0, "Gyr")))
-        assert not jnp.allclose(
-            pot.potential(q).value, pot.potential(q, u.Q(10, "Myr")).value
-        )
-
-    def test_default_positions(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
-        """Positions without a time use the default time."""
-        exp = pot.potential(q, u.Q(0, "Myr"))
+    def test_no_default(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
+        """Leaving out the time raises, for every kind of bare position."""
         cq = cx.CartesianPos3D.from_(q)
         for pos in (
+            q,
+            q.value,
             cq,
             cx.vecs.KinematicSpace(length=cq),
             cx.Coordinate({"length": cq}, frame=gc.frames.simulation_frame),
             gc.PhaseSpacePosition(q=q, p=u.Q([0.0, 0, 0], "km/s")),
         ):
-            assert jnp.allclose(pot.potential(pos).value, exp.value), type(pos)
+            with pytest.raises(TypeError, match="Pass the time t"):
+                pot.potential(pos)
 
     def test_own_time_wins(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
         """Inputs that carry a time use it rather than the default."""
@@ -392,12 +391,11 @@ class TestDefaultTimeDependent:
             assert jnp.allclose(pot.potential(pos).value, exp.value), type(pos)
 
     def test_jit(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
-        """The default time works under `jax.jit`."""
-        got = jax.jit(gp.gradient)(pot, q)
-        assert jnp.allclose(got.value, pot.gradient(q, t=u.Q(0, "Myr")).value)
-        assert jnp.allclose(
-            jax.jit(gp.gradient)(pot, q.value), pot.gradient(q.value, 0.0)
-        )
+        """The error is raised while tracing under `jax.jit`."""
+        with pytest.raises(TypeError, match="Pass the time t"):
+            jax.jit(gp.gradient)(pot, q)
+        with pytest.raises(TypeError, match="Pass the time t"):
+            jax.jit(gp.gradient)(pot, q.value)
 
 
 def test_default_constants() -> None:

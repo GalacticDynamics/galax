@@ -1,13 +1,13 @@
 """Symmetry vocabulary for potentials."""
 
-__all__ = ["Symmetry"]
+__all__ = ["Symmetry", "TimeSymmetry"]
 
 import enum
 import functools as ft
 import operator
 
 from collections.abc import Iterable
-from typing import Final
+from typing import Any, Final
 
 
 class Symmetry(enum.StrEnum):
@@ -103,6 +103,71 @@ class Symmetry(enum.StrEnum):
         raise ValueError(msg)
 
 
+class TimeSymmetry(enum.StrEnum):
+    r"""The symmetry in time a potential or density asserts about itself.
+
+    It is read from types only: the types of the parameters, of the parts of a
+    composite, and of the operators of a transform. It is never inferred from
+    values, such as a pattern speed that happens to be zero. When the types
+    can't prove a symmetry, the answer is `TimeSymmetry.NONE`, so the cost of a
+    miss is an error asking for a time, never a wrong answer.
+
+    A call that passes no time is allowed only for a `TimeSymmetry.STATIC`
+    model, which is then evaluated at $t = 0$.
+
+    Spatial symmetry ([`Symmetry`][galax.potential.Symmetry]) is instantaneous,
+    and the two are independent: a rotating bar is symmetric under
+    $z \to -z$ at every moment.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    A potential whose parameters are all constant is static:
+
+    >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
+    ...                             units="galactic")
+    >>> pot.time_symmetry
+    <TimeSymmetry.STATIC: 'static'>
+
+    so it may be called without a time:
+
+    >>> pot.potential(u.Q([8.0, 0.0, 0.0], "kpc"), None)
+    Q(-0.34603863, 'kpc2 / Myr2')
+
+    A parameter that depends on time makes it `TimeSymmetry.NONE`:
+
+    >>> mass = gp.params.Linear(slope=u.Q(1e9, "Msun/Gyr"),
+    ...                         point_value=u.Q(1e12, "Msun"))
+    >>> pot = gp.HernquistPotential(m_tot=mass, r_s=u.Q(5, "kpc"),
+    ...                             units="galactic")
+    >>> pot.time_symmetry
+    <TimeSymmetry.NONE: 'none'>
+
+    and then a time is required:
+
+    >>> try:
+    ...     pot.potential(u.Q([8.0, 0.0, 0.0], "kpc"), None)
+    ... except TypeError as e:
+    ...     print(e)
+    HernquistPotential declares time symmetry 'none'; a call without a time
+    needs 'static'. Pass the time t.
+
+    """
+
+    NONE = "none"
+    """No time symmetry is asserted."""
+
+    STATIC = "static"
+    """Does not depend on time. This also makes it symmetric under time
+    reversal."""
+
+    ZROTATING = "zrotating"
+    r"""Static in a frame that rotates about z at a constant rate, so the Jacobi
+    energy $E - \Omega L_z$ is conserved."""
+
+
 # The independent invariances behind each member, so that symmetries can be
 # combined: a sum of potentials keeps only the invariances its terms share. A
 # z-rotation invariant potential is a function of (R, z), so it is also
@@ -175,3 +240,37 @@ def common_symmetry(symmetries: Iterable[Symmetry | str | None], /) -> Symmetry:
             _INVARIANCES[Symmetry.SPHERICAL],
         )
     )
+
+
+def common_time_symmetry(models: Iterable[Any], /) -> TimeSymmetry:
+    """Return the time symmetry of a sum of ``models``.
+
+    The sum is `TimeSymmetry.STATIC` when every part is. It is
+    `TimeSymmetry.ZROTATING` when exactly one part is, and every other part is
+    static and invariant under rotation about z, e.g. a rotating bar plus an
+    axisymmetric disk and a spherical halo. Anything else is
+    `TimeSymmetry.NONE`, including two rotating parts, since their pattern
+    speeds are values and can't be compared by type. An empty sum is static.
+
+    >>> import unxt as u
+    >>> import galax.potential as gp
+    >>> from galax.potential._src.symmetry import common_time_symmetry
+
+    >>> halo = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
+    ...                              units="galactic")
+    >>> common_time_symmetry([halo, halo])
+    <TimeSymmetry.STATIC: 'static'>
+
+    """
+    models = tuple(models)
+    rotating = [m for m in models if m.time_symmetry == TimeSymmetry.ZROTATING]
+    others = [m for m in models if m.time_symmetry != TimeSymmetry.ZROTATING]
+    if any(m.time_symmetry != TimeSymmetry.STATIC for m in others):
+        return TimeSymmetry.NONE
+    if not rotating:
+        return TimeSymmetry.STATIC
+    if len(rotating) == 1 and all(
+        "z_rotation" in invariances(m.symmetry) for m in others
+    ):
+        return TimeSymmetry.ZROTATING
+    return TimeSymmetry.NONE

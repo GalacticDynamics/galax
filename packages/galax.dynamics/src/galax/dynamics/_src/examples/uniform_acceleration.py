@@ -64,6 +64,9 @@ class UniformAcceleration(gp.AbstractSinglePotential):
 
     """
 
+    time_symmetry = gp.TimeSymmetry.NONE
+    """`TimeSymmetry.NONE`: the acceleration is read from ``t`` directly."""
+
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0) -> gt.BBtSz0:
         # This does not have a potential

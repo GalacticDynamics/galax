@@ -10,10 +10,15 @@ import unxt as u
 
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
-from galax.potential._src.base import AbstractPotential
+from galax.potential._src.base import AbstractPotential, _fields_time_symmetry
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry, from_invariances, invariances
+from galax.potential._src.symmetry import (
+    Symmetry,
+    TimeSymmetry,
+    from_invariances,
+    invariances,
+)
 from galax.potential._src.utils import ustrip_float
 
 
@@ -83,6 +88,17 @@ class FlattenedInThePotential(AbstractTransformedPotential):
         return from_invariances(
             invariances(self.base_potential.symmetry) - {"rotation"}
         )
+
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """The base's time symmetry when ``q_z`` is constant, else `NONE`.
+
+        Scaling z commutes with a rotation about z, so a rotating base stays
+        rotating.
+        """
+        if _fields_time_symmetry(self) is TimeSymmetry.STATIC:
+            return self.base_potential.time_symmetry
+        return TimeSymmetry.NONE
 
     @partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:

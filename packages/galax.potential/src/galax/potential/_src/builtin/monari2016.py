@@ -37,7 +37,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import Symmetry, TimeSymmetry
 from galax.potential._src.utils import ustrip_float
 
 
@@ -199,6 +199,10 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
 
     symmetry = Symmetry.ZREFLECTION
     """`Symmetry.ZREFLECTION`: the potential depends on $z$ only through $z^2$."""
+
+    time_symmetry = TimeSymmetry.NONE
+    """`TimeSymmetry.NONE`: the bar turns with ``Omega`` t, which the potential
+    reads from ``t`` directly, so constant parameters don't make it static."""
 
     @ft.partial(jax.jit)
     @vectorize_method(signature="(3),()->()")

@@ -25,8 +25,10 @@ from . import api
 from .io import AbstractInteroperableLibrary, GalaxLibrary, convert_potential
 from .mass_model import AbstractMassModel
 from .plot import PlotPotentialDescriptor
+from .symmetry import TimeSymmetry
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.attr import ParamObjsAttribute
+from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.params.utils import all_parameters, all_vars
 from galax.potential._src.utils import ustrip_float
@@ -586,6 +588,16 @@ def _eval_fields(obj: Any, t: Any, /, *, ustrip: bool) -> dict[str, Any]:
         )
         for name, field in type(obj).param_objs.items()
     }
+
+
+def _fields_time_symmetry(obj: Any, /) -> TimeSymmetry:
+    """`TimeSymmetry.STATIC` when every `ParameterField` of ``obj`` is a `Constant`.
+
+    Otherwise `TimeSymmetry.NONE`: a time-dependent parameter's values are not
+    inspected.
+    """
+    static = all(isinstance(getattr(obj, n), Constant) for n in type(obj).param_objs)
+    return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
 
 
 @dispatch

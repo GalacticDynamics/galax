@@ -232,11 +232,13 @@ far outside 0.01 to 100, such as `r / r_s = 1e8`, can lose float32 accuracy in
 any unit system. So can a few kernels inside that range: the `d2potential_dr2`
 of Zhao with `gamma = 1` near the centre, Long-Murali's `density` and
 `laplacian` beyond about 3 `a` for `b = 0.25 a` and `c = 0.15 a`, and closer in
-for thinner bars, the rotating bar of Monari et al. at large `Omega t`, and the
-`density` and `laplacian` of the Gaussian potentials and of PowerLawCutoff from
-about 6 to 9 scale radii out, where their `exp` cutoff falls below float32's
-range before the result does. The match is relative, so it can also fail where a
-result crosses zero, as the logarithmic potential does at `r^2 + r_s^2 = 1`.
+for thinner bars, and the rotating bar of Monari et al. at large `Omega t`. The
+`density` and `laplacian` of the Gaussian potentials and of PowerLawCutoff fall
+off like a Gaussian in `r`, which the note does not count, so near the edge of
+the budget they leave float32's range from about 5 scale radii out. In galactic
+units they hold to 100 scale radii. The match is relative, so it can also fail
+where a result crosses zero, as the logarithmic potential does at
+`r^2 + r_s^2 = 1`.
 
 A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
 potential needs units such as galactic in float32. `gp.fits_dtype` checks the

@@ -496,16 +496,21 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     # Beyond about 3 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc.
     ("longmuralibar", "density"): (0.0, 15.0),
     ("longmuralibar", "laplacian"): (0.0, 15.0),
-    # The exp cutoff leaves float32's range before the result does, from about
-    # 6 scale radii (30 kpc) out.
-    ("gaussian", "density"): (0.0, 30.0),
-    ("gaussian", "laplacian"): (0.0, 30.0),
-    ("axisymmetricgaussian", "density"): (0.0, 30.0),
-    ("axisymmetricgaussian", "laplacian"): (0.0, 30.0),
-    ("triaxialgaussian", "density"): (0.0, 30.0),
-    ("triaxialgaussian", "laplacian"): (0.0, 30.0),
-    ("powerlawcutoff", "density"): (0.0, 30.0),
-    ("powerlawcutoff", "laplacian"): (0.0, 30.0),
+}
+
+# Losses only at the edge of the note. These densities fall off like a Gaussian
+# in r, below the scale the note bounds. At the edge the result leaves float32's
+# range from about 5 scale radii out (4.75 for the triaxial instance), so the
+# test checks them to 3 scale radii (15 kpc).
+EDGE_F32_LOSSES = KNOWN_F32_LOSSES | {
+    ("gaussian", "density"): (0.0, 15.0),
+    ("gaussian", "laplacian"): (0.0, 15.0),
+    ("axisymmetricgaussian", "density"): (0.0, 15.0),
+    ("axisymmetricgaussian", "laplacian"): (0.0, 15.0),
+    ("triaxialgaussian", "density"): (0.0, 15.0),
+    ("triaxialgaussian", "laplacian"): (0.0, 15.0),
+    ("powerlawcutoff", "density"): (0.0, 15.0),
+    ("powerlawcutoff", "laplacian"): (0.0, 15.0),
 }
 
 F32_RADII = np.logspace(-3, 3, 17)  # kpc
@@ -622,7 +627,9 @@ def base_exponents(pot):
 # Radius ranges the edge test checks, in scale lengths. A range narrower than
 # 0.01..100 leaves room for more extreme parameters, so each end is checked
 # on its own.
-SPANS = {"inner": (1e-2, 1e-1, 1.0), "outer": (1.0, 1e1, 1e2)}
+# 3 is the last radius the exp-cutoff family keeps (`EDGE_F32_LOSSES`), and
+# away from HardCutoffNFW's r_t = 4 r_s.
+SPANS = {"inner": (1e-2, 1e-1, 1.0), "outer": (1.0, 3.0, 1e1, 1e2)}
 
 
 def base_radii(pot, span):
@@ -706,7 +713,7 @@ def assert_at_the_edge(pot, name, got, want, base, radii, msg):
     that overflows or underflows there means the note's power is too small.
     """
     tiny, big = np.finfo(np.float32).tiny, np.finfo(np.float32).max
-    lo, hi = KNOWN_F32_LOSSES.get((module_name(pot), name), (0.0, np.inf))
+    lo, hi = EDGE_F32_LOSSES.get((module_name(pot), name), (0.0, np.inf))
     keep = (lo <= radii) & (hi >= radii) & (point_max(base) >= tiny)
     if not keep.any():
         return

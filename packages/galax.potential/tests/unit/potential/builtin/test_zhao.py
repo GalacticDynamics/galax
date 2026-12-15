@@ -290,8 +290,7 @@ def test_large_alpha_beta_matches_mpmath(abg, x: float) -> None:
 
     $a = \alpha(3-\gamma)$ up to 15 and $b = \alpha(\beta-3)$ up to 35, where
     the incomplete beta function's alternating series lose digits, worst just
-    inside $r_s$. References are quadratures of Eq. 1. Measured error <= 6e-15,
-    a margin of 160 at rtol 1e-12.
+    inside $r_s$. References are quadratures of Eq. 1, asserted at rtol 1e-12.
     """
     alpha, beta, gamma = abg
     m, r_s, g = 1e11, 1.7, 1.3
@@ -352,7 +351,7 @@ def test_from_m_tot_matches_mpmath(abg) -> None:
     ``I(a, b) = int_a^b 4 pi u^2 s(u) du``, ``m = M(<r_s)`` must be
     ``m_tot I(0, 1) / I(0, inf)``, and the density's own normalisation
     ``rho_s = rho(r_s) / s(1)`` must give ``rho_s r_s^3 I(0, inf) = m_tot``.
-    Measured error <= 1.5e-15, a margin of 700 at rtol 1e-12.
+    Asserted at rtol 1e-12.
     """
     alpha, beta, gamma = abg
     m_tot, r_s = 1e12, 8.0

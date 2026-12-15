@@ -356,15 +356,15 @@ def _tail_zw(a: gt.Sz0, b: gt.Sz0, w: gt.BBtSz0, w0: gt.Sz0 | float, /) -> gt.BB
     $w^s \Delta \operatorname{expm1}(s\Delta)/(s\Delta)$, $\Delta = \ln(w_0/w)$,
     by its Taylor series where $|s\Delta| < 1/2$: as the plain quotient it loses
     $\epsilon/|s\Delta|$ of itself, and its $b$-derivative $\epsilon/(s\Delta)^2$
-    (up to about 1e-8 relative near $\beta = 3$ in Zhao's model).
+    (which matters for $b$-derivatives of Zhao's potential).
     """
-    # w = 0 (z = 1) only by underflow, at r ~ 1e154 r_s or beyond: the tiny
+    # w = 0 (z = 1) only by underflow, far outside any physical radius: the tiny
     # normal float keeps ln(w) finite, and the result ~ -ln(w) (b = 0) or the
     # complete beta function (b > 0) rather than NaN.
     tiny = jnp.finfo(jnp.result_type(w, float)).tiny
     w = jnp.where(w > tiny, w, tiny)
     # Unrolled in Python rather than a `jax.lax.scan`: a scan step is a
-    # separate pass over the batch, so it is memory-bound and several times slower than
+    # separate pass over the batch, so it is memory-bound and slower than
     # the one fused loop this compiles to.
     up = jnp.zeros_like(w)
     near_c = near_s = jnp.zeros_like(b)  # the set-aside term's c and s
@@ -406,7 +406,7 @@ def _series_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0
     reflection about $t = 1/2$ (its ``_large_z``), evaluated from $w$:
     $B(a, b, z) = B(a, b, 1/2) + \int_w^{1/2} u^{b-1}(1-u)^{a-1}\,du$, the
     second term by `_tail_zw`. The terms fall off like $2^{-m}$, so 64 reach
-    $10^{-19}$.
+    round-off.
     """
     zc = jnp.where(z <= 0.5, z, 0.5)
     lower = jnp.zeros_like(zc)
@@ -423,8 +423,8 @@ def _series_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0
 _SERIES_A_MAX: Final = 8.0
 _SERIES_B_MAX: Final = 10.0
 r"""The box $a \leq 8$, $b \leq 10$ where the series is good to better than
-$10^{-12}$ and no slower than spexial; spexial's own limits for its series
-(``_CF_A_FROM``, ``_CF_FROM``). Beyond it the error grows with $a$ and $b$."""
+$10^{-12}$; spexial's own limits for its series (``_CF_A_FROM``,
+``_CF_FROM``)."""
 
 _SPLIT_B_MAX: Final = 0.1
 r"""Below this $b$ (for $a > 8$), `_split_zw` rather than the reflection:
@@ -465,7 +465,7 @@ def _fraction(a: gt.BBtSz0, b: gt.BBtSz0, x: gt.BBtSz0, /) -> gt.BBtSz0:
 
     d = 1.0 / guard(1.0 - (a + b) * x / (a + 1.0))
     # A `scan`, unrolled 16-fold: fully unrolled in Python, XLA fused it with
-    # `_tail_zw`'s loop and the gradient took many minutes to compile.
+    # `_tail_zw`'s loop and the gradient was impractically slow to compile.
     steps = jnp.arange(1, _CF_STEPS + 1, dtype=jnp.result_type(x, float))
     (_, _, h), _ = jax.lax.scan(
         jax.checkpoint(step), (jnp.ones_like(d), d, d), steps, unroll=16
@@ -478,14 +478,14 @@ def _power_t(a: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
 
     Above $1/2$ from $w$ alone, as $\exp(a \log(1 - w))$: $z$ and $w$
     are rounded apart, so $z$ is $1 - w$ only to an ulp, and $a$ multiplies it
-    (up to $5 \times 10^{-6}$ in float32 at $a = 50$). A power rather than
+    (more so in float32). A power rather than
     ``exp(a log z)``, whose logarithm's rounding $a$ multiplies as well.
     """
     big = z > 0.5
     wb = jnp.where(big, w, 0.0)
-    # XLA CPU's float64 `log1p` has a relative error up to 3e-14 near w = 0.4,
-    # which $a$ multiplies; in float64 `log(1 - w)` loses nothing that matters
-    # once w is not small (in float32 `1 - w` rounds at 6e-8, also times $a$).
+    # XLA CPU's float64 `log1p` has a relative error near w = 0.4 that $a$
+    # multiplies (`test_large_a_mid_w`); in float64 `log(1 - w)` loses nothing
+    # that matters once w is not small.
     log_t = jnp.where(wb > 0.1, jnp.log(1.0 - wb), jnp.log1p(-wb))
     return jnp.where(big, jnp.exp(a * log_t), jnp.where(big, 0.5, z) ** a)  # type: ignore[no-any-return]
 
@@ -531,7 +531,7 @@ def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBt
     $z^a w^b$ and the swapped fraction take $w$ itself. For small $b$,
     $B(a, b) \approx 1/b$ and $B(b, a, w)$ cancel, losing about
     $\log_{10}(1/b)$ digits; this route only sees $b \geq$ `_SPLIT_B_MAX`
-    (or $b > 10$), where that is about one digit at most.
+    (or $b > 10$), where that is about one digit.
     """
     # z = 0 or w = 0 only at the ends (r = 0, or past ~1e154 r_s): clamped, as
     # in `_split_zw`.
@@ -565,9 +565,9 @@ def incomplete_beta_zw(
     - ``_reflected_zw``, for the rest ($b > 10$, or $a > 8$ with
       $b \geq$ `_SPLIT_B_MAX`).
 
-    The last two run a continued fraction per point and are up to about ten
-    times slower than the series. In float32 `_split_zw` overflows to NaN from
-    about $a = 127$, so use float64 there.
+    The last two run a continued fraction per point and are slower than the
+    series. In float32 `_split_zw` overflows to NaN from about $a = 127$, so
+    use float64 there.
     Below that, float32 values and the $a$- and $b$-derivatives are good to
     about $2 \times 10^{-5}$ and $5 \times 10^{-5}$ on the last two routes
     (pinned by a test), where $B$ is above about $10^{-20}$, and to about

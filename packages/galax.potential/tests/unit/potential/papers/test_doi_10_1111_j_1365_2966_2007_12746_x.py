@@ -165,6 +165,7 @@ def test_scaling_abc_changes_nothing(k: float) -> None:
         {"c": float("inf")},
         {"r_a": u.Q(1.0, "deg")},
         {"r_a": u.Q(-5.0, "kpc")},
+        {"r_a": u.Q(0.0, "kpc")},
         {"r_a": u.Q(float("inf"), "kpc")},
     ],
 )
@@ -286,3 +287,19 @@ def test_hessian_and_density_finite_a_hair_off_the_origin(dtype, e: float) -> No
     t = u.Q(dtype(0.0), "Gyr")
     assert np.all(np.isfinite(pot.hessian(q, t).ustrip("1/Myr2")))
     assert np.isfinite(pot.density(q, t).ustrip("Msun/kpc3"))
+
+
+def test_bare_numbers_are_in_the_unit_system() -> None:
+    """Bare `m`, `r_s` and `r_a` mean the unit system's units, as for `NFWPotential`."""
+    kw = {"a": 1.18, "b": 0.92, "c": 0.85, "units": "galactic"}
+    q, t = u.Q([8.0, 1.0, 1.0], "kpc"), u.Q(0.0, "Gyr")
+    want = vogelsberger2008(u.Q(1e12, "Msun"), u.Q(10.0, "kpc"), **kw).potential(q, t)
+    for args, extra in [
+        ((1e12, 10.0), {}),
+        ((u.Q(1e12, "Msun"), 10.0), {}),
+        ((u.Q(1e12, "Msun"), u.Q(10.0, "kpc")), {"r_a": 10.0}),
+    ]:
+        got = vogelsberger2008(*args, **kw, **extra).potential(q, t)
+        np.testing.assert_allclose(
+            got.ustrip("kpc2/Myr2"), want.ustrip("kpc2/Myr2"), rtol=1e-12
+        )

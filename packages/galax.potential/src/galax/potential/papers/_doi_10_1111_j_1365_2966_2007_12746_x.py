@@ -138,7 +138,7 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     ``Vogelsberger08TriaxialNFWPotential`` fixed $a = 1$ and tied
     $c^2 = 3 - b^2$, so its numbers differ from this function's.
 
-    **Transition radius.** ``r_a`` is a finite, non-negative length. The default
+    **Transition radius.** ``r_a`` is a finite, positive length. The default
     ``None`` is ``r_s``, the paper's example.
 
     The density is $\nabla^2 \Phi / (4 \pi G)$ of the potential, found by
@@ -177,9 +177,9 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     axes = axes * jnp.sqrt(3 / jnp.sum(axes**2))
 
     r_a = r_s if r_a is None else r_a
-    r_a = u.ustrip(AllowValue, units["length"], r_a)
+    r_a = jnp.asarray(u.ustrip(AllowValue, units["length"], r_a))
     r_a = eqx.error_if(
-        r_a, ~(jnp.isfinite(r_a) & (r_a >= 0)), "r_a must be finite and non-negative"
+        r_a, ~(jnp.isfinite(r_a) & (r_a > 0)), "r_a must be finite and positive"
     )
     r_a = u.Q(r_a, units["length"])
     op = _TriaxialToSpherical(

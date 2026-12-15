@@ -498,16 +498,14 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     ("longmuralibar", "laplacian"): (0.0, 15.0),
     # The exp cutoff leaves float32's range before the result does, from about
     # 6 scale radii (30 kpc) out.
-    **{
-        (name, kernel): (0.0, 30.0)
-        for name in (
-            "gaussian",
-            "axisymmetricgaussian",
-            "triaxialgaussian",
-            "powerlawcutoff",
-        )
-        for kernel in ("density", "laplacian")
-    },
+    ("gaussian", "density"): (0.0, 30.0),
+    ("gaussian", "laplacian"): (0.0, 30.0),
+    ("axisymmetricgaussian", "density"): (0.0, 30.0),
+    ("axisymmetricgaussian", "laplacian"): (0.0, 30.0),
+    ("triaxialgaussian", "density"): (0.0, 30.0),
+    ("triaxialgaussian", "laplacian"): (0.0, 30.0),
+    ("powerlawcutoff", "density"): (0.0, 30.0),
+    ("powerlawcutoff", "laplacian"): (0.0, 30.0),
 }
 
 F32_RADII = np.logspace(-3, 3, 17)  # kpc
@@ -627,16 +625,13 @@ def base_exponents(pot):
 SPANS = {"inner": (1e-2, 1e-1, 1.0), "outer": (1.0, 1e1, 1e2)}
 
 
-def base_radii(pot, span=None):
-    """Radii around the first length parameter, or around 1.
-
-    ``span`` is a key of `SPANS`; `None` gives 0.01, 1 and 100.
-    """
+def base_radii(pot, span):
+    """Radii of `SPANS` ``[span]`` around the first length parameter, or 1."""
     exps = base_exponents(pot)
     p = pot.params(T)
     lengths = [k for k, e in exps.items() if e == (1.0, 0.0, 0.0)]
     scale = float(np.ravel(p[lengths[0]])[0]) if lengths else 1.0
-    return scale * np.array(SPANS[span] if span else (1e-2, 1.0, 1e2))
+    return scale * np.array(SPANS[span])
 
 
 def moved_values(pot, d_len, d_gm, log_g, span):
@@ -708,8 +703,7 @@ def assert_at_the_edge(pot, name, got, want, base, radii, msg):
     points, ``radii`` in its units. A point where ``base`` is too small for
     float32 is left out, since that happens in any unit system. At every other
     point the result at the edge must be a normal float32 number: a result
-    that overflows or
-    underflows there means the note's power is too small.
+    that overflows or underflows there means the note's power is too small.
     """
     tiny, big = np.finfo(np.float32).tiny, np.finfo(np.float32).max
     lo, hi = KNOWN_F32_LOSSES.get((module_name(pot), name), (0.0, np.inf))
@@ -780,15 +774,12 @@ def test_float32_at_the_note(pot, g, mode):
                     pot_e, fns, pot_e.params(t), jnp.asarray(radii), t, mode
                 )
                 for name in want:
-                    msg = f"{name}: {powers}, {span} radii, {direction} * {s:.2f}"
+                    msg = (
+                        f"{name}: {powers}, {span} radii, "
+                        f"{direction} * {s:.2f} decades, G = {g}"
+                    )
                     assert_at_the_edge(
-                        pot,
-                        name,
-                        got[name],
-                        want[name],
-                        base[name],
-                        base_r,
-                        f"{msg} decades, G = {g}",
+                        pot, name, got[name], want[name], base[name], base_r, msg
                     )
 
 

@@ -131,8 +131,8 @@ def pericenter(
     Unlike gala, a sample equal to both neighbours also counts. A circular
     orbit, whose $r$ is the same at every sample, therefore has a pericenter
     equal to its radius, where gala finds no minimum. An integrated circular
-    orbit has round-off wiggles in $r$, so its pericenter and apocenter differ
-    from the radius by about that round-off. In the same way a planar
+    orbit has small errors in $r$ from the solver tolerance, so its pericenter
+    and apocenter differ from the radius by about that error. In the same way a planar
     orbit in Cartesian or cylindrical positions has
     [`zmax`][galax.orbits.zmax] 0 where gala gives NaN (other position types
     may leave round-off in $z$). A sample equal to only one neighbour does not
@@ -214,8 +214,8 @@ def apocenter(
 
     This is [`pericenter`][galax.orbits.pericenter] with maxima in place of
     minima; see it for the arguments and the details. A circular orbit has an
-    apocenter equal to its radius (to round-off, once integrated), and an orbit
-    with no local maximum gives NaN.
+    apocenter equal to its radius (up to the integration error, once integrated),
+    and an orbit with no local maximum gives NaN.
 
     Examples
     --------
@@ -296,9 +296,9 @@ def eccentricity(
     with the mean apocenter and pericenter from
     [`apocenter`][galax.orbits.apocenter] and
     [`pericenter`][galax.orbits.pericenter], as in
-    `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0 to
-    round-off, and an orbit without both a local minimum and a local maximum of
-    $r$ gives NaN.
+    `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0 up to the
+    integration error, and an orbit without both a local minimum and a local
+    maximum of $r$ gives NaN.
 
     Parameters
     ----------
@@ -379,7 +379,7 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     the mean time between consecutive peaks and the mean time between
     consecutive dips. It is NaN when there are fewer than two peaks or two
     dips, or when the mean peak value minus the mean dip value is below
-    `amplitude_threshold`, which keeps round-off wiggles from counting as an
+    `amplitude_threshold`, which keeps small numerical wiggles from counting as an
     oscillation. Unlike gala, an orbit integrated backwards in time gives a
     positive period.
 

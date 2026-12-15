@@ -565,11 +565,13 @@ def incomplete_beta_zw(
     - ``_reflected_zw``, for the rest ($b > 10$, or $a > 8$ with
       $b \geq$ `_SPLIT_B_MAX`).
 
-    The last two run a continued fraction per point and are a few times
-    slower than the series. In float32 `_split_zw` overflows to NaN from
+    The last two run a continued fraction per point and are up to about ten
+    times slower than the series. In float32 `_split_zw` overflows to NaN from
     about $a = 130$, so use float64 there.
     Below that, float32 values are good to about $2 \times 10^{-5}$ relative
-    and the $a$- and $b$-derivatives to about $5 \times 10^{-5}$ (pinned by a test).
+    on every route. The $a$- and $b$-derivatives are good to about
+    $5 \times 10^{-5}$ on the last two routes (pinned by a test) and to about
+    $2 \times 10^{-4}$ on the series.
     ``a`` and ``b`` are scalars, so the choice is a `jax.lax.switch`: only one
     route runs, also under `jax.vmap` over ``z`` and ``w``; a batched ``a`` or
     ``b`` runs every route and selects.

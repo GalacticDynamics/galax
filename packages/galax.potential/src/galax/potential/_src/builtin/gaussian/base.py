@@ -197,10 +197,35 @@ class GaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 @final
 class GaussianDensity(AbstractSingleDensity):
-    """The Gaussian density, with the parameters of `GaussianPotential`.
+    r"""The Gaussian density, which falls as a Gaussian in radius.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.GaussianPotential`.
+    The density is $\rho_0 \exp(-r^2 / 2 r_s^2)$, with the central density
+    $\rho_0$ set by the total mass `m_tot`.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `GaussianPotential`, with the
+    same names, order and defaults, and computes its density with
+    `galax.potential.gaussian.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.GaussianPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.GaussianDensity(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                          units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(6223637.77061651, 'solMass / kpc3')
+
+    The module function `galax.potential.gaussian.density` gives the same value
+    from bare numbers in the unit system of the density, with the parameters
+    from `params`:
+
+    >>> gp.gaussian.density(rho.params(0.0), 2.0)
+    Array(6223637.77061651, dtype=float64, weak_type=True)
+
     """
 
     m_tot: AbstractParameter = ParameterField(  # type: ignore[assignment]

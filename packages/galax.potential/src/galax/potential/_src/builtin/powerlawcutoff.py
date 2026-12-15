@@ -279,10 +279,36 @@ class PowerLawCutoffPotential(LaplacianFromDensityMixin, AbstractSinglePotential
 
 @final
 class PowerLawCutoffDensity(AbstractSingleDensity):
-    """The power-law cutoff density, with the parameters of `PowerLawCutoffPotential`.
+    r"""A power-law density with an exponential cutoff.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.PowerLawCutoffPotential`.
+    The density goes as $r^{-\alpha}$ inside the cutoff radius `r_c` and is cut
+    off by $\exp[-(r / r_c)^2]$ beyond it, with total mass `m_tot`.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `PowerLawCutoffPotential`, with
+    the same names, order and defaults, and computes its density with
+    `galax.potential.powerlawcutoff.density`, the function the potential also
+    uses.
+
+    For more information, see `galax.potential.PowerLawCutoffPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.PowerLawCutoffDensity(m_tot=u.Q(1e11, "Msun"), alpha=1.8, r_c=u.Q(20,
+    ...                                "kpc"), units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(83451939.15945251, 'solMass / kpc3')
+
+    The module function `galax.potential.powerlawcutoff.density` gives the same
+    value from bare numbers in the unit system of the density, with the
+    parameters from `params`:
+
+    >>> gp.powerlawcutoff.density(rho.params(0.0), 2.0)
+    Array(83451939.15945251, dtype=float64)
+
     """
 
     m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass.")  # type: ignore[assignment]

@@ -288,10 +288,36 @@ class ZhaoPotential(AbstractSinglePotential):
 
 @final
 class ZhaoDensity(AbstractSingleDensity):
-    """The Zhao density, with the parameters of `ZhaoPotential`.
+    r"""The Zhao density, a double power law.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.ZhaoPotential`.
+    The density goes as $r^{-\gamma}$ well inside the scale radius `r_s` and as
+    $r^{-\beta}$ well outside it, and `alpha` sets how sharply the slope changes
+    between the two. The parameter `m` is the mass inside `r_s`.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `ZhaoPotential`, with the same
+    names, order and defaults, and computes its density with
+    `galax.potential.zhao.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.ZhaoPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.ZhaoDensity(m=u.Q(1e11, "Msun"), r_s=u.Q(10, "kpc"), alpha=1.0,
+    ...                      beta=4.0, gamma=1.0, units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(1.8420711e+08, 'solMass / kpc3')
+
+    The module function `galax.potential.zhao.density` gives the same value from
+    bare numbers in the unit system of the density, with the parameters from
+    `params`:
+
+    >>> gp.zhao.density(rho.params(0.0), 2.0)
+    Array(1.8420711e+08, dtype=float64, weak_type=True)
+
     """
 
     m: AbstractParameter = ParameterField(

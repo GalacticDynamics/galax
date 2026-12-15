@@ -221,10 +221,35 @@ class BurkertPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 @final
 class BurkertDensity(AbstractSingleDensity):
-    """The Burkert density, with the parameters of `BurkertPotential`.
+    """The Burkert density, a cored halo profile.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.BurkertPotential`.
+    The density is flat inside the core radius `r_s` and falls as $r^{-3}$ well
+    outside it. The parameter `m` is the mass inside `r_s`.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `BurkertPotential`, with the
+    same names, order and defaults, and computes its density with
+    `galax.potential.burkert.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.BurkertPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.BurkertDensity(m=u.Q(1e11, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                         units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(50144185.1964341, 'solMass / kpc3')
+
+    The module function `galax.potential.burkert.density` gives the same value
+    from bare numbers in the unit system of the density, with the parameters
+    from `params`:
+
+    >>> gp.burkert.density(rho.params(0.0), 2.0)
+    Array(50144185.1964341, dtype=float64, weak_type=True)
+
     """
 
     m: AbstractParameter = ParameterField(  # type: ignore[assignment]

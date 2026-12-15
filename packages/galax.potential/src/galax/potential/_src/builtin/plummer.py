@@ -138,10 +138,35 @@ class PlummerPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 @final
 class PlummerDensity(AbstractSingleDensity):
-    """The Plummer density, with the parameters of `PlummerPotential`.
+    """The Plummer density, a cored sphere with a finite total mass.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.PlummerPotential`.
+    The density is flat inside the scale radius `r_s` and falls as $r^{-5}$ well
+    outside it.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `PlummerPotential`, with the
+    same names, order and defaults, and computes its density with
+    `galax.potential.plummer.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.PlummerPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.PlummerDensity(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(5, "kpc"),
+    ...                         units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(1.31782094e+08, 'solMass / kpc3')
+
+    The module function `galax.potential.plummer.density` gives the same value
+    from bare numbers in the unit system of the density, with the parameters
+    from `params`:
+
+    >>> gp.plummer.density(rho.params(0.0), 2.0)
+    Array(1.31782094e+08, dtype=float64, weak_type=True)
+
     """
 
     m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass.")  # type: ignore[assignment]

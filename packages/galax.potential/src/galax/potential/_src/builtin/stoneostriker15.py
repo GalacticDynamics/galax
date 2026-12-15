@@ -154,12 +154,38 @@ class StoneOstriker15Potential(LaplacianFromDensityMixin, AbstractSinglePotentia
 
 @final
 class CoredTruncatedIsothermalDensity(AbstractSingleDensity):
-    """The Stone and Ostriker (2015) density.
+    """The cored, truncated isothermal density of Stone and Ostriker (2015).
 
-    It has the parameters of `StoneOstriker15Potential`.
+    The density is flat inside the core radius `r_c`, falls as $r^{-2}$ between
+    `r_c` and the halo radius `r_h`, and as $r^{-4}$ beyond `r_h`, with total
+    mass `m_tot`.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.StoneOstriker15Potential`.
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `StoneOstriker15Potential`,
+    with the same names, order and defaults, and computes its density with
+    `galax.potential.stoneostriker15.density`, the function the potential also
+    uses.
+
+    For more information, see `galax.potential.StoneOstriker15Potential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.CoredTruncatedIsothermalDensity(m_tot=u.Q(1e11, "Msun"), r_c=u.Q(1,
+    ...                                          "kpc"), r_h=u.Q(50, "kpc"),
+    ...                                          units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(20636503.05814388, 'solMass / kpc3')
+
+    The module function `galax.potential.stoneostriker15.density` gives the same
+    value from bare numbers in the unit system of the density, with the
+    parameters from `params`:
+
+    >>> gp.stoneostriker15.density(rho.params(0.0), 2.0)
+    Array(20636503.05814388, dtype=float64, weak_type=True)
+
     """
 
     m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass")  # type: ignore[assignment]

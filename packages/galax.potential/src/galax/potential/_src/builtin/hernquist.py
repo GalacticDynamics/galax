@@ -147,10 +147,34 @@ class HernquistPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 @final
 class HernquistDensity(AbstractSingleDensity):
-    """The Hernquist density, with the parameters of `HernquistPotential`.
+    """The Hernquist density, with a central cusp and a finite total mass.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.HernquistPotential`.
+    The density goes as $r^{-1}$ well inside the scale radius `r_s` and as
+    $r^{-4}$ well outside it.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `HernquistPotential`, with the
+    same names, order and defaults, and computes its density with
+    `galax.potential.hernquist.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.HernquistPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                           units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(4.60517775e+08, 'solMass / kpc3')
+
+    The module function `galax.potential.hernquist.density` gives the same value
+    from bare numbers in the unit system of the density, with the parameters
+    from `params`:
+
+    >>> gp.hernquist.density(rho.params(0.0), 2.0)
+    Array(4.60517775e+08, dtype=float64, weak_type=True)
 
     """
 

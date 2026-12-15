@@ -261,10 +261,36 @@ class HardCutoffNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential)
 
 @final
 class HardCutoffNFWDensity(AbstractSingleDensity):
-    """The hard-cutoff NFW density, with the parameters of `HardCutoffNFWPotential`.
+    """The NFW density cut off at a truncation radius.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.HardCutoffNFWPotential`.
+    The density is the NFW density inside the truncation radius `r_t` and zero
+    outside it, so the total mass is finite.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `HardCutoffNFWPotential`, with
+    the same names, order and defaults, and computes its density with
+    `galax.potential.hardcutoffnfw.density`, the function the potential also
+    uses.
+
+    For more information, see `galax.potential.HardCutoffNFWPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.HardCutoffNFWDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"),
+    ...                               r_t=u.Q(200, "kpc"), units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(1.37677286e+08, 'solMass / kpc3')
+
+    The module function `galax.potential.hardcutoffnfw.density` gives the same
+    value from bare numbers in the unit system of the density, with the
+    parameters from `params`:
+
+    >>> gp.hardcutoffnfw.density(rho.params(0.0), 2.0)
+    Array(1.37677286e+08, dtype=float64, weak_type=True)
+
     """
 
     m: AbstractParameter = ParameterField(  # type: ignore[assignment]

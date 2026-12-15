@@ -215,10 +215,36 @@ class gNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 @final
 class gNFWDensity(AbstractSingleDensity):
-    """The gNFW density, with the parameters of `gNFWPotential`.
+    r"""The generalized NFW density, an NFW profile with a free inner slope.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.gNFWPotential`.
+    The density goes as $r^{-\gamma}$ well inside the scale radius `r_s` and as
+    $r^{-3}$ well outside it. The parameter `m` is the characteristic mass $4
+    \pi \rho_s r_s^3$.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `gNFWPotential`, with the same
+    names, order and defaults, and computes its density with
+    `galax.potential.gnfw.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.gNFWPotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.gNFWDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"), gamma=0.5,
+    ...                      units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(47222919.65172416, 'solMass / kpc3')
+
+    The module function `galax.potential.gnfw.density` gives the same value from
+    bare numbers in the unit system of the density, with the parameters from
+    `params`:
+
+    >>> gp.gnfw.density(rho.params(0.0), 2.0)
+    Array(47222919.65172416, dtype=float64, weak_type=True)
+
     """
 
     m: AbstractParameter = ParameterField(  # type: ignore[assignment]

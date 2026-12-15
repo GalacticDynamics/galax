@@ -131,10 +131,35 @@ class JaffePotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 @final
 class JaffeDensity(AbstractSingleDensity):
-    """The Jaffe density, with the parameters of `JaffePotential`.
+    """The Jaffe density, with a steep central cusp and a finite total mass.
 
-    The profile and the references are in the docstring of
-    :class:`~galax.potential.JaffePotential`.
+    The density goes as $r^{-2}$ well inside the scale radius `r_s` and as
+    $r^{-4}$ well outside it.
+
+    This class centralizes the density-related quantities of this
+    parameterization. It takes the parameters of `JaffePotential`, with the same
+    names, order and defaults, and computes its density with
+    `galax.potential.jaffe.density`, the function the potential also uses.
+
+    For more information, see `galax.potential.JaffePotential`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.JaffeDensity(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                       units="galactic")
+    >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
+    Q(1.38155333e+08, 'solMass / kpc3')
+
+    The module function `galax.potential.jaffe.density` gives the same value
+    from bare numbers in the unit system of the density, with the parameters
+    from `params`:
+
+    >>> gp.jaffe.density(rho.params(0.0), 2.0)
+    Array(1.38155333e+08, dtype=float64, weak_type=True)
+
     """
 
     m_tot: AbstractParameter = ParameterField(dimensions="mass", doc="Total mass.")  # type: ignore[assignment]

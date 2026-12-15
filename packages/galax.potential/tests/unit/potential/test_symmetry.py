@@ -9,6 +9,7 @@ from plum import NotFoundLookupError
 import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
+from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
 import galax.potential as gp
@@ -588,6 +589,7 @@ def test_density_time_symmetry() -> None:
 # ----------------------------------------------------------------------------
 # The no-time rule
 
+XYZ_ARR = jnp.asarray([8.0, 0.0, 0.0])  # kpc, in the potential's units
 _NOT_STATIC = gp.HernquistPotential(m_tot=_GROWING, r_s=RS, units=G)
 
 
@@ -640,6 +642,13 @@ def test_not_static_reads_the_time_its_input_carries(method: str) -> None:
     )
     assert jnp.array_equal(f(wt), f(XYZ, T1))
     assert jnp.array_equal(f(cx.vecs.FourVector(q=XYZ, t=T1)), f(XYZ, T1))
+
+
+def test_not_static_reads_the_time_of_a_txyz_array() -> None:
+    t = T1.ustrip("Myr")
+    got = _NOT_STATIC.potential(jnp.concat([t[None], XYZ_ARR]))
+    exp = _NOT_STATIC.potential(XYZ_ARR, t)
+    assert jnp.array_equal(u.ustrip(AllowValue, "kpc2 / Myr2", got), exp)
 
 
 def test_unparsable_input_keeps_its_own_error() -> None:

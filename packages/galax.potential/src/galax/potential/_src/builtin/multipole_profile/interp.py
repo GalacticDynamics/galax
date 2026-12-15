@@ -68,10 +68,10 @@ def _interpolate(
     # `clip` the subgradient 0.5 at a tie, so `jax.grad` at `ts[0]` or
     # `ts[-1]` came back exactly *half* the interior slope -- and grids often
     # start at `t = 0`, which makes that boundary an ordinary query, not an
-    # exotic one. Written this way the endpoints take
-    # the interior branch and get the interior derivative, which is the
-    # useful convention: the clamp guards extrapolation, it is not a claim
-    # that the parameter goes flat at its last knot. Values are identical.
+    # exotic one. Written this way the endpoints take the interior branch and
+    # get the interior derivative, which is the useful convention: the clamp
+    # guards extrapolation, it is not a claim that the parameter goes flat at
+    # its last knot. Values are identical.
     tval = jnp.asarray(tval)
     tq = jnp.where(tval < grid[0], grid[0], jnp.where(tval > grid[-1], grid[-1], tval))
     return u.Q(eval_log_spline(grid, values.value, derivs.value, tq), values.unit)

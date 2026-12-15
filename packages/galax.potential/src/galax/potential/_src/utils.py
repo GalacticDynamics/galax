@@ -1157,8 +1157,8 @@ def parse_pot_to_xyz_t(
     ...                            point_value=u.Q(1e12, "Msun")),
     ...     r_s=u.Q(5, "kpc"), units="galactic")
     >>> xyz = u.Q([8.0, 0.0, 0.0], "kpc")
-    >>> parse_pot_to_xyz_t(pot, cx.vecs.FourVector(q=xyz, t=t), None)
-    (Q([8., 0., 0.], 'kpc'), Q(0., 'Gyr'))
+    >>> parse_pot_to_xyz_t(pot, cx.vecs.FourVector(q=xyz, t=u.Q(1, "Gyr")), None)
+    (Q([8., 0., 0.], 'kpc'), Q(1., 'Gyr'))
 
     """
     if isinstance(q, cxv.RadialPos):

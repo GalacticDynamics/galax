@@ -8,13 +8,11 @@ import equinox as eqx
 import jax
 import pytest
 
-import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
-import galax.coordinates as gc
 import galax.potential as gp
 import galax.potential.custom_types as gt
 import galax.potential.params as gpp
@@ -351,34 +349,6 @@ class TestAbstractPotential(AbstractPotential_Test):
 
 
 ##############################################################################
-
-
-class TestTimeDependentOwnTime:
-    """A time-dependent potential reads the time its input carries."""
-
-    @pytest.fixture(scope="class")
-    def pot(self) -> gp.AbstractPotential:
-        m_tot = gpp.Linear(
-            slope=u.Q(1e10, "Msun / Myr"),
-            point_time=u.Q(0, "Myr"),
-            point_value=u.Q(1e12, "Msun"),
-        )
-        return gp.KeplerPotential(m_tot=m_tot, units="galactic")
-
-    @pytest.fixture(scope="class")
-    def q(self) -> gt.QuSz3:
-        return u.Q([8.0, 0.0, 0.0], "kpc")
-
-    def test_own_time_wins(self, pot: gp.AbstractPotential, q: gt.QuSz3) -> None:
-        """Inputs that carry a time use it."""
-        t = u.Q(10, "Myr")
-        exp = pot.potential(q, t)
-        cq = cx.CartesianPos3D.from_(q)
-        for pos in (
-            cx.FourVector(q=cq, t=t),
-            gc.PhaseSpaceCoordinate(q=q, p=u.Q([0.0, 0, 0], "km/s"), t=t),
-        ):
-            assert jnp.allclose(pot.potential(pos).value, exp.value), type(pos)
 
 
 def test_default_constants() -> None:

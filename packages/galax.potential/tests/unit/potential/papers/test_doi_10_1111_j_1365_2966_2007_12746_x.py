@@ -119,7 +119,7 @@ def test_static() -> None:
     pot = _pot()
     assert pot.time_symmetry is gp.TimeSymmetry.STATIC
     q = u.Q(X_OFF, "kpc")
-    assert jnp.array_equal(pot.potential(q), pot.potential(q, T))
+    assert jnp.array_equal(pot.potential(q), pot.potential(q, u.Q(1.3, "Gyr")))
 
 
 def test_limits() -> None:

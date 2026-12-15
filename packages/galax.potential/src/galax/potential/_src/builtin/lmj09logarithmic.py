@@ -153,7 +153,7 @@ def potential(
 @ft.partial(jax.jit)
 def density(
     p: gt.Params, xyz: gt.Sz3, /
-) -> Annotated[gt.Sz0, Powers(length=5, other=3)]:
+) -> Annotated[gt.Sz0, Powers(length=6, other=3)]:
     r"""Density for the LMJ09 logarithmic potential.
 
     From Poisson's equation, with $(x, y, z)$ the bar-frame coordinates

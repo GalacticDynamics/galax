@@ -131,7 +131,7 @@ def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
 @ft.partial(jax.jit)
 def density(
     p: gt.Params, r: gt.Sz0, /
-) -> Annotated[gt.FloatSz0, Powers(length=4, other=3)]:
+) -> Annotated[gt.FloatSz0, Powers(length=5, other=3)]:
     r"""Density for the logarithmic potential.
 
     $$

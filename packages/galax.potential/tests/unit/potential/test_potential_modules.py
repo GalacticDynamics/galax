@@ -496,6 +496,18 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     # Beyond about 3 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc.
     ("longmuralibar", "density"): (0.0, 15.0),
     ("longmuralibar", "laplacian"): (0.0, 15.0),
+    # The exp cutoff leaves float32's range before the result does, from about
+    # 6 scale radii (30 kpc) out.
+    **{
+        (name, kernel): (0.0, 30.0)
+        for name in (
+            "gaussian",
+            "axisymmetricgaussian",
+            "triaxialgaussian",
+            "powerlawcutoff",
+        )
+        for kernel in ("density", "laplacian")
+    },
 }
 
 F32_RADII = np.logspace(-3, 3, 17)  # kpc
@@ -529,11 +541,30 @@ def f32_vs_f64(pot, fns, p64, r64, t, mode="traced"):
     p32, r32 = as_float32(p64), r64.astype(jnp.float32)
     t32 = jnp.float32(t) if module_name(pot) in TIME_EXPLICIT else t
     if mode == "traced":
-        got = jax.jit(lambda p, r: evaluate_at(pot, fns, p, r, t32))(p32, r32)
+        got = traced(pot, fns)(p32, r32, t32)
     else:
         got = jax.jit(lambda r: evaluate_at(pot, fns, p32, r, t32))(r32)
     assert all(v.dtype == jnp.float32 for v in got.values()), got
-    return got, evaluate_at(pot, fns, p64, r64, t)
+    return got, traced(pot, fns)(p64, r64, t)
+
+
+_TRACED: dict[tuple, Callable] = {}
+
+
+def traced(pot, fns):
+    """`evaluate_at` jitted with ``(p, radii, t)`` traced, compiled once per kind.
+
+    The parameters' values don't enter the compiled function, so every
+    rebuilt copy of a potential reuses it.
+    """
+    key = (
+        module_name(pot),
+        tuple(fns),
+        tuple(tuple(sorted(static_kwargs(pot, fn).items())) for fn in fns.values()),
+    )
+    if key not in _TRACED:
+        _TRACED[key] = jax.jit(lambda p, r, t: evaluate_at(pot, fns, p, r, t))
+    return _TRACED[key]
 
 
 @pytest.mark.parametrize("mode", ["traced", "closed"])
@@ -590,16 +621,25 @@ def base_exponents(pot):
     return out
 
 
-def base_radii(pot):
-    """Three radii around the first length parameter, or around 1."""
+# Radius ranges the edge test checks, in scale lengths. A range narrower than
+# 0.01..100 leaves room for more extreme parameters, so each end is checked
+# on its own.
+SPANS = {"inner": (1e-2, 1e-1, 1.0), "outer": (1.0, 1e1, 1e2)}
+
+
+def base_radii(pot, span=None):
+    """Radii around the first length parameter, or around 1.
+
+    ``span`` is a key of `SPANS`; `None` gives 0.01, 1 and 100.
+    """
     exps = base_exponents(pot)
     p = pot.params(T)
     lengths = [k for k, e in exps.items() if e == (1.0, 0.0, 0.0)]
     scale = float(np.ravel(p[lengths[0]])[0]) if lengths else 1.0
-    return scale * np.array([1e-2, 1.0, 1e2])
+    return scale * np.array(SPANS[span] if span else (1e-2, 1.0, 1e2))
 
 
-def moved_values(pot, d_len, d_gm, log_g):
+def moved_values(pot, d_len, d_gm, log_g, span):
     """Return the unit factors and values after moving lengths and ``G * m``.
 
     Lengths move by ``d_len`` decades and ``G * m`` by ``d_gm``, and ``G``
@@ -612,7 +652,7 @@ def moved_values(pot, d_len, d_gm, log_g):
     d_time = (3 * d_len - d_gm) / 2
     d_mass = d_gm - (log_g - np.log10(float(p["G"])))
     dims = {k: f.dimensions for k, f in type(pot).param_objs.items()}
-    rows = [("length", np.log10(r) + d_len) for r in base_radii(pot)]
+    rows = [("length", np.log10(r) + d_len) for r in base_radii(pot, span)]
     for k, (a, b, c) in base_exponents(pot).items():
         if (kind := dimension_kind(pot.units[dims[k]])) is None:
             continue
@@ -640,7 +680,7 @@ def fits(rows, powers, log_g):
     return total <= gp.dtype_bound(np.float32)
 
 
-def corner(pot, powers, direction, log_g):
+def corner(pot, powers, direction, log_g, span):
     """Return the furthest step along ``direction`` that still fits ``powers``.
 
     ``direction`` is ``(length, G * m)`` decades per step. `None` if every
@@ -648,7 +688,7 @@ def corner(pot, powers, direction, log_g):
     """
 
     def ok(s):
-        _, rows = moved_values(pot, *(s * np.array(direction)), log_g)
+        _, rows = moved_values(pot, *(s * np.array(direction)), log_g, span)
         return fits(rows, powers, log_g)
 
     lo, hi = 0.0, 60.0
@@ -661,18 +701,18 @@ def corner(pot, powers, direction, log_g):
     return lo
 
 
-def assert_at_the_edge(pot, name, got, want, base, msg):
+def assert_at_the_edge(pot, name, got, want, base, radii, msg):
     """Float32 ``got`` matches float64 ``want`` at the edge, and is in range.
 
     ``base`` is the float64 result of the original potential at the same
-    points. A point where ``base`` is too small for float32 is left out, since
-    that happens in any unit system. At every other point the result at the
-    edge must be a normal float32 number: a result that overflows or
+    points, ``radii`` in its units. A point where ``base`` is too small for
+    float32 is left out, since that happens in any unit system. At every other
+    point the result at the edge must be a normal float32 number: a result
+    that overflows or
     underflows there means the note's power is too small.
     """
     tiny, big = np.finfo(np.float32).tiny, np.finfo(np.float32).max
     lo, hi = KNOWN_F32_LOSSES.get((module_name(pot), name), (0.0, np.inf))
-    radii = base_radii(pot)
     keep = (lo <= radii) & (hi >= radii) & (point_max(base) >= tiny)
     if not keep.any():
         return
@@ -685,14 +725,15 @@ def assert_at_the_edge(pot, name, got, want, base, msg):
     )
 
 
-def rebuilt(pot, direction, s, log_g):
+def rebuilt(pot, direction, s, log_g, span):
     """Rebuild ``pot`` ``s`` steps along ``direction`` with ``G = 10**log_g``.
 
     Returns ``(pot, radii, t)`` in the new units.
     """
-    (d_len, d_mass, d_time), _ = moved_values(pot, *(s * np.array(direction)), log_g)
+    d = s * np.array(direction)
+    (d_len, d_mass, d_time), _ = moved_values(pot, *d, log_g, span)
     pot_e = rescaled(pot, length=10.0**d_len, mass=10.0**d_mass, time=10.0**d_time)
-    return pot_e, base_radii(pot) * 10.0**d_len, T * 10.0**d_time
+    return pot_e, base_radii(pot, span) * 10.0**d_len, T * 10.0**d_time
 
 
 # Every corner of the (length, G * m) plane, one decade per step.
@@ -709,7 +750,8 @@ def test_float32_at_the_note(pot, g, mode):
 
     The potential is rebuilt in units that set ``G`` and then move its lengths
     and ``G * m`` along each direction of `DIRECTIONS` until one more step
-    would no longer fit the note, as `galax.potential.fits_dtype` decides.
+    would no longer fit the note, as `galax.potential.fits_dtype` decides, for
+    each radius range of `SPANS`.
     ``traced`` passes the parameters to the jitted function, ``closed`` closes
     over them.
     """
@@ -718,27 +760,36 @@ def test_float32_at_the_note(pot, g, mode):
     groups: dict[gp.Powers, dict[str, Callable]] = {}
     for name, fn in kernels(pot).items():
         groups.setdefault(gp.powers_of(fn), {})[name] = fn
-    base_r = jnp.asarray(base_radii(pot))
     checked = False
-    for powers, fns in groups.items():
-        base = evaluate_at(pot, fns, pot.params(T), base_r, T)
-        for direction in DIRECTIONS:
-            s = corner(pot, powers, direction, log_g)
-            if s is None:
-                continue
-            if not checked:  # fits_dtype agrees: in at the edge, out just past it
-                for step, fit in ((s, True), (s + 0.01, False)):
-                    pe, r, tt = rebuilt(pot, direction, step, log_g)
-                    out = gp.fits_dtype(pe, jnp.float32, r[0], r[-1], t=tt)
-                    assert all((out[n] is None) == fit for n in fns), (step, out)
-                checked = True
-            pot_e, radii, t = rebuilt(pot, direction, s, log_g)
-            got, want = f32_vs_f64(
-                pot_e, fns, pot_e.params(t), jnp.asarray(radii), t, mode
-            )
-            for name in want:
-                msg = f"{name}: {powers} at {direction} * {s:.2f} decades, G = {g}"
-                assert_at_the_edge(pot, name, got[name], want[name], base[name], msg)
+    for span in SPANS:
+        base_r = base_radii(pot, span)
+        for powers, fns in groups.items():
+            base = traced(pot, fns)(pot.params(T), jnp.asarray(base_r), T)
+            for direction in DIRECTIONS:
+                s = corner(pot, powers, direction, log_g, span)
+                if s is None:
+                    continue
+                if not checked:  # fits_dtype: in at the edge, out just past it
+                    for step, fit in ((s, True), (s + 0.01, False)):
+                        pe, r, tt = rebuilt(pot, direction, step, log_g, span)
+                        out = gp.fits_dtype(pe, jnp.float32, r[0], r[-1], t=tt)
+                        assert all((out[n] is None) == fit for n in fns), out
+                    checked = True
+                pot_e, radii, t = rebuilt(pot, direction, s, log_g, span)
+                got, want = f32_vs_f64(
+                    pot_e, fns, pot_e.params(t), jnp.asarray(radii), t, mode
+                )
+                for name in want:
+                    msg = f"{name}: {powers}, {span} radii, {direction} * {s:.2f}"
+                    assert_at_the_edge(
+                        pot,
+                        name,
+                        got[name],
+                        want[name],
+                        base[name],
+                        base_r,
+                        f"{msg} decades, G = {g}",
+                    )
 
 
 # 1e7 Msun, since 1e12 Msun in kg overflows float32.

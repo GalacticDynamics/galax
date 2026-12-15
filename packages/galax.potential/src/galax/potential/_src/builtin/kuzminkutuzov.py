@@ -241,7 +241,7 @@ def potential(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=4, m
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=8, mass=2)]:
+def density(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=9, mass=2)]:
     r"""Kuzmin-Kutuzov density function (Dejonghe & de Zeeuw 1988, Eq. 4.3).
 
     .. math::

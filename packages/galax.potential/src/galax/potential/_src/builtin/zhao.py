@@ -443,7 +443,7 @@ def _norm(p: gt.Params, /) -> gt.FloatSz0:
 @ft.partial(jax.jit)
 def density(
     p: gt.Params, r: gt.BBtSz0, /
-) -> Annotated[gt.BtFloatSz0, Powers(length=4, mass=2)]:
+) -> Annotated[gt.BtFloatSz0, Powers(length=5, mass=2)]:
     r"""Density profile of the Zhao model (Eq. 1).
 
     .. math::
@@ -505,7 +505,7 @@ def dmass_dr(p: gt.Params, r: gt.BBtSz0, /) -> gt.BtFloatSz0:
 @radial_derivatives(mass_enclosed, dmass_dr)
 def potential(
     p: gt.Params, r: gt.BBtSz0, /
-) -> Annotated[gt.BtFloatSz0, Powers(length=4, mass=2)]:
+) -> Annotated[gt.BtFloatSz0, Powers(length=5, mass=2)]:
     r"""Specific potential energy of the Zhao model (Eqs. 6 and 7).
 
     .. math::
@@ -594,7 +594,7 @@ dpotential_dr = with_r_derivative(dpotential_dr, d2potential_dr2)  # type: ignor
 @ft.partial(jax.jit)
 def laplacian(
     p: gt.Params, r: gt.BBtSz0, /
-) -> Annotated[gt.BtFloatSz0, Powers(length=4, mass=2)]:
+) -> Annotated[gt.BtFloatSz0, Powers(length=5, mass=2)]:
     r"""Laplacian of the potential, i.e. Poisson's equation with Eq. 1.
 
     .. math::

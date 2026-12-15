@@ -228,7 +228,7 @@ class TidalExpansion(AbstractPotential):
         For a 1D array of times they are computed at each time and interpolated
         between them with a cubic. Outside the table the coefficients are held
         at its end values, while the translation still follows :math:`c(t)`, so
-        ``t`` must stay inside the range where ``center`` is defined.
+        ``t`` must stay inside the table's times.
 
         It is exact only where the source has no mass near the centre. Where it
         has, each degree keeps only its harmonic part: at :math:`l = 2` the

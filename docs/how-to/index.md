@@ -23,6 +23,8 @@ function or class, look in the [reference](../reference/index.md).
   the plain functions of a potential, on bare arrays.
 - [How to define your own density](define-a-density.md): subclass
   `AbstractDensity` and check the result against a potential.
+- [How to add a tidal field](add-a-tidal-field.md): expand a host about a
+  satellite, choose the frame and degrees, and tabulate the tide.
 
 ## Orbits
 

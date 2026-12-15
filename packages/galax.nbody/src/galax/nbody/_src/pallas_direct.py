@@ -24,7 +24,7 @@ Padding, NaN targets and ``G`` are handled in plain JAX outside.
 Tested on NVIDIA GPUs (Ampere, Ada). TPU lowers but is untested on hardware.
 """
 
-__all__ = ["PallasDirectSum", "pair_sum", "pallas_accelerations", "pallas_potential"]
+__all__ = ["PallasDirectSum"]
 
 import contextlib
 import dataclasses
@@ -43,7 +43,12 @@ from jax.extend.core import Primitive
 from jax.interpreters import ad, batching, mlir
 
 from .backend import AbstractForceBackend
-from .direct import direct_sum_accelerations, direct_sum_potential
+from .direct import (
+    DirectSum,
+    _as_chunk_size,
+    direct_sum_accelerations,
+    direct_sum_potential,
+)
 from .kernels import AbstractSofteningKernel, PlummerKernel
 from .particles import Sources, Targets
 
@@ -74,11 +79,6 @@ def _pvary(x: Array, vma: frozenset[str]) -> Array:
     return lax.pcast(x, axes, to="varying")  # type: ignore[no-any-return]
 
 
-def _zero(x: Any) -> Any:
-    """Symbolic zero tangent for primal ``x``."""
-    return ad.Zero(jax.typeof(x).to_tangent_aval())
-
-
 def _no_check_vma() -> Any:
     from jax._src import config  # private: no public switch
 
@@ -102,22 +102,6 @@ def _undef(x: Any) -> bool:
 
 def _aval(x: Any) -> Any:
     return x.aval if _undef(x) else jax.typeof(x)
-
-
-class _Config(NamedTuple):
-    """Static configuration."""
-
-    kernel: AbstractSofteningKernel
-    potential: bool
-    block_targets: int
-    block_sources: int
-    num_warps: int | None
-    num_stages: int | None
-    interpret: bool
-    precision: str | None = None
-    compensated: bool = False
-    fused_grad: bool | None = None
-    source_slices: int | None = None
 
 
 class _Launch(NamedTuple):
@@ -150,7 +134,6 @@ class _Base:
 
     Pairs with ``self_index == j`` or ``ok == 0`` are skipped with a double
     ``where``, so every derivative of a skipped pair is finite and zero.
-    ``exact=False`` drops that masking, for tiles without such pairs.
     """
 
     kernel: AbstractSofteningKernel
@@ -211,7 +194,7 @@ class _Jvp:
     nz_b: tuple[int, ...]
 
     def exact_tiles(self, a: _Arrs, bb: int, n: int) -> tuple[Array, Array] | None:
-        return _exact_tiles(self.f, a[: self.n_a], bb, n)
+        return self.f.exact_tiles(a[: self.n_a], bb, n)  # type: ignore[no-any-return]
 
     def __call__(
         self, a: _Arrs, b: _Arrs, ia: Array, jb: Array, *, exact: bool = True
@@ -227,72 +210,32 @@ class _Jvp:
                 xb[k] = v
             return tuple(self.f(tuple(xa), tuple(xb), ia, jb, exact=exact))
 
-        prim = (tuple(fa[k] for k in self.nz_a), tuple(fb[k] for k in self.nz_b))
-        _, out = jax.jvp(g, prim, (tuple(ta), tuple(tb)))
+        # A primal and its tangent can differ in shape, e.g. a (BA, BB) operand
+        # of a transposed pair sum with a (BA, 1) tangent: broadcast both.
+        pt = [
+            jnp.broadcast_arrays(p, t)
+            for p, t in zip(
+                [fa[k] for k in self.nz_a] + [fb[k] for k in self.nz_b],
+                [*ta, *tb],
+                strict=True,
+            )
+        ]
+        n = len(self.nz_a)
+        prim = (tuple(p for p, _ in pt[:n]), tuple(p for p, _ in pt[n:]))
+        tan = (tuple(t for _, t in pt[:n]), tuple(t for _, t in pt[n:]))
+        _, out = jax.jvp(g, prim, tan)
         return tuple(out)
 
 
 @dataclasses.dataclass(frozen=True)
 class _Vjp:
-    """Per-pair cotangents of ``f``'s operands ``wrt`` on ``side``.
+    """Per-pair cotangents of ``f``'s operands ``wrt_a`` and ``wrt_b``, one VJP.
 
-    ``side="a"``: operands are ``(f_a kept + ct, f_b kept)``, summed over ``b``.
-    ``side="b"``: operands are ``(f_b kept, f_a kept + ct)``, i.e. swapped, so
-    the sum runs over ``f``'s ``a``. Operands in ``zero_a`` / ``zero_b`` are
-    left out and set to zero (``f`` must be linear in them).
-    """
-
-    f: Any
-    side: str
-    wrt: tuple[int, ...]
-    n_ct: int
-    dtypes_a: tuple[Any, ...]
-    dtypes_b: tuple[Any, ...]
-    zero_a: tuple[int, ...] = ()
-    zero_b: tuple[int, ...] = ()
-
-    def exact_tiles(self, a: _Arrs, bb: int, n: int) -> tuple[Array, Array] | None:
-        if self.side == "b":  # f's a operands are columns here
-            return None
-        fa = _fill(a[: -self.n_ct], self.zero_a, self.dtypes_a, (1, 1))
-        return _exact_tiles(self.f, tuple(fa), bb, n)
-
-    def __call__(
-        self, a: _Arrs, b: _Arrs, ia: Array, jb: Array, *, exact: bool = True
-    ) -> _Arrs:
-        shape = jnp.broadcast_shapes(ia.shape, jb.shape)
-        if self.side == "a":
-            ka, ct, kb, i, j = a[: -self.n_ct], a[-self.n_ct :], b, ia, jb
-        else:
-            kb, ka, ct, i, j = a, b[: -self.n_ct], b[-self.n_ct :], jb, ia
-        fa = _fill(ka, self.zero_a, self.dtypes_a, shape)
-        fb = _fill(kb, self.zero_b, self.dtypes_b, shape)
-        mine = fa if self.side == "a" else fb
-
-        def g(*w: Array) -> _Arrs:
-            for k, v in zip(self.wrt, w, strict=True):
-                mine[k] = v
-            out = self.f(tuple(fa), tuple(fb), i, j, exact=exact)
-            return tuple(jnp.broadcast_to(o, shape) for o in out)
-
-        x = tuple(jnp.broadcast_to(mine[k], shape) for k in self.wrt)
-        out, vjp = jax.vjp(g, *x)
-        return tuple(
-            vjp(
-                tuple(
-                    jnp.broadcast_to(c, shape).astype(o.dtype)
-                    for c, o in zip(ct, out, strict=True)
-                )
-            )
-        )
-
-
-@dataclasses.dataclass(frozen=True)
-class _Both:
-    """Per-pair cotangents of ``f``'s ``wrt_a`` and ``wrt_b`` operands, one VJP.
-
-    Operands as for ``_Vjp(side="a")``: ``(f_a kept + ct, f_b kept)``. Returns
-    the ``wrt_a`` cotangents, then the ``wrt_b`` ones, all per pair.
+    Operands are ``(f_a kept + ct, f_b kept)``, summed over ``f``'s ``b``; with
+    ``swap`` they are ``(f_b kept, f_a kept + ct)``, so the sum runs over
+    ``f``'s ``a``. Returns the ``wrt_a`` cotangents, then the ``wrt_b`` ones,
+    all per pair. Operands in ``zero_a`` / ``zero_b`` are left out and set to
+    zero (``f`` must be linear in them).
     """
 
     f: Any
@@ -303,15 +246,20 @@ class _Both:
     dtypes_b: tuple[Any, ...]
     zero_a: tuple[int, ...] = ()
     zero_b: tuple[int, ...] = ()
+    swap: bool = False
 
     def exact_tiles(self, a: _Arrs, bb: int, n: int) -> tuple[Array, Array] | None:
+        if self.swap:  # f's a operands are rows here
+            return None
         fa = _fill(a[: -self.n_ct], self.zero_a, self.dtypes_a, (1, 1))
-        return _exact_tiles(self.f, tuple(fa), bb, n)
+        return self.f.exact_tiles(tuple(fa), bb, n)  # type: ignore[no-any-return]
 
     def __call__(
         self, a: _Arrs, b: _Arrs, ia: Array, jb: Array, *, exact: bool = True
     ) -> _Arrs:
         shape = jnp.broadcast_shapes(ia.shape, jb.shape)
+        if self.swap:
+            a, b, ia, jb = b, a, jb, ia
         ka, ct = a[: -self.n_ct], a[-self.n_ct :]
         fa = _fill(ka, self.zero_a, self.dtypes_a, shape)
         fb = _fill(b, self.zero_b, self.dtypes_b, shape)
@@ -335,10 +283,29 @@ class _Both:
         )
         return (*ga, *gb)
 
+    def sides(self) -> "tuple[_Vjp, _Vjp]":
+        """Return the one-sided VJPs: ``wrt_a`` only, then ``wrt_b`` only (swapped)."""
+        return (
+            dataclasses.replace(self, wrt_b=()),
+            dataclasses.replace(self, wrt_a=(), swap=True),
+        )
 
-@ft.lru_cache(maxsize=512)
+
+def _zero(x: Any) -> Any:
+    """Symbolic zero tangent for primal ``x``."""
+    return ad.Zero(jax.typeof(x).to_tangent_aval())
+
+
 def _out_dtypes(fn: Any, da: tuple[Any, ...], db: tuple[Any, ...]) -> tuple[Any, ...]:
     """Output dtypes of ``fn`` on operands of dtypes ``da``, ``db``."""
+    return _out_dtypes_x64(fn, da, db, x64=jax.config.jax_enable_x64)
+
+
+@ft.lru_cache(maxsize=512)
+def _out_dtypes_x64(
+    fn: Any, da: tuple[Any, ...], db: tuple[Any, ...], *, x64: bool
+) -> tuple[Any, ...]:
+    del x64  # only a cache key
     sds = lambda dt: _sds((1, 1), dt)
     out = jax.eval_shape(
         lambda a, b: fn(
@@ -352,39 +319,6 @@ def _out_dtypes(fn: Any, da: tuple[Any, ...], db: tuple[Any, ...]) -> tuple[Any,
 
 # ---------------------------------------------------------------------------
 # Kernel
-
-
-def _exact_tiles(fn: Any, a: _Arrs, bb: int, n: int) -> tuple[Array, Array] | None:
-    get = getattr(fn, "exact_tiles", None)
-    return None if get is None else get(a, bb, n)
-
-
-def _loop(
-    fn: Any,
-    a: _Arrs,
-    k0: Array,
-    k1: Array,
-    n: int,
-    bb: int,
-    step: Callable[..., Any],
-    carry: Any,
-    *,
-    split: bool,
-) -> Any:
-    """Run ``step(k, carry, exact=...)`` over tiles ``k0 <= k < k1`` of ``n``.
-
-    Exact only where needed, in three plain loops rather than a branch per
-    tile: a ``cond`` in the loop body slows the Triton kernel down more than
-    the masking costs. Off on TPU: Mosaic fails to lower the data-dependent
-    loop bounds.
-    """
-    rng = _exact_tiles(fn, a, bb, n) if split else None
-    if rng is None:
-        return jax.lax.fori_loop(k0, k1, lambda k, c: step(k, c, exact=True), carry)
-    lo, hi = (jnp.clip(x.astype(jnp.int32), k0, k1) for x in rng)
-    carry = jax.lax.fori_loop(k0, lo, lambda k, c: step(k, c, exact=False), carry)
-    carry = jax.lax.fori_loop(lo, hi, lambda k, c: step(k, c, exact=True), carry)
-    return jax.lax.fori_loop(hi, k1, lambda k, c: step(k, c, exact=False), carry)
 
 
 def _sweep(
@@ -404,10 +338,21 @@ def _sweep(
         else (s * n_full // n_s, (s + 1) * n_full // n_s)
     )
 
-    def full(k: Array, c: Any, *, exact: bool) -> Any:
-        return step(k * bb, c, masked=False, exact=exact)
+    def full(*, exact: bool) -> Callable[[Array, Any], Any]:
+        return lambda k, c: step(k * bb, c, masked=False, exact=exact)
 
-    carry = _loop(fn, a, k0, k1, n_full, bb, full, carry, split=lc.split)
+    # Exact only where needed, in three plain loops rather than a branch per
+    # tile: a `cond` in the loop body slows the Triton kernel down more than
+    # the masking costs. Off on TPU: Mosaic fails to lower the data-dependent
+    # loop bounds.
+    rng = fn.exact_tiles(a, bb, n_full) if lc.split else None
+    if rng is None:
+        carry = jax.lax.fori_loop(k0, k1, full(exact=True), carry)
+    else:
+        lo, hi = (jnp.clip(x.astype(jnp.int32), k0, k1) for x in rng)
+        carry = jax.lax.fori_loop(k0, lo, full(exact=False), carry)
+        carry = jax.lax.fori_loop(lo, hi, full(exact=True), carry)
+        carry = jax.lax.fori_loop(hi, k1, full(exact=False), carry)
     if not rem:
         return carry
 
@@ -419,7 +364,7 @@ def _sweep(
     return jax.lax.cond(s == n_s - 1, last, lambda c: c, carry)
 
 
-def _i32(x: int) -> Array:
+def _i32(x: int | Array) -> Array:
     """Loop bounds as int32; Mosaic (TPU) can't lower int64 under x64."""
     return jnp.asarray(x, dtype=jnp.int32)
 
@@ -431,19 +376,18 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
     ia = pl.program_id(1) * ba + jax.lax.broadcasted_iota(jnp.int32, (ba, 1), 0)
     shape = (ba, bb)
 
-    def tile(j0: Array | int, *, masked: bool, exact: bool = True) -> _Arrs:
+    def tile(
+        j0: Array | int, carry: tuple[_Arrs, _Arrs], *, masked: bool, exact: bool
+    ) -> tuple[_Arrs, _Arrs]:
         b = tuple(r[:, pl.ds(j0, bb)] for r in b_refs)
         jb = j0 + jax.lax.broadcasted_iota(jnp.int32, (1, bb), 1)
-        out = fn(a, b, ia, jb) if exact else fn(a, b, ia, jb, exact=False)
+        out = fn(a, b, ia, jb, exact=exact)
         terms = tuple(
             jnp.broadcast_to(x, shape).astype(o.dtype)
             for x, o in zip(out, out_refs, strict=True)
         )
         if masked:  # padded rows of B
             terms = tuple(jnp.where(jb < nb, x, jnp.zeros_like(x)) for x in terms)
-        return terms
-
-    def add(carry: tuple[_Arrs, _Arrs], terms: _Arrs) -> tuple[_Arrs, _Arrs]:
         acc, comp = carry
         if not lc.compensated:
             return tuple(x + p for x, p in zip(acc, terms, strict=True)), comp
@@ -454,16 +398,7 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
 
     # Accumulate per pair; reduce across lanes once at the end.
     zero = tuple(jnp.zeros(shape, o.dtype) for o in out_refs)
-    carry = (zero, zero if lc.compensated else ())
-    carry = _sweep(
-        fn,
-        a,
-        nb,
-        lc,
-        lambda j0, c, masked, exact: add(c, tile(j0, masked=masked, exact=exact)),
-        carry,
-    )
-    acc, comp = carry
+    acc, comp = _sweep(fn, a, nb, lc, tile, (zero, zero if lc.compensated else ()))
     if lc.compensated:
         acc = tuple(x - c for x, c in zip(acc, comp, strict=True))
     for o, x in zip(out_refs, acc, strict=True):
@@ -471,7 +406,7 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
 
 
 def _pad_to(n: int, b: int) -> int:
-    return -(-n // b) * b
+    return pl.cdiv(n, b) * b
 
 
 def _call(
@@ -499,7 +434,7 @@ def _call(
         interpret=lc.interpret,
         name="nbody_pair_sum",
     )(*a, *b)
-    return [_join(x)[:, :na, 0] for x in out]
+    return [x.sum(0)[:, :na, 0] for x in out]  # add the source slices
 
 
 def _specs(lc: _Launch, nb_p: int) -> tuple[Callable[..., Any], Callable[..., Any]]:
@@ -523,13 +458,8 @@ def _part_spec(lc: _Launch) -> Any:
     return pl.BlockSpec((None, None, lc.block_a, 1), lambda g, i, s: (s, g, i, 0))
 
 
-def _join(x: Array) -> Array:
-    """Add the source slices' partial sums (in a fixed order)."""
-    return x[0] if x.shape[0] == 1 else jnp.sum(x, axis=0)
-
-
 def _kernel_ab(
-    *refs: Any, fn: _Both, n_a: int, n_b: int, na: int, nb: int, lc: _Launch
+    *refs: Any, fn: _Vjp, n_a: int, n_b: int, na: int, nb: int, lc: _Launch
 ) -> None:
     """One VJP per pair: ``A``'s cotangents summed here, ``B``'s added atomically."""
     from jax.experimental.pallas import triton as pltr
@@ -543,10 +473,10 @@ def _kernel_ab(
     ia = pl.program_id(1) * ba + jax.lax.broadcasted_iota(jnp.int32, (ba, 1), 0)
     shape = (ba, bb)
 
-    def tile(j0: Array | int, acc: _Arrs, *, masked: bool, exact: bool = True) -> _Arrs:
+    def tile(j0: Array | int, acc: _Arrs, *, masked: bool, exact: bool) -> _Arrs:
         b = tuple(r[:, pl.ds(j0, bb)] for r in b_refs)
         jb = j0 + jax.lax.broadcasted_iota(jnp.int32, (1, bb), 1)
-        g = fn(a, b, ia, jb) if exact else fn(a, b, ia, jb, exact=False)
+        g = fn(a, b, ia, jb, exact=exact)
         ok = ia < na
         if masked:
             ok = ok & (jb < nb)
@@ -557,26 +487,19 @@ def _kernel_ab(
             )
             for xs, outs in ((g[:n_ga], out_a), (g[n_ga:], out_b))
         )
-        idx = (pl.ds(_i32(0), 1), pl.ds(jnp.asarray(j0, jnp.int32), bb))  # int32 (x64)
+        idx = (pl.ds(_i32(0), 1), pl.ds(_i32(j0), bb))
         for o, x in zip(out_b, gb, strict=True):
             pltr.atomic_add(o, idx, x.sum(0, keepdims=True))
         return tuple(s + x for s, x in zip(acc, ga, strict=True))
 
     acc = tuple(jnp.zeros(shape, o.dtype) for o in out_a)
-    acc = _sweep(
-        fn,
-        a,
-        nb,
-        lc,
-        lambda j0, c, masked, exact: tile(j0, c, masked=masked, exact=exact),
-        acc,
-    )
+    acc = _sweep(fn, a, nb, lc, tile, acc)
     for o, x in zip(out_a, acc, strict=True):
         o[...] = jnp.sum(x, axis=1, keepdims=True)
 
 
 def _call_ab(
-    *ops: Array, fn: _Both, n_a: int, lc: _Launch, compiler_params: Any = None
+    *ops: Array, fn: _Vjp, n_a: int, lc: _Launch, compiler_params: Any = None
 ) -> list[Array]:
     """Run `_kernel_ab`. Operands as for `_call`."""
     a, b = ops[:n_a], ops[n_a:]
@@ -607,7 +530,7 @@ def _call_ab(
         interpret=lc.interpret,
         name="nbody_pair_sum_fused",
     )(*a, *b, *zeros)
-    ga = [_join(x)[:, :na, 0] for x in out[:n_ga]]
+    ga = [x.sum(0)[:, :na, 0] for x in out[:n_ga]]
     return ga + [x[:, 0, :nb] for x in out[n_ga:]]
 
 
@@ -615,7 +538,6 @@ def _call_ab(
 # Primitive
 
 pair_sum_p = Primitive("nbody_pair_sum")
-pair_sum_p.multiple_results = True
 
 
 def _bind(*ops: Array, **params: Any) -> list[Array]:
@@ -637,24 +559,34 @@ def pair_sum(
     ``n_lin_a`` / ``n_lin_b`` operands of each side are ones ``fn`` is linear in;
     only those can be transposed.
     """
-    return _bind(*a, *b, fn=fn, n_a=len(a), n_lin_a=n_lin_a, n_lin_b=n_lin_b, lc=lc)
+    # Under `shard_map`, make every operand vary like the output, as JAX's own
+    # n-ary primitives do: the transpose of that `pvary` sums the cotangent of
+    # an operand that doesn't vary.
+    ops = [*a, *b]
+    vma = _vma([jax.typeof(x) for x in ops])
+    ops = [
+        _pvary(x, vma - v) if (v := _vma_of(jax.typeof(x))) != vma else x for x in ops
+    ]
+    return _bind(*ops, fn=fn, n_a=len(a), n_lin_a=n_lin_a, n_lin_b=n_lin_b, lc=lc)
 
 
-@ft.lru_cache(maxsize=256)
-def _jitted(**params: Any) -> Callable[..., Any]:
-    return jax.jit(ft.partial(_bind, **params))
+def _impl(bind: Callable[..., list[Array]]) -> Callable[..., list[Array]]:
+    """Eager evaluation of a primitive: ``bind`` under `jax.jit`, cached per params."""
 
+    @ft.lru_cache(maxsize=256)
+    def jitted(**params: Any) -> Callable[..., Any]:
+        return jax.jit(ft.partial(bind, **params))
 
-def _impl(*ops: Array, **params: Any) -> list[Array]:
-    out: list[Array] = _jitted(**params)(*ops)
-    return out
+    def impl(*ops: Array, **params: Any) -> list[Array]:
+        with jax.disable_jit(disable=False):  # else `bind` reenters this rule
+            out: list[Array] = jitted(**params)(*ops)
+        return out
+
+    return impl
 
 
 def _abstract_eval(*ops: Any, fn: Any, n_a: int, **_: Any) -> list[Any]:
     a, b = ops[:n_a], ops[n_a:]
-    if not a or not b or any(x.ndim != 2 for x in ops):
-        msg = "pair_sum needs (L, N) operands on both sides"
-        raise ValueError(msg)
     lead = max(x.shape[0] for x in ops)
     dts = _out_dtypes(fn, tuple(x.dtype for x in a), tuple(x.dtype for x in b))
     return _out_avals(ops, [(lead, a[0].shape[1])] * len(dts), dts)
@@ -706,13 +638,13 @@ def _slices(lc: _Launch, avals: Sequence[Any], n_a: int, *, gpu: bool) -> int:
     if lc.slices is not None or lc.interpret:
         return max(1, lc.slices or 1)
     lead = max(x.shape[0] for x in avals)
-    programs = lead * -(-avals[0].shape[1] // lc.block_a)
+    programs = lead * pl.cdiv(avals[0].shape[1], lc.block_a)
     target = _SPLIT_FILL * _sm_count()
     if programs >= target:
         return 1
     tiles = avals[n_a].shape[1] // lc.block_b
     return int(
-        max(1, min(-(-target // programs), tiles // _SPLIT_MIN_TILES, _SPLIT_MAX))
+        max(1, min(pl.cdiv(target, programs), tiles // _SPLIT_MIN_TILES, _SPLIT_MAX))
     )
 
 
@@ -791,8 +723,7 @@ def _transpose(
     res: list[Any] = [None] * n
     if all(type(c) is ad.Zero for c in cts):
         return res
-    aval = _aval
-    lead = max(aval(x).shape[0] for x in ops)
+    lead = max(_aval(x).shape[0] for x in ops)
     ct = [ad.instantiate_zeros(c) for c in cts]  # type: ignore[no-untyped-call]
     ct = [jnp.broadcast_to(c, (lead, c.shape[1])) for c in ct]
     lc = lc._replace(compensated=False)
@@ -817,66 +748,47 @@ def _transpose(
         wrt_a, wrt_b = und_a, und_b
 
     nfb = n - n_a if f is fn else fn.n_b
-    da = tuple(aval(x).dtype for x in ops[:nfa])
-    db = tuple(aval(x).dtype for x in ops[n_a : n_a + nfb])
-    common: dict[str, Any] = {
-        "n_ct": len(ct),
-        "dtypes_a": da,
-        "dtypes_b": db,
-        "zero_a": zero_a,
-        "zero_b": zero_b,
-    }
+    da = tuple(_aval(x).dtype for x in ops[:nfa])
+    db = tuple(_aval(x).dtype for x in ops[n_a : n_a + nfb])
 
     def put(idx: tuple[int, ...], offset: int, vals: Sequence[Array]) -> None:
         for k, v in zip(idx, vals, strict=True):
-            target = aval(ops[offset + k])
+            target = _aval(ops[offset + k])
             shared = target.shape[0] == 1 and v.shape[0] != 1
             res[offset + k] = (v.sum(0, keepdims=True) if shared else v).astype(
                 target.dtype
             )
 
+    vjp = _Vjp(f, wrt_a, wrt_b, len(ct), da, db, zero_a, zero_b)
     if wrt_a and wrt_b and lc.fused:
-        g = _bind_ab(
-            *fa,
-            *ct,
-            *fb,
-            fn=_Both(f, wrt_a, wrt_b, **common),
-            fn_a=_Vjp(f, "a", wrt_a, **common),
-            fn_b=_Vjp(f, "b", wrt_b, **common),
-            n_fa=len(fa),
-            n_ct=len(ct),
-            lc=lc,
-        )
+        g = _bind_ab(*fa, *ct, *fb, fn=vjp, n_fa=len(fa), n_ct=len(ct), lc=lc)
         put(und_a, 0, g[: len(wrt_a)])
         put(und_b, n_a, g[len(wrt_a) :])
         return res
+    vjp_a, vjp_b = vjp.sides()
     if wrt_a:
-        g = pair_sum(_Vjp(f, "a", wrt_a, **common), [*fa, *ct], fb, lc, n_lin_a=len(ct))
-        put(und_a, 0, g)
+        put(und_a, 0, pair_sum(vjp_a, [*fa, *ct], fb, lc, n_lin_a=len(ct)))
     if wrt_b:
-        g = pair_sum(_Vjp(f, "b", wrt_b, **common), fb, [*fa, *ct], lc, n_lin_b=len(ct))
-        put(und_b, n_a, g)
+        put(und_b, n_a, pair_sum(vjp_b, fb, [*fa, *ct], lc, n_lin_b=len(ct)))
     return res
 
 
 def _batch(
-    args: Sequence[Array], dims: Sequence[Any], **params: Any
-) -> tuple[list[Array], list[int]]:
-    return _batch_with(_bind, args, dims, params)
-
-
-def _batch_with(
     bind: Callable[..., list[Array]],
     args: Sequence[Array],
     dims: Sequence[Any],
-    params: dict[str, Any],
+    **params: Any,
 ) -> tuple[list[Array], list[int]]:
     """Fold a batch axis into the leading (grid) axis of every operand."""
     size = next(x.shape[d] for x, d in zip(args, dims, strict=True) if d is not None)
-    old = max(
-        x.shape[0 if d is None or d != 0 else 1]
-        for x, d in zip(args, dims, strict=True)
-    )
+    if size == 0:  # an empty grid can't launch
+        one = [
+            _sds(x.shape if d is None else x.shape[:d] + x.shape[d + 1 :], x.dtype)
+            for x, d in zip(args, dims, strict=True)
+        ]
+        out = jax.eval_shape(ft.partial(bind, **params), *one)
+        return [jnp.zeros((0, *o.shape), o.dtype) for o in out], [0] * len(out)
+    old = max(x.shape[1 if d == 0 else 0] for x, d in zip(args, dims, strict=True))
     ops = []
     for x, d in zip(args, dims, strict=True):
         if d is None and x.shape[0] == 1:
@@ -889,20 +801,31 @@ def _batch_with(
     return [o.reshape(size, old, o.shape[1]) for o in out], [0] * len(out)
 
 
-pair_sum_p.def_impl(_impl)  # type: ignore[no-untyped-call]
-pair_sum_p.def_abstract_eval(_abstract_eval)  # type: ignore[no-untyped-call]
-mlir.register_lowering(pair_sum_p, _lowering(gpu=False))
-for _plat in ("cuda", "rocm"):
-    mlir.register_lowering(pair_sum_p, _lowering(gpu=True), platform=_plat)
-ad.primitive_jvps[pair_sum_p] = _jvp
-ad.primitive_transposes[pair_sum_p] = _transpose
-batching.primitive_batchers[pair_sum_p] = _batch  # type: ignore[assignment,unused-ignore]
+def _register(
+    prim: Primitive,
+    bind: Callable[..., list[Array]],
+    abstract_eval: Callable[..., Any],
+    lowering: Callable[..., Any],
+    jvp: Callable[..., Any],
+    transpose: Callable[..., Any],
+) -> None:
+    prim.multiple_results = True
+    prim.def_impl(_impl(bind))  # type: ignore[no-untyped-call]
+    prim.def_abstract_eval(abstract_eval)  # type: ignore[no-untyped-call]
+    mlir.register_lowering(prim, lowering(gpu=False))
+    for plat in ("cuda", "rocm"):
+        mlir.register_lowering(prim, lowering(gpu=True), platform=plat)
+    ad.primitive_jvps[prim] = jvp
+    ad.primitive_transposes[prim] = transpose
+    batching.primitive_batchers[prim] = ft.partial(_batch, bind)  # type: ignore[assignment,unused-ignore]
+
+
+_register(pair_sum_p, _bind, _abstract_eval, _lowering, _jvp, _transpose)
 
 
 # ``(*f_a, *ct, *f_b) -> (cotangents of wrt_a, cotangents of wrt_b)``: the
-# pair sums of ``fn_a`` and ``fn_b`` (two `_Vjp`s), fused on GPU via ``fn``.
+# pair sums of ``fn.sides()``, fused on GPU via ``fn``.
 pair_sum_ab_p = Primitive("nbody_pair_sum_ab")
-pair_sum_ab_p.multiple_results = True
 
 
 def _bind_ab(*ops: Array, **params: Any) -> list[Array]:
@@ -918,9 +841,9 @@ def _ab_parts(
 
 
 def _ab_two_pass(
-    *ops: Array, fn: _Both, fn_a: _Vjp, fn_b: _Vjp, n_fa: int, n_ct: int, lc: _Launch
+    *ops: Array, fn: _Vjp, n_fa: int, n_ct: int, lc: _Launch
 ) -> list[Array]:
-    del fn
+    fn_a, fn_b = fn.sides()
     pa, pb = _ab_parts(ops, n_fa=n_fa, n_ct=n_ct)
     nb = len(ops) - n_fa - n_ct
     ga = _bind(*pa, fn=fn_a, n_a=n_fa + n_ct, n_lin_a=n_ct, n_lin_b=0, lc=lc)
@@ -928,7 +851,7 @@ def _ab_two_pass(
     return [*ga, *gb]
 
 
-def _ab_abstract_eval(*ops: Any, fn: _Both, n_fa: int, n_ct: int, **_: Any) -> Any:
+def _ab_abstract_eval(*ops: Any, fn: _Vjp, n_fa: int, n_ct: int, **_: Any) -> Any:
     n_a = n_fa + n_ct
     a, b = ops[:n_a], ops[n_a:]
     lead = max(x.shape[0] for x in ops)
@@ -938,20 +861,10 @@ def _ab_abstract_eval(*ops: Any, fn: _Both, n_fa: int, n_ct: int, **_: Any) -> A
     return _out_avals(ops, shapes, dts)
 
 
-@ft.lru_cache(maxsize=256)
-def _jitted_ab(**params: Any) -> Callable[..., Any]:
-    return jax.jit(ft.partial(_bind_ab, **params))
-
-
-def _ab_impl(*ops: Array, **params: Any) -> list[Array]:
-    out: list[Array] = _jitted_ab(**params)(*ops)
-    return out
-
-
 def _ab_lowering(*, gpu: bool) -> Callable[..., Any]:
     def rule(ctx: Any, *ops: Any, **params: Any) -> Any:
         lc = params["lc"]
-        if gpu and lc.fused and not lc.interpret:
+        if gpu and not lc.interpret:  # bound only when `lc.fused`
             n_a = params["n_fa"] + params["n_ct"]
             n_s = _slices(lc, ctx.avals_in, n_a, gpu=gpu)
             f: Any = ft.partial(
@@ -978,7 +891,7 @@ def _ab_jvp(
     parts = zip(
         _ab_parts(primals, n_fa=n_fa, n_ct=n_ct),
         _ab_parts(tangents, n_fa=n_fa, n_ct=n_ct),
-        (params["fn_a"], params["fn_b"]),
+        params["fn"].sides(),
         (n_fa + n_ct, len(primals) - n_fa - n_ct),
         (out[:n_ga], out[n_ga:]),
         strict=True,
@@ -1001,7 +914,7 @@ def _ab_transpose(cts: Sequence[Any], *ops: Any, **params: Any) -> list[Any]:
         return _ab_two_pass(*full, **params)
 
     avals = [
-        _sds(ops[k].aval.shape, ops[k].aval.dtype, _vma([ops[k].aval])) for k in und
+        _sds(ops[k].aval.shape, ops[k].aval.dtype, _vma_of(ops[k].aval)) for k in und
     ]
     g = jax.linear_transpose(f, *avals)(
         [ad.instantiate_zeros(c) for c in cts]  # type: ignore[no-untyped-call]
@@ -1012,15 +925,13 @@ def _ab_transpose(cts: Sequence[Any], *ops: Any, **params: Any) -> list[Any]:
     return res
 
 
-pair_sum_ab_p.def_impl(_ab_impl)  # type: ignore[no-untyped-call]
-pair_sum_ab_p.def_abstract_eval(_ab_abstract_eval)  # type: ignore[no-untyped-call]
-mlir.register_lowering(pair_sum_ab_p, _ab_lowering(gpu=False))
-for _plat in ("cuda", "rocm"):
-    mlir.register_lowering(pair_sum_ab_p, _ab_lowering(gpu=True), platform=_plat)
-ad.primitive_jvps[pair_sum_ab_p] = _ab_jvp
-ad.primitive_transposes[pair_sum_ab_p] = _ab_transpose
-batching.primitive_batchers[pair_sum_ab_p] = lambda args, dims, **p: _batch_with(  # type: ignore[assignment,unused-ignore]
-    _bind_ab, args, dims, p
+_register(
+    pair_sum_ab_p,
+    _bind_ab,
+    _ab_abstract_eval,
+    _ab_lowering,
+    _ab_jvp,
+    _ab_transpose,
 )
 
 
@@ -1028,93 +939,44 @@ batching.primitive_batchers[pair_sum_ab_p] = lambda args, dims, **p: _batch_with
 # Forces
 
 
-def _run(sources: Sources, targets: Targets, cfg: _Config) -> tuple[Array, Array]:
-    """Split into (1, N) operands and run the pair sum."""
-    out_dtype = jnp.result_type(targets.q, sources.q, sources.m, sources.h, targets.h)
-    dtype = out_dtype if cfg.precision is None else jnp.dtype(cfg.precision)
-
-    ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
-    qt, qs = jnp.where(ok[:, None], targets.q, 0.0), sources.q
-    if dtype != out_dtype:
-        # Recentre on the source centre of mass before downcasting. Inactive
-        # (parked, massless) rows don't move it.
-        mtot = jnp.sum(sources.m)
-        com = jnp.sum(sources.m[:, None] * qs, 0) / jnp.where(mtot == 0, 1, mtot)
-        com = jax.lax.stop_gradient(jnp.where(mtot == 0, 0.0, com))
-        qt, qs = qt - com, qs - com
-    qt, qs = qt.astype(dtype), qs.astype(dtype)
-
-    a = (
-        *(qt[:, k] for k in range(3)),
-        targets.h.astype(dtype),
-        targets.self_index.astype(jnp.int32),
-        ok.astype(jnp.int32),
-    )
-    b = (
-        *(qs[:, k] for k in range(3)),
-        sources.m.astype(dtype),
-        sources.h.astype(dtype),
-    )
-    lc = _Launch(
-        block_a=cfg.block_targets,
-        block_b=cfg.block_sources,
-        num_warps=cfg.num_warps,
-        num_stages=cfg.num_stages,
-        interpret=cfg.interpret,
-        compensated=cfg.compensated,
-        fused=jnp.dtype(dtype) == jnp.float64
-        if cfg.fused_grad is None
-        else cfg.fused_grad,
-        slices=cfg.source_slices,
-    )
-    out = pair_sum(
-        _Base(cfg.kernel, cfg.potential), [x[None] for x in a], [x[None] for x in b], lc
-    )
-    return jnp.stack([o[0] for o in out], axis=1).astype(out_dtype), ok
-
-
-def pallas_accelerations(
-    sources: Sources, targets: Targets, *, G: float | Array, cfg: _Config
-) -> Array:
-    """Return the accelerations (Nt, 3) of ``targets`` from ``sources``."""
-    acc, ok = _run(sources, targets, cfg._replace(potential=False))
-    return jnp.where(ok[:, None], G * acc, jnp.nan)
-
-
-def pallas_potential(
-    sources: Sources, targets: Targets, *, G: float | Array, cfg: _Config
-) -> Array:
-    """Return the potentials (Nt,) of ``targets`` from ``sources``."""
-    pot, ok = _run(sources, targets, cfg._replace(potential=True))
-    return jnp.where(ok, G * pot[:, 0], jnp.nan)
-
-
 class PallasDirectSum(AbstractForceBackend):
     """`DirectSum` as a fused Pallas kernel, for GPU and TPU.
 
     Supports every autodiff mode (``grad``, ``jvp``, ``linearize``, ``vmap``,
-    and higher orders); each derivative is another Pallas pair sum. On other
-    backends (e.g. CPU) it falls back to `DirectSum`'s code; ``interpret=True``
-    runs the kernel anywhere, slowly. Block sizes default by backend: (16, 64)
-    on GPU, (8, 128) on TPU.
+    and higher orders); each derivative is another Pallas pair sum.
+    `jax.linear_transpose` in the masses isn't supported. When
+    `jax.default_backend` is neither GPU nor TPU (e.g. CPU), or there are no
+    sources or no targets, it runs `DirectSum` with
+    ``chunk_size=fallback_chunk_size``, ignoring ``precision`` and
+    ``compensated``; ``interpret=True`` runs the kernel anywhere, slowly. Block
+    sizes default by backend: (16, 64) on GPU, (8, 128) on TPU.
 
-    ``precision="float32"`` evaluates the pair sum in float32 (positions
-    recentred on the source centre of mass) and returns the input dtype.
-    ``compensated=True`` adds Kahan summation to the forward pass. On TPU,
-    which has no float64, ``precision`` defaults to ``"float32"``.
+    The kernel is static: it must be hashable, so a kernel with array fields
+    raises `TypeError`, and changing a field's value recompiles. Swap it with
+    `dataclasses.replace`; `equinox.tree_at` can't replace a static field.
+
+    ``precision`` (``"float32"`` or ``"float64"``, which means float32 when
+    x64 is off) evaluates the pair sum in that dtype; the result has
+    `DirectSum`'s dtype either way (off the fallback, never a weak type).
+    ``None`` (default) picks a dtype wide enough for the positions (float64
+    for integers under x64) and for that result with a Python-float ``G``;
+    on TPU, which has no float64, it is ``"float32"``. On the kernel path
+    ``G`` must be a scalar. When the pair sum is narrower than the positions,
+    they are first recentred on the finite sources' centre weighted by
+    ``|m|``, which stays among the sources when the masses nearly cancel and
+    ignores massless (parked) rows. ``compensated=True`` adds Kahan summation
+    to the forward pass.
 
     ``fused_grad``: on GPU, compute reverse-mode cotangents of targets and
-    sources in one pass, adding the sources' atomically (~1.8x faster in
-    float64; their summation order, so the last bits, can vary between runs).
-    ``None`` (default) turns it on when the pair sum runs in float64.
+    sources in one pass, adding the sources' atomically (their summation order,
+    so the last bits, can vary between runs). ``None`` (default) turns it on
+    when the pair sum runs in float64.
 
     ``source_slices``: split each program's loop over sources into this many
     slices, run in parallel and added in a fixed order (deterministic). Helps
     when there are too few targets to fill the GPU. ``None`` (default) picks it
     per launch from the grid size (vmapped batches included) and the GPU's SM
     count; ``1`` turns it off. Not used on TPU.
-
-    Untested: TPU hardware and AMD GPUs.
 
     Examples
     --------
@@ -1129,68 +991,138 @@ class PallasDirectSum(AbstractForceBackend):
 
     """
 
-    kernel: AbstractSofteningKernel = PlummerKernel()
+    kernel: AbstractSofteningKernel = eqx.field(default=PlummerKernel(), static=True)
     block_targets: int | None = eqx.field(default=None, static=True)
     block_sources: int | None = eqx.field(default=None, static=True)
     num_warps: int | None = eqx.field(default=4, static=True)
     num_stages: int | None = eqx.field(default=None, static=True)
     interpret: bool = eqx.field(default=False, static=True)
-    fallback_chunk_size: int = eqx.field(default=1024, static=True)
+    fallback_chunk_size: int = eqx.field(
+        default=1024, static=True, converter=_as_chunk_size
+    )
     precision: str | None = eqx.field(default=None, static=True)
     compensated: bool = eqx.field(default=False, static=True)
     fused_grad: bool | None = eqx.field(default=None, static=True)
     source_slices: int | None = eqx.field(default=None, static=True)
 
-    def _use_pallas(self) -> bool:
-        return self.interpret or jax.default_backend() in ("gpu", "tpu")
+    def __check_init__(self) -> None:
+        try:
+            hash(self.kernel)
+        except TypeError:
+            msg = "PallasDirectSum needs a hashable kernel (no array or list fields)"
+            raise TypeError(msg) from None
+        # ponytail: 16-bit precisions need more dtype care; revisit with
+        # double-word types (two float16 ~ one float32).
+        if self.precision not in (None, "float32", "float64"):
+            msg = f"precision must be 'float32' or 'float64', got {self.precision!r}"
+            raise ValueError(msg)
 
-    def _cfg(self) -> _Config:
+    def _pallas(
+        self, sources: Sources, targets: Targets, *, G: float | Array, potential: bool
+    ) -> Array:
+        """Return the accelerations (Nt, 3) or potentials (Nt,) by the pair sum."""
+        if jnp.ndim(G) != 0:
+            msg = "PallasDirectSum needs a scalar G"
+            raise ValueError(msg)
+        n_t, n_s = targets.q.shape[0], sources.q.shape[0]
+        if {targets.h.shape, targets.self_index.shape} != {(n_t,)} or {
+            sources.m.shape,
+            sources.h.shape,
+        } != {(n_s,)}:
+            msg = "every Sources and Targets field needs one row per particle"
+            raise ValueError(msg)
         tpu = jax.default_backend() == "tpu"
-        bt, bs = (8, 128) if tpu else (16, 64)
-        return _Config(
-            kernel=self.kernel,
-            potential=False,
-            block_targets=self.block_targets or bt,
-            block_sources=self.block_sources or bs,
+        run = direct_sum_potential if potential else direct_sum_accelerations
+        with jax.numpy_dtype_promotion("standard"):  # also under "strict"
+            # DirectSum's dtype, which follows the kernel (G applied below).
+            out_dtype = jax.eval_shape(
+                ft.partial(run, kernel=self.kernel, G=1.0, chunk_size=1),
+                sources,
+                targets,
+            ).dtype
+            # The weak 0.0 makes integer positions float, as in DirectSum.
+            q_dtype = jnp.result_type(targets.q, sources.q, 0.0)
+            wide = jnp.promote_types(out_dtype, q_dtype)
+        dtype = jax.dtypes.canonicalize_dtype(
+            self.precision
+            if self.precision is not None
+            else ("float32" if tpu else wide)
+        )
+        ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
+        qt = jnp.where(ok[:, None], targets.q, 0).astype(q_dtype)
+        qs = sources.q.astype(q_dtype)
+        if dtype.itemsize < q_dtype.itemsize:
+            # Recentre before narrowing (see the class docstring). With no mass
+            # the median ignores parked rows while they are under half.
+            m = sources.m.astype(q_dtype)
+            fin = jnp.all(jnp.isfinite(qs), axis=-1) & jnp.isfinite(m)
+            qf = jnp.where(fin[:, None], qs, 0)  # an infinite source can't move it
+            w = jnp.where(fin, jnp.abs(m), 0)
+            wtot = jnp.sum(w)
+            com = jax.lax.stop_gradient(
+                jnp.where(
+                    wtot > 0,
+                    jnp.sum(w[:, None] * qf, 0) / jnp.where(wtot > 0, wtot, 1),
+                    jnp.median(qf, axis=0),
+                )
+            )
+            qt, qs = qt - com, qs - com
+        qt, qs = qt.astype(dtype), qs.astype(dtype)
+        a = (
+            *qt.T,
+            targets.h.astype(dtype),
+            targets.self_index.astype(jnp.int32),
+            ok.astype(jnp.int32),
+        )
+        b = (
+            *qs.T,
+            sources.m.astype(dtype),
+            sources.h.astype(dtype),
+        )
+        lc = _Launch(
+            block_a=self.block_targets or (8 if tpu else 16),
+            block_b=self.block_sources or (128 if tpu else 64),
             num_warps=self.num_warps,
             num_stages=self.num_stages,
             interpret=self.interpret,
-            precision=self.precision or ("float32" if tpu else None),
             compensated=self.compensated,
-            fused_grad=self.fused_grad,
-            source_slices=self.source_slices,
+            fused=dtype == jnp.float64 if self.fused_grad is None else self.fused_grad,
+            slices=self.source_slices,
         )
+        fn = _Base(self.kernel, potential)
+        terms = pair_sum(fn, [x[None] for x in a], [x[None] for x in b], lc)
+        out = jnp.stack([o[0] for o in terms], axis=1)
+        with jax.numpy_dtype_promotion("standard"):
+            # G in the wider of the two dtypes, before the cast, so neither
+            # side's range or digits are lost
+            res_dtype = jnp.result_type(G, out_dtype)
+            out = out.astype(jnp.promote_types(out.dtype, res_dtype))
+            out = jnp.where(ok[:, None], G * out, jnp.nan).astype(res_dtype)
+        return out[:, 0] if potential else out
 
     def prepare(self, sources: Sources) -> Sources:
         """Return ``sources`` unchanged."""
         return sources
 
+    def _run(
+        self, s: Sources, t: Targets, G: float | Array, *, potential: bool
+    ) -> Array:
+        empty = 0 in (s.q.shape[0], t.q.shape[0])  # nothing to tile
+        if empty or not (self.interpret or jax.default_backend() in ("gpu", "tpu")):
+            fb = DirectSum(
+                kernel=self.kernel, chunk_size=self.fallback_chunk_size, grad=self.grad
+            )
+            return (fb.potential if potential else fb.accelerations)(s, t, G=G)
+        return self.grad.apply(ft.partial(self._pallas, G=G, potential=potential), s, t)
+
     def accelerations(
         self, prepared: Sources, targets: Targets, *, G: float | Array
     ) -> Array:
         """Return the accelerations (Nt, 3) at ``targets``."""
-        if self._use_pallas():
-            fn = ft.partial(pallas_accelerations, G=G, cfg=self._cfg())
-        else:
-            fn = ft.partial(
-                direct_sum_accelerations,
-                kernel=self.kernel,
-                G=G,
-                chunk_size=self.fallback_chunk_size,
-            )
-        return self.grad.apply(fn, prepared, targets)
+        return self._run(prepared, targets, G, potential=False)
 
     def potential(
         self, prepared: Sources, targets: Targets, *, G: float | Array
     ) -> Array:
         """Return the potentials (Nt,) at ``targets``."""
-        if self._use_pallas():
-            fn = ft.partial(pallas_potential, G=G, cfg=self._cfg())
-        else:
-            fn = ft.partial(
-                direct_sum_potential,
-                kernel=self.kernel,
-                G=G,
-                chunk_size=self.fallback_chunk_size,
-            )
-        return self.grad.apply(fn, prepared, targets)
+        return self._run(prepared, targets, G, potential=True)

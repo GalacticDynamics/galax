@@ -9,8 +9,8 @@ __all__ = [
     "PallasDirectSum",
     "PlummerKernel",
     "NewtonianKernel",
-    "DehnenK1Kernel",
-    "DehnenK2Kernel",
+    "PlummerP1Kernel",
+    "PlummerP2Kernel",
     "SplineKernel",
     "AbstractSofteningKernel",
     "AbstractForceBackend",
@@ -33,10 +33,10 @@ from ._src.field import NBodyField
 from ._src.gradpolicy import AbstractGradPolicy, Autodiff, NoGrad, StopGrad
 from ._src.kernels import (
     AbstractSofteningKernel,
-    DehnenK1Kernel,
-    DehnenK2Kernel,
     NewtonianKernel,
     PlummerKernel,
+    PlummerP1Kernel,
+    PlummerP2Kernel,
     SplineKernel,
 )
 from ._src.pallas_direct import PallasDirectSum

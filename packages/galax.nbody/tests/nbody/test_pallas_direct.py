@@ -4,23 +4,19 @@ Run in interpret mode everywhere, and compiled too when a GPU is present.
 """
 
 import functools as ft
+import warnings
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from jax.test_util import check_grads
 
 import galax.nbody as gn
 from .test_direct import G, check_brute, massive
+from .test_kernels import ALL, kernel_ids
 from galax.nbody._src.direct import DirectSum
-from galax.nbody._src.kernels import (
-    DehnenK1Kernel,
-    DehnenK2Kernel,
-    NewtonianKernel,
-    PlummerKernel,
-    SplineKernel,
-)
+from galax.nbody._src.kernels import NewtonianKernel, PlummerKernel, SplineKernel
 from galax.nbody._src.pallas_direct import PallasDirectSum
 from galax.nbody._src.particles import Sources, Targets
 
@@ -28,14 +24,7 @@ MODES = [pytest.param(True, id="interpret")]
 if jax.default_backend() == "gpu":
     MODES.append(pytest.param(False, id="compiled"))
 
-
-try:  # jaxlib has no Triton on Windows (nor a GPU there)
-    from jax.experimental.pallas import triton as _  # noqa: F401
-except ImportError:
-    HAS_TRITON = False
-else:
-    HAS_TRITON = True
-requires_triton = pytest.mark.skipif(not HAS_TRITON, reason="jaxlib lacks Triton")
+KERNELS = [k for k in ALL if not isinstance(k, PlummerKernel)]  # Plummer: default
 
 
 @pytest.fixture(params=MODES)
@@ -97,39 +86,6 @@ def test_gradients_match_direct_sum(interpret, name) -> None:
 
 
 @pytest.mark.parametrize("name", ["accelerations", "potential"])
-def test_check_grads(interpret, name) -> None:
-    """Forward and reverse mode up to second order, against finite differences."""
-    s, t = massive(5)
-    b = backend(interpret)
-    check_grads(
-        lambda q, m, h: getattr(b, name)(
-            Sources(q, m, h), Targets(q, h, t.self_index), G=G
-        ),
-        (s.q, s.m, s.h),
-        order=2,
-        modes=("fwd", "rev"),
-    )
-
-
-def test_coincident_particles_finite_value_and_grad(interpret) -> None:
-    m, h, idx = jnp.ones(2), jnp.full(2, 0.05), jnp.arange(2)
-    q0 = jnp.array([[0.1, 0.2, 0.3], [0.1, 0.2, 0.3]])
-    b = backend(interpret)
-
-    def f(q):
-        a = b.accelerations(Sources(q, m, h), Targets(q, h, idx), G=G)
-        return jnp.sum(a**2) + jnp.sum(a)
-
-    assert jnp.all(jnp.isfinite(jax.grad(f)(q0)))
-
-
-def test_lone_particle_feels_no_self_potential(interpret) -> None:
-    one = Sources(q=jnp.zeros((1, 3)), m=jnp.ones(1), h=jnp.zeros(1))
-    p = backend(interpret).potential(one, Targets(one.q, one.h, jnp.array([0])), G=G)
-    assert p[0] == 0.0
-
-
-@pytest.mark.parametrize("name", ["accelerations", "potential"])
 def test_non_finite_target_is_nan_and_isolated(interpret, name) -> None:
     src_q = jnp.asarray([[0.0, 0.0, 0.0], [2.0, 1.0, 0.0]])
     b = backend(interpret)
@@ -145,13 +101,13 @@ def test_non_finite_target_is_nan_and_isolated(interpret, name) -> None:
     good = jnp.asarray([[1.0, 1.0, 0.0], [3.0, 0.0, 0.0]])
     bad = good.at[1].set(jnp.nan)
     assert jnp.all(jnp.isnan(run(src_q, bad)[1]))
-    np.testing.assert_allclose(
-        jax.grad(loss)(src_q, bad), jax.grad(loss)(src_q, good), rtol=1e-13
-    )
+    for d in (jax.grad(loss), jax.hessian(loss), jax.jacfwd(lambda q, x: run(q, x)[0])):
+        np.testing.assert_allclose(d(src_q, bad), d(src_q, good), rtol=1e-13)
 
 
 @pytest.mark.parametrize("policy", ["stop", "none"])
 def test_grad_policies(interpret, policy) -> None:
+    """Same values as DirectSum; "stop" zeroes gradients, "none" refuses them."""
     s, t = massive(9)
     b = backend(interpret, grad=policy)
     np.testing.assert_allclose(
@@ -159,41 +115,37 @@ def test_grad_policies(interpret, policy) -> None:
         DirectSum().accelerations(s, t, G=G),
         rtol=1e-12,
     )
-
-
-def test_vmap_over_positions(interpret) -> None:
-    s, t = massive(11)
-    qs = jnp.stack([s.q, 2 * s.q])
-    b = backend(interpret)
-
-    def acc(q):
-        return b.accelerations(Sources(q, s.m, s.h), Targets(q, t.h, t.self_index), G=G)
-
-    want = jnp.stack(
-        [
-            DirectSum().accelerations(
-                Sources(q, s.m, s.h), Targets(q, t.h, t.self_index), G=G
-            )
-            for q in qs
-        ]
-    )
-    np.testing.assert_allclose(jax.vmap(acc)(qs), want, rtol=1e-12)
+    grad = jax.grad(lambda m: jnp.sum(b.accelerations(Sources(s.q, m, s.h), t, G=G)))
+    if policy == "stop":
+        assert not jnp.any(grad(s.m))
+    else:
+        with pytest.raises(NotImplementedError, match="NoGrad"):
+            grad(s.m)
 
 
 def test_drop_in_for_nbody_field(interpret) -> None:
-    """NBodyField gives the same accelerations with either backend."""
+    """NBodyField gives the same accelerations with either backend.
+
+    With inactive (parked) rows, massless tracers and a NaN tracer.
+    """
     import galax.potential as gp
 
     s, _ = massive(13)
+    m = (s.m * 1e9).at[10:].set(0)
+    q = s.q.at[12].set(jnp.nan)
+    active = jnp.ones(13, bool).at[jnp.asarray([2, 5, 11])].set(False)
     pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
     fields = [
-        gn.NBodyField(s.m * 1e9, eps=0.01, external_potential=pot, backend=b)
+        gn.NBodyField(
+            m, eps=0.01, external_potential=pot, active=active, n_massive=10, backend=b
+        )
         for b in (DirectSum(), backend(interpret))
     ]
-    want, got = (f.acceleration(0.0, s.q) for f in fields)
+    want, got = (f.acceleration(0.0, q) for f in fields)
     np.testing.assert_allclose(got, want, rtol=1e-12)
     # Forward mode end to end, as variational equations use it.
-    want, got = (jax.jacfwd(lambda q, f=f: f.acceleration(0.0, q))(s.q) for f in fields)
+    jac = lambda f: jax.jacfwd(lambda q: f.acceleration(0.0, q)[:12])(q)
+    want, got = (jac(f) for f in fields)
     np.testing.assert_allclose(got, want, rtol=1e-10)
 
 
@@ -212,8 +164,7 @@ def test_evolve_matches_direct_sum(interpret) -> None:
     def final(f, q):
         return gn.evolve(f, q, p0, 0.0, 0.1, 20).ys[0][-1]
 
-    if interpret or jax.default_backend() == "gpu":  # not the CPU fallback
-        assert "nbody_pair_sum" in str(jax.make_jaxpr(ft.partial(final, fp))(s.q))
+    assert "nbody_pair_sum" in str(jax.make_jaxpr(ft.partial(final, fp))(s.q))
     _close(final(fp, s.q), final(fd, s.q))
     loss = lambda f: jax.grad(lambda q: jnp.sum(jnp.sin(final(f, q))))
     _close(loss(fp)(s.q), loss(fd)(s.q))
@@ -241,103 +192,102 @@ def test_cpu_fallback_matches_direct_sum(name) -> None:
     _close(jax.jvp(f, args, tan), jax.jvp(fd, args, tan), 1e-14)
 
 
-@requires_triton
-def test_lowers_for_gpu_with_launch_params() -> None:
-    """Pallas -> Triton lowering passes num_warps/num_stages; runs on CPU CI."""
-    from jax import export
+def _compiled(**kw):
+    """Return the kernel path regardless of the host backend, for export tests."""
+    return PallasDirectSum(interpret=False, **kw)._pallas
 
-    from galax.nbody._src.pallas_direct import _Config, pallas_accelerations
 
-    cfg = _Config(
-        kernel=PlummerKernel(),
-        potential=False,
-        block_targets=16,
-        block_sources=64,
-        num_warps=4,
-        num_stages=2,
-        interpret=False,
-    )
+def test_lowers_for_gpu() -> None:
+    """The f64 gradient lowers to the fused Triton kernel with the launch params."""
+    run = _compiled(block_targets=16, block_sources=64, num_warps=4, num_stages=2)
     s, t = massive(20)
 
-    def acc(q):
-        return pallas_accelerations(
-            Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, cfg=cfg
+    def loss(q):
+        acc = run(
+            Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, potential=False
         )
+        return jnp.sum(jnp.sin(acc))
 
+    from jax import export
+
+    pytest.importorskip("jax.experimental.pallas.triton")  # none on Windows
     triton = "__gpu$xla.gpu.triton"
-    exp = export.export(
-        jax.jit(jax.jvp, static_argnums=0),
+    mlir = export.export(
+        jax.jit(jax.grad(loss)),
         platforms=["cuda"],
         disabled_checks=[export.DisabledSafetyCheck.custom_call(triton)],
-    )(acc, (s.q,), (s.q,))
-    mlir = exp.mlir_module()
+    )(s.q).mlir_module()
     assert triton in mlir
     assert "num_warps = 4" in mlir
     assert "num_stages = 2" in mlir
+    assert "nbody_pair_sum_fused" in mlir
 
 
-@pytest.mark.parametrize("name", ["accelerations", "potential"])
-def test_lowers_for_tpu(name) -> None:
+@pytest.mark.parametrize(
+    ("name", "transform"),
+    [
+        ("accelerations", lambda f: jax.value_and_grad(f, (0, 1, 2))),
+        ("potential", lambda f: jax.value_and_grad(f, (0, 1, 2))),
+        ("potential", lambda f: jax.hessian(f)),
+    ],
+    ids=["acc-grad", "pot-grad", "pot-hessian"],
+)
+def test_lowers_for_tpu(name, transform) -> None:
     """Pallas -> Mosaic lowering only; not run on TPU hardware."""
     from jax import export
 
-    from galax.nbody._src.pallas_direct import (
-        _Config,
-        pallas_accelerations,
-        pallas_potential,
-    )
-
-    fn = {"accelerations": pallas_accelerations, "potential": pallas_potential}[name]
-    cfg = _Config(
+    run = _compiled(
         kernel=SplineKernel(),
-        potential=False,
         block_targets=8,
         block_sources=128,
-        num_warps=None,
-        num_stages=None,
-        interpret=False,
         precision="float32",
         compensated=True,
     )
     s, t = massive(20)  # float64 inputs, as galax uses
 
     def loss(q, m, h):
-        out = fn(Sources(q, m, h), Targets(q, h, t.self_index), G=G, cfg=cfg)
+        out = run(
+            Sources(q, m, h),
+            Targets(q, h, t.self_index),
+            G=G,
+            potential=name == "potential",
+        )
         return jnp.sum(out)
 
-    exp = export.export(jax.jit(jax.value_and_grad(loss, (0, 1, 2))), platforms=["tpu"])
+    exp = export.export(jax.jit(transform(loss)), platforms=["tpu"])
     assert "tpu_custom_call" in exp(s.q, s.m, s.h).mlir_module()
 
 
 def test_tpu_defaults_to_float32(monkeypatch) -> None:
+    s, t = massive(4)
+
+    def pair_sum_dtype(b):
+        run = ft.partial(b._pallas, G=G, potential=True)
+        jpr = jax.make_jaxpr(run)(s, t)
+        eqn = next(e for e in jpr.eqns if e.primitive.name == "nbody_pair_sum")
+        return eqn.invars[0].aval.dtype
+
     monkeypatch.setattr(jax, "default_backend", lambda: "tpu")
-    assert PallasDirectSum()._cfg().precision == "float32"
-    assert PallasDirectSum(precision="bfloat16")._cfg().precision == "bfloat16"
+    assert pair_sum_dtype(PallasDirectSum()) == jnp.float32
+    assert pair_sum_dtype(PallasDirectSum(precision="float64")) == jnp.float64
     monkeypatch.setattr(jax, "default_backend", lambda: "gpu")
-    assert PallasDirectSum()._cfg().precision is None
+    assert pair_sum_dtype(PallasDirectSum()) == jnp.float64
 
 
-@pytest.mark.parametrize(
-    "kernel",
-    [NewtonianKernel(), DehnenK1Kernel(), DehnenK2Kernel(), SplineKernel()],
-    ids=lambda k: type(k).__name__,
-)
+@pytest.mark.parametrize("kernel", KERNELS, ids=kernel_ids)
 def test_kernels_match_direct_sum(interpret, kernel) -> None:
-    s, t = massive(37)
-    s = Sources(s.q, s.m, 5 * s.h)  # put some pairs inside the spline support
+    """Values, gradients and Hessians, with some pairs inside the spline support."""
+    s, t = massive(13)
+    s = Sources(s.q, s.m, 30 * s.h)
     t = Targets(t.q, s.h, t.self_index)
-    want, got = (
-        DirectSum(kernel=kernel, chunk_size=8),
-        backend(interpret, kernel=kernel),
-    )
+    args = (s.q, s.m, s.h)
+    b = backend(interpret, kernel=kernel, block_targets=8, block_sources=8)
     for name in ("accelerations", "potential"):
-        np.testing.assert_allclose(
-            getattr(got, name)(s, t, G=G), getattr(want, name)(s, t, G=G), rtol=1e-11
-        )
-    loss = lambda b, q: jnp.sum(jnp.sin(b.accelerations(Sources(q, s.m, s.h), t, G=G)))
-    np.testing.assert_allclose(
-        jax.grad(loss, 1)(got, s.q), jax.grad(loss, 1)(want, s.q), rtol=1e-9, atol=1e-12
-    )
+        fp, lp = _fns(b, name, t)
+        fd, ld = _fns(DirectSum(kernel=kernel), name, t)
+        _close(fp(*args), fd(*args), 1e-11)
+        _close(jax.grad(lp, (0, 2))(*args), jax.grad(ld, (0, 2))(*args), 1e-9)
+        _close(jax.hessian(lp, (0, 2))(*args), jax.hessian(ld, (0, 2))(*args), 1e-8)
 
 
 @pytest.mark.parametrize("compensated", [False, True])
@@ -358,19 +308,32 @@ def test_float32_precision(interpret, compensated) -> None:
 
 
 def test_kahan_reduces_error(interpret) -> None:
-    """Summing many small terms in float32: Kahan beats plain summation."""
-    n = 4096
-    rng = np.random.default_rng(3)
-    q = jnp.asarray(rng.normal(size=(n, 3)) * 10)
-    s = Sources(q, jnp.ones(n), jnp.full(n, 0.1))
-    t = Targets(q[:16], s.h[:16], jnp.arange(16))
-    want = DirectSum().potential(s, t, G=G)
+    """Float32 sum of exactly representable terms: Kahan keeps what plain loses.
+
+    One target at the origin, sources at ``±x`` (unit distance, so each
+    potential term is exactly ``-m``, and the centre is exactly 0). Each
+    lane's sum starts at 1, then adds 1024 terms of ``2^-25``, each below
+    half an ulp of 1, which a plain float32 sum drops.
+    """
+    lanes, n_small = 16, 1024
+    m = np.concat([np.ones(lanes), np.full(lanes * n_small, 2.0**-25)])
+    x = np.where(np.arange(m.size) % 2, -1.0, 1.0)
+    q = np.stack([x, 0 * x, 0 * x], axis=1)
+    s = Sources(jnp.asarray(q), jnp.asarray(m), jnp.zeros(m.size))
+    t = Targets(jnp.zeros((1, 3)), jnp.zeros(1), jnp.full(1, -1))
 
     def err(*, c):
-        b = backend(interpret, precision="float32", compensated=c, block_sources=16)
-        return float(jnp.max(jnp.abs(b.potential(s, t, G=G) / want - 1)))
+        b = backend(
+            interpret,
+            precision="float32",
+            compensated=c,
+            block_sources=lanes,
+            source_slices=1,  # one slice drops every small term
+        )
+        return abs(float(b.potential(s, t, G=1.0)[0]) / -np.sum(m) - 1)
 
-    assert err(c=True) <= err(c=False)
+    assert err(c=False) > 1e-5  # the dropped terms: 2^-11 / 16
+    assert err(c=True) < 1e-6
 
 
 # --- Full autodiff ------------------------------------------------------------
@@ -387,11 +350,13 @@ def _fns(b, name, t):
 
 def _close(got, want, rtol=1e-10) -> None:
     for g, w in zip(jax.tree.leaves(got), jax.tree.leaves(want), strict=True):
-        np.testing.assert_allclose(g, w, rtol=rtol, atol=rtol * float(jnp.max(abs(w))))
+        np.testing.assert_allclose(
+            g, w, rtol=rtol, atol=rtol * float(jnp.nanmax(abs(w)))
+        )
 
 
-def _tangents(args, seed=2):
-    rng = np.random.default_rng(seed)
+def _tangents(args):
+    rng = np.random.default_rng(2)
     return tuple(jnp.asarray(rng.normal(size=x.shape)) for x in args)
 
 
@@ -472,22 +437,6 @@ def test_third_order_matches_direct_sum(interpret) -> None:
     _close(g3(lp), g3(ld), 1e-8)
 
 
-@pytest.mark.parametrize(
-    "kernel",
-    [NewtonianKernel(), DehnenK1Kernel(), DehnenK2Kernel(), SplineKernel()],
-    ids=lambda k: type(k).__name__,
-)
-def test_kernels_second_order(interpret, kernel) -> None:
-    s, t = massive(9)
-    s = Sources(s.q, s.m, 5 * s.h)  # put some pairs inside the spline support
-    t = Targets(t.q, s.h, t.self_index)
-    args = (s.q, s.m, s.h)
-    for name in ("accelerations", "potential"):
-        _, lp = _fns(backend(interpret, kernel=kernel, block_targets=8), name, t)
-        _, ld = _fns(DirectSum(kernel=kernel), name, t)
-        _close(jax.hessian(lp, (0, 2))(*args), jax.hessian(ld, (0, 2))(*args), 1e-8)
-
-
 def test_vmap_compositions(interpret) -> None:
     s, t = massive(11)
     qs = jnp.stack([s.q, 1.1 * s.q, 0.9 * s.q])
@@ -516,6 +465,10 @@ def test_vmap_compositions(interpret) -> None:
     vv = lambda f: jax.vmap(jax.vmap(f, (0, None, None)), (None, 0, None))
     ms = jnp.stack([s.m, 2 * s.m])
     _close(vv(fp)(qs, ms, s.h), vv(fd)(qs, ms, s.h))
+    # An empty batch, on a batch axis other than 0.
+    empty = jnp.moveaxis(qs[:0], 0, 1)
+    assert jax.vmap(fp, (1, None, None))(empty, s.m, s.h).shape == (0, 11, 3)
+    assert jax.vmap(jax.grad(lp), (1, None, None))(empty, s.m, s.h).shape == (0, 11, 3)
 
 
 def test_vmap_over_targets_shares_sources(interpret) -> None:
@@ -581,78 +534,29 @@ def test_shard_map_targets_sharded(interpret) -> None:
     _close(batched(backend(interpret))(*bargs), batched(DirectSum())(*bargs))
 
 
-@pytest.mark.parametrize("name", ["accelerations", "potential"])
-def test_non_finite_target_isolated_in_forward_mode(interpret, name) -> None:
-    src_q = jnp.asarray([[0.0, 0.0, 0.0], [2.0, 1.0, 0.0]])
-    b = backend(interpret)
-
-    def run(src_q, x):
-        s = Sources(q=src_q, m=jnp.ones(2), h=jnp.zeros(2))
-        t = Targets(q=x, h=jnp.zeros(2), self_index=jnp.asarray([-1, -1]))
-        return getattr(b, name)(s, t, G=1.0)[0]
-
-    good = jnp.asarray([[1.0, 1.0, 0.0], [3.0, 0.0, 0.0]])
-    bad = good.at[1].set(jnp.nan)
-    hess = jax.hessian(lambda q, x: jnp.sum(run(q, x) ** 2))
-    np.testing.assert_allclose(hess(src_q, bad), hess(src_q, good), rtol=1e-13)
-    np.testing.assert_allclose(
-        jax.jacfwd(run)(src_q, bad), jax.jacfwd(run)(src_q, good), rtol=1e-13
-    )
-
-
-def test_coincident_particles_finite_second_order(interpret) -> None:
+def test_coincident_particles_finite_derivatives(interpret) -> None:
     m, h, idx = jnp.ones(2), jnp.full(2, 0.05), jnp.arange(2)
     q0 = jnp.array([[0.1, 0.2, 0.3], [0.1, 0.2, 0.3]])
     b = backend(interpret)
 
     def f(q):
-        return jnp.sum(b.accelerations(Sources(q, m, h), Targets(q, h, idx), G=G) ** 2)
+        a = b.accelerations(Sources(q, m, h), Targets(q, h, idx), G=G)
+        return jnp.sum(a**2) + jnp.sum(a)
 
+    assert jnp.all(jnp.isfinite(jax.grad(f)(q0)))
     assert jnp.all(jnp.isfinite(jax.hessian(f)(q0)))
 
 
 def test_float32_precision_forward_mode(interpret) -> None:
     s, t = massive(40)
     b = backend(interpret, precision="float32")
-    want = jax.jvp(
-        _fns(DirectSum(), "accelerations", t)[0],
-        (s.q, s.m, s.h),
-        _tangents((s.q, s.m, s.h)),
-    )
-    got = jax.jvp(
-        _fns(b, "accelerations", t)[0], (s.q, s.m, s.h), _tangents((s.q, s.m, s.h))
+    args = (s.q, s.m, s.h)
+    tan = _tangents(args)
+    want, got = (
+        jax.jvp(_fns(x, "accelerations", t)[0], args, tan) for x in (DirectSum(), b)
     )
     assert all(g.dtype == jnp.float64 for g in got)
     _close(got, want, 1e-4)
-
-
-def test_hessian_lowers_for_tpu() -> None:
-    """Second-order kernels lower through Mosaic; not run on TPU hardware."""
-    from jax import export
-
-    from galax.nbody._src.pallas_direct import _Config, pallas_potential
-
-    cfg = _Config(
-        kernel=PlummerKernel(),
-        potential=True,
-        block_targets=8,
-        block_sources=128,
-        num_warps=None,
-        num_stages=None,
-        interpret=False,
-        precision="float32",
-    )
-    s, t = massive(20)
-
-    def loss(q):
-        return jnp.sum(
-            pallas_potential(
-                Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, cfg=cfg
-            )
-        )
-
-    exp = export.export(jax.jit(jax.hessian(loss)), platforms=["tpu"])
-    assert "tpu_custom_call" in exp(s.q).mlir_module()
 
 
 # ---------------------------------------------------------------------------
@@ -660,18 +564,12 @@ def test_hessian_lowers_for_tpu() -> None:
 # kernel; elsewhere it lowers to the two pair sums, so these check its rules.
 
 
-def _fused_pair(*, interpret, fused, name="accelerations"):
-    b = backend(interpret, fused_grad=fused)
-    t = massive(23)[1]
-    return _fns(b, name, t)
-
-
 @pytest.mark.parametrize("name", ["accelerations", "potential"])
 def test_fused_grad_matches_unfused(interpret, name) -> None:
-    s, _ = massive(23)
+    s, t = massive(23)
     args = (s.q, s.m, s.h)
     (_, lf), (_, lu) = (
-        _fused_pair(interpret=interpret, fused=f, name=name) for f in (True, False)
+        _fns(backend(interpret, fused_grad=f), name, t) for f in (True, False)
     )
     _close(jax.grad(lf, (0, 1, 2))(*args), jax.grad(lu, (0, 1, 2))(*args))
     _close(jax.hessian(lf, (0, 1, 2))(*args), jax.hessian(lu, (0, 1, 2))(*args), 1e-9)
@@ -684,96 +582,73 @@ def test_fused_grad_matches_unfused(interpret, name) -> None:
 
 
 def test_fused_grad_policy() -> None:
-    s, _ = massive(9)
+    s, t = massive(9)
     args = (s.q, s.m, s.h)
 
     def used(fused, dtype):
-        _, loss = _fused_pair(interpret=True, fused=fused)
+        _, loss = _fns(backend(interpret=True, fused_grad=fused), "accelerations", t)
         jpr = jax.make_jaxpr(jax.grad(loss))(*(x.astype(dtype) for x in args))
         return "nbody_pair_sum_ab" in str(jpr)
 
-    assert used(None, jnp.float64)
-    assert not used(None, jnp.float32)
-    assert used(True, jnp.float32)  # noqa: FBT003
-    assert not used(False, jnp.float64)  # noqa: FBT003
+    assert used(fused=None, dtype=jnp.float64)
+    assert not used(fused=None, dtype=jnp.float32)
+    assert used(fused=True, dtype=jnp.float32)
+    assert not used(fused=False, dtype=jnp.float64)
 
 
 def test_fused_linear_transpose() -> None:
     """The fused op is linear in the cotangent; transposing it uses its rule."""
     s, t = massive(11)
-    f, _ = _fused_pair(interpret=True, fused=True)
-    _, vjp_f = jax.vjp(lambda q: f(q, s.m, s.h), s.q)
-    _, vjp_u = jax.vjp(
-        lambda q: _fused_pair(interpret=True, fused=False)[0](q, s.m, s.h), s.q
+    (f, _), (u, _) = (
+        _fns(backend(interpret=True, fused_grad=fu), "accelerations", t)
+        for fu in (True, False)
     )
+    _, vjp_f = jax.vjp(lambda q: f(q, s.m, s.h), s.q)
+    _, vjp_u = jax.vjp(lambda q: u(q, s.m, s.h), s.q)
     ct = jnp.ones_like(s.q)
     tf = jax.linear_transpose(lambda c: vjp_f(c)[0], ct)
     tu = jax.linear_transpose(lambda c: vjp_u(c)[0], ct)
     _close(tf(s.q), tu(s.q))
 
 
-@requires_triton
-@pytest.mark.parametrize("n", [5, 37])
-def test_fused_kernel_matches_two_pass(n) -> None:
-    """The atomic kernel itself, in interpret mode (padding on both sides)."""
-    from galax.nbody._src.pallas_direct import (
-        _Base,
-        _Both,
-        _call_ab,
-        _Launch,
-        _Vjp,
-        pair_sum,
-    )
+@pytest.mark.parametrize(
+    ("n", "slices", "kernel", "potential", "mixed"),
+    [
+        (5, 1, NewtonianKernel(), False, False),
+        (37, 1, NewtonianKernel(), False, False),
+        (37, 3, SplineKernel(), True, False),
+        (37, 3, SplineKernel(), False, True),
+    ],
+)
+def test_fused_kernel_matches_two_pass(n, slices, kernel, potential, mixed) -> None:
+    """The atomic kernel itself, in interpret mode (padding on both sides).
 
+    ``mixed``: self pairs off the diagonal tiles, tracers and an ``ok = 0`` row.
+    """
+    from galax.nbody._src.pallas_direct import _Base, _call_ab, _Launch, _Vjp, pair_sum
+
+    pytest.importorskip("jax.experimental.pallas.triton")  # atomic_add
     s, t = massive(n)
     rng = np.random.default_rng(3)
-    a = (*s.q.T, s.h, t.self_index.astype(jnp.int32), jnp.ones(n, jnp.int32))
+    si, ok = t.self_index.astype(jnp.int32), jnp.ones(n, jnp.int32)
+    if mixed:
+        perm = rng.permutation(n)
+        s = Sources(s.q[perm], s.m[perm], s.h[perm])
+        si = jnp.asarray(np.where(rng.uniform(size=n) < 0.3, -1, np.argsort(perm)))
+        ok = ok.at[5].set(0)
+    a = (*t.q.T, t.h, si, ok)
     b = (*s.q.T, s.m, s.h)
-    ct = tuple(jnp.asarray(rng.normal(size=n)) for _ in range(3))
+    ct = tuple(jnp.asarray(rng.normal(size=n)) for _ in range(1 if potential else 3))
     da, db = tuple(x.dtype for x in a), tuple(x.dtype for x in b)
-    f, wrt = _Base(NewtonianKernel(), potential=False), (0, 1, 2, 3)
-    lc = _Launch(16, 16, None, None, interpret=True, split=True)
-    kw = {"n_ct": 3, "dtypes_a": da, "dtypes_b": db}
+    f, wrt = _Base(kernel, potential=potential), (0, 1, 2, 3)
+    lc = _Launch(16, 8, None, None, interpret=True, split=True, slices=slices)
+    vjp = _Vjp(f, wrt, wrt, n_ct=len(ct), dtypes_a=da, dtypes_b=db)
+    vjp_a, vjp_b = vjp.sides()
     row = lambda xs: [x[None] for x in xs]
-    got = _call_ab(
-        *row((*a, *ct, *b)), fn=_Both(f, wrt, wrt, **kw), n_a=len(a) + 3, lc=lc
-    )
-    want_a = pair_sum(_Vjp(f, "a", wrt, **kw), row((*a, *ct)), row(b), lc, n_lin_a=3)
-    want_b = pair_sum(_Vjp(f, "b", wrt, **kw), row(b), row((*a, *ct)), lc, n_lin_b=3)
+    got = _call_ab(*row((*a, *ct, *b)), fn=vjp, n_a=len(a) + len(ct), lc=lc)
+    want_a = pair_sum(vjp_a, row((*a, *ct)), row(b), lc, n_lin_a=len(ct))
+    want_b = pair_sum(vjp_b, row(b), row((*a, *ct)), lc, n_lin_b=len(ct))
     _close(got, [*want_a, *want_b], 1e-12)
-
-
-@requires_triton
-def test_fused_lowers_for_gpu() -> None:
-    """The f64 gradient lowers to the fused Triton kernel; runs on CPU CI."""
-    from jax import export
-
-    from galax.nbody._src.pallas_direct import _Config, pallas_accelerations
-
-    cfg = _Config(
-        kernel=PlummerKernel(),
-        potential=False,
-        block_targets=16,
-        block_sources=64,
-        num_warps=4,
-        num_stages=None,
-        interpret=False,
-    )
-    s, t = massive(20)
-
-    def loss(q):
-        acc = pallas_accelerations(
-            Sources(q, s.m, s.h), Targets(q, s.h, t.self_index), G=G, cfg=cfg
-        )
-        return jnp.sum(jnp.sin(acc))
-
-    triton = "__gpu$xla.gpu.triton"
-    exp = export.export(
-        jax.jit(jax.grad(loss)),
-        platforms=["cuda"],
-        disabled_checks=[export.DisabledSafetyCheck.custom_call(triton)],
-    )(s.q)
-    assert "nbody_pair_sum_fused" in exp.mlir_module()
 
 
 def test_self_pairs_in_any_tile(interpret) -> None:
@@ -799,3 +674,306 @@ def test_self_pairs_in_any_tile(interpret) -> None:
     _close(
         jax.grad(ft.partial(loss, b))(s.q), jax.grad(ft.partial(loss, DirectSum()))(s.q)
     )
+
+
+@pytest.mark.parametrize("fused", [True, False])
+@pytest.mark.parametrize("name", ["accelerations", "potential"])
+def test_reverse_over_forward_matches_direct_sum(interpret, name, fused) -> None:
+    """Transposing the JVP of a transposed pair sum (rev-over-fwd)."""
+    s, t = massive(13)
+    v = _tangents((s.q,))[0]
+    b = backend(interpret, block_targets=8, block_sources=8, fused_grad=fused)
+    _, lp = _fns(b, name, t)
+    _, ld = _fns(DirectSum(), name, t)
+
+    def rev_fwd(loss):
+        jv = lambda q: jax.jvp(lambda x: loss(x, s.m, s.h), (q,), (v,))[1]
+        return jax.grad(jv)(s.q), jax.jacrev(jax.jacfwd(loss))(s.q, s.m, s.h)
+
+    _close(rev_fwd(lp), rev_fwd(ld), 1e-9)
+
+
+def test_shard_map_grad_of_replicated_operand(interpret) -> None:
+    """Sources sharded, targets replicated: the targets' cotangent is summed."""
+    from jax.sharding import Mesh, PartitionSpec as P
+
+    mesh = Mesh(np.array(jax.devices()), ("d",))
+    s, _ = massive(8 * mesh.size)
+    tq = jnp.asarray(np.random.default_rng(2).normal(size=(5, 3)))
+    th, ti = jnp.full(5, 0.05), jnp.full(5, -1)
+
+    def loss(backend):
+        def body(q, m, h, x):
+            a = backend.accelerations(Sources(q, m, h), Targets(x, th, ti), G=G)
+            return jax.lax.psum(a, "d")
+
+        f = jax.shard_map(
+            body, mesh=mesh, in_specs=(P("d"),) * 3 + (P(),), out_specs=P()
+        )
+        return lambda x, m: jnp.sum(jnp.sin(f(s.q, m, s.h, x)))
+
+    b = backend(interpret, block_targets=8, block_sources=8)
+    _close(
+        jax.grad(loss(b), (0, 1))(tq, s.m), jax.grad(loss(DirectSum()), (0, 1))(tq, s.m)
+    )
+
+
+@pytest.mark.parametrize("name", ["accelerations", "potential"])
+def test_empty_particle_sets(interpret, name) -> None:
+    s, t = massive(5)
+    none = Sources(jnp.zeros((0, 3)), jnp.zeros(0), jnp.zeros(0))
+    t_none = Targets(jnp.zeros((0, 3)), jnp.zeros(0), jnp.zeros(0, int))
+    t_bad = Targets(t.q.at[0].set(jnp.nan), t.h, jnp.full(5, -1))
+    b = backend(interpret)
+    for src, tgt in ((none, t_bad), (s, t_none)):
+        np.testing.assert_array_equal(
+            getattr(b, name)(src, tgt, G=G), getattr(DirectSum(), name)(src, tgt, G=G)
+        )
+
+
+def test_float32_negative_masses(interpret) -> None:
+    """Recentring stays inside the sources when the masses nearly cancel."""
+    s, t = massive(40)
+    m = s.m * jnp.where(jnp.arange(40) % 2, -1.0, 1.0)
+    m = m.at[0].add(-jnp.sum(m) - 1e-6)  # total mass -1e-6
+    s = Sources(s.q, m, s.h)
+    want = DirectSum().accelerations(s, t, G=G)
+    got = backend(interpret, precision="float32").accelerations(s, t, G=G)
+    err = jnp.linalg.norm(got - want, axis=1) / jnp.linalg.norm(want, axis=1)
+    assert jnp.max(err) < 1e-4
+
+
+@pytest.mark.filterwarnings("ignore:A JAX array is being set as static")
+def test_kernel_with_array_field_is_rejected() -> None:
+    for x in (jnp.asarray(2.0), np.asarray(2.0)):
+
+        class Scaled(PlummerKernel):
+            scale: object = eqx.field(default_factory=lambda x=x: x)
+
+        with pytest.raises(TypeError, match="hashable kernel"):
+            PallasDirectSum(kernel=Scaled())
+
+
+def test_kernel_with_scalar_field_under_jit(interpret) -> None:
+    """The kernel is static, so a float field survives `jax.jit` of the backend."""
+
+    class Scaled(PlummerKernel):
+        scale: float = 2.0
+
+        def force_factor(self, r2, h):
+            return self.scale * super().force_factor(r2, h)
+
+        def potential(self, r2, h):
+            return self.scale * super().potential(r2, h)
+
+    s, t = massive(9)
+    acc = jax.jit(lambda b, s, t: b.accelerations(s, t, G=G))
+    _close(
+        acc(backend(interpret, kernel=Scaled()), s, t),
+        acc(DirectSum(kernel=Scaled()), s, t),
+    )
+
+
+def test_disable_jit(interpret) -> None:
+    s, t = massive(9)
+    with jax.disable_jit():
+        got = backend(interpret).accelerations(s, t, G=G)
+    _close(got, DirectSum().accelerations(s, t, G=G))
+
+
+def test_wider_precision_keeps_input_differences(interpret) -> None:
+    """A precision wider than the inputs upcasts them without re-rounding.
+
+    Pairs 1e-5 apart, spread around the centre: subtracting the centre in
+    float32 would round each coordinate and cost the pairs ~3 digits.
+    """
+    rng = np.random.default_rng(6)
+    base = 0.3 + 0.5 * rng.normal(size=(8, 3))
+    q = np.concat([base, base + 1e-5 * rng.normal(size=(8, 3))])
+    q = jnp.asarray(q, jnp.float32)
+    s = Sources(q, jnp.ones(16, jnp.float32), jnp.full(16, 1e-7, jnp.float32))
+    t = Targets(q, s.h, jnp.arange(16))
+    got = backend(interpret, precision="float64").accelerations(s, t, G=G)
+    up = lambda x: x.astype(jnp.float64)
+    want = DirectSum().accelerations(
+        Sources(up(q), up(s.m), up(s.h)), Targets(up(q), up(s.h), t.self_index), G=G
+    )
+    assert got.dtype == jnp.float32
+    _close(got, want, 1e-6)
+
+
+@pytest.mark.parametrize("precision", [None, "float32"])
+@pytest.mark.parametrize("dtype", [jnp.int32, jnp.float16, jnp.bfloat16])
+def test_integer_and_16bit_inputs(interpret, precision, dtype) -> None:
+    """Integer and 16-bit inputs give DirectSum's dtype and values."""
+    q = jnp.asarray([[0, 0, 0], [2, 0, 0], [0, 3, 0]], dtype)
+    s = Sources(q, jnp.ones(3, dtype), jnp.zeros(3, dtype))
+    t = Targets(q, s.h, jnp.arange(3))
+    b = backend(interpret, precision=precision)
+    for name in ("accelerations", "potential"):
+        want = getattr(DirectSum(), name)(s, t, G=G)
+        got = getattr(b, name)(s, t, G=G)
+        assert got.dtype == want.dtype
+        assert not jax.typeof(got).weak_type
+        small = jnp.dtype(want.dtype).itemsize == 2
+        tol = 1e-2 if small else 1e-12 if precision is None else 1e-6
+        _close(got.astype(float), want.astype(float), tol)
+
+
+NEAR_2_31 = 2_000_000_000 + 3 * np.arange(18).reshape(6, 3)
+SPREAD = np.asarray([[0, 0, 0], [1, 0, 0], [40_000_000, 0, 0], [40_000_001, 0, 0]])
+
+
+@pytest.mark.parametrize(
+    ("q", "m_dtype", "precision"),
+    [
+        (NEAR_2_31, jnp.int32, "float32"),
+        (SPREAD, jnp.float32, None),
+    ],
+    ids=["near-int32", "spread-None"],
+)
+def test_large_integer_positions(interpret, q, m_dtype, precision) -> None:
+    """Integer positions keep their differences.
+
+    The centre is computed without integer overflow, and the positions aren't
+    rounded to float32 when only the masses and softenings are float32.
+    """
+    q = jnp.asarray(q, jnp.int32)
+    s = Sources(q, jnp.full(len(q), 2, m_dtype), jnp.ones(len(q), m_dtype))
+    t = Targets(q, s.h, jnp.arange(len(q)))
+    got = backend(interpret, precision=precision).accelerations(s, t, G=G)
+    want = DirectSum().accelerations(s, t, G=G)
+    _close(got.astype(float), want.astype(float), 1e-5)
+
+
+def test_float64_precision_without_x64(interpret) -> None:
+    """With x64 off, ``precision="float64"`` runs in float32 without warnings."""
+    with jax.enable_x64(False):  # noqa: FBT003
+        s, t = massive(4)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got = backend(interpret, precision="float64").accelerations(s, t, G=G)
+        want = backend(interpret).accelerations(s, t, G=G)
+    assert got.dtype == jnp.float32
+    np.testing.assert_array_equal(got, want)
+
+
+@pytest.mark.parametrize(
+    ("k", "q", "h"),
+    [
+        (NewtonianKernel(), jnp.float32, jnp.float64),
+        (NewtonianKernel(), jnp.int32, jnp.float16),
+        (PlummerKernel(), jnp.float32, jnp.float64),
+    ],
+    ids=["newtonian-f64h", "newtonian-f16h", "plummer-f64h"],
+)
+def test_output_dtype_follows_kernel(interpret, k, q, h) -> None:
+    """The result has DirectSum's dtype, which follows the kernel's use of ``h``."""
+    pos = jnp.asarray([[0, 0, 0], [2, 0, 0], [0, 3, 0]], q)
+    s = Sources(pos, jnp.ones(3, q), jnp.full(3, 0.1, h))
+    t = Targets(pos, s.h, jnp.arange(3))
+    for name in ("accelerations", "potential"):
+        want = getattr(DirectSum(kernel=k), name)(s, t, G=G)
+        got = getattr(backend(interpret, kernel=k), name)(s, t, G=G)
+        assert got.dtype == want.dtype
+        _close(got, want, 1e-6)
+
+
+def test_scalar_G_required(interpret) -> None:
+    s, t = massive(4)
+    with pytest.raises(ValueError, match="scalar G"):
+        backend(interpret).potential(s, t, G=jnp.ones(3))
+
+
+def test_precision_validated() -> None:
+    with pytest.raises(ValueError, match="precision"):
+        PallasDirectSum(precision="bfloat16")
+
+
+def test_float32_recentring_ignores_parked_rows(interpret) -> None:
+    """Massless sources parked far away (as NBodyField does) don't move the centre."""
+    s, t = massive(12)
+    far = jnp.zeros((4, 3)).at[:, 0].set(1e10 * (1.0 + jnp.arange(4)))
+    s = Sources(
+        jnp.concat([s.q, far]),
+        jnp.concat([s.m, jnp.zeros(4)]),
+        jnp.concat([s.h, s.h[:4]]),
+    )
+    b = backend(interpret, precision="float32")
+    _close(b.accelerations(s, t, G=G), DirectSum().accelerations(s, t, G=G), 1e-4)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("q", jnp.inf), ("q", jnp.nan), ("m", jnp.inf), ("q0", jnp.nan)],
+    ids=["inf-position", "nan-position", "inf-mass", "nan-position-massless"],
+)
+def test_float32_recentring_non_finite_source(interpret, field, value) -> None:
+    """A non-finite source doesn't move the centre: potentials match DirectSum."""
+    s, t = massive(12)
+    if field == "q0":  # no mass: the median centre
+        s = Sources(s.q.at[3, 0].set(value), 0 * s.m, s.h)
+    elif field == "q":
+        s = Sources(s.q.at[3, 0].set(value), s.m, s.h)
+    else:
+        s = Sources(s.q, s.m.at[3].set(value), s.h)
+    b = backend(interpret, precision="float32")
+    _close(b.potential(s, t, G=G), DirectSum().potential(s, t, G=G), 1e-5)
+
+
+def test_array_G_keeps_precision(interpret) -> None:
+    """``G`` multiplies before the cast, so float64 precision survives it."""
+    s, t = massive(16)
+    to32 = lambda x: x.astype(jnp.float32)
+    s32 = Sources(to32(s.q), to32(s.m), to32(s.h))
+    t32 = Targets(s32.q, s32.h, t.self_index)
+    up = Sources(*(x.astype(jnp.float64) for x in (s32.q, s32.m, s32.h)))
+    g = jnp.float64(1.7)  # strong, unlike jnp.asarray(1.7)
+    got = backend(interpret, precision="float64").accelerations(s32, t32, G=g)
+    want = DirectSum().accelerations(up, Targets(up.q, up.h, t.self_index), G=g)
+    assert got.dtype == jnp.float64
+    _close(got, want, 1e-12)
+
+
+@pytest.mark.parametrize("precision", [None, "float32"])
+@pytest.mark.parametrize("q_dtype", [jnp.float32, jnp.int32])
+def test_strict_dtype_promotion(interpret, precision, q_dtype) -> None:
+    """Mixed float widths and integer positions work under strict promotion."""
+    s, t = massive(4)
+    s = Sources((10 * s.q).astype(q_dtype), s.m, s.h)
+    b = backend(interpret, precision=precision)
+    with jax.numpy_dtype_promotion("strict"):
+        got = b.accelerations(s, t, G=G)
+    want = DirectSum().accelerations(s, t, G=G)
+    _close(got, want, 1e-5)
+
+
+def test_mismatched_lengths_raise(interpret) -> None:
+    s, t = massive(4)
+    b = backend(interpret)
+    for bad_s, bad_t in (
+        (Sources(s.q, s.m[:3], s.h), t),
+        (Sources(s.q, s.m, s.h[:, None]), t),
+        (s, Targets(t.q, t.h[:2], t.self_index)),
+        (s, Targets(t.q, t.h, t.self_index[:2])),
+    ):
+        with pytest.raises(ValueError, match="one row per particle"):
+            b.accelerations(bad_s, bad_t, G=G)
+
+
+def test_float32_massless_sources(interpret) -> None:
+    """With no mass to weight by, recentring still lands among the sources."""
+    s, t = massive(40)
+    off = jnp.asarray([1e4, -2e4, 3e4])
+    s, t = Sources(s.q + off, 0 * s.m, s.h), Targets(t.q + off, t.h, t.self_index)
+    b = backend(interpret, precision="float32")
+    for name in ("accelerations", "potential"):
+        grad = lambda bk, name=name: jax.grad(
+            lambda m: jnp.sum(getattr(bk, name)(Sources(s.q, m, s.h), t, G=G))
+        )(s.m)
+        _close(grad(b), grad(DirectSum()), 1e-4)
+
+
+def test_fallback_chunk_size_validated() -> None:
+    with pytest.raises(ValueError, match="chunk_size"):
+        PallasDirectSum(fallback_chunk_size=0)

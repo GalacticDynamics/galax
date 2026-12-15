@@ -238,6 +238,8 @@ ONE_POINT_MODULES = (
     "triaxialhernquist",
     "vogelsberger08triaxialnfw",
     "gnfw",
+    "mn3exponential",
+    "mn3sech2",
 )
 
 

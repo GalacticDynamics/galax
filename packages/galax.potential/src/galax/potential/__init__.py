@@ -14,8 +14,10 @@ for batches. Spherical modules take ``(p, r)`` for ``potential``, ``density``,
 dispatched ``galax.potential.potential(pot, xyz, t)``. At the origin a
 spherical ``gradient`` is 0 and a spherical ``hessian`` is ``laplacian(p, 0) / 3``
 times the identity (``+inf`` on the diagonal for a cusp, never NaN). Functions
-of ``r`` expect ``r > 0``. Classes keep the base-class autodiff for the
-functions that a shared helper builds.
+of ``r`` expect ``r > 0``. A class keeps the base-class autodiff for the
+``gradient`` and ``hessian`` that a shared helper builds, except
+``ZhaoPotential``, ``gNFWPotential`` (``gradient`` only) and ``NullPotential``,
+whose classes override them.
 """
 
 __all__ = [

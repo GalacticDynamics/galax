@@ -30,9 +30,9 @@ three bar components' densities (rows: `bar_1`, `bar_2`, `long_bar`; columns:
 the six `REFERENCE_POINTS` of that file, in Msun / kpc3) against
 `doi_10_1093_mnrasl_slac046/test_density_reference.txt`, to catch drift. The
 tolerance is `rtol=1e-5` for the 6 significant figures of the text format, and
-`atol=1e-3` so that entries below 1e-3 Msun / kpc3 (they underflow to 0 in
-Agama) are not compared. The files were generated in float64. To regenerate,
-from the repository root:
+`atol=1e-3` so that the entries that underflow (0 or 1e-55 Msun / kpc3) are not
+compared. The files were generated in float64. To regenerate, from the
+repository root:
 
 ```console
 uv run --frozen pytest \

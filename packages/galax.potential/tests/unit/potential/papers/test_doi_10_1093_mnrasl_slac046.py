@@ -169,7 +169,7 @@ def test_density_reference() -> np.ndarray:
     This catches drift. The formulas were checked once against the authors'
     implementation (Agama's ``py/example_mw_bar_potential.py``, ``makeXBar`` and
     ``makeLongBar``) and agreed to a relative 1e-10, but that comparison is not
-    kept here. The ``atol`` covers the entries that underflow to 0.
+    kept here. The ``atol`` skips the entries that underflow, which are 0 or 1e-55.
     """
     return np.asarray(_components(jnp.asarray(REFERENCE_POINTS)))
 

@@ -98,8 +98,7 @@ def test_batched_a_b_gradients_are_finite() -> None:
 def test_derivatives_match_mpmath() -> None:
     """``jax.grad`` along $w = 1 - z$, and in $a$ and $b$, on the reflected route.
 
-    d/dz is the integrand; d/da and d/db by `mpmath.diff`. Measured error
-    <= 1e-11 here; asserted at 1e-8.
+    d/dz is the integrand; d/da and d/db by `mpmath.diff`. Asserted at 1e-8.
     """
     a, b, zv = 15.0, 35.0, 0.9
     t = mp.mpf(zv)
@@ -137,10 +136,8 @@ def test_float32_value_and_derivatives(a: float, b: float) -> None:
 
     The split and reflection routes, against mpmath at the float32 inputs.
 
-    Measured relative error <= 9.3e-6 for the value and <= 2.7e-5 for the
-    derivatives over $a \in [8.001, 119]$, $b \in [0, 50]$,
-    $w \in [10^{-8}, 0.7]$ (365 points); asserted at 2e-5 and 5e-5 on the
-    points where it is largest, and at (15, 35).
+    Asserted at 2e-5 for the value and 5e-5 for the derivatives on every
+    (a, b) in `F32_AB` and every w in `F32_W`.
     """
     f32 = np.float32
     w32 = np.asarray(F32_W, dtype=f32)
@@ -199,8 +196,7 @@ def test_near_pole_matches_mpmath(a: float, b: float) -> None:
 
     The term $(w_0^s - w^s)/s$ cancels as $s\ln(w_0/w) \to 0$. Value,
     $b$-derivative (relative to the value, as in $d\ln B/db$) and
-    $w$-derivative against mpmath. Measured error <= 4.6e-14 for all three;
-    asserted at 2e-13.
+    $w$-derivative against mpmath, asserted at 2e-13 for all three.
     """
     aa, bb = mp.mpf(a), mp.mpf(b)
 

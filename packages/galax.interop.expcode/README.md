@@ -9,7 +9,7 @@ galax potential, evaluated in JAX. pyEXP is not needed.
 pip install "galax[interop-expcode]"   # or: pip install galax.interop.expcode
 ```
 
-```python
+```py
 import galax.interop.expcode as gxe
 
 units = gxe.exp_units("halo_coefs.h5", length=u.Q(1, "kpc"), mass=u.Q(1e10, "Msun"))

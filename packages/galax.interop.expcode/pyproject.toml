@@ -20,6 +20,7 @@ classifiers = [
 # are evaluated by galax.potential. pyEXP is only used by the live comparison
 # tests, which skip without it.
 dependencies = [
+  "astropy>=7.0.0",
   "galax.potential",
   "h5py>=3.10",
   "interpax>=0.3.16",

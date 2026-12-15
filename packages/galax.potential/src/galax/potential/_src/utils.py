@@ -3,6 +3,7 @@
 __all__: tuple[str, ...] = ()
 
 import functools as ft
+import itertools
 import math
 
 from collections.abc import Callable, Iterable
@@ -508,8 +509,37 @@ def gauss_legendre(
     return jnp.sum(y * w, axis=0)
 
 
-_FAR: Final = 10.0
-"""`chandrasekhar_integral` moves its nodes beyond this many scale radii."""
+@ft.lru_cache(maxsize=16)
+def _graded_nodes(
+    order: int, dtype: Any, /
+) -> tuple[Shaped[Array, "N"], Shaped[Array, "N"], Shaped[Array, "N"]]:
+    r"""Nodes :math:`s^2`, :math:`1 - s^2` and weights of a graded rule on [0, 1].
+
+    The interval is cut into 13 panels, each with an order-``order``
+    Gauss-Legendre rule. Eight of them shrink geometrically, by 1/5 each, from
+    :math:`s = 0.2` down to :math:`0.2^8 = 2.6 \times 10^{-6}`, and four shrink
+    the same way in :math:`1 - s` from :math:`0.2` down to
+    :math:`1.6 \times 10^{-3}`. :math:`1 - s^2` is formed from :math:`1 - s` on
+    the panels near :math:`s = 1`, so that it does not cancel there.
+    """
+    x, w = np.polynomial.legendre.leggauss(order)
+    lo = [0.0, *(0.2**k for k in range(8, 0, -1)), 0.8]  # edges in s
+    hi = [0.2**k for k in range(1, 5)] + [0.0]  # edges in 1 - s
+    s2, one_minus_s2, weights = [], [], []
+    for a, b in itertools.pairwise(lo):
+        s = 0.5 * (b - a) * x + 0.5 * (a + b)
+        s2.append(s * s)
+        one_minus_s2.append(1 - s * s)
+        weights.append(0.5 * (b - a) * w)
+    for a, b in itertools.pairwise(hi):
+        t = 0.5 * (a - b) * x + 0.5 * (a + b)  # 1 - s
+        s2.append((1 - t) ** 2)
+        one_minus_s2.append(t * (2 - t))
+        weights.append(0.5 * (a - b) * w)
+    with jax.ensure_compile_time_eval():
+        return tuple(
+            jnp.asarray(np.concat(v), dtype=dtype) for v in (s2, one_minus_s2, weights)
+        )
 
 
 def chandrasekhar_integral(
@@ -520,114 +550,67 @@ def chandrasekhar_integral(
     order: int,
     /,
     *,
-    scale: Shaped[Array, ""],
-    support: float | None = None,
-    adaptive_nodes: bool = False,
+    support: Shaped[Array, ""] | None = None,
 ) -> Shaped[Array, "*batch"]:
     r"""Chandrasekhar's ellipsoid integral by Gauss-Legendre quadrature.
 
     .. math::
 
-        \int_0^1 \frac{f(w(s))}
-            {\sqrt{\left[(q_1^2 - 1) s^2 + 1\right]
-                   \left[(q_2^2 - 1) s^2 + 1\right]}} \, ds,
-        \qquad
-        w(s) = s^2 \left[x^2 + \frac{y^2}{1 + (q_1^2 - 1) s^2}
-            + \frac{z^2}{1 + (q_2^2 - 1) s^2}\right],
+        \int_0^1 \frac{f(w(s))}{\sqrt{f_1 f_2}} \, ds, \qquad
+        f_i = q_i^2 + (1 - q_i^2)(1 - s^2), \qquad
+        w(s) = s^2 \left[x^2 + \frac{y^2}{f_1} + \frac{z^2}{f_2}\right],
 
     where :math:`w(s)` is a squared radius with the units of the length squared
     (the units of ``xyz`` squared), so ``f`` forms the dimensionless radius from
     it in the way it chooses, e.g. by dividing by a squared scale radius.
     The positions may carry leading batch axes.
 
-    At :math:`r = a\, \mathrm{scale}` with :math:`a \gg 1` the integrand
-    changes on :math:`s \sim 1 / a`, which a fixed order cannot resolve. With
-    ``adaptive_nodes=False`` the plain rule is used anyway. With
-    ``adaptive_nodes=True`` the nodes move with :math:`a`, in one of two ways.
+    At a radius :math:`r` much larger than the scale of ``f`` the integrand
+    changes on :math:`s \sim \mathrm{scale} / r`, which a plain rule on
+    :math:`[0, 1]` does not resolve. There are two ways around it.
 
-    If ``support`` is given, it is the dimensionless radius
-    :math:`\xi / \mathrm{scale}` beyond which ``f`` is negligible in the working
-    precision. The integral then stops at
-    :math:`s_{\max} = \min(1, \mathrm{support} \cdot \max(1, q_1, q_2) / a)`,
-    as :math:`\xi(s) \ge s\, r / \max(1, q_1, q_2)`, and the nodes are scaled
-    onto :math:`[0, s_{\max}]`. Where :math:`s_{\max} = 1` the nodes are those
-    of the plain rule.
+    If ``support`` is given, it is the radius :math:`\xi` beyond which ``f`` is
+    negligible in the working precision. The integral then stops at
+    :math:`s_{\max} = \min(1, \mathrm{support} \cdot \max(1, q_1, q_2) / r)`,
+    as :math:`\xi(s) \ge s\, r / \max(1, q_1, q_2)`, and an order-``order``
+    rule is scaled onto :math:`[0, s_{\max}]`. :math:`s_{\max}` is not
+    differentiated: the cut drops only a part that ``f`` makes negligible.
 
-    Without ``support`` the plain rule is kept up to ``_FAR = 10`` times
-    ``scale``, and beyond it the nodes :math:`u \in [0, 1]` are moved by
-
-    .. math::
-
-        s = \frac{\exp(L\, h(u)) - 1}{b}, \qquad
-        h(u) = u + \beta u (1 - u), \qquad L = \ln(1 + b),
-
-    with :math:`b = a - 10` and :math:`\beta = b / (1 + b)`. It is log-uniform
-    in :math:`s` above :math:`1 / b`, which resolves :math:`s \sim 1 / a`, and
-    :math:`h` keeps nodes near :math:`s = 1`, where :math:`1 / \sqrt{f_1 f_2}`
-    peaks with a width :math:`\sim q^2` for a strongly flattened model. The map
-    tends to :math:`s = u` as :math:`b \to 0`. :math:`1 - s` is formed
-    directly, so that :math:`f_i = q_i^2 + (1 - q_i^2)(1 - s^2)` does not
-    cancel near :math:`s = 1`.
-
-    Either way the nodes do not depend on the position under differentiation.
-    The map covers all of :math:`[0, 1]`, so moving its nodes leaves the
-    integral unchanged, and the cut drops only the part beyond ``support``,
-    which ``f`` makes negligible.
+    Without ``support`` the rule is the graded one of `_graded_nodes`, with
+    ``order`` nodes on each of its 13 panels. Its nodes do not depend on the
+    position, and they resolve :math:`s` down to :math:`2.6 \times 10^{-6}`
+    and :math:`1 - s` down to :math:`1.6 \times 10^{-3}`, where
+    :math:`1 / \sqrt{f_1 f_2}` peaks with a width :math:`\sim q^2` for a
+    strongly flattened model.
     """
     # The node axis comes first: (N, 1, ..., 1) against the batch of `xyz`.
-    batchdims = xyz.ndim - 1
+    batch = (1,) * (xyz.ndim - 1)
     x2, y2, z2 = xyz[..., 0] ** 2, xyz[..., 1] ** 2, xyz[..., 2] ** 2
 
-    def plain(s: Array, /) -> tuple[Array, Array, Array]:
-        """s^2, f1 and f2 at the nodes s, as the plain rule forms them."""
-        s2 = s**2
-        return s2, (q1**2 - 1) * s2 + 1, (q2**2 - 1) * s2 + 1
-
-    def kernel(s2: Array, f1: Array, f2: Array, /) -> Array:
+    def kernel(s2: Array, one_minus_s2: Array, /) -> Array:
+        f1 = q1**2 + (1 - q1**2) * one_minus_s2
+        f2 = q2**2 + (1 - q2**2) * one_minus_s2
         return f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)  # type: ignore[no-any-return]
 
-    smax = 1.0  # the plain rule: x * 1.0 is exact
-    if adaptive_nodes:
-        # r / scale, which sets the nodes; they are not differentiated.
-        a = jax.lax.stop_gradient(jnp.sqrt(x2 + y2 + z2) / scale)
-        if support is not None:
-            qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
-            smax = jax.lax.stop_gradient(jnp.minimum(1.0, support * qmax / a))
-
-    if adaptive_nodes and support is None:
-        far = a > _FAR
-        b = jnp.where(far, a - _FAR, 1.0)  # 1 is a finite stand-in where unused
-        L, beta = jnp.log1p(b), b / (1 + b)
-
-        def integrand(u: Array) -> Array:
-            u = u.reshape(u.shape + (1,) * batchdims)
-            v = 1 - u  # exact on the upper half of the nodes, where 1 - s is small
-            h, g = u + beta * u * v, v * (1 - beta * u)  # h(u) and 1 - h(u)
-            # e = exp(L h) - 1 and e1 = exp(L (1 - h)) - 1 with one expm1: as
-            # (1 + e)(1 + e1) = 1 + b, each half of the nodes gets the other
-            # one without cancellation.
-            lower = u < 0.5
-            E = jnp.expm1(L * jnp.where(lower, h, g))
-            other = (b - E) / (1 + E)
-            e, e1 = jnp.where(lower, E, other), jnp.where(lower, other, E)
-            t = (1 + e) * e1 / b  # 1 - s
-            x = t * (2 - t)  # 1 - s^2
-            s2, f1, f2 = plain(u)
-            s2 = jnp.where(far, (e / b) ** 2, s2)
-            f1 = jnp.where(far, q1**2 + (1 - q1**2) * x, f1)
-            f2 = jnp.where(far, q2**2 + (1 - q2**2) * x, f2)
-            out = kernel(s2, f1, f2)
-            jac = (1 + e) * L / b * (1 + beta * (v - u))
-            return jnp.where(far, jac * out, out)  # type: ignore[no-any-return]
-
-    else:
-
-        def integrand(u: Array) -> Array:
-            u = u.reshape(u.shape + (1,) * batchdims)
-            return smax * kernel(*plain(u * smax))
-
     # An integer position is promoted to the default float, as in the classes.
-    return gauss_legendre(integrand, order, dtype=jnp.result_type(xyz.dtype, float))
+    dtype = jnp.result_type(xyz.dtype, float)
+
+    if support is None:
+        s2, one_minus_s2, w = _graded_nodes(order, canonicalize_dtype(dtype))
+        shape = s2.shape + batch
+        y = kernel(s2.reshape(shape), one_minus_s2.reshape(shape))
+        return jnp.tensordot(w, y, axes=1)  # type: ignore[no-any-return]
+
+    qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
+    smax = jax.lax.stop_gradient(
+        jnp.minimum(1.0, support * qmax / jnp.sqrt(x2 + y2 + z2))
+    )
+
+    def integrand(u: Array) -> Array:
+        s = u.reshape(u.shape + batch) * smax
+        return smax * kernel(s**2, 1 - s**2)  # type: ignore[no-any-return]
+
+    return gauss_legendre(integrand, order, dtype=dtype)
 
 
 # ==============================================================================

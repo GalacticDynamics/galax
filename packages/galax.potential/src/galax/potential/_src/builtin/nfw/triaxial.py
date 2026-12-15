@@ -101,28 +101,21 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     Hessian of the potential there are NaN, as they come from automatic
     differentiation of a square root of zero. Evaluate away from the origin.
 
-    The quadrature has a fixed order, so its error grows where the integrand
-    narrows, at large :math:`r / r_s`. Against a 30-digit mpmath integration,
-    for axis ratios from 0.3 to 1.5, the relative error of the order-50
-    potential is at most 1.1e-14 from :math:`10^{-3}` to :math:`30 r_s`, 3e-9 at
-    :math:`100 r_s`, 1e-5 at :math:`300 r_s` and 1.6e-3 at :math:`10^3 r_s`. The
-    gradient and Hessian, which are derivatives of the quadrature, lose accuracy
-    faster: for :math:`q_1 = 0.9`, :math:`q_2 = 0.6` the largest gradient error
-    over six directions is below 5e-15 at :math:`30 r_s`, 3e-8 at :math:`100
-    r_s`, 5.3e-5 at :math:`300 r_s` and 3.6e-3 at :math:`10^3 r_s`.
+    The integral is evaluated by a graded Gauss-Legendre rule: :math:`[0, 1]` is
+    cut into 13 panels that shrink geometrically towards :math:`s = 0` and
+    :math:`s = 1`, with ``integration_order`` nodes on each, 208 in all by
+    default. The panels near :math:`s = 0` resolve the integrand far out, where
+    it changes on :math:`s \sim r_s / r`, and those near :math:`s = 1` resolve
+    the peak of :math:`1 / \sqrt{f_1 f_2}` of a strongly flattened model. The
+    nodes do not depend on the position. Against a 40-digit mpmath integration
+    the potential, gradient and Hessian are within 3e-14 in float64 and 1e-6 in
+    float32 from :math:`100` to :math:`10^4 r_s`, for the spherical case and for
+    :math:`q_1 = 0.2`, :math:`q_2 = 0.1`. These are test tolerances. The panels
+    reach :math:`s = 2.6 \times 10^{-6}`, so the error grows beyond about
+    :math:`10^6 r_s`.
 
-    For the far field, set ``adaptive_nodes=True``. Beyond :math:`10 r_s` it
-    moves the nodes with the radius. Up to :math:`10 r_s` it keeps the nodes of
-    the fixed rule, and the results agree with it to 1e-15 in float64 and 1e-6
-    in float32, relative to their largest entry. From :math:`100` to :math:`10^4
-    r_s` the potential, gradient and Hessian are then within 3e-14 in float64
-    for the spherical case, within 1e-10 (potential and gradient) and 1e-8
-    (Hessian) for :math:`q_1 = 0.2`, :math:`q_2 = 0.1`, and within 1e-6 in
-    float32. These are test tolerances. It costs time at every radius: on a CPU
-    in float64 the potential is up to 15 times slower, the gradient up to 8
-    times and the Hessian up to 3 times. The functions are in
-    `galax.potential.triaxialnfw`. The gradient and Hessian of this class come
-    from automatic differentiation of the potential.
+    The functions are in `galax.potential.triaxialnfw`. The gradient and Hessian
+    of this class come from automatic differentiation of the potential.
 
     References
     ----------
@@ -162,17 +155,12 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         default=default_constants, converter=ImmutableMap
     )
 
-    integration_order: int = eqx.field(default=50, static=True)
-    """Order of the Gauss-Legendre quadrature.
+    integration_order: int = eqx.field(default=16, static=True)
+    """Order of the Gauss-Legendre rule on each panel of the graded rule.
 
-    See :func:`numpy.polynomial.legendre.leggauss` for details.
+    See the class notes and :func:`numpy.polynomial.legendre.leggauss`.
     """
 
-    adaptive_nodes: bool = eqx.field(default=False, static=True)
-    """Move the quadrature nodes with the radius beyond 10 ``r_s``.
-
-    This keeps the far field accurate at a cost; see the class notes.
-    """
     # ==========================================================================
 
     spatial_symmetry = SpatialSymmetry.PLANE_REFLECTION
@@ -202,7 +190,6 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
             p,
             xyz,
             integration_order=self.integration_order,
-            adaptive_nodes=self.adaptive_nodes,
         )
 
     @ft.partial(jax.jit, inline=True)
@@ -241,13 +228,12 @@ def density(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
     return rho0_of_m(p) / x / (1.0 + x) ** 2  # type: ignore[no-any-return]
 
 
-@ft.partial(jax.jit, static_argnames=("integration_order", "adaptive_nodes"))
+@ft.partial(jax.jit, static_argnames=("integration_order",))
 def potential(
     p: gt.Params,
     xyz: gt.Sz3,
     *,
-    integration_order: int = 50,
-    adaptive_nodes: bool = False,
+    integration_order: int = 16,
 ) -> gt.Sz0:
     r"""Potential of the triaxial NFW model.
 
@@ -259,9 +245,9 @@ def potential(
                         \left[(q_2^2 - 1) s^2 + 1\right]}} \, ds,
 
     with :math:`\xi^2(s) = s^2 \left[x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 /
-    (1 + (q_2^2 - 1) s^2)\right]`, by Gauss-Legendre quadrature of order
-    ``integration_order``, which is a static argument. ``adaptive_nodes`` is
-    static too; see :class:`~galax.potential.TriaxialNFWPotential`. Without
+    (1 + (q_2^2 - 1) s^2)\right]`, by a graded Gauss-Legendre rule with
+    ``integration_order`` nodes on each of its 13 panels, which is a static
+    argument; see :class:`~galax.potential.TriaxialNFWPotential`. Without
     runtime typechecking a leading batch of positions also works, as the class
     uses it, but it is not part of the contract. The result has the dtype of
     ``xyz`` and ``p``: float32 stays float32 with x64 on, and an integer
@@ -275,8 +261,6 @@ def potential(
         q1,
         q2,
         integration_order,
-        scale=r_s,
-        adaptive_nodes=adaptive_nodes,
     )
     return (-2.0 * jnp.pi * p["G"] * rho0_of_m(p) * r_s**2 * q1 * q2) * integral  # type: ignore[no-any-return]
 

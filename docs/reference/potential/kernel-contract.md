@@ -38,10 +38,12 @@ may export more than these functions, for example `mass_total` or `rho0_of_m`.
 The potentials of `axisymmetricgaussian`, `triaxialgaussian` and `triaxialnfw`
 are integrals that are evaluated by Gauss-Legendre quadrature, so their
 `potential`, `gradient` and `hessian` take the keyword-only argument
-`integration_order` (default 50) after the positional ones. It is a static
-argument of `jax.jit`: each new value compiles again, and it must be a Python
-integer, not a traced value. The class passes its own `integration_order` field.
-`density` and `laplacian` do not need it.
+`integration_order` after the positional ones: the order of the rule, 50 by
+default, or for `triaxialnfw` the order on each of the 13 panels of its graded
+rule, 16 by default. It is a static argument of `jax.jit`: each new value
+compiles again, and it must be a Python integer, not a traced value. The class
+passes its own `integration_order` field. `density` and `laplacian` do not need
+it.
 
 The potentials of `mn3exponential` and `mn3sech2` take the keyword-only argument
 `positive_density` (default `False`) the same way, for all five functions; it

@@ -105,6 +105,9 @@ INSTANCES: list[gp.AbstractSinglePotential] = [
     gp.MN3ExponentialPotential(
         m_tot=M, h_R=RS, h_z=u.Q(0.4, "kpc"), positive_density=True, units=G
     ),
+    gp.MN3Sech2Potential(
+        m_tot=M, h_R=RS, h_z=u.Q(0.4, "kpc"), positive_density=True, units=G
+    ),
 ]
 
 # Modules whose `density` a helper builds by autodiff: the class keeps the

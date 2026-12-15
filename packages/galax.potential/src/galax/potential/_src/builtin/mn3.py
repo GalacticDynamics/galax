@@ -6,13 +6,12 @@ The classes and their functions are in `mn3exponential` and `mn3sech2`.
 __all__ = [
     "AbstractMN3Potential",
     "component_params",
+    "components",
 ]
 
-import abc
 from dataclasses import KW_ONLY
 
-from jaxtyping import Array
-from typing import Any, Final
+from typing import Any, ClassVar, Final
 
 import equinox as eqx
 import numpy as np
@@ -81,6 +80,20 @@ def component_params(
     return param_vec[:3] * m_tot, param_vec[3:] * h_R, b_hR * h_R
 
 
+def components(
+    p: gt.Params,
+    b_coeffs: Any,
+    positive_density: bool,  # noqa: FBT001
+    dtype: Any,
+    /,
+) -> list[gt.Params]:
+    """Return the parameters of the three Miyamoto-Nagai components of ``p``."""
+    ms, as_, b = component_params(
+        p["m_tot"], p["h_R"], p["h_z"] / p["h_R"], b_coeffs, positive_density, dtype
+    )
+    return [{"G": p["G"], "m_tot": ms[i], "a": as_[i], "b": b} for i in range(3)]
+
+
 class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
     """A base class for sums of three Miyamoto-Nagai disk potentials."""
 
@@ -98,8 +111,9 @@ class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     positive_density: bool = eqx.field(default=False, static=True)
     """
-    If ``True``, the density will be positive everywhere, but is only a good
-    approximation of the exponential density within about 5 disk scale lengths. If
+    If ``True``, the density is positive everywhere for a thin disk (checked up to
+    ``h_z / h_R = 0.5``), but is only a good approximation of the exponential
+    density within about 5 disk scale lengths. If
     ``False``, the density will be negative in some regions, but is a better
     approximation out to about 7 or 8 disk scale lengths.
     """
@@ -113,42 +127,22 @@ class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
     symmetry = Symmetry.ZROTATION_ZREFLECTION
     """`Symmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
 
-    @property
-    @abc.abstractmethod
-    def _b_coeffs(self) -> Array:
-        """The coefficients to use for computing b / h_R."""
-        raise NotImplementedError  # pragma: no cover
+    _b_coeffs: ClassVar[Any]
+    """The coefficients to use for computing b / h_R."""
 
     def _get_mn_components(
-        self, t: gt.BBtQorVSz0, /, dtype: Any = float
+        self, t: gt.BBtQorVSz0, /
     ) -> tuple[
         mn.MiyamotoNagaiPotential, mn.MiyamotoNagaiPotential, mn.MiyamotoNagaiPotential
     ]:
         hR = self.h_R(t)
         hzR = (self.h_z(t) / hR).ustrip(dimensionless)
         mn_ms, mn_as, mn_b = component_params(
-            self.m_tot(t), hR, hzR, self._b_coeffs, self.positive_density, dtype
+            self.m_tot(t), hR, hzR, self._b_coeffs, self.positive_density, float
         )
-        return (
+        return tuple(  # type: ignore[return-value]
             mn.MiyamotoNagaiPotential(
-                m_tot=mn_ms[0],
-                a=mn_as[0],
-                b=mn_b,
-                units=self.units,
-                constants=self.constants,
-            ),
-            mn.MiyamotoNagaiPotential(
-                m_tot=mn_ms[1],
-                a=mn_as[1],
-                b=mn_b,
-                units=self.units,
-                constants=self.constants,
-            ),
-            mn.MiyamotoNagaiPotential(
-                m_tot=mn_ms[2],
-                a=mn_as[2],
-                b=mn_b,
-                units=self.units,
-                constants=self.constants,
-            ),
+                m_tot=m, a=a, b=mn_b, units=self.units, constants=self.constants
+            )
+            for m, a in zip(mn_ms, mn_as, strict=True)
         )

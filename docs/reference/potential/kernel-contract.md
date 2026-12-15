@@ -44,9 +44,9 @@ integer, not a traced value. The class passes its own `integration_order` field.
 `density` and `laplacian` do not need it.
 
 The potentials of `mn3exponential` and `mn3sech2` take the keyword-only argument
-`positive_density` (default `False`) the same way, for `density`, `potential`,
-`gradient` and `hessian` and `laplacian`; it chooses the fit tables, and the
-class passes its own `positive_density` field. It is static under `jax.jit`.
+`positive_density` (default `False`) the same way, for all five functions; it
+chooses the fit tables, and the class passes its own `positive_density` field.
+It is static under `jax.jit`.
 
 `galax.potential.plummer.potential` is a different function from
 `galax.potential.potential`. The first takes `(p, r)` and returns a number. The

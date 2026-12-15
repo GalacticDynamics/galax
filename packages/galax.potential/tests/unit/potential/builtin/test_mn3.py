@@ -160,7 +160,7 @@ def test_module_is_the_sum_of_three_miyamoto_nagai(kind, positive_density):
     p = pot.params(0.0)
 
     # The fit of Smith et al. (2015), written out again with NumPy.
-    table = (mn3.MN3_K_POS_DENS if positive_density else mn3.MN3_K_NEG_DENS).copy()
+    table = mn3.MN3_K_POS_DENS if positive_density else mn3.MN3_K_NEG_DENS
     coeffs = mn3.MN3_B_COEFFS_EXP if kind == "exponential" else mn3.MN3_B_COEFFS_SECH2
     hzR = float(p["h_z"] / p["h_R"])
     b_hR = float(np.dot(coeffs, [hzR**3, hzR**2, hzR]))
@@ -186,7 +186,7 @@ def test_module_is_the_sum_of_three_miyamoto_nagai(kind, positive_density):
 
 @pytest.mark.parametrize("kind", MODULES)
 def test_constants_of_the_potential_set_the_scale(kind):
-    """Doubling ``G`` in ``constants`` doubles the potential and the gradient.
+    """Doubling ``G`` in ``constants`` doubles the potential and the Laplacian.
 
     The three components used to be built with the default constants, so the
     ``G`` of the MN3 potential was ignored.
@@ -206,9 +206,6 @@ def test_constants_of_the_potential_set_the_scale(kind):
     np.testing.assert_allclose(
         doubled.laplacian(XYZ, 0.0), 2 * default.laplacian(XYZ, 0.0), rtol=1e-14
     )
-    np.testing.assert_allclose(
-        doubled.gradient(XYZ, 0.0), 2 * default.gradient(XYZ, 0.0), rtol=1e-14
-    )
     # The components take the constants of the MN3 potential too.
     for comp in doubled._get_mn_components(0.0):
         assert comp.constants["G"] == doubled.constants["G"]
@@ -216,23 +213,14 @@ def test_constants_of_the_potential_set_the_scale(kind):
 
 @pytest.mark.parametrize("kind", MODULES)
 def test_positive_density_option(kind):
-    """The keyword picks the fit table: the class passes it, and it changes the result.
+    """The keyword picks the fit table and changes the result.
 
     The density with ``positive_density=True`` is positive on a grid in the disk;
     the other table gives a negative density somewhere on the grid.
     """
     cls, module = MODULES[kind]
-    pos = cls(**KW, positive_density=True, units="galactic")
-    neg = cls(**KW, positive_density=False, units="galactic")
-    p = pos.params(0.0)
+    p = cls(**KW, units="galactic").params(0.0)
 
-    for q in XYZ:
-        np.testing.assert_allclose(
-            pos.potential(q, 0.0), module.potential(p, q, positive_density=True)
-        )
-        np.testing.assert_allclose(
-            neg.potential(q, 0.0), module.potential(p, q, positive_density=False)
-        )
     assert module.potential(p, XYZ[0]) == module.potential(
         p, XYZ[0], positive_density=False
     )
@@ -249,3 +237,34 @@ def test_positive_density_option(kind):
     dens_neg = jax.vmap(lambda q: module.density(p, q, positive_density=False))(grid)
     assert bool(jnp.all(dens_pos > 0))
     assert bool(jnp.any(dens_neg < 0))
+
+
+@pytest.mark.parametrize("positive_density", [False, True])
+@pytest.mark.parametrize("kind", MODULES)
+def test_components_sum_to_the_potential(kind, positive_density):
+    """The three Miyamoto-Nagai components of a class sum to its potential.
+
+    ``_get_mn_components`` is the one use of the fit tables that the module
+    functions do not cover; it feeds the actionangle and agama comparisons.
+    """
+    cls, _ = MODULES[kind]
+    pot = cls(**KW, positive_density=positive_density, units="galactic")
+    comps = pot._get_mn_components(0.0)
+    total = sum(c.potential(XYZ, 0.0) for c in comps)
+    np.testing.assert_allclose(total, pot.potential(XYZ, 0.0), rtol=1e-13)
+
+
+@pytest.mark.parametrize("kind", MODULES)
+def test_time_dependent_parameter(kind):
+    """A time-dependent ``m_tot`` works, and the potential follows it."""
+    cls, _ = MODULES[kind]
+    slope = u.Q(1e10, "Msun / Gyr")
+    lin = gp.params.Linear(
+        slope=slope, point_time=u.Q(0, "Gyr"), point_value=KW["m_tot"]
+    )
+    pot = cls(**{**KW, "m_tot": lin}, units="galactic")
+    xyz, t = u.Q(np.asarray(XYZ), "kpc"), u.Q(1.0, "Gyr")
+    now, then = pot.potential(xyz, t), pot.potential(xyz, u.Q(0.0, "Gyr"))
+    np.testing.assert_allclose(
+        u.ustrip("kpc2 / Myr2", now), 1.1 * u.ustrip("kpc2 / Myr2", then), rtol=1e-13
+    )

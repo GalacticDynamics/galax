@@ -20,11 +20,9 @@ from typing import final
 
 import jax
 
-import quaxed.numpy as jnp
-
 import galax.potential.custom_types as gt
 from . import miyamotonagai as mn
-from .mn3 import MN3_B_COEFFS_SECH2, AbstractMN3Potential, component_params
+from .mn3 import MN3_B_COEFFS_SECH2, AbstractMN3Potential, components
 from galax.potential._src.kernels import (
     cartesian_gradient,
     cartesian_hessian,
@@ -48,7 +46,8 @@ class MN3Sech2Potential(AbstractMN3Potential):
     use this potential class, please also cite that work.
 
     As described in the above reference, this approximation has two options: (1)
-    with `positive_density=True`, the density is positive everywhere, but is
+    with `positive_density=True`, the density is positive everywhere for
+    a thin disk (checked up to `h_z / h_R = 0.5`), but is
     only a good approximation of the exponential density within about 5 disk
     scale lengths, and (2) with `positive_density=False`, the density is negative
     in some regions, but is a better approximation out to about 7 or 8 disk scale
@@ -58,9 +57,7 @@ class MN3Sech2Potential(AbstractMN3Potential):
     components uses.
     """
 
-    @property
-    def _b_coeffs(self) -> jax.Array:
-        return jnp.asarray(MN3_B_COEFFS_SECH2)  # type: ignore[no-any-return]
+    _b_coeffs = MN3_B_COEFFS_SECH2
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
@@ -88,19 +85,6 @@ class MN3Sech2Potential(AbstractMN3Potential):
 # ====================================================================
 
 
-def _components(p: gt.Params, xyz: gt.Sz3, positive_density: bool) -> list[gt.Params]:  # noqa: FBT001
-    """Return the parameters of the three Miyamoto-Nagai components."""
-    ms, as_, b = component_params(
-        p["m_tot"],
-        p["h_R"],
-        p["h_z"] / p["h_R"],
-        MN3_B_COEFFS_SECH2,
-        positive_density,
-        xyz.dtype,
-    )
-    return [{"G": p["G"], "m_tot": ms[i], "a": as_[i], "b": b} for i in range(3)]
-
-
 @ft.partial(jax.jit, static_argnames=("positive_density",))
 def potential(
     p: gt.Params, xyz: gt.Sz3, /, *, positive_density: bool = False
@@ -123,7 +107,8 @@ def potential(
     not part of the contract.
     """
     return sum(  # type: ignore[no-any-return]
-        mn.potential(c, xyz) for c in _components(p, xyz, positive_density)
+        mn.potential(c, xyz)
+        for c in components(p, MN3_B_COEFFS_SECH2, positive_density, xyz.dtype)
     )
 
 
@@ -139,7 +124,8 @@ def density(p: gt.Params, xyz: gt.Sz3, /, *, positive_density: bool = False) -> 
     not part of the contract.
     """
     return sum(  # type: ignore[no-any-return]
-        mn.density(c, xyz) for c in _components(p, xyz, positive_density)
+        mn.density(c, xyz)
+        for c in components(p, MN3_B_COEFFS_SECH2, positive_density, xyz.dtype)
     )
 
 

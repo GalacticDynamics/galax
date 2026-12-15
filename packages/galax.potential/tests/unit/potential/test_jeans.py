@@ -1,0 +1,118 @@
+r"""`galax.potential.radial_velocity_dispersion` against closed forms.
+
+The references are evaluated with mpmath at 50 digits. In units of $G M / a$,
+with $x = r/a$:
+
+- isotropic Hernquist (Hernquist 1990, Eq. 10),
+  $\sigma_r^2 = x(1+x)^3 \ln\frac{1+x}{x}
+  - \frac{x}{12(1+x)}(25 + 52x + 42x^2 + 12x^3)$;
+- Plummer with constant $\beta$: substituting $y = x'^2$, then
+  $z = y / (1+y)$, in the Jeans integral gives
+  $\sigma_r^2 = \frac{(1+x^2)^{5/2}}{2 x^{2\beta}}
+  B_{z_0}^{1}(1+\beta, 3-\beta)$, an incomplete beta function from
+  $z_0 = x^2/(1+x^2)$ to 1.
+"""
+
+import jax
+import mpmath as mp
+import numpy as np
+import pytest
+
+import quaxed.numpy as jnp
+import unxt as u
+
+import galax.potential as gp
+
+MP_DPS = 50  # read by the autouse fixture in conftest.py
+RTOL = 1e-9
+"""Bound on the relative error of the default order over ``X``."""
+
+X = np.logspace(-3, 3, 25)
+M, A = 1e11, 3.0  # [Msun], [kpc]
+T = u.Q(0.0, "Gyr")
+
+
+def hernquist_ref(x: float) -> float:
+    x = mp.mpf(x)
+    s2 = x * (1 + x) ** 3 * mp.log((1 + x) / x) - x / (12 * (1 + x)) * (
+        25 + 52 * x + 42 * x**2 + 12 * x**3
+    )
+    return float(mp.sqrt(s2))
+
+
+def plummer_ref(x: float, beta: float) -> float:
+    x, beta = mp.mpf(x), mp.mpf(beta)
+    z0 = x**2 / (1 + x**2)
+    integral = mp.betainc(1 + beta, 3 - beta, z0, 1)
+    return float(mp.sqrt((1 + x**2) ** mp.mpf(2.5) / (2 * x ** (2 * beta)) * integral))
+
+
+def unit_speed(pot: gp.AbstractPotential) -> float:
+    r"""$\sqrt{G M / a}$ in the velocity unit of ``pot``."""
+    gm_a = pot.constants["G"] * u.Q(M, "Msun") / u.Q(A, "kpc")
+    return float(u.ustrip(pot.units["velocity"], jnp.sqrt(gm_a)))
+
+
+def test_hernquist_isotropic() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    got = gp.radial_velocity_dispersion(pot, jnp.asarray(X * A), 0.0)
+    want = unit_speed(pot) * np.array([hernquist_ref(x) for x in X])
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+
+
+@pytest.mark.parametrize("beta", [-0.5, 0.5, 0.9, 1.0])
+def test_plummer_anisotropic(beta: float) -> None:
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    got = gp.radial_velocity_dispersion(pot, jnp.asarray(X * A), 0.0, beta=beta)
+    want = unit_speed(pot) * np.array([plummer_ref(x, beta) for x in X])
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+
+
+def test_plummer_beta_one_elementary() -> None:
+    """The incomplete-beta reference at beta = 1, against its elementary form."""
+    for x in (1e-3, 1.0, 1e3):
+        want = np.sqrt((1 + 3 * x**2) / (12 * x**2 * np.sqrt(1 + x**2)))
+        assert plummer_ref(x, 1.0) == pytest.approx(want, rel=1e-14)
+
+
+def test_density_in_other_units() -> None:
+    """A tracer given as a density in another unit system."""
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    usys = u.unitsystem("pc", "yr", "Msun", "rad")
+    tracer = gp.HernquistDensity(m_tot=u.Q(M, "Msun"), r_s=u.Q(A, "kpc"), units=usys)
+    r = u.Q(X * A, "kpc")
+    got = gp.radial_velocity_dispersion(pot, r, T, density=tracer)
+    want = gp.radial_velocity_dispersion(pot, r, T)
+    np.testing.assert_allclose(got.value, want.value, rtol=1e-13)
+
+
+def test_quantity_in_and_out() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    got = gp.radial_velocity_dispersion(pot, u.Q(A * 1000, "pc"), T)
+    assert got.unit == pot.units["velocity"]
+    want = gp.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
+    assert jnp.shape(got) == ()
+    np.testing.assert_allclose(got.value, want, rtol=1e-14)
+
+
+def test_jit_and_vmap() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    r = jnp.asarray(X * A)
+    eager = gp.radial_velocity_dispersion(pot, r, 0.0, beta=0.3)
+
+    def f(r: jax.Array) -> jax.Array:
+        return gp.radial_velocity_dispersion(pot, r, 0.0, beta=0.3)
+
+    np.testing.assert_allclose(jax.jit(f)(r), eager, rtol=1e-14)
+    np.testing.assert_allclose(jax.vmap(f)(r), eager, rtol=1e-14)
+
+
+def test_grad_wrt_potential_parameter() -> None:
+    """sigma_r is proportional to sqrt(G M), so d sigma / d M = sigma / (2 M)."""
+
+    def sigma(m: jax.Array) -> jax.Array:
+        pot = gp.HernquistPotential(m_tot=m, r_s=A, units="galactic")
+        return gp.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0, beta=0.5)
+
+    m = jnp.asarray(M)
+    assert jax.grad(sigma)(m) == pytest.approx(sigma(m) / (2 * M), rel=1e-12)

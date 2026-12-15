@@ -70,7 +70,7 @@ def test_matches_mpmath(a: float, b: float) -> None:
 
 @pytest.mark.parametrize(("a", "b"), [(200.0, -3.0), (200.0, 0.5), (1000.0, 0.5)])
 def test_large_a_mid_w(a: float, b: float) -> None:
-    r"""$w \approx 0.4$, where XLA CPU's float64 `log1p` is 3e-14 off, times $a$.
+    r"""$w \approx 0.4$, with XLA CPU's `log1p` 3e-14 off (relative), times $a$.
 
     Measured relative error <= 1e-13 over $a \leq 1000$ (6e-12 with `log1p`);
     asserted at 1e-12.

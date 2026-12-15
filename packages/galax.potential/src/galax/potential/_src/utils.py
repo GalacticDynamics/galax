@@ -483,8 +483,9 @@ def _power_t(a: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
     """
     big = z > 0.5
     wb = jnp.where(big, w, 0.0)
-    # XLA CPU's float64 `log1p` is off by up to 3e-14 near w = 0.4, which $a$
-    # multiplies; `log(1 - w)` is exact enough once w is not small.
+    # XLA CPU's float64 `log1p` has a relative error up to 3e-14 near w = 0.4,
+    # which $a$ multiplies; in float64 `log(1 - w)` loses nothing that matters
+    # once w is not small (in float32 `1 - w` rounds at 6e-8, also times $a$).
     log_t = jnp.where(wb > 0.1, jnp.log(1.0 - wb), jnp.log1p(-wb))
     return jnp.where(big, jnp.exp(a * log_t), jnp.where(big, 0.5, z) ** a)  # type: ignore[no-any-return]
 

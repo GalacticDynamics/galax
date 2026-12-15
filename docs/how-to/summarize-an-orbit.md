@@ -97,10 +97,10 @@ radius. The result has the unit of the times:
 Q(177.9, 'Myr')
 ```
 
-The function ignores an oscillation whose mean peak and mean dip differ by less
-than `amplitude_threshold`, which is 0.01 kpc by default. A plain array needs a
+The period is NaN when the mean peak and the mean dip differ by less than
+`amplitude_threshold`, which is 0.01 kpc by default. A plain array needs a
 plain-number threshold, and a Quantity that is not a length needs a threshold in
-its own unit.
+a compatible unit.
 
 ## Get every extremum and its time
 
@@ -170,10 +170,9 @@ integrate for many periods and keep several samples per period.
 
 ## Summarize many orbits at once
 
-Initial conditions with a batch shape give an orbit with a batch shape, and
-every summary with the default `reduce` has that shape, except that
-`estimate_period` of an orbit adds a trailing axis of 3, one period each for
-$x$, $y$ and $z$:
+Initial conditions with a batch shape give an orbit with a batch shape, and each
+summary returns one value per orbit, except that `estimate_period` of an orbit
+adds a trailing axis of 3, one period each for $x$, $y$ and $z$:
 
 ```pycon
 >>> w0s = gc.PhaseSpaceCoordinate(
@@ -190,7 +189,7 @@ Q([2.01, 4.24, 7.23], 'kpc')
 (3, 3)
 ```
 
-All the orbits share one array of times of shape `(T,)`. The summaries compare
+All the orbits share one array of times of shape `(T,)`. The pericenters compare
 with the closed form for each speed to within $2 \times 10^{-4}$ kpc:
 
 ```pycon

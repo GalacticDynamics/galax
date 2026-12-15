@@ -1,0 +1,7 @@
+{#- Read the Docs puts its ad into this element. Left alone, its addon appends
+    the ad to the first sidebar, which is empty on the landing page. -#}
+{% extends "base.html" %}
+{% block content %}
+  {{ super() }}
+  <div id="ethical-ad-placement" data-ea-type="text"></div>
+{% endblock %}

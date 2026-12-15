@@ -1,0 +1,9 @@
+/* A wider page, so code lines of about 90 characters fit without scrolling. */
+.md-grid {
+  max-width: 82rem;
+}
+
+/* Four cards in one row on a wide screen, wrapping on a narrow one. */
+.md-typeset .grid.cards {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}

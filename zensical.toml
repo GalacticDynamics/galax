@@ -6,6 +6,7 @@ repo_url = "https://github.com/GalacticDynamics/galax"
 repo_name = "GalacticDynamics/galax"
 edit_uri = "edit/main/docs/"
 copyright = "Copyright &copy; 2023 galax maintainers"
+extra_css = ["assets/extra.css"]
 extra_javascript = [
   "assets/mathjax.js",
   "https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js",
@@ -59,6 +60,7 @@ nav = [
 ]
 
 [project.theme]
+custom_dir = "overrides"
 logo = "assets/favicon.svg"
 favicon = "assets/favicon.svg"
 features = [
@@ -70,10 +72,26 @@ features = [
   "navigation.tabs",
   "navigation.top",
   "search.highlight",
+  "toc.integrate",
 ]
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "indigo"
+accent = "indigo"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "indigo"
+accent = "indigo"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
 
 [project.markdown_extensions]
 admonition = {}
+md_in_html = {}
 tables = {}
 toc.permalink = true
 pymdownx.arithmatex.generic = true

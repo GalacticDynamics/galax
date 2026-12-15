@@ -13,7 +13,23 @@ And the models are built from parts you can combine, give time-dependent
 parameters, or write yourself. `galax` is planned as the successor to
 [gala](https://gala.adrian.pw/en/latest/).
 
-[Install galax](how-to/install.md), then try the examples below.
+[Install galax](how-to/install.md), then try the examples below, or pick a place
+to start:
+
+<div class="grid cards" markdown>
+
+- **[Tutorials](tutorials/index.md)**<br> Lessons that take you from nothing to
+  a working orbit.
+
+- **[How-to guides](how-to/index.md)**<br> Steps for a task you already have in
+  mind.
+
+- **[Explanation](explanation/index.md)**<br> Why `galax` works the way it does.
+
+- **[Reference](reference/index.md)**<br> The details of every function and
+  class.
+
+</div>
 
 ## An orbit in the Milky Way
 

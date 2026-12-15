@@ -35,6 +35,9 @@ Convert the input first, which works everywhere:
 import astropy.units as apyu
 import unxt as u
 
+import galax.potential as gp
+
+pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
 q = u.Q.from_(apyu.Quantity([8.0, 0.0, 0.0], "kpc"))
 t = u.Q.from_(apyu.Quantity(1.0, "Gyr"))
 pot.density(q, t=t)

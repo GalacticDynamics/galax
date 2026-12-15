@@ -10,14 +10,14 @@ import jax
 
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 
 from .base import AbstractDensity, AbstractPotential
-from .utils import gauss_legendre
+from .utils import gauss_legendre, ustrip_float
 
-_POWER: Final = 8.0
+_POWER: Final = 4.0
 r"""$k$ in the substitution $r' = r (1 - s)^{-k}$, which maps $[r, \infty)$ to
-$s \in [0, 1)$. With it the order-96 rule meets the bounds in the tests."""
+$s \in [0, 1)$. Larger $k$ reaches further out, and at order 96 and $k = 8$
+the last node is at $r' \sim 10^{30} r$, where $r'^2$ overflows float32."""
 
 
 @ft.partial(jax.jit, static_argnames=("order",))
@@ -45,11 +45,10 @@ def radial_velocity_dispersion(
     the positive $x$ axis.
 
     The integral is computed by Gauss-Legendre quadrature of fixed `order`
-    after the substitution $r' = r (1 - s)^{-8}$, which maps $[r, \infty)$ to
-    $s \in [0, 1)$. The nodes are in the default float dtype. With
-    `jax_enable_x64` off that is float32, and for $\beta > 0.55$ at the
-    default order the factor $(1 - s)^{-(1 + 16\beta)}$ then overflows at the
-    last nodes, which gives NaN.
+    after the substitution $r' = r (1 - s)^{-4}$, which maps $[r, \infty)$ to
+    $s \in [0, 1)$. The result has the precision of `r` and `t`. At the
+    default order the last node is at $r' \approx 2 \times 10^{15} r$, so in
+    float32 the density and gradient must stay finite that far out.
 
     Parameters
     ----------
@@ -59,17 +58,19 @@ def radial_velocity_dispersion(
         The radius, a Quantity or an array in the units of `potential`.
         Any shape.
     t
-        The time, a Quantity or an array in the units of `potential`.
+        The time, a Quantity or an array in the units of `potential`. It
+        broadcasts against `r`.
     beta
         The constant velocity anisotropy, $\beta \leq 1$.
     density
         The tracer density $\nu$: a potential or a density. Its normalization
-        does not matter. The default `None` uses `potential`'s own density.
+        does not matter, but it must be positive at `r`. The default `None`
+        uses `potential`'s own density.
     order
         The order of the Gauss-Legendre rule. At the default, 96, the tests
-        hold $\sigma_r$ for Hernquist and Plummer models (with $\beta$ from
-        $-0.5$ to $1$) to a relative error below $10^{-9}$ for $r$ from
-        $10^{-3}$ to $10^3$ scale radii.
+        hold $\sigma_r$ for a Hernquist model with $\beta = 0$ and a Plummer
+        model with $\beta$ from $-0.5$ to $1$ to a relative error below
+        $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii.
 
     Returns
     -------
@@ -103,8 +104,9 @@ def radial_velocity_dispersion(
     k_r = u.ustrip(nu_model.units["length"], u.Q(1.0, usys["length"]))
     k_t = u.ustrip(nu_model.units["time"], u.Q(1.0, usys["time"]))
 
-    r_ = u.ustrip(AllowValue, usys["length"], r)
-    t_ = u.ustrip(AllowValue, usys["time"], t)
+    r_, t_ = jnp.broadcast_arrays(
+        ustrip_float(usys["length"], r), ustrip_float(usys["time"], t)
+    )
 
     def on_x_axis(x: Any) -> Any:
         return jnp.stack([x, jnp.zeros_like(x), jnp.zeros_like(x)], axis=-1)
@@ -112,16 +114,15 @@ def radial_velocity_dispersion(
     nu_r = nu_model._density(on_x_axis(r_ * k_r), t_ * k_t)  # noqa: SLF001
 
     def integrand(s: Any) -> Any:
-        # s has shape (order,), the result (order, *r.shape)
+        # s has shape (order,), the result (order, *r_.shape)
         one_minus_s = jnp.reshape(1 - s, s.shape + (1,) * jnp.ndim(r_))
         rp = r_ * one_minus_s**-_POWER
         nu = nu_model._density(on_x_axis(rp * k_r), t_ * k_t)  # noqa: SLF001
         dphi_dr = potential._gradient(on_x_axis(rp), t_)[..., 0]  # noqa: SLF001
         # dr' r'^{2β} = r^{2β} k (1 - s)^{-(1 + 2βk)} r' ds
-        # ponytail: overflows float32 for beta > 0.55; multiply in log space
-        # if float32 without x64 matters.
         jac = _POWER * one_minus_s ** -(1 + 2 * beta * _POWER)
         return jac * (nu / nu_r) * rp * dphi_dr
 
-    sigma = jnp.sqrt(gauss_legendre(integrand, order))
+    sigma2 = gauss_legendre(integrand, order, dtype=jnp.result_type(r_, t_))
+    sigma = jnp.sqrt(sigma2)
     return u.Q(sigma, usys["velocity"]) if u.quantity.is_any_quantity(r) else sigma

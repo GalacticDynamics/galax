@@ -24,7 +24,7 @@ import unxt as u
 import galax.potential as gp
 
 MP_DPS = 50  # read by the autouse fixture in conftest.py
-RTOL = 1e-9
+RTOL = 1e-10
 """Bound on the relative error of the default order over ``X``."""
 
 X = np.logspace(-3, 3, 25)
@@ -116,3 +116,31 @@ def test_grad_wrt_potential_parameter() -> None:
 
     m = jnp.asarray(M)
     assert jax.grad(sigma)(m) == pytest.approx(sigma(m) / (2 * M), rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    "pot",
+    [
+        gp.HernquistPotential(m_tot=M, r_s=A, units="galactic"),
+        gp.PlummerPotential(m_tot=M, r_s=A, units="galactic"),
+        gp.NFWPotential(m=M, r_s=A, units="galactic"),
+    ],
+)
+@pytest.mark.parametrize("beta", [-0.5, 0.0, 1.0])
+def test_float32(pot: gp.AbstractPotential, beta: float) -> None:
+    """Float32 inputs give a float32 result, to float32 precision."""
+    r = jnp.asarray(X * A)
+    got = gp.radial_velocity_dispersion(
+        pot, r.astype(jnp.float32), jnp.float32(0), beta=beta
+    )
+    assert got.dtype == jnp.float32
+    want = gp.radial_velocity_dispersion(pot, r, 0.0, beta=beta)
+    np.testing.assert_allclose(got, want, rtol=2e-6)
+
+
+def test_time_broadcasts_against_r() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    got = gp.radial_velocity_dispersion(pot, jnp.asarray(A), jnp.zeros(4))
+    want = gp.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
+    assert got.shape == (4,)
+    np.testing.assert_allclose(got, want, rtol=1e-14)

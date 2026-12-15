@@ -25,6 +25,8 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 - [Mass models and densities](api/potential/mass-models.md):
   `AbstractMassModel`, `AbstractDensity`, `DensityOf`, `SpatialSymmetry` and
   `TimeSymmetry`.
+- [Jeans velocity dispersion](api/potential/jeans.md):
+  `radial_velocity_dispersion`.
 - Potential kernel modules, one page each:
   [`harmonicoscillator`](api/potential/harmonicoscillator.md),
   [`henonheiles`](api/potential/henonheiles.md),

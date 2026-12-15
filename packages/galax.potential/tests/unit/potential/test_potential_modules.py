@@ -628,7 +628,9 @@ def fits(rows, powers, log_g):
     fi = np.finfo(np.float32)
     raw = [x for _, x in rows]
     # A hair inside, since a rebuilt unit system can round a value just past it.
-    lo, hi = np.log10(fi.tiny) + 1e-6, np.log10(fi.max) - 1e-6
+    # In float64: float32 rounding of log10(max) would land above it.
+    lo = np.log10(float(fi.tiny)) + 1e-6
+    hi = np.log10(float(fi.max)) - 1e-6
     if raw and not lo <= min(raw) <= max(raw) <= hi:
         return False
     worst = {}

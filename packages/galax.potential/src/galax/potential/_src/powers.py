@@ -24,8 +24,8 @@ class Powers:
     length parameters and the position, ``mass`` the mass parameters ``m``,
     each taken as ``G * m``, and ``other`` every other parameter with a unit,
     such as a speed or a frequency. Dimensionless parameters and angles are
-    not counted. `fits_dtype` says what the note promises, and the kernel
-    contract's Units section where it stops holding.
+    not counted. The kernel contract's Units section says what the note
+    promises, how `fits_dtype` checks it, and where it stops holding.
     """
 
     length: int = 1

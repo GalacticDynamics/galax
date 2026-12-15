@@ -224,9 +224,8 @@ def test_phase_space_coordinate():
     w = gc.PhaseSpaceCoordinate(
         q=ROSETTE.q, p=ROSETTE.p, t=ROSETTE.t, frame=ROSETTE.frame
     )
-    for name in ("pericenter", "apocenter", "zmax", "estimate_period"):
+    for name in ("pericenter", "apocenter", "zmax", "eccentricity", "estimate_period"):
         close(getattr(go, name)(w), getattr(go, name)(ROSETTE), 0)
-    close(go.eccentricity(w), go.eccentricity(ROSETTE), 0)
 
 
 def test_nan_sample_or_repeated_time():

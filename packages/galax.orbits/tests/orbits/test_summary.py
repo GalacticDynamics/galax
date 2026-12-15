@@ -1,7 +1,5 @@
 """Tests for the orbit summaries in `galax.orbits`."""
 
-import pathlib
-
 import jax
 import numpy as np
 import pytest
@@ -13,11 +11,9 @@ import galax.coordinates as gc
 import galax.orbits as go
 import galax.potential as gp
 
-REFS = np.load(pathlib.Path(__file__).parent / "data" / "summary_gala_refs.npz")
-
 
 def samples(amp=2.0):
-    """Return the rosette of ``data/make_summary_gala_refs.py`` (Myr, kpc)."""
+    """Return a closed-form rosette with a vertical oscillation (Myr, kpc)."""
     t = jnp.linspace(0.0, 100.0, 1001)
     R = 8 + amp * jnp.cos(1.3 * t)
     phi = 0.7 * t
@@ -59,31 +55,82 @@ def close(x, y, rtol):
 
 
 # ===================================================================
-# gala
+# gala and drift
 
 # gala fits each parabola with polyfit in absolute time, and galax uses divided
 # differences about the middle sample, so they agree to round-off, not bitwise.
 RTOL_GALA = 1e-10
 
 
-@pytest.mark.parametrize("approximate", [False, True])
-def test_matches_gala(approximate):
-    sfx = "_approx" if approximate else ""
-    for name in ("pericenter", "apocenter", "zmax"):
-        got = getattr(go, name)(ROSETTE, approximate=approximate)
-        close(u.ustrip("kpc", got), REFS[name + sfx], rtol=RTOL_GALA)
+def summaries(*, approximate):
+    """Peri, apo and zmax of the rosette in kpc, and its eccentricity."""
+    got = [
+        u.ustrip("kpc", getattr(go, name)(ROSETTE, approximate=approximate))
+        for name in ("pericenter", "apocenter", "zmax")
+    ]
+    return np.array([*got, go.eccentricity(ROSETTE, approximate=approximate)])
 
 
-def test_matches_gala_eccentricity_and_all_pericenters():
-    close(go.eccentricity(ROSETTE), REFS["eccentricity"], rtol=RTOL_GALA)
+def pericenters():
+    """Every pericenter of the rosette and its time, as (n, 2) in kpc and Myr."""
     peris, times = go.pericenter(ROSETTE, reduce=None)
-    keep = ~np.isnan(u.ustrip("Myr", times))
-    close(u.ustrip("kpc", peris)[keep], REFS["peris"], rtol=RTOL_GALA)
-    close(u.ustrip("Myr", times)[keep], REFS["peri_times"], rtol=RTOL_GALA)
+    peris, times = u.ustrip("kpc", peris), u.ustrip("Myr", times)
+    keep = ~np.isnan(times)
+    return np.stack([peris[keep], times[keep]], axis=-1)
 
 
-def test_matches_gala_period():
-    close(u.ustrip("Myr", go.estimate_period(ROSETTE)), REFS["period"], rtol=RTOL_GALA)
+@pytest.fixture(scope="module")
+def gala_orbit():
+    """Return the rosette as a gala orbit; gala is optional (reference/README.md)."""
+    pytest.importorskip("gala")
+    import astropy.units as apyu
+    import gala.dynamics as gad
+
+    t, q = (np.asarray(x) for x in samples())
+    p = np.gradient(q, t, axis=0)
+    return gad.Orbit(pos=q.T * apyu.kpc, vel=p.T * apyu.kpc / apyu.Myr, t=t * apyu.Myr)
+
+
+@pytest.mark.parametrize("approximate", [False, True])
+def test_matches_gala(gala_orbit, approximate):
+    exp = [
+        getattr(gala_orbit, name)(approximate=approximate).to_value("kpc")
+        for name in ("pericenter", "apocenter", "zmax")
+    ]
+    exp.append(gala_orbit.eccentricity(approximate=approximate))
+    close(summaries(approximate=approximate), np.array(exp), rtol=RTOL_GALA)
+
+
+def test_matches_gala_all_pericenters_and_period(gala_orbit):
+    peris, times = gala_orbit.pericenter(func=None, return_times=True)
+    exp = np.stack([peris.to_value("kpc"), times.to_value("Myr")], axis=-1)
+    close(pericenters(), exp, rtol=RTOL_GALA)
+    period = gala_orbit.estimate_period()
+    exp = [period[c][0].to_value("Myr") for c in ("x", "y", "z")]
+    close(u.ustrip("Myr", go.estimate_period(ROSETTE)), np.array(exp), rtol=RTOL_GALA)
+
+
+# The reference files hold galax's own output at 6 significant figures; they
+# catch drift on every PR, and the gala tests above check the values.
+_REF = {"file_format": "text", "reference_dir": "reference/summary", "rtol": 1e-5}
+
+
+@pytest.mark.array_compare(**_REF)
+def test_summaries_reference():
+    """Peri, apo, zmax (kpc) and eccentricity, refined then approximate."""
+    return np.concat([summaries(approximate=False), summaries(approximate=True)])
+
+
+@pytest.mark.array_compare(**_REF)
+def test_pericenters_reference():
+    """Every pericenter and its time (kpc, Myr)."""
+    return pericenters()
+
+
+@pytest.mark.array_compare(**_REF)
+def test_period_reference():
+    """The x, y and z periods (Myr)."""
+    return np.asarray(u.ustrip("Myr", go.estimate_period(ROSETTE)))
 
 
 # ===================================================================

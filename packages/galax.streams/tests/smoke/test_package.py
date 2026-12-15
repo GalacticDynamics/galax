@@ -185,8 +185,7 @@ def test_import_alone_registers_dispatches_without_dynamics() -> None:
 
 def test_imports_are_declared_dependencies() -> None:
     """Every package the source imports is in ``[project].dependencies``."""
-    root = Path(__file__).parents[2]
-    with (root / "pyproject.toml").open("rb") as f:
+    with (ROOT / "pyproject.toml").open("rb") as f:
         project = tomllib.load(f)
     declared = {
         re.match(r"[A-Za-z0-9._-]+", d)[0] for d in project["project"]["dependencies"]
@@ -194,7 +193,7 @@ def test_imports_are_declared_dependencies() -> None:
     # `ast` finds imports anywhere, including indented ones in functions and
     # `with` blocks. Relative imports (level > 0) stay inside the package.
     mods = []
-    for path in (root / "src").rglob("*.py"):
+    for path in (ROOT / "src").rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
                 mods.extend(a.name for a in node.names)

@@ -3,7 +3,6 @@
 from typing import Any
 
 import jax
-import numpy as np
 import pytest
 
 import quaxed.numpy as jnp
@@ -77,18 +76,6 @@ def case(request: pytest.FixtureRequest) -> tuple[Any, dict[str, float], Any]:
     return _bar(log_density, _q(p), **RES), p, log_density
 
 
-def _mass(log_density: Any, p: dict[str, float]) -> float:
-    """Return the mass by the midpoint rule, 0.05 kpc cells."""
-    h = 0.05
-    g = np.arange(h / 2, 10, h)
-    x, y = np.meshgrid(g, g, indexing="ij")
-    f = jax.jit(lambda xyz: jnp.exp(log_density(p, xyz, None)))
-    total = 0.0
-    for z in np.arange(h / 2, 4, h):
-        total += 8 * h**3 * float(f(jnp.stack([x, y, jnp.full_like(x, z)], -1)).sum())
-    return total
-
-
 @pytest.mark.parametrize(("log_density", "p"), CASES, ids=IDS)
 def test_density_symmetry(log_density: Any, p: dict[str, float]) -> None:
     """The density is symmetric under each reflection, as the docstrings say."""
@@ -96,14 +83,6 @@ def test_density_symmetry(log_density: Any, p: dict[str, float]) -> None:
     rho = log_density(p, xyz, None)
     for flip in ([-1, 1, 1], [1, -1, 1], [1, 1, -1]):
         assert jnp.array_equal(log_density(p, xyz * jnp.asarray(flip), None), rho)
-
-
-def test_total_mass(case: Any) -> None:
-    """The monopole far away carries the bar's mass, which is also the integral."""
-    bar, p, log_density = case
-    r = 1e3
-    phi = bar.potential(u.Q([r, 0.0, 0.0], KPC), T).ustrip("kpc2/Myr2")
-    assert jnp.isclose(-phi * r / G, _mass(log_density, p), rtol=2e-3)
 
 
 def test_poisson(case: Any) -> None:

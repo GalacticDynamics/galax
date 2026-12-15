@@ -154,33 +154,24 @@ _R_MAX: Final = u.Q(100.0, "kpc")
 
 
 def _expand(
-    log_density: Callable[..., Any],
-    values: dict[str, Any],
-    *,
-    n_r: int,
-    l_max: int,
-    n_theta: int | None,
-    n_phi: int | None,
-    units: Any,
-    constants: Any,
+    log_density: Callable[..., Any], values: dict[str, Any], **kw: Any
 ) -> MultipoleProfilePotential:
-    """Strip ``values`` (``name: value``) and expand the density."""
-    usys = u.unitsystem(units)
+    """Strip ``values`` (``name: value``) and expand the density.
+
+    ``kw`` is what `MultipoleProfilePotential.from_density` takes after the radii:
+    ``n_r``, ``l_max``, ``n_theta``, ``n_phi``, ``units`` and ``constants``.
+    """
+    usys = u.unitsystem(kw["units"])
     p = {
         k: ustrip_float(usys[_DIMENSION.get(k, "dimensionless")], v)
         for k, v in values.items()
     }
     out: MultipoleProfilePotential = MultipoleProfilePotential.from_density(
         log_rho=ft.partial(log_density, p),
-        r_min=ustrip_float(usys["length"], _R_MIN),
-        r_max=ustrip_float(usys["length"], _R_MAX),
-        n_r=n_r,
-        l_max=l_max,
-        n_theta=n_theta,
-        n_phi=n_phi,
+        r_min=_R_MIN,
+        r_max=_R_MAX,
         symmetry=Symmetry.PLANE_REFLECTION,
-        units=usys,
-        constants=constants,
+        **kw,
     )
     return out
 

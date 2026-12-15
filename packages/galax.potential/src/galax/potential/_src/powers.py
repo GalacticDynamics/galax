@@ -150,8 +150,8 @@ def fits_dtype(
     ``L``, ``M`` and ``O`` are the largest ``|log10|`` of the lengths (with
     ``r_min`` and ``r_max``), of ``G * m`` for the masses, and of the other
     values with a unit, and ``k`` are the note's powers. The radii are bare
-    numbers in ``pot.units``. Only arithmetic: nothing is compiled or
-    evaluated.
+    numbers in ``pot.units``, checked like the parameters; a radius of 0 is
+    skipped. Only arithmetic: nothing is compiled or evaluated.
 
     Raises `TypeError` when ``pot`` has no such module, as composites don't,
     or when no kernel of the module has a note, as for SCF.

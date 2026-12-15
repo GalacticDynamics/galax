@@ -493,7 +493,7 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),
     # gamma = 1: order 1 at 1e-3 kpc, still 7e-4 at 0.075 kpc.
     ("zhao", "d2potential_dr2"): (0.1, np.inf),
-    # Beyond 6 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc.
+    # Beyond about 3 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc.
     ("longmuralibar", "density"): (0.0, 15.0),
     ("longmuralibar", "laplacian"): (0.0, 15.0),
 }
@@ -526,11 +526,11 @@ def f32_vs_f64(pot, fns, p64, r64, t, mode="traced"):
     ``traced`` passes the parameters as an argument of the jitted function,
     ``closed`` closes over them, so XLA can fold them as constants.
     """
-    p32, r32 = as_float32(p64), r64.astype(jnp.float32)
+    p32, r32, t32 = as_float32(p64), r64.astype(jnp.float32), jnp.float32(t)
     if mode == "traced":
-        got = jax.jit(lambda p, r: evaluate_at(pot, fns, p, r, t))(p32, r32)
+        got = jax.jit(lambda p, r: evaluate_at(pot, fns, p, r, t32))(p32, r32)
     else:
-        got = jax.jit(lambda r: evaluate_at(pot, fns, p32, r, t))(r32)
+        got = jax.jit(lambda r: evaluate_at(pot, fns, p32, r, t32))(r32)
     return got, evaluate_at(pot, fns, p64, r64, t)
 
 
@@ -626,7 +626,9 @@ def fits(rows, powers, log_g):
     """Whether ``rows`` fit ``powers`` in float32, as `fits_dtype` decides."""
     fi = np.finfo(np.float32)
     raw = [x for _, x in rows]
-    if raw and not np.log10(fi.tiny) <= min(raw) <= max(raw) <= np.log10(fi.max):
+    # A hair inside, since a rebuilt unit system can round a value just past it.
+    lo, hi = np.log10(fi.tiny) + 1e-6, np.log10(fi.max) - 1e-6
+    if raw and not lo <= min(raw) <= max(raw) <= hi:
         return False
     worst = {}
     for kind, x in rows:
@@ -727,6 +729,7 @@ def test_float32_at_the_note(pot, g, mode):
             )
             for name in want:
                 msg = f"{name}: {powers} at {direction} * {s:.2f} decades, G = {g}"
+                assert got[name].dtype == jnp.float32, msg
                 assert_at_the_edge(pot, name, got[name], want[name], base[name], msg)
 
 

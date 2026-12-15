@@ -287,6 +287,16 @@ def test_estimate_period_plain_arrays():
     close(got, u.ustrip("Myr", go.estimate_period(u.Q(t, "Myr"), u.Q(r, "kpc"))), 1e-12)
     with pytest.raises(TypeError, match="plain amplitude_threshold"):
         go.estimate_period(t, r)
+    # The threshold is converted to the unit of f: r swings by about 4 kpc.
+    r_pc = u.Q(1000 * r, "pc")
+    assert jnp.isfinite(go.estimate_period(t, r_pc, amplitude_threshold=u.Q(3, "kpc")))
+    assert jnp.isnan(go.estimate_period(t, r_pc, amplitude_threshold=u.Q(5, "kpc")))
+
+
+def test_reduce():
+    """A custom reduce reaches the extrema, also through the method."""
+    exp = u.Q(pericenters()[:, 0].min(), "kpc")
+    close(ROSETTE.pericenter(reduce=jnp.nanmin), exp, 1e-14)
 
 
 def test_bad_time_shape():

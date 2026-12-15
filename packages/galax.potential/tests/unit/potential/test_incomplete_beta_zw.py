@@ -134,7 +134,7 @@ F32_W = [0.7, 0.1, 1e-3, 1e-8]
 
 @pytest.mark.parametrize(("a", "b"), F32_AB)
 def test_float32_value_and_derivatives(a: float, b: float) -> None:
-    r"""float32 value and $a$, $b$ derivatives for $8 < a < 130$.
+    r"""float32 value and $a$, $b$ derivatives for $8 < a < 120$.
 
     The split and reflection routes, against mpmath at the float32 inputs.
 

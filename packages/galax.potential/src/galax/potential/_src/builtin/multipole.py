@@ -4,7 +4,7 @@ The public API is the three classes `galax.potential.MultipoleInnerPotential`,
 `galax.potential.MultipoleOuterPotential` and `galax.potential.MultipolePotential`.
 They have no public module of functions. The inner and the outer expansions are
 in `multipoleinner` and `multipoleouter`; they share the base class, the zero
-`density`, the `laplacian`, `inner_sum` and `outer_sum` defined here.
+`density`, the `laplacian`, and `inner_sum` or `outer_sum`, defined here.
 
 Every term of the expansions is a solid harmonic, so each potential solves
 Laplace's equation and its density is exactly zero. The classes describe a field.
@@ -50,6 +50,7 @@ from typing import Any, final
 
 import equinox as eqx
 import jax
+import numpy as np
 from equinox import field
 from jax.custom_derivatives import SymbolicZero
 
@@ -157,38 +158,36 @@ class MultipolePotential(AbstractMultipolePotential):
     The inner terms are polynomials in :math:`x, y, z`, as in
     :class:`~galax.potential.MultipoleInnerPotential`, and are exact at the
     origin. The outer terms diverge there, because :math:`s^{-(l+1)} \to \infty`,
-    so the value, the gradient and the Hessian at or very near the origin are
-    not meaningful when any outer coefficient is non-zero. A zero outer
-    coefficient adds nothing there, in the value, in any derivative with
-    respect to the position, and in reverse-mode derivatives with respect to
-    the other parameters (the derivative with respect to that coefficient is
-    :math:`G m_\mathrm{tot} / r_s \, s^{-(l+1)} Y_l^m`, as it should be). So
-    with zero outer tables the class equals the inner expansion at and near
-    the origin too, except for the float32 Hessian at and very near the
-    origin, which is NaN; it is finite once :math:`|x|` exceeds about
-    :math:`3 \times 10^{-16}` in code units. Forward-mode derivatives with
-    respect to the parameters, such as ``jax.hessian`` over the parameters
-    and the position together, carry the zero coefficients' tangents and can
-    be NaN there.
+    so the value and its derivatives at or very near the origin are not
+    meaningful when any outer coefficient is non-zero. A degree whose outer
+    coefficients are all zero adds nothing there, in the value, in position
+    derivatives of every order and in reverse-mode derivatives with respect to
+    the other parameters (the derivative with respect to one of its
+    coefficients is :math:`G m_\mathrm{tot} / r_s \, s^{-(l+1)} Y_l^m`, as it
+    should be). So with zero outer tables the class equals the inner expansion
+    at and near the origin too. Forward-mode derivatives with respect to the
+    outer tables, such as ``jax.hessian`` over the tables and the position
+    together, carry the zero coefficients' tangents and can be NaN there, and
+    so can every other derivative from the same forward pass. Differentiate
+    the other parameters with the tables held fixed.
 
-    Non-zero outer terms overflow a little sooner than the plain product deep
-    inside the source, because their derivatives form :math:`c\,s^{n-1}` before
-    multiplying by the derivative of :math:`s`. In float32 with :math:`r_s \gg 1`
-    in code units, the position Hessian, and sometimes the gradient, can
-    overflow at up to four times the radius where the plain product does,
-    at :math:`s \lesssim 3 \times 10^{-3}` for :math:`l \le 10`; the worst
-    case is :math:`l = 2`. The same holds for
-    :math:`\partial^2\Phi/\partial r_s^2` at any :math:`r_s`, which in
-    float64 is NaN below :math:`s \sim 10^{-23}` for :math:`l \le 10`.
-    In float32 the derivative of the gradient with respect to the outer
-    tables overflows once :math:`G m_{\mathrm{tot}} / r_s` reaches about
-    :math:`10^{34}` in code units, where the plain product lasts to about
-    :math:`10^{37}`. Physical values are far below either, about
-    :math:`10^{11}` in SI units.
+    Derivatives come from the ladder relations of the solid harmonics: the
+    position derivative of a degree-:math:`l` term is a sum of terms of degree
+    :math:`l - 1` (inner) or :math:`l + 1` (outer). A derivative of total
+    order :math:`k`, in the position or in :math:`r_s`, of an outer term of
+    degree :math:`l` carries :math:`s^{-(l+1+k)}`, computed in units of
+    :math:`r_s`, and overflows once :math:`s` drops below about
+    :math:`10^{-38/(l+1+k)}` in float32 or :math:`10^{-308/(l+1+k)}` in
+    float64, whatever the size of the final derivative: for the float32
+    Hessian of an :math:`l = 2` term near :math:`3 \times 10^{-8}`. In float32
+    the derivative of the gradient with respect to the outer tables overflows
+    once :math:`G m_{\mathrm{tot}} / r_s^2` reaches about :math:`10^{38}` in
+    code units (:math:`G m_{\mathrm{tot}} / r_s \approx 10^{33}` for
+    :math:`r_s = 10^{-5}`). Physical values are far below that.
 
-    The direction is carried by the Cartesian unit vector rather than by
-    :math:`(\theta, \phi)`, so the gradient and Hessian are finite on the
-    :math:`z` axis. The ``l_max`` argument of the class is static, and the
+    The outer terms' direction is carried by the Cartesian unit vector rather
+    than by :math:`(\theta, \phi)`, so the gradient and Hessian are finite on
+    the :math:`z` axis. The ``l_max`` argument of the class is static, and the
     cost grows as :math:`l_\mathrm{max}^2`.
 
     References
@@ -310,66 +309,189 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
     )
 
 
-@ft.partial(jax.custom_jvp, nondiff_argnums=(3,))
-def outer_term(c: jax.Array, y: jax.Array, s: jax.Array, n: int, /) -> jax.Array:
-    r"""One outer term :math:`c\,y\,s^n`, zero wherever :math:`c` is.
-
-    Near the origin :math:`s^n` and its derivatives overflow, and plain
-    autodiff multiplies a zero coefficient by them, giving NaN. Here every
-    derivative in :math:`y` and :math:`s` is built from this function again,
-    so it stays zero wherever :math:`c` is, and equals the plain product
-    elsewhere. The derivative in :math:`c` is the plain :math:`y\,s^n`.
-    """
-    return jnp.where(c == 0, 0, c * y * s**n)  # type: ignore[no-any-return]
-
-
-@ft.partial(outer_term.defjvp, symbolic_zeros=True)
-def _outer_term_jvp(
-    n: int, primals: tuple[jax.Array, ...], tangents: tuple[Any, ...]
-) -> tuple[jax.Array, jax.Array]:
-    c, y, s = primals
-    dc, dy, ds = tangents
-    parts = []
-    if not isinstance(dc, SymbolicZero):
-        parts.append(dc * y * s**n)
-    if not isinstance(dy, SymbolicZero):
-        parts.append(outer_term(c, jnp.ones_like(y), s, n) * dy)
-    if not isinstance(ds, SymbolicZero):
-        parts.append(outer_term(n * c, y, s, n - 1) * ds)
-    return outer_term(c, y, s, n), sum(parts)
-
-
 def inner_sum(p: gt.Params, xyz: gt.Sz3, S: jax.Array, T: jax.Array, /) -> gt.FloatSz0:
     r"""Sum the inner terms :math:`s^l Y_l^m`, times :math:`G m_\mathrm{tot} / r_s`.
 
-    Each term is the regular solid harmonic from `iter_solid_harmonics`. The
-    tables are indexed ``[..., l, m]``, so a leading batch of times works, and
-    the maximum degree is the number of rows minus one. They are not checked
-    here: a ``(5, 3)`` table is read as :math:`l_\mathrm{max} = 4` and JAX
-    clamps the out-of-range index, so no error is raised. The class checks the
-    shape when it is built. `outer_sum` reads its tables the same way.
+    The tables are indexed ``[..., l, m]``, so a leading batch of times works,
+    and the maximum degree is the number of rows minus one. A table with fewer
+    columns than rows raises a shape error. Each term is a regular solid
+    harmonic from `iter_solid_harmonics`, and derivatives of every order come
+    from the ladder relations, through `_harmonic_sum_jvp`.
     """
     q = xyz / jnp.expand_dims(p["r_s"], -1)
-    terms = [
-        S[..., l, m] * re + T[..., l, m] * im
-        for l, m, re, im in iter_solid_harmonics(S.shape[-2] - 1, q)
-    ]
-    return p["G"] * p["m_tot"] / p["r_s"] * sum(terms)
+    S, T = _float_tables(S, T, q)
+    summed = _inner_harmonic_sum(S, T, q)
+    return p["G"] * p["m_tot"] / p["r_s"] * summed
 
 
 def outer_sum(p: gt.Params, xyz: gt.Sz3, S: jax.Array, T: jax.Array, /) -> gt.FloatSz0:
     r"""Sum the outer terms :math:`s^{-(l+1)} Y_l^m`, with the same prefactor.
 
-    Each term goes through `iter_Ylm` and `outer_term`. The tables are read as
-    in `inner_sum`.
+    The tables are indexed as in `inner_sum`. A degree whose coefficients are
+    all zero adds exactly zero, in the value and in position derivatives of
+    every order.
     """
-    s, uvec = scaled_radius_and_direction(xyz, p["r_s"])
+    q = xyz / jnp.expand_dims(p["r_s"], -1)
+    S, T = _float_tables(S, T, q)
+    n = S.shape[-2]
+    tri = np.tri(n, dtype=bool)
+    live = jnp.any(tri & ((S[..., :n] != 0) | (T[..., :n] != 0)), axis=-1)
+    # The formula's s = r / r_s is signed, and |q|^-(l+1) Y(q / |q|) differs
+    # from s^-(l+1) Y(x / |x|) by sign(r_s) at every l.
+    summed = jnp.sign(p["r_s"]) * _outer_harmonic_sum(S, T, q, live)
+    return p["G"] * p["m_tot"] / p["r_s"] * summed  # type: ignore[no-any-return]
+
+
+def _float_tables(
+    S: jax.Array, T: jax.Array, q: jax.Array, /
+) -> tuple[jax.Array, jax.Array]:
+    """Check the table shapes and give them the float dtype of the computation.
+
+    The ladder coefficients take the tables' dtype, so integer or float32
+    tables with float64 positions, or a strongly typed float64 scale radius,
+    would round them. A Python-float scale radius is weakly typed and does
+    not count.
+    """
+    if S.shape[-1] < S.shape[-2] or T.shape[-1] < T.shape[-2]:
+        msg = f"tables need at least as many columns as rows, got {S.shape}, {T.shape}"
+        raise ValueError(msg)
+    dtype = jnp.result_type(S, T, q, float)
+    return S.astype(dtype), T.astype(dtype)
+
+
+@jax.custom_jvp
+def _inner_harmonic_sum(S: jax.Array, T: jax.Array, q: jax.Array, /) -> jax.Array:
+    r"""Sum :math:`S_{lm} \mathrm{Re}\,R_l^m(q) + T_{lm} \mathrm{Im}\,R_l^m(q)`."""
     terms = [
-        outer_term(S[..., l, m], cY, s, -l - 1)
-        + outer_term(T[..., l, m], sY, s, -l - 1)
-        for l, m, cY, sY in iter_Ylm(S.shape[-2] - 1, uvec)
+        S[..., l, m] * re + T[..., l, m] * im
+        for l, m, re, im in iter_solid_harmonics(S.shape[-2] - 1, q)
     ]
-    return p["G"] * p["m_tot"] / p["r_s"] * sum(terms)
+    return jnp.sum(jnp.stack(terms), axis=0)  # type: ignore[no-any-return]
+
+
+@jax.custom_jvp
+def _outer_harmonic_sum(
+    S: jax.Array, T: jax.Array, q: jax.Array, live: jax.Array, /
+) -> jax.Array:
+    r"""Sum :math:`|q|^{-(l+1)} (S_{lm} \mathrm{Re} Y_l^m + T_{lm} \mathrm{Im} Y_l^m)`.
+
+    Only the degrees where ``live[..., l]`` is true are added, so a degree
+    with zero coefficients stays zero near the origin, where
+    :math:`|q|^{-(l+1)}` overflows. Position derivatives shift ``live`` with
+    the degree; the derivative in the tables adds every degree.
+    """
+    s, uvec = scaled_radius_and_direction(q, jnp.ones((), dtype=q.dtype))
+    l_max = S.shape[-2] - 1
+    degrees: list[list[jax.Array]] = [[] for _ in range(l_max + 1)]
+    for l, m, re, im in iter_Ylm(l_max, uvec):
+        degrees[l].append(S[..., l, m] * re + T[..., l, m] * im)
+    terms = [
+        jnp.where(live[..., l], sum(d) * s ** (-l - 1), 0)
+        for l, d in enumerate(degrees)
+    ]
+    return jnp.sum(jnp.stack(terms), axis=0)  # type: ignore[no-any-return]
+
+
+def _ladder_coefficients(l_max: int, step: int) -> tuple[np.ndarray, ...]:
+    r"""Give the ladder coefficients of :math:`\partial_z` and :math:`\partial_\pm`.
+
+    With :math:`\partial_\pm = \partial_x \pm i \partial_y`, the regular
+    harmonics (``step = -1``) obey, with :math:`c = \sqrt{(2l+1)/(2l-1)}`,
+
+    .. math::
+
+        \partial_z R_l^m = c \sqrt{(l-m)(l+m)} R_{l-1}^m, \quad
+        \partial_+ R_l^m = c \sqrt{(l-m)(l-m-1)} R_{l-1}^{m+1}, \quad
+        \partial_- R_l^m = -c \sqrt{(l+m)(l+m-1)} R_{l-1}^{m-1},
+
+    and the irregular :math:`I_l^m = r^{-(l+1)} Y_l^m` (``step = +1``), with
+    :math:`c = \sqrt{(2l+1)/(2l+3)}`,
+
+    .. math::
+
+        \partial_z I_l^m = -c \sqrt{(l+1-m)(l+1+m)} I_{l+1}^m, \quad
+        \partial_+ I_l^m = c \sqrt{(l+m+1)(l+m+2)} I_{l+1}^{m+1}, \quad
+        \partial_- I_l^m = -c \sqrt{(l-m+1)(l-m+2)} I_{l+1}^{m-1}.
+
+    Indexed ``[l, m]`` by the term they act on, for :math:`-1 \le m \le
+    l_\mathrm{max} + 2`, and zero where the term does not exist.
+    """
+    l = np.arange(l_max + 1)[:, None]
+    m = np.arange(-1, l_max + 3)[None, :]
+    ok = np.abs(m) <= l
+    if step < 0:
+        c = np.sqrt((2 * l + 1) / np.maximum(2 * l - 1, 1))
+        z, up, dn = (l - m) * (l + m), (l - m) * (l - m - 1), -(l + m) * (l + m - 1)
+    else:
+        c = np.sqrt((2 * l + 1) / (2 * l + 3))
+        z, up, dn = (
+            -(l + 1 - m) * (l + 1 + m),
+            (l + m + 1) * (l + m + 2),
+            -(l - m + 1) * (l - m + 2),
+        )
+    return tuple(
+        np.where(ok, c * np.sign(k) * np.sqrt(np.abs(k)), 0) for k in (z, up, dn)
+    )
+
+
+def _ladder(S: jax.Array, T: jax.Array, step: int) -> tuple[jax.Array, jax.Array]:
+    r"""Tables of the :math:`x, y, z` derivatives of the sum, on a new axis ``-3``.
+
+    The sum is :math:`\mathrm{Re} \sum_{m \ge 0} W_{lm} R_l^m` with
+    :math:`W = S - iT`, or the same over :math:`m` from :math:`-l` to :math:`l`
+    with :math:`V_m = W_m / 2` for :math:`m > 0`, :math:`V_0 = S_0` and
+    :math:`V_{-m} = (-1)^m \bar{V}_m`. The derivatives move each term one degree,
+    by `_ladder_coefficients`, and the result is folded back to :math:`S, T`.
+    """
+    l_max = S.shape[-2] - 1
+    n_out = l_max + 1 + step  # rows of the derivative's tables
+    tri = np.tri(l_max + 1, dtype=bool)
+    w = jnp.where(tri, S[..., : l_max + 1] - 1j * T[..., : l_max + 1], 0)
+    v = jnp.where(np.arange(l_max + 1) == 0, w.real, w / 2)
+    pad = [(0, 0)] * (v.ndim - 1)
+    v = jnp.pad(v, [*pad, (1, 2)])  # m = -1 .. l_max + 2
+    v = v.at[..., 0].set(-jnp.conj(v[..., 2]))
+    cz, cup, cdn = (c.astype(S.dtype) for c in _ladder_coefficients(l_max, step))
+    k = n_out  # columns of the output, m' = 0 .. n_out - 1
+    dz = cz[:, 1 : k + 1] * v[..., 1 : k + 1]
+    dup = cup[:, 0:k] * v[..., 0:k]  # from m' - 1
+    ddn = cdn[:, 2 : k + 2] * v[..., 2 : k + 2]  # from m' + 1
+    out = jnp.stack([(dup + ddn) / 2, (dup - ddn) / 2j, dz], axis=-3)
+    if step < 0:
+        out = out[..., 1:, :]
+    else:
+        out = jnp.pad(out, [*pad[:-1], (0, 0), (1, 0), (0, 0)])
+    out = jnp.concat([out[..., :1], 2 * out[..., 1:]], axis=-1)
+    return out.real, -out.imag
+
+
+def _harmonic_sum_jvp(
+    f: Any, step: int, primals: tuple[jax.Array, ...], tangents: tuple[Any, ...]
+) -> tuple[jax.Array, jax.Array]:
+    S, T, q, *live = primals  # `live` only for the outer sum
+    dS, dT, dq, *_ = tangents
+    parts = []
+    if not (isinstance(dS, SymbolicZero) and isinstance(dT, SymbolicZero)):
+        dS = jnp.zeros_like(S) if isinstance(dS, SymbolicZero) else dS
+        dT = jnp.zeros_like(T) if isinstance(dT, SymbolicZero) else dT
+        every = [jnp.ones_like(x) for x in live]
+        parts.append(f(dS, dT, q, *every))  # the sum is linear in the tables
+    if not isinstance(dq, SymbolicZero) and S.shape[-2] + step > 0:
+        gS, gT = _ladder(S, T, step)
+        shifted = [
+            jnp.pad(x, [(0, 0)] * (x.ndim - 1) + [(1, 0)])[..., None, :] for x in live
+        ]
+        parts.append(jnp.sum(f(gS, gT, q[..., None, :], *shifted) * dq, axis=-1))
+    out = f(*primals)
+    return out, sum(parts, jnp.zeros_like(out))
+
+
+_inner_harmonic_sum.defjvp(
+    ft.partial(_harmonic_sum_jvp, _inner_harmonic_sum, -1), symbolic_zeros=True
+)
+_outer_harmonic_sum.defjvp(
+    ft.partial(_harmonic_sum_jvp, _outer_harmonic_sum, +1), symbolic_zeros=True
+)
 
 
 # Derived quantities, built from the kernels above.

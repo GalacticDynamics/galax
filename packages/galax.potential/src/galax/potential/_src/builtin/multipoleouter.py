@@ -95,8 +95,8 @@ class MultipoleOuterPotential(AbstractMultipolePotential):
     non-zero, because :math:`s^{-(l+1)} \to \infty` there. At the exact origin
     the radius is floored and the terms with non-zero coefficients are not
     meaningful: the value, the gradient and the Hessian can be NaN or huge.
-    Evaluate the class away from :math:`r = 0`. A zero coefficient adds nothing
-    there, as described in the Notes of
+    Evaluate the class away from :math:`r = 0`. A degree whose coefficients are
+    all zero adds nothing there, as described in the Notes of
     :class:`~galax.potential.MultipolePotential`. The gradient and Hessian are
     finite on the :math:`z` axis. For the field inside the sources use
     :class:`~galax.potential.MultipoleInnerPotential`, and for both together

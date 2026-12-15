@@ -392,6 +392,8 @@ def test_class_batch_of_times_equals_per_point(kind):
 def test_zero_outer_tables_add_nothing_near_the_origin(dtype, r_s, m_tot):
     """Near r = 0 zero outer tables still give the inner expansion, not NaN.
 
+    This holds for position derivatives of every order; the third is checked.
+
     The tables have a batch of two times, and the points are at the origin and
     at 1e-9 r_s, where the derivatives of s**-(l+1) overflow float32.
     """
@@ -416,15 +418,16 @@ def test_zero_outer_tables_add_nothing_near_the_origin(dtype, r_s, m_tot):
         np.testing.assert_allclose(got[0], want[0], rtol=rtol)
         assert got[1] > 1e8 / r_s
         axes = {k: 0 if k.endswith("lm") else None for k in p}
-        for name in ("potential", "gradient", "hessian"):
-            got = jax.vmap(getattr(multipole, name), (axes, 0))(p, xyz)
-            want = jax.vmap(
-                getattr(multipoleinner, name), ({k: axes[k] for k in p_in}, 0)
-            )(p_in, xyz)
-            if dtype == "float32" and name == "hessian":
-                # The direction's Hessian is NaN at the exact origin in float32
-                # (scaled_radius_and_direction).
-                got, want = got[1:], want[1:]
+        in_axes = {k: axes[k] for k in p_in}
+        for name in ("potential", "gradient", "hessian", "third"):
+            fn = {
+                m: jax.jacfwd(m.hessian, argnums=1)
+                if name == "third"
+                else getattr(m, name)
+                for m in (multipole, multipoleinner)
+            }
+            got = jax.vmap(fn[multipole], (axes, 0))(p, xyz)
+            want = jax.vmap(fn[multipoleinner], (in_axes, 0))(p_in, xyz)
             assert jnp.all(jnp.isfinite(got)), name
             atol = rtol * float(jnp.abs(want).max())
             np.testing.assert_allclose(got, want, rtol=rtol, atol=atol, err_msg=name)
@@ -514,7 +517,8 @@ def test_outer_table_derivative_of_the_gradient_at_large_prefactor():
     """d(gradient)/d(OSlm) in float32 is finite for G m / r_s = 1e33.
 
     With r_s = 1e-5 and s = 30 the true values are about 3e34. It overflows
-    from about 1e34, a documented limit of the class.
+    once G m / r_s**2 reaches about 1e38 (1e33 for G m / r_s here), a
+    documented limit of the class.
     """
     unit = np.array([0.3, -0.5, 0.8]) / np.linalg.norm([0.3, -0.5, 0.8])
 
@@ -582,20 +586,69 @@ def test_density_of_integer_positions_is_float():
     assert jnp.issubdtype(out.dtype, jnp.floating)
 
 
-def test_a_table_of_the_wrong_shape_is_clamped_by_the_kernel():
-    """A ``(5, 3)`` table is read as ``l_max = 4``, with columns 3 and 4 clamped."""
+@pytest.mark.parametrize("module", [multipoleinner, multipoleouter])
+def test_a_table_with_fewer_columns_than_rows_raises(module):
+    """A ``(5, 3)`` table raises, in the value and in its derivatives."""
     rng = np.random.default_rng(5)
-    slm, tlm = rng.normal(size=(5, 3)), rng.normal(size=(5, 3))
-    pot = make("inner", tril(rng, 3), tril(rng, 3), l_max=2)
-    p = {**pot.params(0.0), "Slm": jnp.asarray(slm), "Tlm": jnp.asarray(tlm)}
-    padded = {
-        **p,
-        "Slm": jnp.asarray(slm[:, [0, 1, 2, 2, 2]]),
-        "Tlm": jnp.asarray(tlm[:, [0, 1, 2, 2, 2]]),
+    p = {
+        "G": jnp.asarray(1.0),
+        "m_tot": jnp.asarray(1.0),
+        "r_s": jnp.asarray(1.0),
+        "Slm": jnp.asarray(rng.normal(size=(5, 3))),
+        "Tlm": jnp.asarray(rng.normal(size=(5, 3))),
     }
     x = jnp.asarray(XYZ)
+    for fn in (module.potential, jax.grad(module.potential, argnums=1)):
+        with pytest.raises(ValueError, match="columns"):
+            fn(p, x)
+
+
+@pytest.mark.parametrize("module", [multipoleinner, multipoleouter])
+def test_narrow_tables_match_float64_tables(module):
+    """Integer and float32 tables give float64 results, as float64 tables do."""
+    S = np.zeros((3, 3), dtype=int)
+    S[1, 0] = S[2, 1] = S[2, 2] = 1
+    p = {
+        "G": jnp.asarray(1.0),
+        "m_tot": jnp.asarray(1.0),
+        "r_s": jnp.asarray(0.7),
+        "Slm": jnp.asarray(S),
+        "Tlm": jnp.asarray(S[::-1]),
+    }
+    pf = {**p, "Slm": p["Slm"].astype(float), "Tlm": p["Tlm"].astype(float)}
+    p32 = {
+        **p,
+        "Slm": p["Slm"].astype(jnp.float32),
+        "Tlm": p["Tlm"].astype(jnp.float32),
+    }
+    x = jnp.asarray(XYZ)
+    for name in ("potential", "gradient", "hessian"):
+        fn = getattr(module, name)
+        np.testing.assert_allclose(fn(p, x), fn(pf, x), rtol=1e-14, err_msg=name)
+        np.testing.assert_allclose(fn(p32, x), fn(pf, x), rtol=1e-14, err_msg=name)
+    # float32 tables and positions with a float64 r_s: d/dr_s is float64-accurate
+    x32 = x.astype(jnp.float32)
+    r_s = jnp.asarray(0.7, dtype=jnp.float64)  # not weakly typed
+    d_rs = jax.grad(lambda r, params: module.potential({**params, "r_s": r}, x32))
+    np.testing.assert_allclose(d_rs(r_s, p32), d_rs(r_s, pf), rtol=1e-14)
+
+
+@pytest.mark.parametrize("l", [1, 2])
+def test_outer_terms_at_negative_scale_radius(l):
+    """With r_s -> -r_s a degree-l outer term picks up (-1)**l, as the formula."""
+    S = np.zeros((3, 3))
+    S[l, 1] = 1.0
+    p = {
+        "G": jnp.asarray(1.0),
+        "m_tot": jnp.asarray(1.0),
+        "r_s": jnp.asarray(0.7),
+        "Slm": jnp.asarray(S),
+        "Tlm": jnp.asarray(S),
+    }
+    x = jnp.asarray(XYZ)
+    neg = {**p, "r_s": -p["r_s"]}
     np.testing.assert_allclose(
-        multipoleinner.potential(p, x),
-        multipoleinner.potential(padded, x),
-        rtol=1e-13,
+        multipoleouter.potential(neg, x),
+        (-1) ** l * multipoleouter.potential(p, x),
+        rtol=1e-14,
     )

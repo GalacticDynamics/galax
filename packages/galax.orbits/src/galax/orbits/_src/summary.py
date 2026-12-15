@@ -392,9 +392,10 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     - `estimate_period(t, f, *, amplitude_threshold=Q(0.01, "kpc"))` returns
       the period of one series `f` of shape `(*batch, T)` sampled at times `t`
       of shape `(T,)`, with shape `(*batch,)`. Use it for, say, the radial
-      period. For a Quantity `f`, `amplitude_threshold` may be in any
-      compatible unit; for a plain array `f`, pass a plain number in the units
-      of `f`.
+      period. The default threshold is for a length `f`; for any other `f`,
+      pass `amplitude_threshold` in its units. For a Quantity `f` it may be in
+      any compatible unit, and for a plain array `f` it must be a plain number
+      in the units of `f`.
 
     Examples
     --------

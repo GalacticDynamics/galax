@@ -230,10 +230,11 @@ same. The tests check radii from 0.01 to 100 scale lengths at the edge. Ratios
 far outside that, such as `r / r_s = 1e8`, can lose float32 accuracy in any unit
 system. So can a few kernels inside that range: the `d2potential_dr2` of Zhao
 with `gamma = 1` near the centre, Long-Murali's `density` and `laplacian` beyond
-about 6 `a`, the rotating bar of Monari et al. at large `Omega t`, and the
-`density` of the Gaussian potentials and of PowerLawCutoff from about 9 scale
-radii out, where their `exp` cutoff falls below float32's range before the
-density does.
+about 3 `a`, the rotating bar of Monari et al. at large `Omega t`, and the
+`density` and `laplacian` of the Gaussian potentials and of PowerLawCutoff from
+about 6 to 9 scale radii out, where their `exp` cutoff falls below float32's
+range before the result does. The match is relative, so it can also fail where a
+result crosses zero, as the logarithmic potential does at `r^2 + r_s^2 = 1`.
 
 A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
 potential needs units such as galactic in float32. `gp.fits_dtype` checks the
@@ -269,10 +270,11 @@ together are over the budget, and in SI they fit:
 {None}
 ```
 
-`fits_dtype` only looks at parameters and radii. A result that is already too
-small for float32 in your units comes out as 0. The notes describe the module
-functions. The class methods compute `r` from `xyz` and take derivatives of the
-class potential, so near the edge of a note they can lose range first.
+`fits_dtype` only looks at parameters and radii, and skips a radius of 0. A
+result that is already too small for float32 in your units comes out as 0. The
+notes describe the module functions. The class methods compute `r` from `xyz`
+and take derivatives of the class potential, so near the edge of a note they can
+lose range first.
 
 ## The modules
 

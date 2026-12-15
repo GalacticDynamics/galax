@@ -311,10 +311,7 @@ def test_large_alpha_beta_matches_mpmath(abg, x: float) -> None:
 
 
 def test_large_alpha_beta_float32() -> None:
-    """The float32 potential tracks float64 at (5, 10, 0).
-
-    Measured relative difference <= 3e-6, asserted at 2e-5.
-    """
+    """The float32 potential tracks float64 at (5, 10, 0), asserted at 2e-5."""
     r = np.geomspace(0.05, 200.0, 8)
     p = {"G": 1.0, "m": 1.0, "r_s": 1.0, "alpha": 5.0, "beta": 10.0, "gamma": 0.0}
     p32 = {k: jnp.asarray(v, dtype=jnp.float32) for k, v in p.items()}

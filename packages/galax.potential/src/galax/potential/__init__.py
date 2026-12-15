@@ -125,7 +125,7 @@ __all__ = [
     "ZhaoPotential",
     "ZhaoDensity",
     "SCFPotential",
-    "TabulatedRadialBasisPotential",
+    "SphericalBasisPotential",
     "AbstractSphericalHarmonicExpansionPotential",
     "AbstractRadialBasisExpansionPotential",
     # Pre-composited
@@ -266,8 +266,8 @@ from ._src.builtin import (
     PowerLawCutoffPotential,
     SatohPotential,
     SCFPotential,
+    SphericalBasisPotential,
     StoneOstriker15Potential,
-    TabulatedRadialBasisPotential,
     TriaxialGaussianPotential,
     TriaxialHernquistPotential,
     TriaxialNFWPotential,

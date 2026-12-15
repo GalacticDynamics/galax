@@ -1,6 +1,6 @@
-"""Spherical basis-function expansion with a tabulated radial basis."""
+"""Spherical basis-function expansion potential, with the radial basis as a table."""
 
-__all__ = ["TabulatedRadialBasisPotential"]
+__all__ = ["SphericalBasisPotential"]
 
 from dataclasses import KW_ONLY
 
@@ -27,8 +27,8 @@ from galax.potential._src.utils import ustrip_float
 
 
 @final
-class TabulatedRadialBasisPotential(AbstractRadialBasisExpansionPotential):
-    r"""Spherical basis-function expansion whose radial basis is tabulated.
+class SphericalBasisPotential(AbstractRadialBasisExpansionPotential):
+    r"""Spherical basis-function expansion potential with a tabulated radial basis.
 
     .. math::
 
@@ -81,7 +81,7 @@ class TabulatedRadialBasisPotential(AbstractRadialBasisExpansionPotential):
     >>> r = jnp.logspace(-2, 3, 400)
     >>> table = G * m / r_s * jnp.moveaxis(phi_nl(0, 0, r / r_s), -1, 0)
     >>> S = jnp.ones((1, 1, 1))
-    >>> pot = gp.TabulatedRadialBasisPotential.from_knots(
+    >>> pot = gp.SphericalBasisPotential.from_knots(
     ...     u.Q(r, "kpc"), u.Q(table, "kpc2/Myr2"), S, jnp.zeros_like(S),
     ...     units="galactic")
     >>> scf = gp.SCFPotential(m_tot=u.Q(m, "Msun"), r_s=u.Q(r_s, "kpc"),
@@ -164,7 +164,7 @@ class TabulatedRadialBasisPotential(AbstractRadialBasisExpansionPotential):
         *,
         units: Any,
         **kwargs: Any,
-    ) -> "TabulatedRadialBasisPotential":
+    ) -> "SphericalBasisPotential":
         """Build from a tabulated basis, fitting the spline's knot derivatives.
 
         ``r_knots`` (length) and ``u_nl`` (specific energy, shape

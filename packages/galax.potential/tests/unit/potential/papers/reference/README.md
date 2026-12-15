@@ -22,3 +22,21 @@ uv run --frozen pytest \
   -k reference -n 0 -o filterwarnings= \
   --arraydiff-generate-path=packages/galax.potential/tests/unit/potential/papers/reference/doi_10_1093_mnras_stad551
 ```
+
+## Sormani et al. (2022)
+
+`test_density_reference` in `../test_doi_10_1093_mnrasl_slac046.py` diffs the
+three bar components' densities (rows: `bar_1`, `bar_2`, `long_bar`; columns:
+the six `REFERENCE_POINTS` of that file, in Msun / kpc3) against
+`doi_10_1093_mnrasl_slac046/test_density_reference.txt`, to catch drift. The
+tolerance is `rtol=1e-5` for the 6 significant figures of the text format, and
+`atol=1e-3` so that the entries that underflow (0 or 1e-55 Msun / kpc3) are not
+compared. The files were generated in float64. To regenerate, from the
+repository root:
+
+```console
+uv run --frozen pytest \
+  packages/galax.potential/tests/unit/potential/papers/test_doi_10_1093_mnrasl_slac046.py \
+  -k test_density_reference -n 0 -o filterwarnings= \
+  --arraydiff-generate-path=packages/galax.potential/tests/unit/potential/papers/reference/doi_10_1093_mnrasl_slac046
+```

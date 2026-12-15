@@ -17,7 +17,7 @@ import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
 
-from .base import AbstractOrbit
+import galax.coordinates as gc
 
 Reduce = Callable[..., Array] | None
 
@@ -113,7 +113,7 @@ def _extremum(t: Any, f: Any, *, sign: int, reduce: Reduce, approximate: bool) -
 
 
 def pericenter(
-    orbit: AbstractOrbit,
+    orbit: gc.AbstractBasicPhaseSpaceCoordinate,
     /,
     *,
     reduce: Reduce = jnp.nanmean,
@@ -140,8 +140,8 @@ def pericenter(
     Parameters
     ----------
     orbit
-        The orbit, with positions of shape `(*batch, T)` and times of shape
-        `(T,)`.
+        The orbit: any phase-space coordinate, such as an `Orbit`, with
+        positions of shape `(*batch, T)` and times of shape `(T,)`.
     reduce
         Called as `reduce(values, axis=-1)` on the minima, with NaN at the other
         samples, in the unit of the orbit's positions. The default `jnp.nanmean`
@@ -201,7 +201,7 @@ def pericenter(
 
 
 def apocenter(
-    orbit: AbstractOrbit,
+    orbit: gc.AbstractBasicPhaseSpaceCoordinate,
     /,
     *,
     reduce: Reduce = jnp.nanmean,
@@ -241,7 +241,7 @@ def apocenter(
 
 
 def zmax(
-    orbit: AbstractOrbit,
+    orbit: gc.AbstractBasicPhaseSpaceCoordinate,
     /,
     *,
     reduce: Reduce = jnp.nanmean,
@@ -281,7 +281,9 @@ def zmax(
     return _extremum(orbit.t, z, sign=1, reduce=reduce, approximate=approximate)
 
 
-def eccentricity(orbit: AbstractOrbit, /, *, approximate: bool = False) -> Array:
+def eccentricity(
+    orbit: gc.AbstractBasicPhaseSpaceCoordinate, /, *, approximate: bool = False
+) -> Array:
     r"""Return the eccentricity of an orbit from its apocenter and pericenter.
 
     $$ e = \frac{r_\mathrm{apo} - r_\mathrm{peri}}{r_\mathrm{apo} + r_\mathrm{peri}} $$
@@ -447,7 +449,10 @@ def estimate_period(
 
 @dispatch
 def estimate_period(
-    orbit: AbstractOrbit, /, *, amplitude_threshold: Any = _AMPLITUDE_THRESHOLD
+    orbit: gc.AbstractBasicPhaseSpaceCoordinate,
+    /,
+    *,
+    amplitude_threshold: Any = _AMPLITUDE_THRESHOLD,
 ) -> Any:
     q = cx.vconvert(cx.CartesianPos3D, orbit.q)
     xyz = jnp.stack([q.x, q.y, q.z], axis=-2)  # (*batch, 3, T)

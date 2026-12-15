@@ -225,6 +225,16 @@ def test_reversed_time():
     close(go.estimate_period(back), go.estimate_period(ROSETTE), 1e-12)
 
 
+def test_phase_space_coordinate():
+    """A plain phase-space coordinate gives the same as the orbit."""
+    w = gc.PhaseSpaceCoordinate(
+        q=ROSETTE.q, p=ROSETTE.p, t=ROSETTE.t, frame=ROSETTE.frame
+    )
+    for name in ("pericenter", "apocenter", "zmax", "estimate_period"):
+        close(getattr(go, name)(w), getattr(go, name)(ROSETTE), 0)
+    close(go.eccentricity(w), go.eccentricity(ROSETTE), 0)
+
+
 def test_nan_sample_or_repeated_time():
     """A NaN sample or a repeated time leaves the value and gradient finite."""
     t = samples()[0]

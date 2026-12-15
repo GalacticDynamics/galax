@@ -17,6 +17,7 @@ import quaxed.numpy as jnp
 import galax.coordinates as gc
 import galax.orbits.custom_types as gt
 from .plot_helper import PlotOrbitDescriptor
+from .summary import apocenter, eccentricity, estimate_period, pericenter, zmax
 from galax.coordinates.utils import batched_shape, getitem, vector_batched_shape
 
 
@@ -79,32 +80,22 @@ class AbstractOrbit(gc.AbstractBasicPhaseSpaceCoordinate):
 
     def pericenter(self, **kwargs: Any) -> Any:
         """Return the pericenter; calls `galax.orbits.pericenter`."""
-        from .summary import pericenter
-
         return pericenter(self, **kwargs)
 
     def apocenter(self, **kwargs: Any) -> Any:
         """Return the apocenter; calls `galax.orbits.apocenter`."""
-        from .summary import apocenter
-
         return apocenter(self, **kwargs)
 
     def zmax(self, **kwargs: Any) -> Any:
         """Return the mean maximum |z|; calls `galax.orbits.zmax`."""
-        from .summary import zmax
-
         return zmax(self, **kwargs)
 
     def eccentricity(self, **kwargs: Any) -> Array:
         """Return the eccentricity; calls `galax.orbits.eccentricity`."""
-        from .summary import eccentricity
-
         return eccentricity(self, **kwargs)
 
     def estimate_period(self, **kwargs: Any) -> Any:
         """Estimate the x, y, z periods; calls `galax.orbits.estimate_period`."""
-        from .summary import estimate_period
-
         return estimate_period(self, **kwargs)
 
     # ==========================================================================

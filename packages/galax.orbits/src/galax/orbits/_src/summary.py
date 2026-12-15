@@ -131,8 +131,9 @@ def pericenter(
     Unlike gala, a sample equal to both neighbours also counts. A circular
     orbit, whose $r$ is the same at every sample, therefore has a pericenter
     equal to its radius, where gala finds no minimum. An integrated circular
-    orbit has small errors in $r$ from the solver tolerance, so its pericenter
-    and apocenter differ from the radius by about that error. In the same way an
+    orbit has small errors in $r$, from the solver tolerance and, in float32,
+    from round-off, so its pericenter and apocenter differ from the radius by
+    about that error. In the same way an
     orbit with $z = 0$ at every sample, such as one in the xy plane, has
     [`zmax`][galax.orbits.zmax] 0 in Cartesian or cylindrical positions, where
     gala gives NaN (other position types may leave round-off in $z$). A sample
@@ -357,8 +358,8 @@ def _period(t: Array, f: Array, threshold: Array) -> Array:
         # (last - first) / (n - 1). Using max - min makes it positive for
         # decreasing times too.
         n = m.sum(axis=-1)
-        span = jnp.max(jnp.where(m, tt, -jnp.inf), axis=-1) - jnp.min(
-            jnp.where(m, tt, jnp.inf), axis=-1
+        span = jnp.max(jnp.where(m, tt, -jnp.inf), axis=-1, initial=-jnp.inf) - (
+            jnp.min(jnp.where(m, tt, jnp.inf), axis=-1, initial=jnp.inf)
         )
         mean_f = jnp.where(m, f1, 0).sum(axis=-1) / n
         return jnp.where(n >= 2, span / jnp.maximum(n - 1, 1), jnp.nan), mean_f

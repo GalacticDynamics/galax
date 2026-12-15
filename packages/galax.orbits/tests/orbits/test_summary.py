@@ -293,6 +293,12 @@ def test_estimate_period_plain_arrays():
     assert jnp.isnan(go.estimate_period(t, r_pc, amplitude_threshold=u.Q(5, "kpc")))
 
 
+def test_estimate_period_no_samples():
+    """An orbit with no samples has no peaks, so its period is NaN."""
+    empty = jnp.zeros((0,))
+    assert jnp.isnan(go.estimate_period(empty, empty, amplitude_threshold=0.0))
+
+
 def test_reduce():
     """A custom reduce reaches the extrema, also through the method."""
     exp = u.Q(pericenters()[:, 0].min(), "kpc")

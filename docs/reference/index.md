@@ -11,7 +11,7 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 - [Orbit summaries](api/orbits/summaries.md): `pericenter`, `apocenter`, `zmax`,
   `eccentricity` and `estimate_period`, with the `AbstractOrbit` methods that
-  call them. The other names in `galax.orbits` have no page yet.
+  call them. The rest of `galax.orbits` has no page yet.
 
 ## Potentials
 

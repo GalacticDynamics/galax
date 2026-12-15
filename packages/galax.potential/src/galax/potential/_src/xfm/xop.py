@@ -352,9 +352,8 @@ def time_symmetry_kept(xop: _StaticMap, base: Any, /) -> TimeSymmetry:  # noqa: 
     <TimeSymmetry.STATIC: 'static'>
 
     """
-    if base.time_symmetry is TimeSymmetry.STATIC:
-        return TimeSymmetry.STATIC
-    return TimeSymmetry.NONE
+    static = base.time_symmetry is TimeSymmetry.STATIC
+    return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
 
 
 @dispatch
@@ -375,8 +374,9 @@ def time_symmetry_kept(xop: cxo.Pipe, base: Any, /) -> TimeSymmetry:
     <TimeSymmetry.STATIC: 'static'>
 
     """
-    # ponytail: only fixed maps compose here; rules that need the
-    # intermediate's spatial symmetry (a rotation about z) need a fold.
+    # ponytail: only fixed maps compose here. Asking each operator's rule about
+    # the original base would be wrong once a rule depends on the base's
+    # spatial symmetry (a rotation about z after a tilt), so that needs a fold.
     static = base.time_symmetry is TimeSymmetry.STATIC and all(
         isinstance(op, cxo.Identity | _StaticMap) for op in xop.operators
     )

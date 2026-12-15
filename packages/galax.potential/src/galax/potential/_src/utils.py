@@ -1188,6 +1188,8 @@ def parse_pot_to_xyz_t(
     except NotFoundLookupError:
         if not no_t:
             raise
+        # An input that can't be parsed even with a time raises its own error.
+        parse_to_xyz_t(None, q, None, *args, **kwargs)
         msg = (
             f"{type(pot).__name__} declares time symmetry '{pot.time_symmetry}'; "
             f"a call without a time needs '{TimeSymmetry.STATIC}'. Pass the time t."

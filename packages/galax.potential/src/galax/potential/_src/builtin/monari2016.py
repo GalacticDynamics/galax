@@ -201,8 +201,7 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
     """`Symmetry.ZREFLECTION`: the potential depends on $z$ only through $z^2$."""
 
     time_symmetry = TimeSymmetry.NONE
-    """`TimeSymmetry.NONE`: the bar turns with ``Omega`` t, which the potential
-    reads from ``t`` directly, so constant parameters don't make it static."""
+    """`TimeSymmetry.NONE`: the bar angle reads ``t`` directly (``Omega t``)."""
 
     @ft.partial(jax.jit)
     @vectorize_method(signature="(3),()->()")

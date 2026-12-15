@@ -25,7 +25,6 @@ from . import api
 from .io import AbstractInteroperableLibrary, GalaxLibrary, convert_potential
 from .mass_model import AbstractMassModel
 from .plot import PlotPotentialDescriptor
-from .symmetry import TimeSymmetry
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.attr import ParamObjsAttribute
 from galax.potential._src.params.constant import Constant
@@ -590,14 +589,12 @@ def _eval_fields(obj: Any, t: Any, /, *, ustrip: bool) -> dict[str, Any]:
     }
 
 
-def _fields_time_symmetry(obj: Any, /) -> TimeSymmetry:
-    """`TimeSymmetry.STATIC` when every `ParameterField` of ``obj`` is a `Constant`.
+def _all_constant(obj: Any, /) -> bool:
+    """Whether every `ParameterField` of ``obj`` holds a `Constant`.
 
-    Otherwise `TimeSymmetry.NONE`: a time-dependent parameter's values are not
-    inspected.
+    The values of a time-dependent parameter are never inspected.
     """
-    static = all(isinstance(getattr(obj, n), Constant) for n in type(obj).param_objs)
-    return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
+    return all(isinstance(getattr(obj, n), Constant) for n in type(obj).param_objs)
 
 
 @dispatch

@@ -98,9 +98,8 @@ class _TriaxialToSpherical(cxo.AbstractOperator):  # type: ignore[misc]
 @time_symmetry_kept.dispatch  # type: ignore[misc]
 def time_symmetry_kept(xop: _TriaxialToSpherical, base: Any, /) -> TimeSymmetry:  # noqa: ARG001
     """Return `STATIC` for a static base: the map doesn't depend on time."""
-    if base.time_symmetry is TimeSymmetry.STATIC:
-        return TimeSymmetry.STATIC
-    return TimeSymmetry.NONE
+    static = base.time_symmetry is TimeSymmetry.STATIC
+    return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
 
 
 def doi_10_1111_j_1365_2966_2007_12746_x(

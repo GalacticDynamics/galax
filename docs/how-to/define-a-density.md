@@ -34,6 +34,7 @@ profile, and a `_density` method:
 ...     a: float
 ...     units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
 ...     symmetry = gp.Symmetry.SPHERICAL
+...     time_symmetry = gp.TimeSymmetry.STATIC
 ...     def _density(self, xyz, t, /):
 ...         r = jnp.linalg.norm(xyz, axis=-1)
 ...         return self.m * self.a / (2 * jnp.pi * r * (r + self.a) ** 3)
@@ -51,6 +52,10 @@ enum lets your editor and type checker catch a misspelling. Declare
 `Symmetry.SPHERICAL` only for a profile that depends on $r$ alone. Leave
 `symmetry` out if the profile has none; it then defaults to `Symmetry.NONE`.
 
+If the profile doesn't depend on time, declare
+`time_symmetry = gp.TimeSymmetry.STATIC` too. A static density may be called
+without a time, which is then 0. Leave it out and every call needs a time.
+
 ## Evaluate it
 
 Build the density and evaluate it with Quantities. The result comes back in the
@@ -65,9 +70,8 @@ Q(29473137.60961025, 'solMass / kpc3')
 `rho.density(...)` takes the same inputs as a potential's `density` method,
 including bare arrays, coordinax vectors and phase-space coordinates. A
 `coordinax.vecs.RadialPos` works only if the density declares
-`symmetry = gp.Symmetry.SPHERICAL`. In the same way, leaving out the time works
-only if the density declares `time_symmetry = gp.TimeSymmetry.STATIC`, which
-says that it doesn't depend on time.
+`symmetry = gp.Symmetry.SPHERICAL`, and leaving out the time only if it declares
+`time_symmetry = gp.TimeSymmetry.STATIC`.
 
 ## Check it against a potential
 

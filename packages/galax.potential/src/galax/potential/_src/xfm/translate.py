@@ -19,7 +19,7 @@ from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
-from galax.potential._src.base import AbstractPotential, _fields_time_symmetry
+from galax.potential._src.base import AbstractPotential, _all_constant
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import TimeSymmetry
@@ -104,9 +104,8 @@ class TranslatedPotential(AbstractTransformedPotential):
         Anything else is `TimeSymmetry.NONE`. A fixed translation moves the
         axis a rotating base turns about, so a rotating base is not kept.
         """
-        static = (
+        static = _all_constant(self) and (
             self.base_potential.time_symmetry is TimeSymmetry.STATIC
-            and _fields_time_symmetry(self) is TimeSymmetry.STATIC
         )
         return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
 

@@ -4,6 +4,7 @@ import inspect
 
 import jax
 import pytest
+from plum import NotFoundLookupError
 
 import coordinax as cx
 import quaxed.numpy as jnp
@@ -591,7 +592,7 @@ _NOT_STATIC = gp.HernquistPotential(m_tot=_GROWING, r_s=RS, units=G)
 
 
 @pytest.mark.parametrize("method", ["potential", "density", "gradient", "hessian"])
-def test_static_without_time_is_at_zero(method: str) -> None:
+def test_static_may_leave_out_the_time(method: str) -> None:
     f = getattr(_HERNQUIST, method)
     assert jnp.array_equal(f(_XYZ, t=None), f(_XYZ, T))
     assert jnp.array_equal(f(_XYZ), f(_XYZ, T))
@@ -632,6 +633,13 @@ def test_not_static_reads_the_time_its_input_carries(method: str) -> None:
     )
     assert jnp.array_equal(f(wt), f(XYZ, T1))
     assert jnp.array_equal(f(cx.vecs.FourVector(q=XYZ, t=T1)), f(XYZ, T1))
+
+
+def test_unparsable_input_keeps_its_own_error() -> None:
+    """Only a missing time is reported as one; a bad input fails dispatch."""
+    q = cx.vecs.PolarPos(r=u.Q(1.0, "kpc"), phi=u.Q(0.0, "rad"))
+    with pytest.raises(NotFoundLookupError):
+        _NOT_STATIC.potential(q)
 
 
 def test_no_time_rule_under_jit() -> None:

@@ -447,6 +447,17 @@ def test_from_potential_rejects_time_dependent_parameters() -> None:
         )
 
 
+def test_from_potential_rejects_a_source_that_reads_t() -> None:
+    """Constant parameters are not enough: Monari's bar turns with ``Omega t``."""
+    bar = gp.MonariEtAl2016BarPotential(
+        R0=u.Q(8.0, "kpc"), v0=u.Q(220.0, "km/s"), units="galactic"
+    )
+    with pytest.raises(ValueError, match="time symmetry 'none'"):
+        MultipoleProfilePotential.from_potential(
+            bar, r_min=u.Q(1e-2, "kpc"), r_max=u.Q(1e3, "kpc"), n_r=32, l_max=2
+        )
+
+
 def test_from_density_rejects_n_r_less_than_4() -> None:
     """`n_r` must be at least 4.
 

@@ -14,7 +14,7 @@ import unxt as u
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
-from .base import AbstractPotential, _fields_time_symmetry, default_constants
+from .base import AbstractPotential, _all_constant, default_constants
 from .composite import CompositePotential
 from .symmetry import TimeSymmetry
 
@@ -41,7 +41,7 @@ class AbstractSinglePotential(AbstractPotential):
     @property
     def time_symmetry(self) -> TimeSymmetry:
         """`TimeSymmetry.STATIC` when every parameter is a `Constant`."""
-        return _fields_time_symmetry(self)
+        return TimeSymmetry.STATIC if _all_constant(self) else TimeSymmetry.NONE
 
     ###########################################################################
 

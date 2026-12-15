@@ -476,13 +476,16 @@ def _fraction(a: gt.BBtSz0, b: gt.BBtSz0, x: gt.BBtSz0, /) -> gt.BBtSz0:
 def _power_t(a: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
     r"""$t^a$ at the point $t = z$, or $t = 1 - w$ above $1/2$.
 
-    Above $1/2$ from $w$ alone, as $\exp(a \log(1 - w))$ by `log1p`: $z$ and $w$
+    Above $1/2$ from $w$ alone, as $\exp(a \log(1 - w))$: $z$ and $w$
     are rounded apart, so $z$ is $1 - w$ only to an ulp, and $a$ multiplies it
     (up to $5 \times 10^{-6}$ in float32 at $a = 50$). A power rather than
     ``exp(a log z)``, whose logarithm's rounding $a$ multiplies as well.
     """
     big = z > 0.5
-    log_t = jnp.log1p(-jnp.where(big, w, 0.0))
+    wb = jnp.where(big, w, 0.0)
+    # XLA CPU's float64 `log1p` is off by up to 3e-14 near w = 0.4, which $a$
+    # multiplies; `log(1 - w)` is exact enough once w is not small.
+    log_t = jnp.where(wb > 0.1, jnp.log(1.0 - wb), jnp.log1p(-wb))
     return jnp.where(big, jnp.exp(a * log_t), jnp.where(big, 0.5, z) ** a)  # type: ignore[no-any-return]
 
 
@@ -567,7 +570,8 @@ def incomplete_beta_zw(
     Below that, float32 values are good to about $2 \times 10^{-5}$ relative
     and the $a$- and $b$-derivatives to about $5 \times 10^{-5}$ (pinned by a test).
     ``a`` and ``b`` are scalars, so the choice is a `jax.lax.switch`: only one
-    route runs, also under `jax.vmap` over ``z`` and ``w``.
+    route runs, also under `jax.vmap` over ``z`` and ``w``; a batched ``a`` or
+    ``b`` runs every route and selects.
     """
     route = jnp.where(
         (a <= _SERIES_A_MAX) & (b <= _SERIES_B_MAX),

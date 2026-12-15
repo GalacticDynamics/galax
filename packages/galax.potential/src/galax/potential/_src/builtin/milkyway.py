@@ -21,7 +21,7 @@ from .const import SQRT2
 from .hernquist import HernquistPotential
 from .lmj09logarithmic import LMJ09LogarithmicPotential
 from .miyamotonagai import MiyamotoNagaiPotential
-from .mn3 import MN3Sech2Potential
+from .mn3sech2 import MN3Sech2Potential
 from .nfw import NFWPotential
 from .powerlawcutoff import PowerLawCutoffPotential
 from galax.potential._src.base import default_constants

@@ -69,6 +69,7 @@ from galax.actionangle._src._staeckel_prolate import (
     make_F,
 )
 from galax.actionangle._src.staeckel import _delta
+from galax.potential._src.builtin.mn3 import MN3_B_COEFFS_SECH2, components
 from galax.potential.params import AbstractParameter, ParameterField
 
 ISO = gp.IsochronePotential(
@@ -166,16 +167,16 @@ def mw2022_parts() -> list[tuple[str, dict[str, float]]]:
     """
     mw = gp.MilkyWayPotential2022()
     t = u.Q(0.0, "Myr")
+    disk = mw["disk"]
+    assert disk.units == u.unitsystem("galactic")  # components are in kpc and Msun
     parts = [
         (
             "MiyamotoNagai",
-            {
-                "m": float(mn.m_tot(t, ustrip="Msun")),
-                "a": float(mn.a(t, ustrip="kpc")),
-                "b": float(mn.b(t, ustrip="kpc")),
-            },
+            {"m": float(c["m_tot"]), "a": float(c["a"]), "b": float(c["b"])},
         )
-        for mn in mw["disk"]._get_mn_components(t)
+        for c in components(
+            disk.params(t), MN3_B_COEFFS_SECH2, disk.positive_density, float
+        )
     ]
     halo = mw["halo"]
     parts.append(

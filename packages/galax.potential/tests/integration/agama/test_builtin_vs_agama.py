@@ -14,6 +14,7 @@ import unxt as u
 import galax.potential as gp
 from ...unit.potential.optional_deps import OptDeps
 from ._compare import T0, assert_matches_agama
+from galax.potential._src.builtin.mn3 import MN3_B_COEFFS_SECH2, components
 
 pytestmark = [
     pytest.mark.agama,
@@ -33,6 +34,20 @@ def _mn(p: gp.MiyamotoNagaiPotential) -> dict[str, Any]:
         "scaleRadius": p.a(T0, ustrip="kpc"),
         "scaleHeight": p.b(T0, ustrip="kpc"),
     }
+
+
+def _mn3_disk(p: gp.MN3Sech2Potential) -> list[dict[str, Any]]:
+    """Return the three Miyamoto-Nagai disks of an MN3 disk, in Msun and kpc."""
+    assert p.units == u.unitsystem("galactic")
+    return [
+        {
+            "type": "MiyamotoNagai",
+            "mass": float(c["m_tot"]),
+            "scaleRadius": float(c["a"]),
+            "scaleHeight": float(c["b"]),
+        }
+        for c in components(p.params(T0), MN3_B_COEFFS_SECH2, p.positive_density, float)
+    ]
 
 
 def _nfw(p: gp.NFWPotential) -> dict[str, Any]:
@@ -135,7 +150,7 @@ CASES = [
     pytest.param(
         _MW2022,
         [
-            *(_mn(mn) for mn in _MW2022.disk._get_mn_components(T0)),
+            *_mn3_disk(_MW2022.disk),
             _nfw(_MW2022.halo),
             _hernquist(_MW2022.bulge),
             _hernquist(_MW2022.nucleus),

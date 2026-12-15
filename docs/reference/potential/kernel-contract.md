@@ -43,6 +43,11 @@ argument of `jax.jit`: each new value compiles again, and it must be a Python
 integer, not a traced value. The class passes its own `integration_order` field.
 `density` and `laplacian` do not need it.
 
+The potentials of `mn3exponential` and `mn3sech2` take the keyword-only argument
+`positive_density` (default `False`) the same way, for all five functions; it
+chooses the fit tables, and the class passes its own `positive_density` field.
+It is static under `jax.jit`.
+
 `galax.potential.plummer.potential` is a different function from
 `galax.potential.potential`. The first takes `(p, r)` and returns a number. The
 second is dispatched on the potential and takes `(pot, xyz, t)` with units.
@@ -176,8 +181,9 @@ NFW and Hernquist among them, return NaN for `laplacian(p, 0)` there.
 
 `axisymmetricgaussian`, `harmonicoscillator`, `henonheiles`, `kuzmin`,
 `kuzminkutuzov`, `leesutotriaxialnfw`, `lmj09logarithmic`, `longmuralibar`,
-`miyamotonagai`, `monarietal2016bar`, `satoh`, `triaxialgaussian`,
-`triaxialhernquist`, `triaxialnfw`, `vogelsberger08triaxialnfw`.
+`miyamotonagai`, `mn3exponential`, `mn3sech2`, `monarietal2016bar`, `satoh`,
+`triaxialgaussian`, `triaxialhernquist`, `triaxialnfw`,
+`vogelsberger08triaxialnfw`.
 
 ### Classes without a module
 

@@ -71,6 +71,95 @@ We integrate the centre's orbit for 600 Myr and save it every Myr:
 (601, 3)
 ```
 
+The centre goes around the host twice:
+
+```python exec="on" html="on" session="star-cluster-in-a-tide"
+import io
+
+import diffrax as dfx
+import jax
+import jax.numpy as jnp
+import matplotlib
+
+matplotlib.use("agg")
+jax.config.update("jax_enable_x64", True)
+import matplotlib.pyplot as plt
+import unxt as u
+from plum import convert
+
+import galax.coordinates as gc
+import galax.dynamics as gd
+import galax.orbits as go
+import galax.potential as gp
+
+host = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+G = host.constants["G"].ustrip("kpc3 / (Msun Myr2)")
+R = 10.0
+v_c = float(jnp.sqrt(G * 1e11 / R))
+solver = go.OrbitSolver(
+    solver=dfx.Dopri8(scan_kind="bounded"),
+    stepsize_controller=dfx.PIDController(rtol=1e-10, atol=1e-10),
+    max_steps=2**18,
+)
+ts = u.Q(jnp.linspace(0.0, 600.0, 601), "Myr")
+w0 = gc.PhaseSpacePosition(q=u.Q([R, 0, 0], "kpc"), p=u.Q([0, v_c, 0], "kpc/Myr"))
+center_orbit = gd.evaluate_orbit(host, w0.w(units=host.units), t=ts, solver=solver)
+path = convert(center_orbit.q, u.Q)
+cluster = gp.PlummerPotential(
+    m_tot=u.Q(1e5, "Msun"), r_s=u.Q(5.0, "pc"), units="galactic"
+)
+center = gp.params.TimeDependentTranslationParameter.from_(ts, path, units=host.units)
+minus_center = gp.params.TimeDependentTranslationParameter.from_(
+    ts, -path, units=host.units
+)
+
+r = 0.020
+v_s = gp.local_circular_velocity(cluster, u.Q([r, 0, 0], "kpc"), t=ts[0])
+v_s = float(v_s.ustrip("kpc/Myr"))
+star = gc.PhaseSpacePosition(q=u.Q([r, 0, 0], "kpc"), p=u.Q([0, v_s, 0], "kpc/Myr"))
+star_host = gc.PhaseSpacePosition(
+    q=u.Q([R + r, 0, 0], "kpc"), p=u.Q([0, v_c + v_s, 0], "kpc/Myr")
+)
+
+
+def offset(pot):
+    orbit = gd.evaluate_orbit(pot, star.w(units=host.units), t=ts, solver=solver)
+    return convert(orbit.q, u.Q).ustrip("pc")
+
+
+def in_cluster_frame(l_max):
+    tide = gp.ops.TidalExpansion(host, center=center, l_max=l_max, l_min=2)
+    return cluster + gp.TranslatedPotential(tide, translation=minus_center)
+
+
+full = host + gp.TranslatedPotential(cluster, translation=center)
+orbit_full = gd.evaluate_orbit(full, star_host.w(units=host.units), t=ts, solver=solver)
+d_full = (convert(orbit_full.q, u.Q) - path).ustrip("pc")
+d = {
+    "cluster alone": offset(cluster),
+    "degree-2 tide": offset(in_cluster_frame(2)),
+    "degree-3 tide": offset(in_cluster_frame(3)),
+}
+t_myr = ts.ustrip("Myr")
+
+
+def show(fig):
+    buffer = io.StringIO()
+    fig.savefig(buffer, format="svg", bbox_inches="tight")
+    print(buffer.getvalue())
+    plt.close(fig)
+
+
+p = path.ustrip("kpc")
+fig, ax = plt.subplots(figsize=(4, 4))
+ax.plot(p[:, 0], p[:, 1], color="C0", label="cluster centre")
+ax.plot(p[0, 0], p[0, 1], "o", color="C0")
+ax.plot(0, 0, "*", color="k", ms=12, label="host")
+ax.set(xlabel="x [kpc]", ylabel="y [kpc]", aspect="equal")
+ax.legend(loc="lower left", fontsize="small")
+show(fig)
+```
+
 The cluster is a Plummer sphere of $10^5\,M_\odot$ with a scale radius of 5 pc:
 
 ```pycon
@@ -236,6 +325,40 @@ star in the cluster alone:
 Without the tide the star drifts up to 28 pc from where it should be. With the
 degree-2 tide it stays within about 0.13 pc.
 
+The tide stretches the star's circular orbit around the cluster. Its distance
+from the centre swings by more than 1 pc, and the degree-2 tide follows the full
+calculation:
+
+```python exec="on" html="on" session="star-cluster-in-a-tide"
+fig, ax = plt.subplots(figsize=(6, 3.5))
+ax.plot(
+    t_myr,
+    jnp.linalg.norm(d_full, axis=-1),
+    color="k",
+    lw=4,
+    alpha=0.25,
+    label="full calculation",
+)
+ax.plot(
+    t_myr,
+    jnp.linalg.norm(d["degree-2 tide"], axis=-1),
+    color="C1",
+    lw=1,
+    label="degree-2 tide",
+)
+ax.plot(
+    t_myr,
+    jnp.linalg.norm(d["cluster alone"], axis=-1),
+    color="C0",
+    lw=1,
+    ls="--",
+    label="cluster alone",
+)
+ax.set(xlabel="t [Myr]", ylabel="distance from the centre [pc]")
+ax.legend(fontsize="small", loc="lower left")
+show(fig)
+```
+
 ## Keep one more degree
 
 The remaining 0.13 pc comes from the degrees we left out. Each degree is smaller
@@ -248,6 +371,19 @@ over 10 kpc here. Keeping degree 3 as well:
 >>> orbit3 = gd.evaluate_orbit(frame3, star.w(units=host.units), t=ts, solver=solver)
 >>> largest_gap(offset(orbit3), d_full) < 0.01
 True
+```
+
+Over the whole run, each degree we keep brings the star closer to the full
+calculation:
+
+```python exec="on" html="on" session="star-cluster-in-a-tide"
+fig, ax = plt.subplots(figsize=(6, 3.5))
+for (name, offsets), color in zip(d.items(), ["C0", "C1", "C2"]):
+    gap = jnp.linalg.norm(offsets - d_full, axis=-1)
+    ax.semilogy(t_myr[1:], gap[1:], color=color, label=name)
+ax.set(xlabel="t [Myr]", ylabel="distance from the full calculation [pc]")
+ax.legend(fontsize="small")
+show(fig)
 ```
 
 ## Tabulate the tide

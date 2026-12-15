@@ -73,6 +73,10 @@ __all__ = [
     # symmetry
     "SpatialSymmetry",
     "TimeSymmetry",
+    # float range notes
+    "Powers",
+    "dtype_bound",
+    "powers_of",
     # composite
     "CompositePotential",
     # builtin
@@ -283,6 +287,7 @@ from ._src.builtin import (
 from ._src.composite import CompositePotential
 from ._src.density import AbstractSingleDensity, DensityOf
 from ._src.mass_model import AbstractMassModel
+from ._src.powers import Powers, dtype_bound, powers_of
 from ._src.symmetry import SpatialSymmetry, TimeSymmetry
 from ._src.xfm import (
     AbstractTransformedPotential,

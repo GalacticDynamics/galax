@@ -49,6 +49,9 @@ expected_all = [
     # symmetry
     "SpatialSymmetry",
     "TimeSymmetry",
+    "Powers",
+    "dtype_bound",
+    "powers_of",
     # base
     "AbstractMassModel",
     "AbstractDensity",

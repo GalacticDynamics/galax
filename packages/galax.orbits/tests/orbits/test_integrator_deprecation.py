@@ -44,11 +44,12 @@ def test_dense_integrator_warns_about_its_return_type() -> None:
 
 
 def test_evaluate_orbit_integrator_keyword_warns() -> None:
-    """`integrator=` is deprecated; the orbit still comes back."""
+    """`integrator=` warns at the caller; the orbit still comes back."""
     with pytest.warns(DeprecationWarning, match="`Integrator` is deprecated"):
         integ = goi.Integrator()
-    with pytest.warns(DeprecationWarning, match="integrator=.*deprecated"):
+    with pytest.warns(DeprecationWarning, match="integrator=.*deprecated") as rec:
         orbit = goi.evaluate_orbit(POT, W0, TS, integrator=integ)
+    assert rec[0].filename == __file__
     assert orbit.shape == (2,)
 
 

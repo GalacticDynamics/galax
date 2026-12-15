@@ -181,17 +181,20 @@ class TimeDependentTranslationParameter(AbstractParameter):
 
     # ---------------------------------
     # Constructors
+    # `AbstractParameter`, not the string self-hint: on 3.14 under jaxtyping's
+    # import hook plum resolves only the wrapper's annotations (a plum bug).
+    # Restore the exact hints once plum resolves `__wrapped__`'s too.
 
     @classmethod
     @dispatch
     def from_(
-        cls: "type[TimeDependentTranslationParameter]",
+        cls: type[AbstractParameter],
         t: Real[Array, "time"],
         xyz: Real[Array, "time 3"],
         /,
         *,
         units: u.AbstractUnitSystem,
-    ) -> "TimeDependentTranslationParameter":
+    ) -> AbstractParameter:
         # Parse inputs
         pred = t[1] < t[0]
         t, xyz = cond_reverse(pred, t), cond_reverse(pred, xyz)
@@ -203,13 +206,13 @@ class TimeDependentTranslationParameter(AbstractParameter):
     @classmethod
     @dispatch
     def from_(
-        cls: "type[TimeDependentTranslationParameter]",
+        cls: type[AbstractParameter],
         t: Real[u.AbstractQuantity, "time"],
         xyz: Real[u.AbstractQuantity, "time 3"],
         /,
         *,
         units: u.AbstractUnitSystem | None = None,
-    ) -> "TimeDependentTranslationParameter":
+    ) -> AbstractParameter:
         usys = units if units is not None else u.unitsystem(t.unit, xyz.unit)
         # `usys`, not `units`: when `units` is None the stripping above has
         # already committed to `usys`, so forwarding None would store a

@@ -145,18 +145,12 @@ def test_kepler_ellipse():
     e = r / a - 1  # started at apocenter
     t_r = (2 * jnp.pi * jnp.sqrt(a**3 / GM)).uconvert("Myr")
 
-    close(u.ustrip("kpc", go.pericenter(orbit)), u.ustrip("kpc", a * (1 - e)), 1e-6)
-    close(u.ustrip("kpc", go.apocenter(orbit)), u.ustrip("kpc", a * (1 + e)), 1e-6)
-    close(go.eccentricity(orbit), u.ustrip("", e), 1e-6)
-    close(
-        u.ustrip("Myr", go.estimate_period(orbit.t, orbit.q.norm())),
-        u.ustrip("Myr", t_r),
-        1e-3,
-    )
+    close(go.pericenter(orbit), a * (1 - e), 1e-6)
+    close(go.apocenter(orbit), a * (1 + e), 1e-6)
+    close(go.eccentricity(orbit), e, 1e-6)
+    close(go.estimate_period(orbit.t, orbit.q.norm()), t_r, 1e-3)
     # A Kepler orbit closes, so x and y share the radial period.
-    close(
-        u.ustrip("Myr", go.estimate_period(orbit))[:2], [u.ustrip("Myr", t_r)] * 2, 1e-3
-    )
+    close(go.estimate_period(orbit)[:2], t_r, 1e-3)
     assert jnp.isnan(go.estimate_period(orbit)[2])  # no z motion
 
 

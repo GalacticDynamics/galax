@@ -304,3 +304,21 @@ def test_float32_inputs_stay_float32_with_python_float_axes(kw: dict) -> None:
         pot.density(q, t),
     ):
         assert out.value.dtype == np.float32
+
+
+def test_batched_axes_match_one_potential_per_element() -> None:
+    """Arrays of `a, b, c` give the same potentials as building each one."""
+    a = np.array([1.18, 1.0, 0.7])
+    b = np.array([0.92, 1.0, 1.3])
+    c = np.array([0.85, 1.0, 1.0])
+    x = np.array([[8.0, 3.0, 2.0], [1.0, 2.0, 3.0], [4.0, -1.0, 5.0]])
+    batched = vogelsberger2008(M, R_S, a=a, b=b, c=c, units="galactic")
+    got = batched.potential(u.Q(x, "kpc"), T).ustrip("kpc2/Myr2")
+    want = [
+        vogelsberger2008(M, R_S, a=a[i], b=b[i], c=c[i], units="galactic")
+        .potential(u.Q(x[i], "kpc"), T)
+        .ustrip("kpc2/Myr2")
+        for i in range(3)
+    ]
+    np.testing.assert_allclose(got, want, rtol=1e-12)
+    assert batched.potential(u.Q(x[0], "kpc"), T).shape == (3,)

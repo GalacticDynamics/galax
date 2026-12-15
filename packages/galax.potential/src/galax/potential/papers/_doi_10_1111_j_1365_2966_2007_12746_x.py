@@ -37,7 +37,7 @@ class _TriaxialToSpherical(cxo.AbstractOperator):  # type: ignore[misc]
     """
 
     axes: jax.Array
-    """Semi-axes $(a, b, c)$ along $x$, $y$, $z$, dimensionless, shape ``(3,)``."""
+    """Semi-axes $(a, b, c)$ along $x$, $y$, $z$, dimensionless, shape ``(..., 3)``."""
     r_a: u.AbstractQuantity
     """Transition radius, a length."""
     inverted: bool = eqx.field(default=False, static=True)
@@ -167,13 +167,13 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     units = u.unitsystem(units)
     nfw = NFWPotential(m, r_s, units=units, constants=constants)
 
-    axes = jnp.stack([ustrip_float("", v) for v in (a, b, c)])
+    axes = jnp.stack([ustrip_float("", v) for v in (a, b, c)], axis=-1)
     axes = eqx.error_if(
         axes,
         ~jnp.all(jnp.isfinite(axes) & (axes > 0)),
         "a, b and c must be finite and positive",
     )
-    axes = axes * jnp.sqrt(3 / jnp.sum(axes**2))
+    axes = axes * jnp.sqrt(3 / jnp.sum(axes**2, axis=-1, keepdims=True))
 
     r_a = r_s if r_a is None else r_a
     r_a = ustrip_float(units["length"], r_a)

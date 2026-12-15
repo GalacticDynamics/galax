@@ -137,57 +137,62 @@ def pericenter(
     missed, as in gala. An orbit with no local minimum (an unbound orbit, or
     one shorter than a radial period) gives NaN.
 
-    Args:
-        orbit: The orbit, with positions of shape `(*batch, T)` and times of
-            shape `(T,)`.
-        reduce: Called as `reduce(values, axis=-1)` on the minima, with NaN at
-            the other samples, in the unit of the orbit's positions. The default
-            `jnp.nanmean` gives gala's default; `jnp.nanmin` gives the smallest
-            pericenter. `None` returns every minimum instead.
-        approximate: Skip the parabola and use the sampled minima, as gala's
-            `approximate=True` does.
+    Parameters
+    ----------
+    orbit
+        The orbit, with positions of shape `(*batch, T)` and times of shape
+        `(T,)`.
+    reduce
+        Called as `reduce(values, axis=-1)` on the minima, with NaN at the other
+        samples, in the unit of the orbit's positions. The default `jnp.nanmean`
+        gives gala's default; `jnp.nanmin` gives the smallest pericenter. `None`
+        returns every minimum instead.
+    approximate
+        Skip the parabola and use the sampled minima, as gala's
+        `approximate=True` does.
 
     Returns
     -------
+    Quantity or tuple of Quantity
         A length Quantity of shape `(*batch,)`. With `reduce=None`, a tuple
-        `(pericenters, times)` of Quantities with shape `(*batch, T)`, NaN at the
-        samples that are not minima.
+        `(pericenters, times)` of Quantities with shape `(*batch, T)`, NaN at
+        the samples that are not minima.
 
     Examples
     --------
-        >>> import quaxed.numpy as jnp
-        >>> import unxt as u
-        >>> import galax.coordinates as gc
-        >>> import galax.potential as gp
-        >>> import galax.orbits as go
+    >>> import quaxed.numpy as jnp
+    >>> import unxt as u
+    >>> import galax.coordinates as gc
+    >>> import galax.potential as gp
+    >>> import galax.orbits as go
 
-        An orbit in a Kepler potential, started at its apocenter of 10 kpc. Its
-        semi-major axis is $a = 7.119$ kpc, so its pericenter is
-        $2a - 10 = 4.237$ kpc:
+    An orbit in a Kepler potential, started at its apocenter of 10 kpc. Its
+    semi-major axis is $a = 7.119$ kpc, so its pericenter is
+    $2a - 10 = 4.237$ kpc:
 
-        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
-        >>> w0 = gc.PhaseSpaceCoordinate(
-        ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
-        ...     t=u.Q(0.0, "Gyr"))
-        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    >>> w0 = gc.PhaseSpaceCoordinate(
+    ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
+    ...     t=u.Q(0.0, "Gyr"))
+    >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
 
-        >>> go.pericenter(orbit).round(3)
-        Q(4.237, 'kpc')
+    >>> go.pericenter(orbit).round(3)
+    Q(4.237, 'kpc')
 
-        The method calls this function:
+    The method calls this function:
 
-        >>> orbit.pericenter().round(3)
-        Q(4.237, 'kpc')
+    >>> orbit.pericenter().round(3)
+    Q(4.237, 'kpc')
 
-        `reduce=None` gives every pericenter and its time, with NaN at the
-        other samples:
+    `reduce=None` gives every pericenter and its time, with NaN at the
+    other samples:
 
-        >>> peris, times = go.pericenter(orbit, reduce=None)
-        >>> times[~jnp.isnan(times)][:3].round(1)
-        Q([ 89. , 266.9, 444.8], 'Myr')
+    >>> peris, times = go.pericenter(orbit, reduce=None)
+    >>> times[~jnp.isnan(times)][:3].round(1)
+    Q([ 89. , 266.9, 444.8], 'Myr')
 
-        The first pericenter is half a radial period, $\pi \sqrt{a^3 / G M}$
-        = 89.0 Myr, after the start.
+    The first pericenter is half a radial period, $\pi \sqrt{a^3 / G M}$
+    = 89.0 Myr, after the start.
 
     """
     return _extremum(
@@ -210,24 +215,24 @@ def apocenter(
 
     Examples
     --------
-        >>> import quaxed.numpy as jnp
-        >>> import unxt as u
-        >>> import galax.coordinates as gc
-        >>> import galax.potential as gp
-        >>> import galax.orbits as go
+    >>> import quaxed.numpy as jnp
+    >>> import unxt as u
+    >>> import galax.coordinates as gc
+    >>> import galax.potential as gp
+    >>> import galax.orbits as go
 
-        A circular orbit of radius 8 kpc:
+    A circular orbit of radius 8 kpc:
 
-        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
-        >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
-        >>> w0 = gc.PhaseSpaceCoordinate(
-        ...     q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0, 1, 0], "") * v,
-        ...     t=u.Q(0.0, "Gyr"))
-        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 1, 101), "Gyr"))
-        >>> go.apocenter(orbit).round(6)
-        Q(8., 'kpc')
-        >>> orbit.apocenter().round(6)
-        Q(8., 'kpc')
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
+    >>> w0 = gc.PhaseSpaceCoordinate(
+    ...     q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0, 1, 0], "") * v,
+    ...     t=u.Q(0.0, "Gyr"))
+    >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 1, 101), "Gyr"))
+    >>> go.apocenter(orbit).round(6)
+    Q(8., 'kpc')
+    >>> orbit.apocenter().round(6)
+    Q(8., 'kpc')
 
     """
     return _extremum(
@@ -250,26 +255,26 @@ def zmax(
 
     Examples
     --------
-        >>> import quaxed.numpy as jnp
-        >>> import unxt as u
-        >>> import galax.coordinates as gc
-        >>> import galax.potential as gp
-        >>> import galax.orbits as go
+    >>> import quaxed.numpy as jnp
+    >>> import unxt as u
+    >>> import galax.coordinates as gc
+    >>> import galax.potential as gp
+    >>> import galax.orbits as go
 
-        A circular orbit of radius 8 kpc tilted 30 degrees out of the xy plane
-        reaches $|z| = 8 \sin 30^\circ = 4$ kpc:
+    A circular orbit of radius 8 kpc tilted 30 degrees out of the xy plane
+    reaches $|z| = 8 \sin 30^\circ = 4$ kpc:
 
-        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
-        >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
-        >>> w0 = gc.PhaseSpaceCoordinate(
-        ...     q=u.Q([8.0, 0, 0], "kpc"),
-        ...     p=u.Q([0, jnp.cos(jnp.pi / 6), jnp.sin(jnp.pi / 6)], "") * v,
-        ...     t=u.Q(0.0, "Gyr"))
-        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
-        >>> go.zmax(orbit).round(4)
-        Q(4., 'kpc')
-        >>> orbit.zmax().round(4)
-        Q(4., 'kpc')
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
+    >>> w0 = gc.PhaseSpaceCoordinate(
+    ...     q=u.Q([8.0, 0, 0], "kpc"),
+    ...     p=u.Q([0, jnp.cos(jnp.pi / 6), jnp.sin(jnp.pi / 6)], "") * v,
+    ...     t=u.Q(0.0, "Gyr"))
+    >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+    >>> go.zmax(orbit).round(4)
+    Q(4., 'kpc')
+    >>> orbit.zmax().round(4)
+    Q(4., 'kpc')
 
     """
     z = jnp.abs(cx.vconvert(cx.CartesianPos3D, orbit.q).z)
@@ -285,36 +290,40 @@ def eccentricity(orbit: AbstractOrbit, /, *, approximate: bool = False) -> Array
     as in `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0, and an
     orbit without both a local minimum and a local maximum of $r$ gives NaN.
 
-    Args:
-        orbit: The orbit, with positions of shape `(*batch, T)`.
-        approximate: Passed on to `apocenter` and `pericenter`.
+    Parameters
+    ----------
+    orbit
+        The orbit, with positions of shape `(*batch, T)`.
+    approximate
+        Passed on to `apocenter` and `pericenter`.
 
     Returns
     -------
-        An array of shape `(*batch,)`.
+    Array
+        The eccentricity, of shape `(*batch,)`.
 
     Examples
     --------
-        >>> import quaxed.numpy as jnp
-        >>> import unxt as u
-        >>> import galax.coordinates as gc
-        >>> import galax.potential as gp
-        >>> import galax.orbits as go
+    >>> import quaxed.numpy as jnp
+    >>> import unxt as u
+    >>> import galax.coordinates as gc
+    >>> import galax.potential as gp
+    >>> import galax.orbits as go
 
-        The Kepler orbit of `pericenter`'s example has apocenter 10 kpc and
-        semi-major axis $a = 7.119$ kpc, so $e = 10/a - 1 = 0.405$:
+    The Kepler orbit of `pericenter`'s example has apocenter 10 kpc and
+    semi-major axis $a = 7.119$ kpc, so $e = 10/a - 1 = 0.405$:
 
-        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
-        >>> w0 = gc.PhaseSpaceCoordinate(
-        ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
-        ...     t=u.Q(0.0, "Gyr"))
-        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
-        >>> go.apocenter(orbit).round(3)
-        Q(10., 'kpc')
-        >>> go.eccentricity(orbit).round(3)
-        Array(0.405, dtype=float64)
-        >>> orbit.eccentricity().round(3)
-        Array(0.405, dtype=float64)
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    >>> w0 = gc.PhaseSpaceCoordinate(
+    ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
+    ...     t=u.Q(0.0, "Gyr"))
+    >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+    >>> go.apocenter(orbit).round(3)
+    Q(10., 'kpc')
+    >>> go.eccentricity(orbit).round(3)
+    Array(0.405, dtype=float64)
+    >>> orbit.eccentricity().round(3)
+    Array(0.405, dtype=float64)
 
     """
     apo = apocenter(orbit, approximate=approximate)
@@ -375,40 +384,40 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
 
     Examples
     --------
-        >>> import quaxed.numpy as jnp
-        >>> import unxt as u
-        >>> import galax.coordinates as gc
-        >>> import galax.potential as gp
-        >>> import galax.orbits as go
+    >>> import quaxed.numpy as jnp
+    >>> import unxt as u
+    >>> import galax.coordinates as gc
+    >>> import galax.potential as gp
+    >>> import galax.orbits as go
 
-        A circular orbit of radius 8 kpc in the xy plane has the period
-        $2 \pi R / v$ in $x$ and $y$, and no oscillation in $z$:
+    A circular orbit of radius 8 kpc in the xy plane has the period
+    $2 \pi R / v$ in $x$ and $y$, and no oscillation in $z$:
 
-        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
-        >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
-        >>> w0 = gc.PhaseSpaceCoordinate(
-        ...     q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0, 1, 0], "") * v,
-        ...     t=u.Q(0.0, "Gyr"))
-        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
-        >>> go.estimate_period(orbit).round(1)
-        Q([212., 212.,  nan], 'Myr')
-        >>> (2 * jnp.pi * u.Q(8, "kpc") / v).uconvert("Myr").round(1)
-        Q(212., 'Myr')
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    >>> v = jnp.sqrt(pot.constants["G"] * u.Q(1e11, "Msun") / u.Q(8, "kpc"))
+    >>> w0 = gc.PhaseSpaceCoordinate(
+    ...     q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0, 1, 0], "") * v,
+    ...     t=u.Q(0.0, "Gyr"))
+    >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+    >>> go.estimate_period(orbit).round(1)
+    Q([212., 212.,  nan], 'Myr')
+    >>> (2 * jnp.pi * u.Q(8, "kpc") / v).uconvert("Myr").round(1)
+    Q(212., 'Myr')
 
-        The method calls this function:
+    The method calls this function:
 
-        >>> orbit.estimate_period().round(1)
-        Q([212., 212.,  nan], 'Myr')
+    >>> orbit.estimate_period().round(1)
+    Q([212., 212.,  nan], 'Myr')
 
-        The radial period of the eccentric orbit in `pericenter`'s example, from
-        $r(t)$, is $2 \pi \sqrt{a^3 / G M} = 177.9$ Myr:
+    The radial period of the eccentric orbit in `pericenter`'s example, from
+    $r(t)$, is $2 \pi \sqrt{a^3 / G M} = 177.9$ Myr:
 
-        >>> w0 = gc.PhaseSpaceCoordinate(
-        ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
-        ...     t=u.Q(0.0, "Gyr"))
-        >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
-        >>> go.estimate_period(orbit.t, orbit.q.norm()).round(1)
-        Q(177.9, 'Myr')
+    >>> w0 = gc.PhaseSpaceCoordinate(
+    ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
+    ...     t=u.Q(0.0, "Gyr"))
+    >>> orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
+    >>> go.estimate_period(orbit.t, orbit.q.norm()).round(1)
+    Q(177.9, 'Myr')
 
     """
     raise NotImplementedError  # pragma: no cover

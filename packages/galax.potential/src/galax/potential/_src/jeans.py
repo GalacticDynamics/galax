@@ -16,8 +16,8 @@ from .utils import gauss_legendre, ustrip_float
 
 _POWER: Final = 4.0
 r"""$k$ in the substitution $r' = r (1 - s)^{-k}$, which maps $[r, \infty)$ to
-$s \in [0, 1)$. Larger $k$ reaches further out, and at order 96 and $k = 8$
-the last node is at $r' \sim 10^{30} r$, where $r'^2$ overflows float32."""
+$s \in [0, 1)$. With $k = 4$ the last node of the order-96 rule is at
+$r' \approx 2 \times 10^{15} r$, inside the float32 range."""
 
 
 @ft.partial(jax.jit, static_argnames=("order",))
@@ -46,17 +46,23 @@ def radial_velocity_dispersion(
 
     The integral is computed by Gauss-Legendre quadrature of fixed `order`
     after the substitution $r' = r (1 - s)^{-4}$, which maps $[r, \infty)$ to
-    $s \in [0, 1)$. The result has the precision of `r` and `t`. At the
+    $s \in [0, 1)$. The map scales with $r$, so at radii far inside the
+    scale radius the nodes that resolve the scale radius are few and the
+    error grows; a higher `order` brings it back down.
+
+    The result has the precision of `r` and `t`, unless the potential or
+    `beta` holds a float64 array (see the precision explanation page). At the
     default order the last node is at $r' \approx 2 \times 10^{15} r$, so in
-    float32 the density and gradient must stay finite that far out.
+    float32 the density and gradient must stay finite that far out. Those of
+    `IsochronePotential` do not, so it can give NaN in float32.
 
     Parameters
     ----------
     potential
         The potential $\Phi$.
     r
-        The radius, a Quantity or an array in the units of `potential`.
-        Any shape.
+        The radius, $r > 0$, a Quantity or an array in the units of
+        `potential`. Any shape.
     t
         The time, a Quantity or an array in the units of `potential`. It
         broadcasts against `r`.
@@ -70,7 +76,8 @@ def radial_velocity_dispersion(
         The order of the Gauss-Legendre rule. At the default, 96, the tests
         hold $\sigma_r$ for a Hernquist model with $\beta = 0$ and a Plummer
         model with $\beta$ from $-0.5$ to $1$ to a relative error below
-        $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii.
+        $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii. Below
+        $10^{-3}$ scale radii the error grows.
 
     Returns
     -------

@@ -60,7 +60,7 @@ def test_hernquist_isotropic() -> None:
     np.testing.assert_allclose(got, want, rtol=RTOL)
 
 
-@pytest.mark.parametrize("beta", [-0.5, 0.5, 0.9, 1.0])
+@pytest.mark.parametrize("beta", [-0.5, 0.0, 0.5, 0.9, 1.0])
 def test_plummer_anisotropic(beta: float) -> None:
     pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
     got = gp.radial_velocity_dispersion(pot, jnp.asarray(X * A), 0.0, beta=beta)
@@ -83,7 +83,10 @@ def test_density_in_other_units() -> None:
     r = u.Q(X * A, "kpc")
     got = gp.radial_velocity_dispersion(pot, r, T, density=tracer)
     want = gp.radial_velocity_dispersion(pot, r, T)
-    np.testing.assert_allclose(got.value, want.value, rtol=1e-13)
+    usys = pot.units
+    np.testing.assert_allclose(
+        u.ustrip(usys["velocity"], got), u.ustrip(usys["velocity"], want), rtol=1e-13
+    )
 
 
 def test_quantity_in_and_out() -> None:
@@ -92,7 +95,7 @@ def test_quantity_in_and_out() -> None:
     assert got.unit == pot.units["velocity"]
     want = gp.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
     assert jnp.shape(got) == ()
-    np.testing.assert_allclose(got.value, want, rtol=1e-14)
+    np.testing.assert_allclose(u.ustrip(pot.units["velocity"], got), want, rtol=1e-14)
 
 
 def test_jit_and_vmap() -> None:

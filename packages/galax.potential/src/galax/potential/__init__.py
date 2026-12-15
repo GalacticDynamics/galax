@@ -57,7 +57,6 @@ __all__ = [
     "triaxialgaussian",
     "triaxialhernquist",
     "triaxialnfw",
-    "vogelsberger08triaxialnfw",
     "zhao",
     # ABCs
     "AbstractMassModel",
@@ -99,7 +98,6 @@ __all__ = [
     "NFWPotential",
     "NFWDensity",
     "TriaxialNFWPotential",
-    "Vogelsberger08TriaxialNFWPotential",
     "NullPotential",
     "BurkertPotential",
     "BurkertDensity",
@@ -194,7 +192,6 @@ from . import (
     triaxialgaussian,
     triaxialhernquist,
     triaxialnfw,
-    vogelsberger08triaxialnfw,
     zhao,
 )
 from ._src.api import (
@@ -272,7 +269,6 @@ from ._src.builtin import (
     TriaxialGaussianPotential,
     TriaxialHernquistPotential,
     TriaxialNFWPotential,
-    Vogelsberger08TriaxialNFWPotential,
     ZhaoDensity,
     ZhaoPotential,
     flattened_gnfw_halo,

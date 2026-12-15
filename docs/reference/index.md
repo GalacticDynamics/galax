@@ -20,11 +20,9 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   [`lmj09logarithmic`](api/potential/lmj09logarithmic.md),
   [`logarithmic`](api/potential/logarithmic.md),
   [`mn3exponential`](api/potential/mn3exponential.md),
-  [`mn3sech2`](api/potential/mn3sech2.md), [`null`](api/potential/null.md),
-  [`triaxialhernquist`](api/potential/triaxialhernquist.md) and
-  [`vogelsberger08triaxialnfw`](api/potential/vogelsberger08triaxialnfw.md). The
-  other kernel modules get theirs when `galax.potential` moves to Markdown
-  docstrings.
+  [`mn3sech2`](api/potential/mn3sech2.md), [`null`](api/potential/null.md) and
+  [`triaxialhernquist`](api/potential/triaxialhernquist.md). The other kernel
+  modules get theirs when `galax.potential` moves to Markdown docstrings.
 
 ## General
 

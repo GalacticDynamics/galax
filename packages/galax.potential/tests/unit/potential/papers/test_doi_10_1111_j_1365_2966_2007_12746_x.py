@@ -1,6 +1,7 @@
 """Tests for `galax.potential.papers.doi_10_1111_j_1365_2966_2007_12746_x`."""
 
 import jax
+import mpmath as mp
 import numpy as np
 import pytest
 from jax.test_util import check_grads
@@ -222,3 +223,39 @@ def test_jit_grad_float32() -> None:
         units="galactic",
     )
     assert pot32.potential(x32, u.Q(np.float32(0.0), "Gyr")).value.dtype == np.float32
+
+
+@pytest.mark.parametrize("r_a", [6.0, 1.6])
+@pytest.mark.parametrize("xyz", [(4.0, -3.0, 5.0), (0.5, 1.0, -0.4)])
+def test_potential_and_gradient_match_mpmath(r_a: float, xyz: tuple) -> None:
+    """The potential and gradient agree with an independent mpmath transcription."""
+    rs = 2.0
+    pot = vogelsberger2008(
+        M, u.Q(rs, "kpc"), a=1.18, b=0.92, c=0.85, r_a=u.Q(r_a, "kpc"), units="galactic"
+    )
+    p = gp.NFWPotential(M, u.Q(rs, "kpc"), units="galactic").params(T)
+    gm = mp.mpf(float(p["G"])) * mp.mpf(float(p["m"]))
+    norm = mp.sqrt(sum(mp.mpf(v) ** 2 for v in ABC) / 3)
+
+    def phi(x, y, z):
+        r_e = mp.sqrt(
+            (x * norm / mp.mpf(ABC[0])) ** 2
+            + (y * norm / mp.mpf(ABC[1])) ** 2
+            + (z * norm / mp.mpf(ABC[2])) ** 2
+        )
+        r_tilde = (
+            (mp.mpf(r_a) + mp.sqrt(x**2 + y**2 + z**2)) * r_e / (mp.mpf(r_a) + r_e)
+        )
+        return -gm * mp.log(1 + r_tilde / mp.mpf(rs)) / r_tilde
+
+    x = [mp.mpf(v) for v in xyz]
+    want_grad = [
+        mp.diff(phi, x, tuple(int(i == k) for i in range(3))) for k in range(3)
+    ]
+    q = u.Q(np.array(xyz), "kpc")
+    np.testing.assert_allclose(
+        pot.potential(q, T).ustrip("kpc2/Myr2"), float(phi(*x)), rtol=1e-12
+    )
+    np.testing.assert_allclose(
+        pot.gradient(q, T).ustrip("kpc/Myr2"), [float(g) for g in want_grad], rtol=1e-11
+    )

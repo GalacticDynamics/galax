@@ -45,7 +45,6 @@ nav = [
       "reference/api/potential/mn3sech2.md",
       "reference/api/potential/null.md",
       "reference/api/potential/triaxialhernquist.md",
-      "reference/api/potential/vogelsberger08triaxialnfw.md",
     ] },
     "reference/glossary.md",
   ] },

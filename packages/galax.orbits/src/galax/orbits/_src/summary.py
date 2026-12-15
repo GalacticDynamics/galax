@@ -135,7 +135,7 @@ def pericenter(
     NaN (other position types may leave round-off in $z$). A sample equal to
     only one neighbour does not count, so a minimum exactly two samples wide is
     missed, as in gala. An orbit with no local minimum (an unbound orbit, or
-    one shorter than a radial period) gives NaN.
+    one too short to pass a pericenter) gives NaN.
 
     Parameters
     ----------

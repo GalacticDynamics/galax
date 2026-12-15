@@ -201,6 +201,21 @@ ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
 print(buffer.getvalue())
 ```
 
+We can also estimate the pericenter, apocenter and eccentricity of the orbit
+from its samples:
+
+```pycon
+>>> orbit.pericenter()
+Q(8.00..., 'kpc')
+>>> orbit.apocenter()
+Q(9.30..., 'kpc')
+>>> float(orbit.eccentricity())
+0.0751...
+```
+
+See [How to summarize an orbit](../how-to/summarize-an-orbit.md) for the other
+summaries and for how the spacing of the samples sets their accuracy.
+
 ## What else can `galax` do?
 
 This page is meant to demonstrate a few initial things you may want to do with

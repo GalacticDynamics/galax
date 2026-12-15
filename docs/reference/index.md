@@ -7,6 +7,12 @@ description: Technical description of the galax API.
 This section describes `galax` as it is: the contracts, the tables, and the API.
 It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
+## Orbits
+
+- [Orbit summaries](api/orbits/summaries.md): `pericenter`, `apocenter`, `zmax`,
+  `eccentricity` and `estimate_period`, with the `AbstractOrbit` methods that
+  call them. The rest of `galax.orbits` has no page yet.
+
 ## Potentials
 
 - [Kernel module contract](potential/kernel-contract.md): the plain-function
@@ -36,5 +42,5 @@ The API reference is generated from the docstrings, one page per public module.
 It is added package by package, as each package's docstrings move from reST to
 Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
 `galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`,
-`galax.interop.gala`, `galax.orbits`, `galax.actionangle`, `galax.dynamics`, and
-`galax.potential`.
+`galax.interop.gala`, `galax.orbits` (all but its summaries),
+`galax.actionangle`, `galax.dynamics`, and `galax.potential`.

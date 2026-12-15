@@ -130,12 +130,17 @@ def pericenter(
 
     Unlike gala, a sample equal to both neighbours also counts. A circular
     orbit, whose $r$ is the same at every sample, therefore has a pericenter
-    equal to its radius, where gala finds no minimum. In the same way a planar
-    orbit in Cartesian or cylindrical positions has `zmax` 0 where gala gives
-    NaN (other position types may leave round-off in $z$). A sample equal to
-    only one neighbour does not count, so a minimum exactly two samples wide is
-    missed, as in gala. An orbit with no local minimum (an unbound orbit, or
-    one too short to pass a pericenter) gives NaN.
+    equal to its radius, where gala finds no minimum. An integrated circular
+    orbit has small errors in $r$, from the solver tolerance and, in float32,
+    from round-off, so its pericenter and apocenter differ from the radius by
+    about that error. In the same way an
+    orbit with $z = 0$ at every sample, such as one in the xy plane, has
+    [`zmax`][galax.orbits.zmax] 0 in Cartesian or cylindrical positions, where
+    gala gives NaN (other position types may leave round-off in $z$). A sample
+    equal to only one neighbour does not count, so a minimum exactly two samples
+    wide is missed, as in gala. An orbit with no local minimum of $r$ gives
+    NaN: one that only moves outward or only inward, or one too short to pass a
+    pericenter.
 
     Parameters
     ----------
@@ -209,9 +214,10 @@ def apocenter(
 ) -> Any:
     r"""Return the apocenter of an orbit: the mean of the local maxima of $r$.
 
-    This is `pericenter` with maxima in place of minima; see it for the
-    arguments and the details. A circular orbit has an apocenter equal to its
-    radius, and an orbit with no local maximum gives NaN.
+    This is [`pericenter`][galax.orbits.pericenter] with maxima in place of
+    minima; see it for the arguments and the details. A circular orbit has an
+    apocenter equal to its radius (up to the integration error, once integrated),
+    and an orbit with no local maximum gives NaN.
 
     Examples
     --------
@@ -249,9 +255,10 @@ def zmax(
 ) -> Any:
     r"""Return the mean of the local maxima of $|z|$ over an orbit.
 
-    This follows `gala.dynamics.Orbit.zmax` and works as `pericenter` does, with
-    the local maxima of $|z|$ in place of the local minima of $r$; see it for
-    the arguments and the details.
+    This follows `gala.dynamics.Orbit.zmax` and works as
+    [`pericenter`][galax.orbits.pericenter] does, with the local maxima of $|z|$
+    in place of the local minima of $r$; see it for the arguments and the
+    details.
 
     Examples
     --------
@@ -288,16 +295,20 @@ def eccentricity(
 
     $$ e = \frac{r_\mathrm{apo} - r_\mathrm{peri}}{r_\mathrm{apo} + r_\mathrm{peri}} $$
 
-    with the mean apocenter and pericenter from `apocenter` and `pericenter`,
-    as in `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0, and an
-    orbit without both a local minimum and a local maximum of $r$ gives NaN.
+    with the mean apocenter and pericenter from
+    [`apocenter`][galax.orbits.apocenter] and
+    [`pericenter`][galax.orbits.pericenter], as in
+    `gala.dynamics.Orbit.eccentricity`. A circular orbit gives 0 up to the
+    integration error, and an orbit without both a local minimum and a local
+    maximum of $r$ gives NaN.
 
     Parameters
     ----------
     orbit
         The orbit, with positions of shape `(*batch, T)`.
     approximate
-        Passed on to `apocenter` and `pericenter`.
+        Passed on to [`apocenter`][galax.orbits.apocenter] and
+        [`pericenter`][galax.orbits.pericenter].
 
     Returns
     -------
@@ -312,8 +323,9 @@ def eccentricity(
     >>> import galax.potential as gp
     >>> import galax.orbits as go
 
-    The Kepler orbit of `pericenter`'s example has apocenter 10 kpc and
-    semi-major axis $a = 7.119$ kpc, so $e = 10/a - 1 = 0.405$:
+    The Kepler orbit in the example of [`pericenter`][galax.orbits.pericenter]
+    has apocenter 10 kpc and semi-major axis $a = 7.119$ kpc, so
+    $e = 10/a - 1 = 0.405$:
 
     >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
     >>> w0 = gc.PhaseSpaceCoordinate(
@@ -346,8 +358,8 @@ def _period(t: Array, f: Array, threshold: Array) -> Array:
         # (last - first) / (n - 1). Using max - min makes it positive for
         # decreasing times too.
         n = m.sum(axis=-1)
-        span = jnp.max(jnp.where(m, tt, -jnp.inf), axis=-1) - jnp.min(
-            jnp.where(m, tt, jnp.inf), axis=-1
+        span = jnp.max(jnp.where(m, tt, -jnp.inf), axis=-1, initial=-jnp.inf) - (
+            jnp.min(jnp.where(m, tt, jnp.inf), axis=-1, initial=jnp.inf)
         )
         mean_f = jnp.where(m, f1, 0).sum(axis=-1) / n
         return jnp.where(n >= 2, span / jnp.maximum(n - 1, 1), jnp.nan), mean_f
@@ -368,8 +380,8 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     sample that is above (below) both neighbours. The period is the mean of
     the mean time between consecutive peaks and the mean time between
     consecutive dips. It is NaN when there are fewer than two peaks or two
-    dips, or when the mean peak value minus the mean dip value is below
-    `amplitude_threshold`, which keeps round-off wiggles from counting as an
+    dips, or when the mean peak value and the mean dip value differ by less
+    than `amplitude_threshold`, which keeps small numerical wiggles from counting as an
     oscillation. Unlike gala, an orbit integrated backwards in time gives a
     positive period.
 
@@ -381,8 +393,10 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     - `estimate_period(t, f, *, amplitude_threshold=Q(0.01, "kpc"))` returns
       the period of one series `f` of shape `(*batch, T)` sampled at times `t`
       of shape `(T,)`, with shape `(*batch,)`. Use it for, say, the radial
-      period. `amplitude_threshold` must be in the units of `f`: for a plain
-      array `f`, pass a plain number.
+      period. The default threshold is for a length `f`; for any other `f`,
+      pass `amplitude_threshold` in its units. For a Quantity `f` it may be in
+      any compatible unit, and for a plain array `f` it must be a plain number
+      in the units of `f`.
 
     Examples
     --------
@@ -411,8 +425,9 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     >>> orbit.estimate_period().round(1)
     Q([212., 212.,  nan], 'Myr')
 
-    The radial period of the eccentric orbit in `pericenter`'s example, from
-    $r(t)$, is $2 \pi \sqrt{a^3 / G M} = 177.9$ Myr:
+    The radial period of the eccentric orbit in the example of
+    [`pericenter`][galax.orbits.pericenter], from $r(t)$, is
+    $2 \pi \sqrt{a^3 / G M} = 177.9$ Myr:
 
     >>> w0 = gc.PhaseSpaceCoordinate(
     ...     q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 160.0, 0], "km/s"),
@@ -425,8 +440,8 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     raise NotImplementedError  # pragma: no cover
 
 
-@dispatch
-def estimate_period(
+@estimate_period.dispatch
+def _estimate_period_series(
     t: Any, f: Any, /, *, amplitude_threshold: Any = _AMPLITUDE_THRESHOLD
 ) -> Any:
     if jnp.ndim(t) != 1:
@@ -447,8 +462,8 @@ def estimate_period(
     return _wrap(_period(tv, fv, threshold), tunit)
 
 
-@dispatch
-def estimate_period(
+@estimate_period.dispatch
+def _estimate_period_orbit(
     orbit: gc.AbstractBasicPhaseSpaceCoordinate,
     /,
     *,

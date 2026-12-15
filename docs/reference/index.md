@@ -11,7 +11,11 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 - [Orbit summaries](api/orbits/summaries.md): `pericenter`, `apocenter`, `zmax`,
   `eccentricity` and `estimate_period`, with the `AbstractOrbit` methods that
-  call them. The rest of `galax.orbits` has no page yet.
+  call them.
+- [Dynamical friction](api/orbits/dynamical-friction.md):
+  `galax.orbits.dynamical_friction`, Chandrasekhar's formula with its Coulomb
+  logarithms and a velocity dispersion. The rest of `galax.orbits` has no page
+  yet.
 
 ## Potentials
 
@@ -41,5 +45,6 @@ The API reference is generated from the docstrings, one page per public module.
 It is added package by package, as each package's docstrings move from reST to
 Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
 `galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`,
-`galax.streams`, `galax.interop.gala`, `galax.orbits` (all but its summaries),
-`galax.actionangle`, `galax.dynamics`, and `galax.potential`.
+`galax.streams`, `galax.interop.gala`, `galax.orbits` (all but its summaries and
+dynamical friction), `galax.actionangle`, `galax.dynamics`, and
+`galax.potential`.

@@ -30,6 +30,7 @@ calls the function.
 ::: galax.orbits.estimate_period
     options:
       show_root_heading: true
+      show_signature: false
 
 ::: galax.orbits.AbstractOrbit
     options:

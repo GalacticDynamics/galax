@@ -132,13 +132,14 @@ def pericenter(
     orbit, whose $r$ is the same at every sample, therefore has a pericenter
     equal to its radius, where gala finds no minimum. An integrated circular
     orbit has small errors in $r$ from the solver tolerance, so its pericenter
-    and apocenter differ from the radius by about that error. In the same way a planar
-    orbit in Cartesian or cylindrical positions has
-    [`zmax`][galax.orbits.zmax] 0 where gala gives NaN (other position types
-    may leave round-off in $z$). A sample equal to only one neighbour does not
-    count, so a minimum exactly two samples wide is missed, as in gala. An
-    orbit with no local minimum (an unbound orbit, or one too short to pass a
-    pericenter) gives NaN.
+    and apocenter differ from the radius by about that error. In the same way an
+    orbit with $z = 0$ at every sample, such as one in the xy plane, has
+    [`zmax`][galax.orbits.zmax] 0 in Cartesian or cylindrical positions, where
+    gala gives NaN (other position types may leave round-off in $z$). A sample
+    equal to only one neighbour does not count, so a minimum exactly two samples
+    wide is missed, as in gala. An orbit with no local minimum of $r$ gives
+    NaN: one that only moves outward or only inward, or one too short to pass a
+    pericenter.
 
     Parameters
     ----------
@@ -378,8 +379,8 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     sample that is above (below) both neighbours. The period is the mean of
     the mean time between consecutive peaks and the mean time between
     consecutive dips. It is NaN when there are fewer than two peaks or two
-    dips, or when the mean peak value minus the mean dip value is below
-    `amplitude_threshold`, which keeps small numerical wiggles from counting as an
+    dips, or when the mean peak value and the mean dip value differ by less
+    than `amplitude_threshold`, which keeps small numerical wiggles from counting as an
     oscillation. Unlike gala, an orbit integrated backwards in time gives a
     positive period.
 

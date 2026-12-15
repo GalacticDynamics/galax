@@ -365,7 +365,9 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
     ia = pl.program_id(1) * ba + jax.lax.broadcasted_iota(jnp.int32, (ba, 1), 0)
     shape = (ba, bb)
 
-    def tile(j0: Array | int, *, masked: bool, exact: bool) -> _Arrs:
+    def tile(
+        j0: Array | int, carry: tuple[_Arrs, _Arrs], *, masked: bool, exact: bool
+    ) -> tuple[_Arrs, _Arrs]:
         b = tuple(r[:, pl.ds(j0, bb)] for r in b_refs)
         jb = j0 + jax.lax.broadcasted_iota(jnp.int32, (1, bb), 1)
         out = fn(a, b, ia, jb, exact=exact)
@@ -375,9 +377,6 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
         )
         if masked:  # padded rows of B
             terms = tuple(jnp.where(jb < nb, x, jnp.zeros_like(x)) for x in terms)
-        return terms
-
-    def add(carry: tuple[_Arrs, _Arrs], terms: _Arrs) -> tuple[_Arrs, _Arrs]:
         acc, comp = carry
         if not lc.compensated:
             return tuple(x + p for x, p in zip(acc, terms, strict=True)), comp
@@ -388,16 +387,7 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
 
     # Accumulate per pair; reduce across lanes once at the end.
     zero = tuple(jnp.zeros(shape, o.dtype) for o in out_refs)
-    carry = (zero, zero if lc.compensated else ())
-    carry = _sweep(
-        fn,
-        a,
-        nb,
-        lc,
-        lambda j0, c, masked, exact: add(c, tile(j0, masked=masked, exact=exact)),
-        carry,
-    )
-    acc, comp = carry
+    acc, comp = _sweep(fn, a, nb, lc, tile, (zero, zero if lc.compensated else ()))
     if lc.compensated:
         acc = tuple(x - c for x, c in zip(acc, comp, strict=True))
     for o, x in zip(out_refs, acc, strict=True):
@@ -1034,32 +1024,33 @@ class PallasDirectSum(AbstractForceBackend):
             msg = "every Sources and Targets field needs one row per particle"
             raise ValueError(msg)
         tpu = jax.default_backend() == "tpu"
-        precision = self.precision or ("float32" if tpu else None)
         with jax.numpy_dtype_promotion("standard"):  # also under "strict"
             # The weak 0.0 makes integer inputs float, as in DirectSum.
             out_dtype = jnp.result_type(
                 targets.q, sources.q, sources.m, sources.h, targets.h, 0.0
             )
             q_dtype = jnp.result_type(targets.q, sources.q, 0.0)
-        # "float64" means float32 when x64 is off.
-        dtype = jax.dtypes.canonicalize_dtype(precision or out_dtype)
+            wide = jnp.promote_types(out_dtype, q_dtype)
+        # By default no wider than the inputs need; "float64" means float32
+        # when x64 is off.
+        dtype = jax.dtypes.canonicalize_dtype(
+            self.precision or ("float32" if tpu else wide)
+        )
         ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
         qt = jnp.where(ok[:, None], targets.q, 0).astype(q_dtype)
         qs = sources.q.astype(q_dtype)
         if dtype.itemsize < q_dtype.itemsize:
-            # Recentre before narrowing; the result doesn't depend on the
-            # centre. Weighting by |m| keeps it inside the sources when the
-            # masses nearly cancel, and inactive (massless, parked) rows don't
-            # move it. With no mass at all the median ignores parked rows while
-            # they are fewer than half the sources.
+            # Recentre before narrowing (see the class docstring). With no mass
+            # the median ignores parked rows while they are under half.
             w = jnp.abs(sources.m).astype(q_dtype)
             wtot = jnp.sum(w)
-            com = jnp.where(
-                wtot > 0,
-                jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
-                jnp.median(qs, axis=0),
+            com = jax.lax.stop_gradient(
+                jnp.where(
+                    wtot > 0,
+                    jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
+                    jnp.median(qs, axis=0),
+                )
             )
-            com = jax.lax.stop_gradient(com)
             qt, qs = qt - com, qs - com
         qt, qs = qt.astype(dtype), qs.astype(dtype)
         a = (

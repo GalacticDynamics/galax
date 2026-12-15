@@ -20,18 +20,19 @@ ALL = [
     PlummerP2Kernel(),
     SplineKernel(),
 ]
+kernel_ids = lambda k: type(k).__name__
 # r^2 values spanning the spline's q <= 0.5, 0.5 < q < 1 and q >= 1 branches at h = 1.
 R2 = jnp.array([0.01, 0.09, 0.2, 0.36, 0.64, 0.9, 1.44, 4.0])
 
 
-@pytest.mark.parametrize("k", ALL, ids=lambda k: type(k).__name__)
+@pytest.mark.parametrize("k", ALL, ids=kernel_ids)
 def test_force_factor_is_2_dphi_dr2(k) -> None:
     h = jnp.ones_like(R2)
     dphi = jax.vmap(jax.grad(k.potential))(R2, h)
     np.testing.assert_allclose(k.force_factor(R2, h), 2 * dphi, rtol=1e-12)
 
 
-@pytest.mark.parametrize("k", ALL[1:], ids=lambda k: type(k).__name__)
+@pytest.mark.parametrize("k", ALL[1:], ids=kernel_ids)
 def test_newtonian_far_away(k) -> None:
     r2, h = jnp.asarray(1e6), jnp.asarray(1e-2)
     np.testing.assert_allclose(k.force_factor(r2, h), r2**-1.5, rtol=1e-6)
@@ -74,7 +75,7 @@ def test_spline_small_q_derivatives(dtype) -> None:
     np.testing.assert_allclose(d2, 24 * q - 19.2, rtol=rtol)
 
 
-@pytest.mark.parametrize("k", ALL, ids=lambda k: type(k).__name__)
+@pytest.mark.parametrize("k", ALL, ids=kernel_ids)
 def test_zero_softening_is_newtonian(k) -> None:
     """At h = 0 every kernel is Newtonian, down to separations that overflow."""
     r2, h = jnp.asarray([1e-28, 1e-6, 1.0], jnp.float32), jnp.float32(0)

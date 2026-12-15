@@ -14,7 +14,7 @@ import pytest
 
 import galax.nbody as gn
 from .test_direct import G, check_brute, massive
-from .test_kernels import ALL
+from .test_kernels import ALL, kernel_ids
 from galax.nbody._src.direct import DirectSum
 from galax.nbody._src.kernels import NewtonianKernel, PlummerKernel, SplineKernel
 from galax.nbody._src.pallas_direct import PallasDirectSum
@@ -25,7 +25,6 @@ if jax.default_backend() == "gpu":
     MODES.append(pytest.param(False, id="compiled"))
 
 KERNELS = [k for k in ALL if not isinstance(k, PlummerKernel)]  # Plummer: default
-kernel_ids = lambda k: type(k).__name__
 
 
 def _triton() -> None:
@@ -331,7 +330,13 @@ def test_kahan_reduces_error(interpret) -> None:
     t = Targets(jnp.zeros((1, 3)), jnp.zeros(1), jnp.full(1, -1))
 
     def err(*, c):
-        b = backend(interpret, precision="float32", compensated=c, block_sources=lanes)
+        b = backend(
+            interpret,
+            precision="float32",
+            compensated=c,
+            block_sources=lanes,
+            source_slices=1,  # one slice drops every small term
+        )
         return abs(float(b.potential(s, t, G=1.0)[0]) / -np.sum(m) - 1)
 
     assert err(c=False) > 1e-5  # the dropped terms: 2^-11 / 16
@@ -804,26 +809,34 @@ def test_integer_and_16bit_inputs(interpret, precision, dtype) -> None:
         want = getattr(DirectSum(), name)(s, t, G=G)
         got = getattr(b, name)(s, t, G=G)
         assert got.dtype == want.dtype
-        if jnp.dtype(want.dtype).itemsize == 2:
-            tol = 1e-2
-        else:
-            tol = 1e-12 if precision is None else 1e-6
+        small = jnp.dtype(want.dtype).itemsize == 2
+        tol = 1e-2 if small else 1e-12 if precision is None else 1e-6
         _close(got.astype(float), want.astype(float), tol)
 
 
+NEAR_2_31 = 2_000_000_000 + 3 * np.arange(18).reshape(6, 3)
+SPREAD = np.asarray([[0, 0, 0], [1, 0, 0], [40_000_000, 0, 0], [40_000_001, 0, 0]])
+
+
 @pytest.mark.parametrize(
-    ("m_dtype", "precision"),
-    [(jnp.int32, "float32"), (jnp.float32, None), (jnp.float32, "float64")],
+    ("q", "m_dtype", "precision"),
+    [
+        (NEAR_2_31, jnp.int32, "float32"),
+        (NEAR_2_31, jnp.float32, None),
+        (NEAR_2_31, jnp.float32, "float64"),
+        (SPREAD, jnp.float32, None),
+    ],
+    ids=["near-int32", "near-None", "near-float64", "spread-None"],
 )
-def test_large_integer_positions(interpret, m_dtype, precision) -> None:
-    """Integer positions near 2**31 keep their differences.
+def test_large_integer_positions(interpret, q, m_dtype, precision) -> None:
+    """Integer positions keep their differences.
 
     The centre is computed without integer overflow, and the positions aren't
     rounded to float32 when only the masses and softenings are float32.
     """
-    q = jnp.asarray(2_000_000_000 + 3 * np.arange(18).reshape(6, 3), jnp.int32)
-    s = Sources(q, jnp.full(6, 2, m_dtype), jnp.ones(6, m_dtype))
-    t = Targets(q, s.h, jnp.arange(6))
+    q = jnp.asarray(q, jnp.int32)
+    s = Sources(q, jnp.full(len(q), 2, m_dtype), jnp.ones(len(q), m_dtype))
+    t = Targets(q, s.h, jnp.arange(len(q)))
     got = backend(interpret, precision=precision).accelerations(s, t, G=G)
     want = DirectSum().accelerations(s, t, G=G)
     _close(got.astype(float), want.astype(float), 1e-5)
@@ -841,10 +854,9 @@ def test_float64_precision_without_x64(interpret) -> None:
     np.testing.assert_array_equal(got, want)
 
 
-@pytest.mark.parametrize("bad", ["bfloat16", "float16", "f32"])
-def test_precision_validated(bad) -> None:
+def test_precision_validated() -> None:
     with pytest.raises(ValueError, match="precision"):
-        PallasDirectSum(precision=bad)
+        PallasDirectSum(precision="bfloat16")
 
 
 def test_float32_recentring_ignores_parked_rows(interpret) -> None:

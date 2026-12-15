@@ -8,7 +8,8 @@ description:
 
 The functions below reduce a sampled orbit to a few numbers. Each
 [`AbstractOrbit`][galax.orbits.AbstractOrbit] has a method of the same name that
-calls the function.
+calls the function. For a guide to using them, see
+[How to summarize an orbit](../../../how-to/summarize-an-orbit.md).
 
 <!-- prettier-ignore-start -->
 ::: galax.orbits.pericenter

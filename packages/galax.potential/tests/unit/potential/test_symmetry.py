@@ -38,6 +38,17 @@ _SCF_TABLE = u.Q(
     * jnp.moveaxis(phi_nl(1, 2, _R_KNOTS / 5.0), -1, 0),
     "kpc2 / Myr2",
 )
+# A lopsided (m = 1) table on a small meridional grid, for
+# `CylindricalBasisPotential`: cos tables at n = 0, sin at n = 1.
+_CYL_R, _CYL_Z = jnp.linspace(0.0, 20.0, 12), jnp.linspace(-20.0, 20.0, 13)
+_CYL_RR, _CYL_ZZ = jnp.meshgrid(_CYL_R, _CYL_Z, indexing="ij")
+_CYL_M0 = -0.1 / (1.0 + jnp.hypot(_CYL_RR, _CYL_ZZ - 2.0))  # off z = 0
+_CYL_TABLE = u.Q(
+    jnp.stack([jnp.stack([_CYL_M0, 0.2 * _CYL_RR * _CYL_M0**2], -1)] * 2, axis=2)
+    .at[:, :, 1, 0]
+    .set(0.0),
+    "kpc2 / Myr2",
+)
 # A bar rotated in the x-y plane. It is even in z, and its other symmetry planes
 # turn with `alpha`, so it declares `ZREFLECTION`.
 _BAR = gp.LongMuraliBarPotential(
@@ -136,6 +147,9 @@ BUILTINS = [
         u.Q(_R_KNOTS, "kpc"), _SCF_TABLE, _NLM, jnp.zeros_like(_NLM), units=G
     ),
     gp.SatohPotential(m_tot=M, a=RS, b=u.Q(1, "kpc"), units=G),
+    gp.CylindricalBasisPotential.from_grid(
+        u.Q(_CYL_R, "kpc"), u.Q(_CYL_Z, "kpc"), _CYL_TABLE, units=G
+    ),
     gp.StoneOstriker15Potential(m_tot=M, r_c=u.Q(1, "kpc"), r_h=RS, units=G),
     gp.TransformedPotential(_HERNQUIST, cx.ops.GalileanSpatialTranslation(_SHIFT)),
     gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),

@@ -92,7 +92,8 @@ repos:
         args: [--prose-wrap=always]
         # The graph is one long line by design; reformatting it to hundreds of
         # thousands destroys the diff and merge properties it is committed for.
-        exclude: ^graphify-out/graph\.json$
+        # The overrides are Jinja templates, which prettier cannot parse as HTML.
+        exclude: ^(graphify-out/graph\.json|overrides/)
 
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: "v1.14.1"

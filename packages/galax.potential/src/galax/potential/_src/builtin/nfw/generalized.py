@@ -505,7 +505,7 @@ def gradient(
 d2potential_dr2 = radial_second_derivative(
     dpotential_dr, powers=Powers(length=3, mass=2)
 )
-laplacian = poisson_laplacian(density, powers=Powers(length=4, mass=2))
+laplacian = poisson_laplacian(density)
 hessian = spherical_hessian(
     dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=3, mass=2)
 )

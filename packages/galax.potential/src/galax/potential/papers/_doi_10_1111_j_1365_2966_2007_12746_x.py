@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Any, final
 
 import equinox as eqx
+import jax
 
 import coordinax.ops as cxo
 import quaxed.numpy as jnp
@@ -75,11 +76,15 @@ class _TriaxialToSpherical(cxo.AbstractOperator):  # type: ignore[misc]
         x_safe = jnp.where(
             at_origin[..., None], 1.0, x
         )  # keeps the unused branch finite
+        # s is homogeneous of degree 0, so dividing x by its largest component keeps
+        # every derivative exact, and keeps 1 / r^3 from underflowing near the origin.
+        x_n = x_safe / jax.lax.stop_gradient(
+            jnp.max(jnp.abs(x_safe), axis=-1, keepdims=True)
+        )
         s = jnp.where(
             at_origin,
             1.0,
-            safe_sqrt(jnp.sum((x_safe / axes) ** 2, axis=-1))
-            / safe_vector_norm(x_safe),
+            safe_sqrt(jnp.sum((x_n / axes) ** 2, axis=-1)) / safe_vector_norm(x_n),
         )
         if self.inverted:  # T: |T x| = r~ = (r_a + r) r_E / (r_a + r_E)
             scale = (r_a + r) * s / (r_a + s * r)
@@ -133,8 +138,8 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     ``Vogelsberger08TriaxialNFWPotential`` fixed $a = 1$ and tied
     $c^2 = 3 - b^2$, so its numbers differ from this function's.
 
-    **Transition radius.** ``r_a`` is a length. The default ``None`` is ``r_s``,
-    the paper's example.
+    **Transition radius.** ``r_a`` is a finite, non-negative length. The default
+    ``None`` is ``r_s``, the paper's example.
 
     The density is $\nabla^2 \Phi / (4 \pi G)$ of the potential, found by
     automatic differentiation. It can be negative for strongly triaxial settings;
@@ -172,7 +177,11 @@ def doi_10_1111_j_1365_2966_2007_12746_x(
     axes = axes * jnp.sqrt(3 / jnp.sum(axes**2))
 
     r_a = r_s if r_a is None else r_a
-    r_a = u.Q(u.ustrip(AllowValue, units["length"], r_a), units["length"])
+    r_a = u.ustrip(AllowValue, units["length"], r_a)
+    r_a = eqx.error_if(
+        r_a, ~(jnp.isfinite(r_a) & (r_a >= 0)), "r_a must be finite and non-negative"
+    )
+    r_a = u.Q(r_a, units["length"])
     op = _TriaxialToSpherical(
         a=u.Q(axes[0], ""), b=u.Q(axes[1], ""), c=u.Q(axes[2], ""), r_a=r_a
     )

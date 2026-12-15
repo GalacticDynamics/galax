@@ -164,6 +164,8 @@ def test_scaling_abc_changes_nothing(k: float) -> None:
         {"b": float("nan")},
         {"c": float("inf")},
         {"r_a": u.Q(1.0, "deg")},
+        {"r_a": u.Q(-5.0, "kpc")},
+        {"r_a": u.Q(float("inf"), "kpc")},
     ],
 )
 def test_bad_input_raises(kw: dict) -> None:
@@ -259,3 +261,28 @@ def test_potential_and_gradient_match_mpmath(r_a: float, xyz: tuple) -> None:
     np.testing.assert_allclose(
         pot.gradient(q, T).ustrip("kpc/Myr2"), [float(g) for g in want_grad], rtol=1e-11
     )
+
+
+@pytest.mark.parametrize(
+    ("dtype", "e"),
+    [
+        (np.float32, 1e-15),
+        (np.float32, 1e-20),
+        (np.float64, 1e-200),
+        (np.float64, 1e-130),
+    ],
+)
+def test_hessian_and_density_finite_a_hair_off_the_origin(dtype, e: float) -> None:
+    """The deleted class gave a finite Hessian and density here; so must this."""
+    pot = vogelsberger2008(
+        u.Q(dtype(1e12), "Msun"),
+        u.Q(dtype(10.0), "kpc"),
+        a=dtype(1.18),
+        b=dtype(0.92),
+        c=dtype(0.85),
+        units="galactic",
+    )
+    q = u.Q(np.array([e, e / 2, 0.0], dtype=dtype), "kpc")
+    t = u.Q(dtype(0.0), "Gyr")
+    assert np.all(np.isfinite(pot.hessian(q, t).ustrip("1/Myr2")))
+    assert np.isfinite(pot.density(q, t).ustrip("Msun/kpc3"))

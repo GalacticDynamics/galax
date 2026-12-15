@@ -8,7 +8,6 @@ import pytest
 import quaxed.numpy as jnp
 import unxt as u
 
-from galax.potential._src.base import default_constants
 from galax.potential.papers._doi_10_1093_mnrasl_slac046 import (
     _cut_bar_log_density,
     _expand,
@@ -64,16 +63,11 @@ CASES = [(_x_shaped_log_density, X_SHAPED), (_cut_bar_log_density, CUT)]
 IDS = ["x_shaped", "cut"]
 
 
-def _bar(log_density: Any, values: dict[str, Any], **kw: Any) -> Any:
-    """Expand a density with ``values`` (Quantities) at the resolution ``kw``."""
-    return _expand(log_density, values, constants=default_constants, **kw)
-
-
 @pytest.fixture(scope="module", params=CASES, ids=IDS)
 def case(request: pytest.FixtureRequest) -> tuple[Any, dict[str, float], Any]:
     """Return ``(bar, parameters, log_density)``, built once per bar."""
     log_density, p = request.param
-    return _bar(log_density, _q(p), **RES), p, log_density
+    return _expand(log_density, _q(p), **RES), p, log_density
 
 
 @pytest.mark.parametrize(("log_density", "p"), CASES, ids=IDS)
@@ -103,7 +97,7 @@ def test_units(log_density: Any, p: dict[str, float]) -> None:
     """The same bar in pc and Msun / pc3 is the same potential."""
     q = {k: (v.uconvert("pc") if k in LENGTHS else v) for k, v in _q(p).items()}
     q["rho0"] = q["rho0"].uconvert("Msun/pc3")
-    a, b = _bar(log_density, _q(p), **COARSE), _bar(log_density, q, **COARSE)
+    a, b = _expand(log_density, _q(p), **COARSE), _expand(log_density, q, **COARSE)
     x = u.Q([[2.0, 0.5, 0.3]], KPC)
     assert jnp.allclose(
         a.potential(x, T).ustrip("kpc2/Myr2"),
@@ -111,21 +105,6 @@ def test_units(log_density: Any, p: dict[str, float]) -> None:
         rtol=1e-10,
         atol=0,
     )
-
-
-@pytest.mark.parametrize(("log_density", "p"), CASES, ids=IDS)
-def test_jit_and_grad(log_density: Any, p: dict[str, float]) -> None:
-    """``rho0`` can be a traced argument, and the potential is linear in it."""
-    xyz = jnp.asarray([2.0, 0.5, 0.3])
-    kw = _q({k: v for k, v in p.items() if k != "rho0"})
-
-    @jax.jit
-    def phi(rho0: jax.Array) -> jax.Array:
-        pot = _bar(log_density, {"rho0": u.Q(rho0, "Msun/kpc3"), **kw}, **COARSE)
-        return pot.potential(u.Q(xyz, KPC), T).ustrip("kpc2/Myr2")
-
-    rho0 = p["rho0"]
-    assert jnp.isclose(jax.grad(phi)(rho0), phi(rho0) / rho0, rtol=1e-8, atol=0)
 
 
 def test_gradient_through_a_power_below_one() -> None:

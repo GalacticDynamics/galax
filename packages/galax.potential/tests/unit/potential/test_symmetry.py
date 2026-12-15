@@ -42,6 +42,7 @@ _BAR = gp.LongMuraliBarPotential(
 # Off the z = 0 plane, so even the z-reflection is lost.
 _SHIFT = u.Q([1.0, 0, 0.5], "kpc")
 _PROFILE = {"r_min": u.Q(1e-2, "kpc"), "r_max": u.Q(1e3, "kpc"), "n_r": 128}
+
 # One instance of every concrete public potential (see
 # `test_every_builtin_is_covered`). Parameters are chosen so that a class that
 # is not spherical in general is not spherical here either: no unit axis

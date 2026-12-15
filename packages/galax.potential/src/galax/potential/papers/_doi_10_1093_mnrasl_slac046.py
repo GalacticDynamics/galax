@@ -274,7 +274,7 @@ def doi_10_1093_mnrasl_slac046(
         galax's default angular rule for ``l_max = 4`` has 10 x 18 nodes and
         gets the total mass about 8% short (the long bar alone is about 75% short),
         where these get it to within 3e-4.
-        At the four points of the tests in the long bar, the in-plane force at
+        At the four long-bar points of the force test, the in-plane force at
         ``l_max = 24`` is within 1% of direct summation of the density and the
         total force is within 6%. At 200 random points over the long bar (x
         from 0.3 to 8.5 kpc, :math:`|y| < 1.6` kpc, :math:`|z| < 0.9` kpc) the
@@ -284,10 +284,9 @@ def doi_10_1093_mnrasl_slac046(
         the series rings: 48 points there reached 5.8%, with the in-plane
         error still below 1%. The direct summation changed by less than
         1.5e-3 when its grid spacing was halved or its box enlarged.
-        ``l_max = 16``
-        is less accurate there and builds in about the same time, because the
-        angular rule sets the cost. Outside the bar the expansion converges
-        quickly.
+        ``l_max = 16`` is less accurate there and builds in about the same
+        time, because the angular rule sets the cost. Outside the bar the
+        expansion converges quickly.
     units : AbstractUnitSystem
         Unit system.
     constants : Mapping, optional
@@ -304,6 +303,9 @@ def doi_10_1093_mnrasl_slac046(
 
     The three expansions at the default ``l_max = 24`` take under a minute to
     build, and the first gradient takes under 20 s more to compile.
+
+    With ``jax_enable_x64`` off, ``units="galactic"`` works in float32, but
+    ``units="si"`` gives NaN. Use 64-bit floats for SI units.
 
     References
     ----------

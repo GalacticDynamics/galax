@@ -68,6 +68,21 @@ def test_matches_mpmath(a: float, b: float) -> None:
     np.testing.assert_allclose(got, ref, rtol=1e-12)
 
 
+@pytest.mark.parametrize(("a", "b"), [(200.0, -3.0), (200.0, 0.5), (1000.0, 0.5)])
+def test_large_a_mid_w(a: float, b: float) -> None:
+    r"""$w \approx 0.4$, where XLA CPU's float64 `log1p` is 3e-14 off, times $a$.
+
+    Measured relative error <= 1e-13 over $a \leq 1000$ (6e-12 with `log1p`);
+    asserted at 1e-12.
+    """
+    w = np.linspace(0.35, 0.45, 11)
+    got = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))(
+        jnp.asarray(a), jnp.asarray(b), 1.0 - w, w
+    )
+    ref = [_ref(a, b, 1.0 - wi, wi) for wi in w]
+    np.testing.assert_allclose(got, ref, rtol=1e-12)
+
+
 def test_batched_a_b_gradients_are_finite() -> None:
     """A batched ``a`` or ``b`` runs both routes (`lax.switch` becomes a select).
 

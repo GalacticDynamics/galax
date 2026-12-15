@@ -84,9 +84,11 @@ def _x_shaped_log_density(
 
     ``p`` holds the 13 parameters (``rho0``, ``x0``, ``y0``, ``z0``, ``c_par``,
     ``c_perp``, ``m_sech``, ``r_cut``, ``alpha``, ``c``, ``n``, ``x_c``,
-    ``y_c``) as bare arrays in one unit system. The long axis is along
-    :math:`x`, and the density is symmetric under :math:`x \to -x`,
-    :math:`y \to -y` and :math:`z \to -z`. ``t`` is ignored.
+    ``y_c``) as bare arrays in one unit system. The paper indexes its components
+    and writes :math:`\rho_1, x_1, y_1, z_1` for the :math:`\rho_0, x_0, y_0, z_0`
+    above; ``m_sech`` is its :math:`m`, and the other parameters keep the paper's
+    names. The long axis is along :math:`x`, and the density is symmetric under
+    :math:`x \to -x`, :math:`y \to -y` and :math:`z \to -z`. ``t`` is ignored.
     """
     del t
     x, y, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
@@ -133,9 +135,11 @@ def _cut_bar_log_density(
     cuts it off inside ``r_out``. A positive ``n_in`` cuts it off inside
     ``r_in``. ``p`` holds the 10 parameters (``rho0``, ``x0``, ``y0``, ``z0``,
     ``c_perp``, ``n``, ``r_out``, ``n_out``, ``r_in``, ``n_in``) as bare arrays
-    in one unit system. The long axis is along :math:`x`, and the density is
-    symmetric under :math:`x \to -x`, :math:`y \to -y` and :math:`z \to -z`.
-    ``t`` is ignored.
+    in one unit system. The paper indexes its components, here :math:`i = 2` or
+    :math:`3`, and writes :math:`\rho_i`, :math:`x_i`, :math:`R_{i,\mathrm{out}}`
+    and so on for the :math:`\rho_0`, :math:`x_0`, :math:`R_\mathrm{out}` and so
+    on above. The long axis is along :math:`x`, and the density is symmetric under
+    :math:`x \to -x`, :math:`y \to -y` and :math:`z \to -z`. ``t`` is ignored.
     """
     del t
     x, y, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
@@ -257,11 +261,12 @@ def doi_10_1093_mnrasl_slac046(
     axis is along :math:`x`. To orient it, wrap the result in a
     `galax.potential.TransformedPotential` with a rotation.
 
-    **Mass.** The parameters give component masses of 1.277, 0.333 and 0.215
-    :math:`\times 10^{10}\,M_\odot`, the paper's 1.28, 0.33 and 0.22, and
-    :math:`1.825 \times 10^{10}\,M_\odot` in total. The rounded Table 1 values
-    give 1.274, 0.337 and 0.217. ``m_tot`` rescales all three densities by the
-    same factor so that they total ``m_tot``; the default is the paper's.
+    **Mass.** The parameters, at the precision of Agama's example, give component
+    masses of 1.277, 0.333 and 0.215 :math:`\times 10^{10}\,M_\odot`, which round
+    to the paper's 1.28, 0.33 and 0.22. The rounded Table 1 values give 1.274, 0.337
+    and 0.217. The paper quotes no total for the bar, so the default ``m_tot`` is the
+    sum of the three, :math:`1.8252 \times 10^{10}\,M_\odot`, the integral of the
+    densities. ``m_tot`` rescales all three by the same factor.
 
     Parameters
     ----------

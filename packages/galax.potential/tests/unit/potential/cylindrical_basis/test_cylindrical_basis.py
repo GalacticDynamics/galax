@@ -1,0 +1,431 @@
+"""Tests of `CylindricalBasisPotential`.
+
+Two oracles with closed forms: a Miyamoto-Nagai disk (axisymmetric, m = 0) and
+a Plummer sphere off the origin, whose azimuthal harmonics on the grid come from
+an FFT of the closed form in phi, so every m and both the cos and sin terms are
+checked against an independent formula. The bounds are the measured worst errors
+over the points below, rounded up.
+"""
+
+import jax
+import numpy as np
+import pytest
+
+import quaxed.numpy as jnp
+import unxt as u
+
+import galax.potential as gp
+from galax.potential.params import Custom
+
+KW = {"units": "galactic"}
+
+# --- Miyamoto-Nagai, m = 0 ------------------------------------------------------
+
+MN = gp.MiyamotoNagaiPotential(
+    m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"), b=u.Q(0.3, "kpc"), **KW
+)
+
+
+def _mn(xyz):
+    return MN._potential(xyz, 0.0)
+
+
+def _half_grid(n: int, r_max: float = 100.0) -> jax.Array:
+    return jnp.concat([jnp.zeros(1), jnp.geomspace(0.01, r_max, n)])
+
+
+def _mn_pot(n: int, *, derivs: bool = False) -> gp.CylindricalBasisPotential:
+    """MN on an (n+1) x (n+1) grid with z >= 0 (mirrored), optionally with dPhi."""
+    R = z = _half_grid(n)
+    RR, zz = jnp.meshgrid(R, z, indexing="ij")
+    xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1)
+    extra = {}
+    if derivs:
+        g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz)
+        extra = {
+            "dPhi_dR": u.Q(g[..., 0, None, None], "kpc/Myr2"),
+            "dPhi_dz": u.Q(g[..., 2, None, None], "kpc/Myr2"),
+        }
+    return gp.CylindricalBasisPotential.from_grid(
+        u.Q(R, "kpc"),
+        u.Q(z, "kpc"),
+        u.Q(_mn(xyz)[..., None, None], "kpc2/Myr2"),
+        jnp.ones((1, 1)),
+        jnp.zeros((1, 1)),
+        R_scale=u.Q(1.0, "kpc"),
+        z_scale=u.Q(0.3, "kpc"),
+        **extra,
+        **KW,
+    )
+
+
+def _random_points(n: int, log_r: tuple[float, float], z_scale: float) -> jax.Array:
+    k = jax.random.split(jax.random.key(3), 3)
+    R = 10 ** jax.random.uniform(k[0], (n,), minval=log_r[0], maxval=log_r[1])
+    z = z_scale * jax.random.normal(k[1], (n,))
+    phi = jax.random.uniform(k[2], (n,), maxval=2 * np.pi)
+    return jnp.stack([R * jnp.cos(phi), R * jnp.sin(phi), z], axis=-1)
+
+
+MN_POINTS = _random_points(300, (-1.5, 1.9), 5.0)
+
+
+def _errors(pot, f, x):
+    """Worst relative errors in the potential, force and hessian; median hessian."""
+    g = lambda q: pot._potential(q, 0.0)
+    out = []
+    for op in (lambda h: h, jax.grad, jax.hessian):
+        a, b = jax.vmap(op(g))(x), jax.vmap(op(f))(x)
+        a, b = a.reshape(len(x), -1), b.reshape(len(x), -1)
+        out.append(jnp.linalg.norm(a - b, axis=1) / jnp.linalg.norm(b, axis=1))
+    return [float(jnp.max(e)) for e in out] + [float(jnp.median(out[2]))]
+
+
+@pytest.fixture(scope="module")
+def mn80():
+    return _mn_pot(80)
+
+
+def test_matches_miyamoto_nagai(mn80) -> None:
+    """Measured worst: potential 8.9e-7, force 3.0e-5, hessian 3.2e-3."""
+    pot, force, hess, _ = _errors(mn80, _mn, MN_POINTS)
+    assert pot < 2e-6
+    assert force < 1e-4
+    assert hess < 1e-2
+
+
+@pytest.fixture(scope="module")
+def mn40_quintic():
+    return _mn_pot(40, derivs=True)
+
+
+def test_derivative_tables_give_the_biquintic(mn40_quintic) -> None:
+    """Exact dPhi/dR, dPhi/dz tables on 41 x 41 nodes, against values alone.
+
+    Measured worst, biquintic vs bicubic: potential 4.4e-7 vs 2.6e-5, force
+    6.5e-5 vs 2.8e-4; median hessian 3.5e-5 vs 1.5e-3. The bounds are the
+    ones the class docstring quotes.
+    """
+    pot, force, _, hess = _errors(mn40_quintic, _mn, MN_POINTS)
+    assert pot < 1e-6
+    assert force < 1e-4
+    assert hess < 1e-4
+    pot, force, _, hess = _errors(_mn_pot(40), _mn, MN_POINTS)
+    assert pot < 3e-5
+    assert force < 3e-4
+    assert hess < 2e-3
+
+
+def test_biquintic_hessian_is_continuous(mn40_quintic) -> None:
+    """Across interior cell edges in R and in z the hessian does not jump.
+
+    Measured worst change over a step of 1e-7 relative: 1.9e-6 of the hessian,
+    the finite step itself. The C^1 bicubic Hermite this replaced jumped by
+    1e-2 on this grid.
+    """
+    knots = _half_grid(40)
+    H = jax.vmap(jax.hessian(lambda q: mn40_quintic._potential(q, 0.0)))
+    i = jnp.arange(3, 38, 3)
+    mid = 0.5 * (knots[i] + knots[i + 1])
+    eps = 1e-7
+    for R, z, dR, dz in ((knots[i], mid, eps, 0.0), (mid, -knots[i], 0.0, eps)):
+        at = lambda a, b: jnp.stack([R * (1 + a), jnp.zeros_like(R), z * (1 + b)], -1)  # noqa: B023
+        jump = (H(at(dR, dz)) - H(at(-dR, -dz))).reshape(len(R), -1)
+        ref = jax.vmap(jax.hessian(_mn))(at(0.0, 0.0)).reshape(len(R), -1)
+        assert (
+            jnp.max(jnp.linalg.norm(jump, axis=1) / jnp.linalg.norm(ref, axis=1)) < 1e-5
+        )
+
+
+def test_derivative_tables_held_to_the_axis_limits() -> None:
+    """On the axis only m = 1 keeps a dPhi/dR, and only m = 0 a dPhi/dz.
+
+    Anything else there is replaced, so junk in those entries changes nothing.
+    """
+    R = z = _half_grid(24)
+    RR, zz = jnp.meshgrid(R, z, indexing="ij")
+    xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1)
+    g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz)
+    pad = lambda a: jnp.pad(a[..., None, None], ((0, 0), (0, 0), (0, 0), (0, 2)))
+    tab, dR, dz = pad(_mn(xyz)), pad(g[..., 0]), pad(g[..., 2])
+
+    def make(dR, dz):
+        return gp.CylindricalBasisPotential.from_grid(
+            u.Q(R, "kpc"),
+            u.Q(z, "kpc"),
+            u.Q(tab, "kpc2/Myr2"),
+            jnp.ones((1, 3)),
+            jnp.zeros((1, 3)),
+            dPhi_dR=u.Q(dR, "kpc/Myr2"),
+            dPhi_dz=u.Q(dz, "kpc/Myr2"),
+            R_scale=u.Q(1.0, "kpc"),
+            z_scale=u.Q(0.3, "kpc"),
+            **KW,
+        )
+
+    clean = make(dR, dz)
+    junk = make(dR.at[0, :, 0, ::2].add(1e-3), dz.at[0, :, 0, 1:].add(1e-3))
+    x = MN_POINTS[:20].at[0, :2].set(0.0)
+    assert jnp.array_equal(junk._potential(x, 0.0), clean._potential(x, 0.0))
+
+
+def test_derivative_tables_are_matched_at_the_nodes() -> None:
+    """With given derivatives the force at a node is exactly the given one."""
+    pot = _mn_pot(24, derivs=True)
+    R, z = _half_grid(24), _half_grid(24)
+    iR, iz = jnp.array([3, 10, 20]), jnp.array([5, 12, 1])
+    nodes = jnp.stack([R[iR], jnp.zeros(3), z[iz]], axis=-1)
+    got = jax.vmap(jax.grad(lambda q: pot._potential(q, 0.0)))(nodes)
+    expect = jax.vmap(jax.grad(_mn))(nodes)
+    assert jnp.allclose(got, expect, rtol=1e-10, atol=0)
+
+
+# --- a Plummer sphere off the origin, every m -------------------------------------
+
+PLUMMER = gp.PlummerPotential(m_tot=u.Q(1e10, "Msun"), r_s=u.Q(1.0, "kpc"), **KW)
+OFFSET = jnp.array([1.5, 0.8, 0.4])
+M_MAX = 16
+
+
+def _plummer(xyz):
+    return PLUMMER._potential(xyz - OFFSET, 0.0)
+
+
+def _offset_plummer() -> gp.CylindricalBasisPotential:
+    """Its harmonics in agama's layout: cos tables at n = 0, sin at n = 1."""
+    R = _half_grid(100, 200.0)
+    z = jnp.concat([-R[:0:-1], R])
+    n_phi = 64
+    phi = 2 * np.pi * jnp.arange(n_phi) / n_phi
+    RR, zz, pp = jnp.meshgrid(R, z, phi, indexing="ij")
+    vals = _plummer(jnp.stack([RR * jnp.cos(pp), RR * jnp.sin(pp), zz], axis=-1))
+    F = jnp.fft.rfft(vals, axis=-1)[..., : M_MAX + 1] / n_phi
+    cos_tab = (2 * F.real).at[..., 0].divide(2.0)
+    sin_tab = -2 * F.imag
+    return gp.CylindricalBasisPotential.from_grid(
+        u.Q(R, "kpc"),
+        u.Q(z, "kpc"),
+        u.Q(jnp.stack([cos_tab, sin_tab], axis=2), "kpc2/Myr2"),
+        R_scale=u.Q(1.0, "kpc"),
+        z_scale=u.Q(1.0, "kpc"),
+        **KW,
+    )
+
+
+@pytest.fixture(scope="module")
+def offset_plummer() -> gp.CylindricalBasisPotential:
+    return _offset_plummer()
+
+
+def test_matches_offset_plummer(offset_plummer) -> None:
+    """Every m <= 16, cos and sin.
+
+    Measured worst: potential 8.0e-7, force 6.6e-5, hessian 3.2e-3.
+    """
+    x = _random_points(300, (-1.5, 2.2), 20.0)
+    pot, force, hess, _ = _errors(offset_plummer, _plummer, x)
+    assert pot < 2e-6
+    assert force < 2e-4
+    assert hess < 1e-2
+
+
+def test_outside_the_grid(offset_plummer) -> None:
+    """The exterior multipole: measured worst 9.5e-6 out to 5000 kpc.
+
+    The Plummer mass beyond the grid (r > 200 kpc) is a fraction 4e-5 of the
+    total, which no fit to the boundary can know about.
+    """
+    x = jnp.array(
+        [
+            [250.0, 0, 0],
+            [0, 0, 300.0],
+            [150, 150, 250],
+            [1000.0, 30, 0],
+            [0, 0, -5000],
+            [300, -200, -100],
+        ]
+    )
+    got = jax.vmap(lambda q: offset_plummer._potential(q, 0.0))(x)
+    expect = jax.vmap(_plummer)(x)
+    assert jnp.all(jnp.abs(got - expect) < 3e-5 * jnp.abs(expect))
+
+
+def test_jump_at_the_grid_boundary(offset_plummer) -> None:
+    """The fit is least squares, so the boundary is crossed with a small jump.
+
+    Measured: potential 2.9e-7, force 2.1e-4, relative to the true values.
+    """
+    pot = lambda q: offset_plummer._potential(q, 0.0)
+    for xb in (jnp.array([200.0, 0, 10.0]), jnp.array([50.0, 0, 200.0])):
+        inner, outer = xb * (1 - 1e-9), xb * (1 + 1e-9)
+        assert abs(pot(outer) - pot(inner)) < 1e-6 * abs(_plummer(xb))
+        df = jnp.linalg.norm(jax.grad(pot)(outer) - jax.grad(pot)(inner))
+        assert df < 1e-3 * jnp.linalg.norm(jax.grad(_plummer)(xb))
+
+
+def test_force_exactly_on_the_grid_edge(mn80) -> None:
+    """At R = R_max or z = +-z_max the force is the grid's, not half of it."""
+    f = jax.grad(lambda q: mn80._potential(q, 0.0))
+    for x in ([100.0, 0, 5.0], [5.0, 0, 100.0], [5.0, 0, -100.0]):
+        got, expect = f(jnp.array(x)), jax.grad(_mn)(jnp.array(x))
+        assert jnp.linalg.norm(got - expect) < 1e-2 * jnp.linalg.norm(expect)
+
+
+@pytest.mark.parametrize(
+    "R", [0.0, 1e-12, 1e-8, 1e-3], ids=["on", "1e-12", "1e-8", "1e-3"]
+)
+@pytest.mark.parametrize("z", [0.0, 0.5, -2.0], ids=["origin-plane", "z=0.5", "z=-2"])
+def test_axis_and_origin(offset_plummer, R: float, z: float) -> None:
+    """On and next to the axis, the force and hessian are as good as elsewhere.
+
+    Measured worst over these points: force 1.9e-6, hessian 5.4e-4.
+
+    Plain autodiff through R = sqrt(x^2 + y^2) loses the m = 1 force and the
+    in-plane hessian exactly on the axis, and spline slopes that do not vanish
+    as R^m make the hessian grow as 1/R next to it.
+    """
+    d = jnp.array([np.cos(1.0), np.sin(1.0), 0.0])
+    x = R * d + jnp.array([0.0, 0.0, z])
+    pot = lambda q: offset_plummer._potential(q, 0.0)
+    for op, bound in ((jax.grad, 1e-5), (jax.hessian, 2e-3)):
+        got, expect = op(pot)(x), op(_plummer)(x)
+        assert jnp.all(jnp.isfinite(got))
+        assert jnp.linalg.norm(got - expect) < bound * jnp.linalg.norm(expect)
+
+
+# --- the basis layout and time dependence --------------------------------------
+
+
+def _basis_tables() -> tuple[jax.Array, jax.Array, jax.Array]:
+    """Two basis functions for m <= 2 on a small grid."""
+    R = _half_grid(30)
+    z = jnp.concat([-R[:0:-1], R])
+    RR, zz = jnp.meshgrid(R, z, indexing="ij")
+    base = _mn(jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1))
+    shape = jnp.exp(-(RR**2) / 20.0 - zz**2 / 5.0)
+    harm = jnp.stack([base, (RR / 3) ** 2 * base, RR / 3 * base], axis=-1)  # m = 0..2
+    return R, z, jnp.stack([harm, shape[..., None] * harm], axis=2)  # (R, z, 2, 3)
+
+
+S0 = jnp.array([[1.0, 0.0, 0.1], [0.2, 0.05, 0.0]])
+T0 = jnp.array([[0.0, 0.1, 0.0], [0.0, -0.03, 0.02]])
+POINTS = u.Q(
+    [[8.0, 1.0, 2.0], [-3.0, 4.0, -0.5], [0.3, -0.2, 0.1], [0.0, 0.0, 1.0]], "kpc"
+)
+
+
+def _from(S, T) -> gp.CylindricalBasisPotential:
+    R, z, tab = _basis_tables()
+    return gp.CylindricalBasisPotential.from_grid(
+        u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab, "kpc2/Myr2"), S, T, **KW
+    )
+
+
+def test_basis_is_linear_in_the_coefficients() -> None:
+    """Each (n, m) term alone sums to the whole, cos and sin."""
+    whole = _from(S0, T0).potential(POINTS, 0.0)
+    parts = u.Q(0.0, whole.unit)
+    for which in ("S", "T"):
+        c = S0 if which == "S" else T0
+        for n, m in zip(*np.nonzero(np.asarray(c)), strict=True):
+            one = jnp.zeros_like(c).at[n, m].set(c[n, m])
+            S, T = (
+                (one, jnp.zeros_like(c)) if which == "S" else (jnp.zeros_like(c), one)
+            )
+            parts = parts + _from(S, T).potential(POINTS, 0.0)
+    assert jnp.allclose(whole, parts, rtol=1e-12, atol=u.Q(1e-12, whole.unit))
+
+
+def ramp(t, s0):  # linear in time: s0 at t = 0, 2 s0 at t = 1 Gyr
+    return s0 * (1.0 + u.ustrip("Gyr", t))
+
+
+def test_time_dependent_coefficients() -> None:
+    """Coefficients from a `Custom` give the potential of those at t."""
+    tdep = _from(Custom(func=ramp, args=(S0,)), T0)
+    snap = _from(1.5 * S0, T0)
+    t = u.Q(0.5, "Gyr")
+    got, expect = tdep.potential(POINTS, t), snap.potential(POINTS, t)
+    assert jnp.allclose(got, expect, rtol=1e-12, atol=u.Q(0.0, expect.unit))
+
+
+def test_a_time_per_position() -> None:
+    tdep = _from(Custom(func=ramp, args=(S0,)), T0)
+    ts = u.Q(jnp.linspace(0.0, 1.0, POINTS.shape[0]), "Gyr")
+    batched = tdep.potential(POINTS, ts)
+    one_by_one = jnp.stack(
+        [tdep.potential(x, ti).value for x, ti in zip(POINTS, ts, strict=True)]
+    )
+    assert jnp.allclose(batched.value, one_by_one, rtol=1e-12)
+
+
+# --- transformations and dtypes ---------------------------------------------------
+
+
+def test_jit_vmap_grad(mn80) -> None:
+    x = MN_POINTS[:20]
+    f = lambda q: mn80._potential(q, 0.0)
+    batch = f(x)
+    assert jnp.allclose(jax.jit(f)(x), batch, rtol=1e-14)
+    assert jnp.allclose(jax.vmap(f)(x), batch, rtol=1e-14)
+    assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), batch, rtol=1e-14)
+    g = jax.vmap(jax.grad(f))(x)
+    assert jnp.allclose(jax.jit(jax.vmap(jax.grad(f)))(x), g, rtol=1e-12)
+
+
+def test_float32() -> None:
+    """Tables and positions in float32: measured worst potential error 3e-6."""
+    R = z = _half_grid(80).astype(jnp.float32)
+    RR, zz = jnp.meshgrid(R, z, indexing="ij")
+    xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1)
+    table = _mn(xyz.astype(jnp.float64)).astype(jnp.float32)[..., None, None]
+    pot = gp.CylindricalBasisPotential.from_grid(
+        u.Q(R, "kpc"),
+        u.Q(z, "kpc"),
+        u.Q(table, "kpc2/Myr2"),
+        jnp.ones((1, 1), jnp.float32),
+        jnp.zeros((1, 1), jnp.float32),
+        R_scale=u.Q(jnp.float32(1.0), "kpc"),
+        z_scale=u.Q(jnp.float32(0.3), "kpc"),
+        **KW,
+    )
+    x = MN_POINTS.astype(jnp.float32)
+    got = pot._potential(x, 0.0)
+    assert got.dtype == jnp.float32
+    expect = _mn(MN_POINTS)
+    assert jnp.max(jnp.abs(got - expect) / jnp.abs(expect)) < 1e-5
+    g = jax.vmap(jax.grad(lambda q: pot._potential(q, 0.0)))(x[:5])
+    assert jnp.all(jnp.isfinite(g))
+
+
+# --- input checks -----------------------------------------------------------------
+
+
+def test_input_checks() -> None:
+    R, z, tab = _basis_tables()
+    make = gp.CylindricalBasisPotential.from_grid
+    with pytest.raises(ValueError, match="start at 0"):
+        make(u.Q(R + 0.1, "kpc"), u.Q(z, "kpc"), u.Q(tab, "kpc2/Myr2"), S0, T0, **KW)
+    with pytest.raises(ValueError, match="strictly increasing"):
+        make(u.Q(R, "kpc"), u.Q(z[::-1], "kpc"), u.Q(tab, "kpc2/Myr2"), S0, T0, **KW)
+    n = R.size
+    with pytest.raises(ValueError, match="from below 0"):
+        make(
+            u.Q(R, "kpc"), u.Q(z[n:], "kpc"), u.Q(tab[:, n:], "kpc2/Myr2"), S0, T0, **KW
+        )
+    with pytest.raises(ValueError, match="Snm must have shape"):
+        make(u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab, "kpc2/Myr2"), S0[:1], T0, **KW)
+    with pytest.raises(ValueError, match="give both Snm and Tnm"):
+        make(u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab, "kpc2/Myr2"), S0, **KW)
+    with pytest.raises(ValueError, match="cos"):
+        make(u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab[:, :, :1], "kpc2/Myr2"), **KW)
+    with pytest.raises(ValueError, match="dPhi_dR and dPhi_dz"):
+        make(
+            u.Q(R, "kpc"),
+            u.Q(z, "kpc"),
+            u.Q(tab, "kpc2/Myr2"),
+            S0,
+            T0,
+            dPhi_dR=u.Q(tab, "kpc/Myr2"),
+            **KW,
+        )

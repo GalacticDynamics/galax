@@ -33,6 +33,8 @@ function or class, look in the [reference](../reference/index.md).
 9. [The velocity dispersion of a tracer in a halo](velocity-dispersion-of-a-tracer.md):
    compute the radial velocity dispersion of a halo and of the stars in it with
    the spherical Jeans equation.
+10. [A potential from tables on an (R, z) grid](tabulate-a-potential.md):
+    tabulate a disk, check it against the closed form, and add a bar.
 
 ## Not yet written
 

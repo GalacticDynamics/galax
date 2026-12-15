@@ -13,6 +13,7 @@ import importlib
 import inspect
 import textwrap
 
+from collections.abc import Callable
 from types import ModuleType
 
 import jax
@@ -423,67 +424,127 @@ def as_float32(tree):
     return jax.tree.map(cast, tree)
 
 
-def to_si(pot, m):
-    """``pot`` in SI units with mass parameter ``m``."""
+def kernels(pot) -> dict[str, Callable]:
+    """Return the contract functions of ``pot``'s module, by name.
+
+    The modules' other exports, such as ``rho0_of_m``, convert parameters and
+    take no position, so they have no float-range note.
+    """
+    names = (*RADIAL, *VECTOR) if pot.symmetry == gp.Symmetry.SPHERICAL else FULL
+    module = module_for(pot)
+    return {name: getattr(module, name) for name in names}
+
+
+def rescaled(pot, *, length=1.0, mass=1.0, time=None):
+    """``pot`` in units where lengths are ``length`` and masses ``mass`` times larger.
+
+    The length unit is ``kpc / length`` and the mass unit ``Msun / mass``. With
+    ``time=None`` the time unit is chosen so that ``G`` keeps its galactic value;
+    otherwise the time unit is ``Myr / time``.
+    """
+    if time is None:
+        time = np.sqrt(length**3 / mass)
+    usys = u.unitsystem(
+        u.unit(f"{1 / length!r} kpc"),
+        u.unit(f"{1 / mass!r} Msun"),
+        u.unit(f"{1 / time!r} Myr"),
+        "rad",
+    )
     kw = {
         f.name: getattr(pot, f.name)
         for f in dataclasses.fields(pot)
         if f.name not in ("units", "constants")
     }
-    key = "m_tot" if "m_tot" in kw else "m"
-    return type(pot)(**{**kw, key: m}, units="si")
+    return type(pot)(**kw, units=usys)
 
 
-# float32 in SI units: r ~ 1e19 m, so r**3 overflows float32 (max ~3e38).
-# 1e7 Msun, since 1e12 Msun in kg overflows float32 too.
-M_SI = u.Q(1e7, "Msun")
-F32_SI_RADII = (1e16, 3e17, 3.0857e18, 1e19)  # m
-# Wrong in float32 SI before the spherical kernels see them, and the class
-# methods equally so: their radial derivatives are autodiff of a closed form.
-_PHI1_SUM = "Phi' forms r**2 + r_s**2 ~ 2e40"
-_PHI2_INV = "Phi'' forms r**-3, which underflows float32 beyond 4.4e12 m"
-_NO_SCALE = "every value is zero, and there is no mass parameter to set in SI"
-F32_SI_EXCLUDED = {
-    "gradient": {
-        "plummer": _PHI1_SUM,
-        "isochrone": _PHI1_SUM,
-        "hernquist": "Phi' forms (r + r_s)**2 ~ 2e40",
-        "logarithmic": _PHI1_SUM,
-        "null": _NO_SCALE,
-    },
-    "hessian": {
-        "plummer": _PHI1_SUM,
-        "isochrone": _PHI1_SUM,
-        "hernquist": "Phi' forms (r + r_s)**2 ~ 2e40",
-        "jaffe": _PHI2_INV,
-        "kepler": _PHI2_INV,
-        "logarithmic": _PHI1_SUM,
-        "null": _NO_SCALE,
-    },
+def assert_f32_matches(got, want, *, rtol, err_msg=""):
+    """Float32 ``got`` matches float64 ``want``, point by point along axis 0.
+
+    At each point the absolute floor is the larger of the smallest normal
+    float32 and ``rtol`` times that point's largest entry. So a value float32
+    cannot hold passes when float32 gives 0, and the outer term of a Hessian
+    near a core may cancel below float32 resolution.
+    """
+    got, want = np.asarray(got, np.float64), np.asarray(want, np.float64)
+    assert np.array_equal(np.isfinite(got), np.isfinite(want)), err_msg
+    finite = np.isfinite(want)
+    assert np.array_equal(got[~finite], want[~finite]), err_msg
+    got, want = np.where(finite, got, 0.0), np.where(finite, want, 0.0)
+    flat = np.abs(want.reshape(len(want), -1)).max(axis=1)
+    floor = np.maximum(np.finfo(np.float32).tiny, rtol * flat)
+    floor = floor.reshape((-1,) + (1,) * (want.ndim - 1))
+    err = np.abs(got - want)
+    ok = err <= rtol * np.abs(want) + floor
+    if not ok.all():
+        i = np.unravel_index(np.argmax(err - rtol * np.abs(want) - floor), err.shape)
+        msg = f"{err_msg} at index {i}: float32 {got[i]:.6e}, float64 {want[i]:.6e}"
+        raise AssertionError(msg)
+
+
+# Float32 precision losses that don't depend on the unit system, measured for
+# the instances above. They are follow-ups. Each entry is the range of radii,
+# in kpc, where float32 is within the test tolerance.
+KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
+    # Relative error 1e-3 at 1e-3 kpc and 3e-4 at 0.013 kpc (r_s = 5 kpc).
+    ("nfw", "d2potential_dr2"): (0.03, np.inf),
+    ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),
+    # gamma = 1: order 1 at 1e-3 kpc, still 7e-4 at 0.075 kpc.
+    ("zhao", "d2potential_dr2"): (0.1, np.inf),
+    # Beyond 6 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc.
+    ("longmuralibar", "density"): (0.0, 15.0),
+    ("longmuralibar", "laplacian"): (0.0, 15.0),
 }
-# Their Phi' forms r**-2, which underflows float32 beyond 9.2e18 m.
-F32_SI_MAX_R = {"jaffe": 9.2e18, "kepler": 9.2e18}
+
+F32_RADII = np.logspace(-3, 3, 17)  # kpc
+F32_DIRECTION = jnp.array([2.0, 3.0, 6.0]) / 7
+F32_RTOL = 1e-4
 
 
-@pytest.mark.parametrize("name", VECTOR)
-def test_float32_si_gradient_hessian(pot, name):
-    """The jitted float32 ``gradient`` and ``hessian`` in SI units match float64."""
-    if pot.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL:
-        pytest.skip("radial kernels only")
-    if module_name(pot) in F32_SI_EXCLUDED[name]:
-        pytest.skip(F32_SI_EXCLUDED[name][module_name(pot)])
-    r_max = F32_SI_MAX_R.get(module_name(pot), np.inf)
-    fn = getattr(module_for(pot), name)
-    p64 = to_si(pot, M_SI).params(0.0)
+def evaluate_all(pot, p, radii):
+    """Every kernel of ``pot`` at every radius, as a dict of stacked arrays."""
+    ex = extra(pot)
+    out = {}
+    for name, fn in kernels(pot).items():
+        kw = static_kwargs(pot, fn)
+        if is_radial(pot, name):
+            out[name] = jax.vmap(lambda r, fn=fn, kw=kw: fn(p, r, *ex, **kw))(radii)
+        else:
+            out[name] = jax.vmap(
+                lambda r, fn=fn, kw=kw: fn(
+                    p, r * F32_DIRECTION.astype(r.dtype), *ex, **kw
+                )
+            )(radii)
+    return out
+
+
+@pytest.mark.parametrize("mode", ["traced", "closed"])
+def test_float32_galactic(pot, mode):
+    """In galactic units every kernel in float32 matches float64.
+
+    ``traced`` passes the parameters as an argument of the jitted function,
+    ``closed`` closes over them, so XLA can fold them as constants.
+    """
+    p64 = pot.params(T)
     p32 = as_float32(p64)
-    for r in (r for r in F32_SI_RADII if r < r_max):
-        x64 = r * jnp.array([2.0, 3.0, 6.0]) / 7
-        got, want = jax.jit(fn)(p32, x64.astype(jnp.float32)), fn(p64, x64)
-        assert got.dtype == jnp.float32
-        # Relative to the largest entry: near a core's centre the outer term
-        # Phi'' - Phi'/r cancels to below float32 resolution.
-        atol = 1e-4 * np.abs(want).max()
-        np.testing.assert_allclose(got, want, rtol=1e-4, atol=atol, err_msg=f"r={r}")
+    r64 = jnp.asarray(F32_RADII)
+    r32 = r64.astype(jnp.float32)
+    if mode == "traced":
+        got = jax.jit(lambda p, r: evaluate_all(pot, p, r))(p32, r32)
+    else:
+        got = jax.jit(lambda r: evaluate_all(pot, p32, r))(r32)
+    want = evaluate_all(pot, p64, r64)
+    for name in want:
+        lo, hi = KNOWN_F32_LOSSES.get((module_name(pot), name), (0.0, np.inf))
+        keep = (lo <= F32_RADII) & (hi >= F32_RADII)
+        assert got[name].dtype == jnp.float32, name
+        assert_f32_matches(
+            got[name][keep], want[name][keep], rtol=F32_RTOL, err_msg=name
+        )
+
+
+# 1e7 Msun, since 1e12 Msun in kg overflows float32.
+M_SI = u.Q(1e7, "Msun")
 
 
 def test_float32_si_zhao_class_gradient():

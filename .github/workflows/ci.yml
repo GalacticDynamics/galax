@@ -15,13 +15,13 @@ on:
       - main
 
 concurrency:
-  # Each push to main gets its own group, so merges never cancel each other
-  # and main keeps a complete CI record. All other events keep the per-ref
-  # group and still supersede older runs.
-  group: >-
-    ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha ||
-    github.ref }}
-  cancel-in-progress: true
+  # PRs: a new push cancels the older run. Elsewhere (main, manual runs) the
+  # running commit finishes and only the newest run queued meanwhile follows
+  # it: GitHub drops a pending run when a newer one joins the group.
+  # ci-cancel-closed.yml joins a PR's group to stop its run once the PR closes
+  # or merges, so keep its `CI-` prefix in step with this workflow's `name:`.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Many color libraries just need this to be set to any value, but at least

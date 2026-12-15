@@ -1,0 +1,26 @@
+name: Cancel CI of closed PRs
+permissions: {}
+
+# A PR's CI run keeps going after the PR merges or closes, holding runner slots
+# that open PRs queue for. Concurrency groups are shared by every workflow in
+# the repository, so joining ci.yml's group for this PR cancels its run.
+on:
+  pull_request:
+    types: [closed]
+
+# ponytail: a `full-ci` run (ci-full.yml) sits in its own `CI full-...` group
+# and still runs to the end. Those runs are advisory and started by hand.
+concurrency:
+  # ci.yml's group on `pull_request`: `${{ github.workflow }}-${{ github.ref }}`
+  # is `CI-refs/pull/<number>/merge`. Spelled out from the number, since on a
+  # merged PR's `closed` event `github.ref` is the base branch, and this group
+  # would then cancel main's run.
+  group: CI-refs/pull/${{ github.event.pull_request.number }}/merge
+  cancel-in-progress: true
+
+jobs:
+  cancel:
+    name: Cancel
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"

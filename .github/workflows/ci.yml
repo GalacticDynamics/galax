@@ -225,12 +225,19 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
-
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
+          # Exported as UV_PYTHON for every later step. Without it uv follows
+          # .python-version (3.12) and every leg runs 3.12 whatever its label
+          # says. uv sync downloads the interpreter if the runner lacks it.
+          python-version: ${{ matrix.python-version }}
 
       - name: Install the project
         run: uv sync --group test
+
+      # Fails the leg if uv picked a different Python from the one its label names.
+      - name: Check the Python version
+        run: >-
+          uv run --no-sync python -c "import sys; assert
+          sys.version.startswith('${{ matrix.python-version }}.'), sys.version"
 
       # `packages` whole, not an enumeration. A plain sync installs only the
       # members the root requires, and `conftest.py`'s `collect_ignore_glob`
@@ -287,12 +294,16 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
-
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
+          python-version: ${{ matrix.python-version }} # see `checks`
 
       - name: Install the project
         run: uv sync --extra all --group test-all
+
+      # Fails the leg if uv picked a different Python from the one its label names.
+      - name: Check the Python version
+        run: >-
+          uv run --no-sync python -c "import sys; assert
+          sys.version.startswith('${{ matrix.python-version }}.'), sys.version"
 
       - name: Log memory in the background
         if: runner.os == 'Linux'

@@ -157,11 +157,12 @@ use them when the inputs carry units. The module functions are for code that
 already holds arrays in one system, such as integrators, fits and N-body
 kernels.
 
-Each kernel's return annotation carries a `gp.Powers` note with the highest
-powers of a length, a mass and any other unit the kernel forms. Plummer's
-`potential` returns `Annotated[gt.FloatSz0, Powers(length=2, mass=2)]`. A mass
-counts as `G m`. In float32 the kernel matches float64 to 2e-4 of the largest
-entry at each point, and its result is a normal float32 number, when
+Each kernel's return annotation carries a `gp.precision.Powers` note with the
+highest powers of a length, a mass and any other unit the kernel forms.
+Plummer's `potential` returns
+`Annotated[gt.FloatSz0, Powers(length=2, mass=2)]`. A mass counts as `G m`. In
+float32 the kernel matches float64 to 2e-4 of the largest entry at each point,
+and its result is a normal float32 number, when
 
 - every parameter with a unit is a normal float32 number,
 - `G` is between 1e-13 and 1e3, which covers galactic, SI, cgs and N-body units,
@@ -169,12 +170,12 @@ entry at each point, and its result is a normal float32 number, when
 
 Here `L`, `M` and `O` are the largest `|log10|` of the lengths and radii, of
 `G m`, and of the other values with a unit, the `k` are the note's powers, and
-`B = gp.dtype_bound(dtype)` is 35 for float32. So the lengths and masses share
-one budget. The tests check every note at the edge of its budget, along 8
-directions of lengths and `G m`, over radii from 0.01 to 1 and from 1 to 100
-scale lengths, with `G` galactic and at both ends of its range. A narrower range
-of radii leaves room for more extreme parameters, so each end is checked on its
-own.
+`B = gp.precision.dtype_bound(dtype)` is 35 for float32. So the lengths and
+masses share one budget. The tests check every note at the edge of its budget,
+along 8 directions of lengths and `G m`, over radii from 0.01 to 1 and from 1 to
+100 scale lengths, with `G` galactic and at both ends of its range. A narrower
+range of radii leaves room for more extreme parameters, so each end is checked
+on its own.
 
 A note describes what a change of units does. Changing units scales every length
 by one factor and every `G m` by another, so ratios such as `r / r_s` stay the
@@ -192,16 +193,16 @@ can also fail where a result crosses zero, as the logarithmic potential does at
 `r^2 + r_s^2 = 1`.
 
 A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
-potential needs units such as galactic in float32. `gp.fits_dtype` checks the
-parameters of a potential and a range of radii against the notes of its kernels,
-and says why a kernel doesn't fit:
+potential needs units such as galactic in float32. `gp.precision.fits_dtype`
+checks the parameters of a potential and a range of radii against the notes of
+its kernels, and says why a kernel doesn't fit:
 
 ```pycon
 >>> nfw = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="galactic")
->>> set(gp.fits_dtype(nfw, jnp.float32, 0.2, 2e3).values())
+>>> set(gp.precision.fits_dtype(nfw, jnp.float32, 0.2, 2e3).values())
 {None}
 >>> nfw_si = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="si")
->>> gp.fits_dtype(nfw_si, jnp.float32, 3e16, 1e17)["potential"]
+>>> gp.precision.fits_dtype(nfw_si, jnp.float32, 3e16, 1e17)["potential"]
 'm = 2.0e+42 (mass) is not a normal float32 number'
 ```
 
@@ -210,10 +211,10 @@ together are over the budget, and in SI they fit:
 
 ```pycon
 >>> tiny = gp.NFWPotential(m=u.Q(1e-20, "Msun"), r_s=u.Q(1e-9, "pc"), units="galactic")
->>> gp.fits_dtype(tiny, jnp.float32, 1e-14, 1e-10)["potential"]
+>>> gp.precision.fits_dtype(tiny, jnp.float32, 1e-14, 1e-10)["potential"]
 '2 * 14.0 (r_min = 1.0e-14) + 2 * 31.3 (G * m = 4.5e-32) = 90.7 is over 35'
 >>> tiny_si = gp.NFWPotential(m=u.Q(1e-20, "Msun"), r_s=u.Q(1e-9, "pc"), units="si")
->>> set(gp.fits_dtype(tiny_si, jnp.float32, 3e5, 3e8).values())
+>>> set(gp.precision.fits_dtype(tiny_si, jnp.float32, 3e5, 3e8).values())
 {None}
 ```
 

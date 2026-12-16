@@ -10,6 +10,7 @@
 #   8. `galax.orbits` installs with fields, coordinates and potential, without dynamics
 #   9. `galax.nbody` installs with orbits and the portions below it, without dynamics
 #  10. `galax.streams` installs with orbits and the portions below it, without dynamics
+#  11. `galax.df` installs with coordinates and potential, without orbits or dynamics
 #
 # Both need a clean environment: the dev venv has every extra installed, so it
 # cannot tell a required dependency from an optional one.
@@ -154,6 +155,13 @@ echo "== the root wheel ships no galax/streams/ =="
 # `galax.streams` owns that leaf, like `galax.nbody` above.
 if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/streams/' >/dev/null; then
   echo "the root galax wheel contains galax/streams/ files"; exit 1
+fi
+
+echo "== the root wheel ships no galax/df/ =="
+# `galax.df` owns that leaf. A root wheel carrying it would let two
+# distributions write the same files.
+if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/df/' >/dev/null; then
+  echo "the root galax wheel contains galax/df/ files"; exit 1
 fi
 
 echo "== shape 1: bare \`pip install galax\` =="
@@ -492,11 +500,37 @@ stream, _ = gen.run(
 )
 assert stream["lead"].q.shape == (2,), stream["lead"].q.shape
 
-for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
-               "galpy", "matplotlib"):
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
+               "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("streams-only install OK")
+PY
+
+echo "== shape 11: \`galax.df\` alone =="
+# Pulls coordinates and potential, which it declares, and nothing above them.
+uv run --isolated --no-project \
+  --find-links "$WHEELS" \
+  --with "$(echo "$WHEELS"/galax_df-*.whl)" \
+  python - <<'PY'
+import importlib.util
+
+import unxt as u
+
+import galax.df as gdf
+import galax.potential as gp
+
+pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
+                            units="galactic")
+sigma = gdf.radial_velocity_dispersion(pot, u.Q(10, "kpc"), u.Q(0, "Gyr"))
+assert sigma.shape == (), sigma.shape
+
+for absent in ("galax.orbits", "galax.nbody", "galax.streams",
+               "galax.dynamics", "galax.actionangle", "galax.interop", "gala",
+               "galpy", "matplotlib"):
+    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
+
+print("df-only install OK")
 PY
 
 echo "all install shapes OK"

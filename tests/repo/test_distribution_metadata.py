@@ -114,6 +114,7 @@ def test_no_distribution_depends_on_the_root() -> None:
         "galax.actionangle",
         "galax.coordinates",
         "galax.potential",
+        "galax.df",
         "galax.dynamics",
         "galax.fields",
         "galax.orbits",

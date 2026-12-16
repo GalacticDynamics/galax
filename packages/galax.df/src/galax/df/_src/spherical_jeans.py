@@ -47,9 +47,11 @@ def radial_velocity_dispersion(
     after the substitution $r' = r (1 - s)^{-4}$, which maps $[r, \infty)$ to
     $s \in [0, 1)$. The map scales with $r$, so at radii far inside the
     scale radius the nodes that resolve the scale radius are few and the
-    error grows. It also grows at every radius for a tracer that falls off as
-    slowly as $r^{-2}$ with $\beta$ near 1. A higher `order` brings it back
-    down in float64.
+    error grows. It also grows at every radius when the integrand falls off
+    slowly: for a tracer as shallow as $r^{-2}$ in a potential with a flat
+    rotation curve, the integrand falls off as $r'^{2\beta - 3}$, and with
+    $\beta$ near 1 the default order is not accurate. A higher `order` brings
+    the error back down in float64, slowly in that case.
 
     The result has the precision of `r` and `t`, unless the potential,
     `density` or `beta` holds a float64 array. The quadrature nodes are in the
@@ -58,8 +60,8 @@ def radial_velocity_dispersion(
     at $r' \approx 2 \times 10^{15} r$, so the density and gradient must stay
     finite that far out. The densities of `IsochronePotential`,
     `MiyamotoNagaiPotential` and `SatohPotential` do not, so these, and
-    `MilkyWayPotential` through its disks, give NaN in float32 with their own
-    density; pass another `density` or use float64. A higher order moves the
+    `MilkyWayPotential` through its disks, can give NaN in float32 with their
+    own density; pass another `density` or use float64. A higher order moves the
     last node further out and can overflow at any radius. Gradients also need
     the density's derivative to stay finite that far out. In float32 some
     densities, among them Hernquist, Plummer and a Plummer-like `ZhaoPotential`,

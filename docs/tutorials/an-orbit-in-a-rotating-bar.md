@@ -66,17 +66,15 @@ Q(230., 'km / s')
 Here are the contours of the potential in the $z = 0$ plane. The bar stretches
 them along its long axis near the center:
 
-<!-- skip: next -->
+<!-- skip: start -->
 
 ```pycon
 >>> grid = u.Q(jnp.linspace(-10, 10, 128), "kpc")
-```
-
-<!-- skip: next -->
-
-```pycon
 >>> fig = barred.plot.potential_contours(grid=(grid, grid, 0), levels=20, filled=False)
+>>> fig.axes[0].set_aspect("equal")
 ```
+
+<!-- skip: end -->
 
 ```python exec="on" html="on" session="rotating-bar"
 import jax
@@ -258,11 +256,14 @@ The orbit holds the star's position in the inertial frame, the frame in which
 the bar turns. There, the star goes around the center many times, and its
 distance from the center wanders between about 6.4 and 8.9 kpc:
 
-<!-- skip: next -->
+<!-- skip: start -->
 
 ```pycon
->>> ax = orbit.plot(x="x", y="y")
+>>> ax = orbit.plot(x="x", y="y", lw=0.3)
+>>> ax.set_aspect("equal")
 ```
+
+<!-- skip: end -->
 
 ```python exec="on" html="on" session="rotating-bar"
 import jax
@@ -286,7 +287,7 @@ with jax.enable_x64(True):
     orbit = go.compute_orbit(rotating, w0, t, solver=solver)
 
     ax = orbit.plot(x="x", y="y", lw=0.3)
-    ax.set(xlim=(-12, 12), ylim=(-12, 12), aspect="equal")
+    ax.set_aspect("equal")
     buffer = io.StringIO()
     ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
     print(buffer.getvalue())

@@ -9,9 +9,9 @@ description:
 Many disk galaxies, the Milky Way among them, have a bar at their center. In
 this tutorial we build a Milky Way model whose bar turns as a solid body at a
 fixed angular speed, its pattern speed. We then integrate the orbit of a star
-that moves at about the bar's pattern speed. The star's energy changes as the
-bar pulls on it, so we check a different quantity, the Jacobi integral, which
-stays constant.
+that goes around at about the bar's pattern speed. The star's energy changes as
+the bar pulls on it, so we check a different quantity, the Jacobi integral,
+which stays constant.
 
 The examples switch on 64-bit floats, which
 [Precision](../explanation/precision.md) explains. We start with the imports:
@@ -148,10 +148,9 @@ with jax.enable_x64(True):
 The bar angle `alpha` is a parameter, and a parameter can depend on time. A bar
 with pattern speed $\Omega_b$ has the angle $\alpha(t) = \alpha_0 + \Omega_b t$,
 a straight line in time, so `galax.potential.params.Linear` builds it. Its slope
-must be an angle per unit time, and it refuses a plain frequency such as
-km/s/kpc
-([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)),
-so we multiply $\Omega_b$ by one radian. The `point_value` is the angle at
+must be an angle per unit time. It refuses a plain frequency such as km/s/kpc
+([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)).
+So we multiply $\Omega_b$ by one radian. The `point_value` is the angle at
 $t = 0$, $\alpha_0 = 25°$. We take $\Omega_b = 30$ km/s/kpc:
 
 ```pycon
@@ -207,8 +206,9 @@ with jax.enable_x64(True):
 
 At the corotation radius, a circular orbit goes around at the bar's pattern
 speed: $v_c(r) / r = \Omega_b$. We find that radius with the root finder
-`scipy.optimize.brentq`, using the potential's `local_circular_velocity` method
-along the $x$ axis of the barred model at $t = 0$:
+`scipy.optimize.brentq`, using the method
+`galax.potential.AbstractPotential.local_circular_velocity` along the $x$ axis
+of the barred model at $t = 0$:
 
 === "Arrays"
 
@@ -294,10 +294,10 @@ than its defaults:
     >>> orbit = go.compute_orbit(rotating, w0, t, solver=solver)
     ```
 
-The orbit holds the star's saved positions, `orbit.q`, and times, `orbit.t`, in
-the inertial frame, the frame in which the bar turns
-([What an orbit holds](../explanation/what-an-orbit-holds.md#what-an-orbit-stores)
-lists what else it stores). There, the star goes around the center many times,
+The orbit holds the star's saved positions, `orbit.q`, and times, `orbit.t`.
+[What an orbit holds](../explanation/what-an-orbit-holds.md#what-an-orbit-stores)
+lists what else an orbit stores. The positions are in the inertial frame, the
+frame in which the bar turns. There, the star goes around the center many times,
 and its distance from the center wanders between about 6.4 and 8.9 kpc:
 
 ```pycon

@@ -131,36 +131,43 @@ def exp_units(
     if coefs is not None:
         with open_h5(coefs) as f:
             table = read_units(f)
+    # Scaled astropy units, so the arithmetic below is float64 with x64 off.
     in_file = {
-        name: u.Q(value, unit)
+        name: apu.Unit(value) * u.unit(unit)
         for name, (unit, value) in table.items()
         if name in ("length", "mass", "time", "velocity") and unit != "none"
     }
-    given = {k: v for k, v in (("length", length), ("mass", mass)) if v is not None}
+    given = {
+        k: _as_unit(v) for k, v in (("length", length), ("mass", mass)) if v is not None
+    }
     if both := sorted(given.keys() & in_file.keys()):
         msg = (
             f"{os.fspath(coefs)!r} records the run's "  # type: ignore[arg-type]
-            f"{' and '.join(f'{k} ({_as_unit(in_file[k])})' for k in both)}; "
-            "do not pass it as well."
+            f"{' and '.join(f'{k} ({in_file[k]})' for k in both)}; "
+            f"do not pass {'them' if len(both) > 1 else 'it'} as well."
         )
         raise ValueError(msg)
-    scales = in_file | {k: u.Q.from_(v) for k, v in given.items()}
+    scales = in_file | given
     if missing := sorted({"length", "mass"} - scales.keys()):
+        s = len(missing) > 1
         msg = (
-            f"the run's {' and '.join(missing)} scale is unknown. Pass it to "
-            f"exp_units ({', '.join(f'{k}=...' for k in missing)}), and pass the "
-            "result to load_spherical as units=."
+            f"the run's {' and '.join(missing)} {'scales are' if s else 'scale is'} "
+            f"unknown. Pass {'them' if s else 'it'} to exp_units "
+            f"({', '.join(f'{k}=...' for k in missing)}), and pass the result to "
+            "load_spherical as units=."
         )
         raise ValueError(msg)
 
     L, M = scales["length"], scales["mass"]
     if "time" in scales:
         T = scales["time"]
-    elif "velocity" in scales:
-        T = (L / scales["velocity"]).uconvert("Myr")
     else:
-        T = ((gravity(table) * L**3 / (u.Q.from_(G) * M)) ** 0.5).uconvert("Myr")
-    return u.unitsystem(_as_unit(L), _as_unit(M), _as_unit(T), u.unit("rad"))
+        if "velocity" in scales:
+            t = 1 * L / scales["velocity"]
+        else:
+            t = (gravity(table) * L**3 / (G * M)) ** 0.5
+        T = apu.Unit(t.to_value("Myr")) * apu.Myr
+    return u.unitsystem(L, M, T, u.unit("rad"))
 
 
 def read_series(
@@ -189,7 +196,8 @@ def read_series(
         by_time[math.floor(t * 1e8 + 0.5) / 1e8] = name
     times = np.array(sorted(by_time))
     if snapshots is not None:  # kept in time order, however they are given
-        times = np.unique(np.atleast_1d(times[snapshots]))
+        sel = snapshots if isinstance(snapshots, slice) else np.asarray(snapshots)
+        times = np.unique(np.atleast_1d(times[sel]))
     names = np.array([by_time[t] for t in times])
     if names.size == 0:
         msg = "no snapshots selected"

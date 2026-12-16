@@ -161,8 +161,9 @@ you call `setUnits`. Use `galax.interop.expcode.exp_units` to see them:
 
 If the file does not record the length and mass scales, as when EXP's N-body
 code wrote it, pass them yourself. Pass the file as well when it records a value
-of $G$ that is not 1. When the file does record them, units with a different
-length or time unit raise an error:
+of $G$ that is not 1. Units with a length or time unit other than the ones the
+file sets raise an error. Units built from the same scales load the same
+potential:
 
 ```pycon
 >>> usys = exp_units(length=u.Q(1.0, "kpc"), mass=u.Q(1e10, "Msun"))

@@ -160,10 +160,12 @@ def load_spherical(
     Raises
     ------
     ValueError
-        For files in EXP's older layouts or its native binary format, for a
-        model that does not cover the cache's radii, for `units` whose length
-        or time unit is not the one the file records, and for truncations past
-        the file's `lmax` or `nmax`.
+        For files in EXP's older layouts or its native binary format, for
+        coefficients that are not spherical or do not match the cache's `lmax`
+        and `nmax`, for a model that does not cover the cache's radii, for
+        `units` whose length or time unit is not the one the file sets, for an
+        empty snapshot selection, and for truncations past the file's `lmax` or
+        `nmax`.
     NotImplementedError
         For snapshots with a non-identity `Rotation` attribute.
 
@@ -209,9 +211,10 @@ def load_spherical(
     the table for `cmap = 1` (EXP's default), near the inner end for
     `cmap = 0`. For `cmap = 2` the knots are uniform in $\ln r$.
     Beyond the outermost knot, at $s$ times the cache's `rmax`, each term
-    continues as $r^{-(l+1)}$. EXP's N-body code does the same beyond its
-    `rmax` (`SphericalBasis::determine_acceleration_and_potential_thread` in
-    `src/SphericalBasis.cc`); pyEXP extrapolates the table linearly in its
+    continues as $r^{-(l+1)}$. EXP's N-body code switches to the same
+    continuation at the cache's `rmax` itself, which is the same radius only
+    for $s = 1$ (`SphericalBasis::determine_acceleration_and_potential_thread`
+    in `src/SphericalBasis.cc`); pyEXP extrapolates the table linearly in its
     mapped radius.
     """
     r, u_nl = _radial_basis(cache, model)
@@ -231,25 +234,25 @@ def load_spherical(
         units = exp_units(coefs)
     else:
         units = u.unitsystem(units)
-        # Without recorded length and mass scales the units given define them.
-        if {"length", "mass"} <= {
-            k for k, (unit, _) in table.items() if unit != "none"
-        }:
-            run = exp_units(coefs)
-            if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in ("length", "time")):
-                msg = (
-                    f"{os.fspath(coefs)!r} records the run's units as "
-                    f"{run['length']} and {run['time']}, but the units given have "
-                    f"{units['length']} and {units['time']}. Leave units out."
-                )
-                raise ValueError(msg)
-    if "EVEN_M" in skip:
-        warnings.warn(
-            "the basis has EVEN_M: this loader evaluates each kept term with its "
-            "own coefficients, like EXP's GPU code, but EXP's CPU code (pyEXP and "
-            "CPU N-body runs) uses the coefficients of the wrong m for them",
-            stacklevel=2,
+        # A scale the file does not record is the one given. The time unit is
+        # the file's if it records a time or velocity scale, or both of length
+        # and mass; otherwise it depends on a scale given, and is not checked.
+        recorded = {k for k, (unit, _) in table.items() if unit != "none"}
+        run = exp_units(
+            coefs,
+            **{k: u.Q(1.0, units[k]) for k in ("length", "mass") if k not in recorded},
         )
+        checked = ["length"]
+        if recorded & {"time", "velocity"} or {"length", "mass"} <= recorded:
+            checked.append("time")
+        if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in checked):
+            msg = (
+                f"{os.fspath(coefs)!r} sets the run's units to "
+                f"{', '.join(str(run[k]) for k in checked)}, but the units given "
+                f"have {', '.join(str(units[k]) for k in checked)}. Build them "
+                "with exp_units."
+            )
+            raise ValueError(msg)
     if (lmax, nmax) != (cache_lmax, cache_nmax):
         msg = (
             f"the coefficients have (lmax, nmax) = {(lmax, nmax)} but the cache "
@@ -258,6 +261,14 @@ def load_spherical(
         raise ValueError(msg)
     l_max = lmax if l_max is None else l_max
     n_max = nmax - 1 if n_max is None else n_max
+    # EXP's CPU code goes wrong from m = 2, so only for l >= 2.
+    if "EVEN_M" in skip and "M0_ONLY" not in skip and l_max >= 2:
+        warnings.warn(
+            "the basis has EVEN_M: this loader evaluates each kept term with its "
+            "own coefficients, like EXP's GPU code, but EXP's CPU code (pyEXP and "
+            "CPU N-body runs) uses the coefficients of the wrong m for them",
+            stacklevel=2,
+        )
     if not (0 <= l_max <= lmax and 0 <= n_max < nmax):
         msg = (
             f"l_max must be in [0, {lmax}] and n_max in [0, {nmax - 1}], "

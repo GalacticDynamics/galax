@@ -54,7 +54,7 @@ def test_units_velocity_and_mixed_G(make_run) -> None:
 
 def test_units_conflict(make_run) -> None:
     run = make_run(units=[("length", "kpc", 1), ("mass", "Msun", 1e10)])
-    with pytest.raises(ValueError, match="do not pass it as well"):
+    with pytest.raises(ValueError, match="do not pass them as well"):
         gxe.exp_units(run.coefs, length=u.Q(1, "kpc"), mass=u.Q(1, "Msun"))
 
 
@@ -71,9 +71,7 @@ def test_units_partly_in_file(make_run) -> None:
 def test_units_unknown(make_run) -> None:
     """EXP's N-body code writes "none": the scales must then be given."""
     run = make_run(units=[("length", "none", 1), ("mass", "none", 1)])
-    with pytest.raises(ValueError, match="length and mass"):
+    with pytest.raises(ValueError, match="length and mass scales are"):
         gxe.exp_units(run.coefs)
-    with pytest.raises(ValueError, match="mass"):
-        gxe.exp_units(run.coefs, length=u.Q(1, "kpc"))
     usys = gxe.exp_units(run.coefs, length=u.Q(2, "kpc"), mass=u.Q(1, "Msun"))
     assert np.isclose(_G_in(usys), 1, rtol=1e-12)

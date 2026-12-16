@@ -1,6 +1,7 @@
 """`load_spherical` against an EXP run written by the tests (see conftest)."""
 
 import math
+import warnings
 
 import h5py
 import jax
@@ -120,14 +121,24 @@ def test_basis_flags_drop_terms(make_run, config: str) -> None:
     with pytest.warns(UserWarning, match="EVEN_M"):
         pot = run.load(units=USYS)
     ref = scf_reference(kept, 3)
+    # No warning where EXP's CPU code is right too: below l = 2, or with M0_ONLY.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        run.load(units=USYS, l_max=1)
+        make_run(lmax=3, nmax=3, config=config + "\nM0_ONLY: true").load(units=USYS)
     assert rel_err(gp.potential(pot, XS, 0.0), gp.potential(ref, XS, 0.0)) < POT_TOL
 
 
 def test_units_must_be_the_runs(make_run) -> None:
     """Units other than the ones the file records are refused, not relabelled."""
     run = make_run(units=[("length", "kpc", 1), ("mass", "Msun", 1e10)])
-    with pytest.raises(ValueError, match="records the run's units as kpc"):
+    with pytest.raises(ValueError, match="sets the run's units to kpc"):
         run.load(units="galactic")
+    # Only the length recorded: the time then depends on the mass given.
+    run = make_run(units=[("length", "kpc", 1), ("mass", "none", 1)])
+    with pytest.raises(ValueError, match="sets the run's units to kpc, but"):
+        run.load(units=u.unitsystem("pc", "Myr", "Msun", "rad"))
+    run.load(units="galactic")
 
 
 def test_units_define_an_unrecorded_run(make_run) -> None:
@@ -173,7 +184,7 @@ def test_snapshot_times_ordered_and_unique(make_run) -> None:
     # A selection in any order is used in time order.
     x = jnp.asarray([3.0, -1.0, 2.0])
     for t in (0.0, 5.0, 10.0):
-        a = gp.potential(run.load(units=USYS, snapshots=[1, 0]), x, t)
+        a = gp.potential(run.load(units=USYS, snapshots=(1, 0)), x, t)
         assert a == gp.potential(run.load(units=USYS, snapshots=[0, 1]), x, t)
         assert jnp.isfinite(a)
 

@@ -115,7 +115,6 @@ class OptDeps(OptionalDependencyEnum):
     ASTROPY = auto()
     GALA = chain_checks(get_version("gala"), is_installed("gala.dynamics"))
     GALPY = auto()
-    H5PY = auto()
     MATPLOTLIB = auto()
 
 
@@ -152,19 +151,17 @@ def _module_exists(name: str, /) -> bool:
 
 
 collect_ignore_glob.extend(
-    f"packages/galax.interop.{name}/*"
-    for name, lib in (
-        ("astropy", "astropy"),
-        ("expcode", "h5py"),
-        ("gala", "gala"),
-        ("galpy", "galpy"),
-        ("matplotlib", "matplotlib"),
-    )
-    if not (OptDeps[lib.upper()].installed and _module_exists(f"galax.interop.{name}"))
+    f"packages/galax.interop.{lib}/*"
+    for lib in ("astropy", "gala", "galpy", "matplotlib")
+    if not (OptDeps[lib.upper()].installed and _module_exists(f"galax.interop.{lib}"))
 )
-# A docs page that needs an interop distribution is skipped with it.
-if "packages/galax.interop.expcode/*" in collect_ignore_glob:
-    collect_ignore_glob.append("docs/how-to/load-an-exp-expansion.md")
+# h5py, the library galax.interop.expcode wraps, is one of its own dependencies.
+# A docs page that needs it is skipped with it.
+if not _module_exists("galax.interop.expcode"):
+    collect_ignore_glob += [
+        "packages/galax.interop.expcode/*",
+        "docs/how-to/load-an-exp-expansion.md",
+    ]
 
 
 # agama comparisons are opt-in. The flag owns opting in; whether agama is

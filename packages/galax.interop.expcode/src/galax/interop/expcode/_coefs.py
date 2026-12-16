@@ -18,11 +18,13 @@ __all__ = [
     "text",
 ]
 
+import math
 import os
 import pathlib
 
 from typing import Any
 
+import astropy.units as apu
 import h5py
 import interpax
 import jax.numpy as jnp
@@ -53,6 +55,10 @@ def open_h5(path: Path, /) -> h5py.File:
     return h5py.File(path, "r")
 
 
+# EXP's canonical names (`expui/UnitValidator.cc`) that astropy does not parse.
+_UNIT_NAMES = {"ly": "lyr", "cmm/s": "cm/s", "c": "299792.458 km / s"}
+
+
 def read_units(f: h5py.File, /) -> dict[str, tuple[str, float]]:
     """Read the `Units` dataset as `{name: (unit, value)}`, empty when absent.
 
@@ -64,7 +70,10 @@ def read_units(f: h5py.File, /) -> dict[str, tuple[str, float]]:
     if "Units" not in f:
         return {}
     return {
-        text(row["name"]): (text(row["unit"]), float(str(row["value"])))
+        text(row["name"]): (
+            _UNIT_NAMES.get(text(row["unit"]), text(row["unit"])),
+            float(str(row["value"])),
+        )
         for row in f["Units"][()]
     }
 
@@ -76,7 +85,7 @@ def gravity(table: dict[str, tuple[str, float]], /) -> float:
 
 def _as_unit(q: u.AbstractQuantity, /) -> u.AbstractUnit:
     """Turn a quantity into a scaled unit, `Q(1e10, "Msun")` into `1e10 Msun`."""
-    return u.unit(f"{float(u.ustrip(q.unit, q))!r} {q.unit}")
+    return apu.Unit(float(u.ustrip(q.unit, q))) * q.unit
 
 
 def exp_units(
@@ -131,7 +140,7 @@ def exp_units(
     if both := sorted(given.keys() & in_file.keys()):
         msg = (
             f"{os.fspath(coefs)!r} records the run's "  # type: ignore[arg-type]
-            f"{' and '.join(f'{k} ({in_file[k]})' for k in both)}; "
+            f"{' and '.join(f'{k} ({_as_unit(in_file[k])})' for k in both)}; "
             "do not pass it as well."
         )
         raise ValueError(msg)
@@ -150,8 +159,7 @@ def exp_units(
     elif "velocity" in scales:
         T = (L / scales["velocity"]).uconvert("Myr")
     else:
-        G_kpc = u.Q(G.to_value("kpc3 / (Msun Myr2)"), "kpc3 / (Msun Myr2)")
-        T = ((gravity(table) * L**3 / (G_kpc * M)) ** 0.5).uconvert("Myr")
+        T = ((gravity(table) * L**3 / (u.Q.from_(G) * M)) ** 0.5).uconvert("Myr")
     return u.unitsystem(_as_unit(L), _as_unit(M), _as_unit(T), u.unit("rad"))
 
 
@@ -160,8 +168,11 @@ def read_series(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Read the snapshots of an EXP coefficient file, in time order.
 
-    `snapshots` selects snapshots by position in the file, with anything
-    that indexes a 1-D numpy array (an int, a slice, a sequence of ints).
+    As in pyEXP (`SphCoefs`, keyed by `Coefs::roundTime` in
+    `expui/Coefficients.H`), times are rounded to 8 decimals, the snapshots are
+    sorted by time, and a later group replaces an earlier one at the same time.
+    `snapshots` then selects among them by position, with anything that
+    indexes a 1-D numpy array (an int, a slice, a sequence of ints).
     Returns the times `(nt,)` in the run's time unit, the centres `(nt, 3)`
     in its length unit, and the complex coefficients `(nt, ...)`.
     """
@@ -172,8 +183,14 @@ def read_series(
             "a current pyEXP (Coefs.WriteH5Coefs)."
         )
         raise ValueError(msg)
-    names = np.asarray(sorted(f["snapshots"]))
-    names = np.atleast_1d(names if snapshots is None else names[snapshots])
+    by_time = {}
+    for name in sorted(f["snapshots"]):
+        t = float(np.squeeze(f["snapshots"][name].attrs["Time"]))
+        by_time[math.floor(t * 1e8 + 0.5) / 1e8] = name
+    times = np.array(sorted(by_time))
+    names = np.array([by_time[t] for t in sorted(by_time)])
+    if snapshots is not None:
+        times, names = np.atleast_1d(times[snapshots]), np.atleast_1d(names[snapshots])
     if names.size == 0:
         msg = "no snapshots selected"
         raise ValueError(msg)
@@ -187,10 +204,6 @@ def read_series(
                 "time-dependent rotation in galax.potential."
             )
             raise NotImplementedError(msg)
-    times = np.array([float(np.squeeze(g.attrs["Time"])) for g in groups])
-    if np.any(np.diff(times) <= 0):
-        msg = f"the snapshot times must increase strictly, got {times}"
-        raise ValueError(msg)
     centers = np.array(
         [np.ravel(g.attrs.get("Center", np.zeros(3))) for g in groups], dtype=float
     )
@@ -201,15 +214,16 @@ def read_series(
 def _linear_in_time(t: Any, times: u.AbstractQuantity, values: Any) -> Any:
     """Interpolate `values` (time first) linearly at `t`; NaN outside `times`.
 
-    A time within a few rounding errors of the first or last snapshot counts as
-    that snapshot, so the end time converted to another unit is not NaN.
+    A time within a few rounding errors outside the first or last snapshot
+    counts as that snapshot, so the end time converted to another unit is not
+    NaN. Times inside pass through, which keeps the full time derivative at the
+    ends (`jnp.clip` would halve it there).
     """
     t = u.ustrip(AllowValue, times.unit, t)
     ts = u.ustrip(times.unit, times)
     tol = 4 * np.finfo(jnp.result_type(t, ts)).eps * jnp.max(jnp.abs(ts))
-    t = jnp.where(
-        (t >= ts[0] - tol) & (t <= ts[-1] + tol), jnp.clip(t, ts[0], ts[-1]), t
-    )
+    t = jnp.where((t < ts[0]) & (t >= ts[0] - tol), ts[0], t)
+    t = jnp.where((t > ts[-1]) & (t <= ts[-1] + tol), ts[-1], t)
     return interpax.interp1d(t, ts, values, method="linear", extrap=False)
 
 

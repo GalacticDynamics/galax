@@ -251,10 +251,10 @@ def load_spherical(
 
     The coefficient file does not always say which basis made it. The N-body
     code's Bessel basis writes the forceID `BesselForce` and pyEXP's field
-    bases a `fieldID`, and both are refused. pyEXP writes an empty forceID,
-    so coefficients pyEXP makes with its Bessel basis (`makeFromFunction`)
-    look like SLGridSph ones and load without an error: pass only
-    coefficients made with the cache's own basis.
+    bases a `fieldID`, and both are refused. pyEXP writes an empty forceID
+    for the coefficients it computes, so those of its Bessel basis look like
+    SLGridSph ones and load without an error: pass only coefficients made
+    with the cache's own basis.
     """
     r, u_nl = _radial_basis(cache, model)
     cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1

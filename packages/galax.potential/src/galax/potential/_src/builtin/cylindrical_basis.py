@@ -53,7 +53,8 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
     each table is instead the :math:`C^2` biquintic spline through the values
     and those derivatives, built as agama's ``CylSpline`` builds its own but
-    applied to the raw harmonics. On a
+    applied to the raw harmonics, with the axis an interior row of a grid
+    mirrored to :math:`R < 0`. On a
     Miyamoto-Nagai disk at 41 x 81 nodes the biquintic's potential, force and
     median hessian errors are under 1e-6, 2e-4 and 1e-4, against 3e-5, 3e-4
     and 2e-3 for the bicubic from values alone. Its hessian is worse where it
@@ -447,7 +448,7 @@ def _fit_knot_derivatives(
     (`fit_quintic_d2`), the mixed ones from natural cubic splines of those,
     averaged where agama averages them. Splines in :math:`u` run over the grid
     mirrored to :math:`R < 0` with each quantity's parity, so the axis is an
-    interior row rather than an end, as it is in agama.
+    interior row. agama does not mirror: there the axis is an end.
     """
     u_k, v_k = jnp.arcsinh(R / a_R), jnp.arcsinh(z / a_z)
     m = jnp.arange(f.shape[-1])
@@ -480,8 +481,14 @@ def _fit_knot_derivatives(
 
     def cubic(x: Array, a: Array) -> tuple[Array, Array]:
         """Slope and curvature at the knots of the natural cubic spline (axis 0)."""
-        s = interpax.CubicSpline(x, a, bc_type="natural", check=False)
-        return s(x, 1), s(x, 2)
+        # Natural ends, with zeros of a's dtype: interpax's "natural" and
+        # CubicSpline build float64 ones, which leak into float32 tables.
+        zero = (2, jnp.zeros(a.shape[1:], a.dtype))
+        d = interpax.approx_df(x, a, "cubic2", 0, bc_type=(zero, zero))
+        h = jnp.diff(x).reshape(-1, *(1,) * (a.ndim - 1))
+        da = a[1:] - a[:-1]
+        left = (6 * da / h - 4 * d[:-1] - 2 * d[1:]) / h  # at each cell's left knot
+        return d, jnp.concat([left, jnp.zeros_like(left[:1])])  # natural: 0 at end
 
     def in_u(fit: Any, parity: Array, *arrays: Array) -> Any:
         """Run ``fit`` over the mirrored grid: a value, then maybe its slope."""

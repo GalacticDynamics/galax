@@ -71,8 +71,8 @@ We integrate the centre's orbit for 600 Myr and save it every Myr:
 (601, 3)
 ```
 
-The centre's path is a circle of radius 10 kpc, and it goes around it twice in
-600 Myr:
+The centre goes around the host, the black dot, twice in 600 Myr on a circle of
+radius 10 kpc:
 
 ```python exec="on" html="on" session="star-cluster-in-a-tide"
 import io
@@ -156,7 +156,7 @@ def show(fig):
 
 
 ax = center_orbit.plot(x="x", y="y", subplots_kw={"figsize": (4, 4)})
-ax.plot(0, 0, "*k", ms=12)
+ax.plot(0, 0, "ok")
 ax.set_aspect("equal")
 show(ax.figure)
 ```

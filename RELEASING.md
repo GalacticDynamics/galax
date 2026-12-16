@@ -30,7 +30,7 @@ Two branches release independently, and they do **not** share machinery:
 | line     | branch            | distributions | how CD fires                  |
 | -------- | ----------------- | ------------- | ----------------------------- |
 | `v0.1.x` | `versions/v0.1.x` | one (`galax`) | publish a GitHub release      |
-| `v0.2.x` | `main`            | thirteen      | the coordinated fan-out below |
+| `v0.2.x` | `main`            | fourteen      | the coordinated fan-out below |
 
 `versions/v0.1.x` predates the namespace split: it carries only `cd.yml` and
 `ci.yml`, with no per-package CD workflows and no `create-package-tags.yml`, and
@@ -76,7 +76,7 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
 ## What does not work yet
 
 - **The per-package CD workflows build; they do not publish.** Publishing needs
-  twenty-six trusted publishers (thirteen distributions, each on PyPI and
+  twenty-eight trusted publishers (fourteen distributions, each on PyPI and
   TestPyPI), which only the repository owner can create. That is deliberately
   out of scope for the split itself.
 - **The coordinator fan-out's dispatch step is untested.** Tags pushed with
@@ -101,7 +101,7 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
 ## Trusted publishers
 
 **Each distribution needs its own trusted publisher on both PyPI and TestPyPI,
-keyed to its own workflow filename.** Twenty-six configurations. A publisher
+keyed to its own workflow filename.** Twenty-eight configurations. A publisher
 registered against the wrong filename fails with `invalid-publisher` at publish
 time, after the tag exists — so verify one end to end on TestPyPI before tagging
 the rest.

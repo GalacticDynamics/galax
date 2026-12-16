@@ -46,9 +46,9 @@ solar masses.
 As a check, we can ask the potential for the circular velocity at
 $(x, y, z) = (10, 0, 0)$ kpc, which is on the scale radius. A position can be
 passed as a plain array, as a quantity, or as a `coordinax` vector. A plain
-array is read in the potential's unit system, so the answer comes back in
-kpc/Myr. Plain arrays are generally the fastest form under `jax.jit`, since they
-add the least overhead to each call.
+array is read in the potential's unit system, so the answer comes back as a
+plain array in kpc/Myr. Plain arrays are generally the fastest form under
+`jax.jit`, since they add the least overhead to each call.
 
 === "Arrays"
 
@@ -79,7 +79,8 @@ add the least overhead to each call.
 
 We start a star at 10 kpc from the center, moving at 175 km/s at right angles to
 its position. That is slower than the circular velocity there, so the star falls
-inward on an eccentric orbit. We save its position every 2 Myr for 4 Gyr.
+inward on an eccentric orbit. We save its phase-space position every 2 Myr for 4
+Gyr.
 
 === "Arrays"
 
@@ -163,9 +164,11 @@ with jax.enable_x64(True):
 ```
 
 The orbit does not close. In a halo whose density falls outward, the star turns
-through less than a full circle between one pericenter and the next (Binney &
-Tremaine 2008, section 3.1 and problems 3.16 and 3.17). Over many passes the
-orbit fills a ring between its pericenter and apocenter.
+through between half a circle and a full circle from one pericenter to the next
+(Binney & Tremaine 2008, section 3.1 and problems 3.16 and 3.17). In general
+that angle is not a rational fraction of a full circle, so the orbit never
+repeats itself. Over many passes it fills a ring between its pericenter and
+apocenter.
 
 ## Choose a different solver
 
@@ -190,9 +193,9 @@ The two solvers give the same pericenter and apocenter to 0.1 kpc.
 ## Integrate many orbits at once
 
 `galax` integrates a batch of orbits in one call. We draw 1000 initial
-conditions around the first star's, scattered by 100 pc in each position
-component and by 1 km/s in each velocity component. The random numbers come from
-`jax.random`, which needs a key:
+conditions around the first star's, with a Gaussian scatter of 100 pc in each
+position component and 1 km/s in each velocity component. The random numbers
+come from `jax.random`, which needs a key:
 
 ```pycon
 >>> n = 1_000
@@ -241,9 +244,9 @@ The batch dimension comes first and time second:
 
 ## Plot where the orbits went
 
-`orbits[:, -1]` picks out the last saved position of every orbit. We plot those
-over contours of the potential in the $z = 0$ plane. The `grid` argument takes
-one grid per axis, or a fixed value for an axis to slice at:
+`orbits[:, -1]` picks out the last saved phase-space position of every orbit. We
+plot those over contours of the potential in the $z = 0$ plane. The `grid`
+argument takes one grid per axis, or a fixed value for an axis to slice at:
 
 <!-- skip: start -->
 

@@ -467,6 +467,9 @@ banned-from = ["astropy.coordinates"]
 "optimistix" = "optx"
 "unxt" = "u"
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"unxt.Quantity".msg = "Spell it `u.Q` (`import unxt as u`)."
+
 [tool.ruff.lint.flake8-type-checking]
 exempt-modules = []
 

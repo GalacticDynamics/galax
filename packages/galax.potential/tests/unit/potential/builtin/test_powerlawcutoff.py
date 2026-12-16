@@ -25,7 +25,7 @@ class AlphaParameterMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_alpha(self) -> u.Quantity["dimensionless"]:
+    def field_alpha(self) -> u.Q["dimensionless"]:
         return u.Q(0.9, "")
 
     # =====================================================
@@ -39,7 +39,7 @@ class AlphaParameterMixin(ParameterFieldMixin):
     def test_alpha_userfunc(self, pot_cls, fields):
         """Test the `alpha` parameter."""
 
-        def cos_alpha(t: u.Quantity["time"]) -> ParametricQuantity[""]:
+        def cos_alpha(t: u.Q["time"]) -> ParametricQuantity[""]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "")
 
         fields["alpha"] = cos_alpha
@@ -51,7 +51,7 @@ class RCParameterMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_r_c(self) -> u.Quantity["length"]:
+    def field_r_c(self) -> u.Q["length"]:
         return u.Q(1.0, "kpc")
 
     # =====================================================
@@ -65,7 +65,7 @@ class RCParameterMixin(ParameterFieldMixin):
     def test_r_c_userfunc(self, pot_cls, fields):
         """Test the `r_c` parameter."""
 
-        def cos_r_c(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_r_c(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["r_c"] = cos_r_c
@@ -89,9 +89,9 @@ class TestPowerLawCutoffPotential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_alpha: u.Quantity,
-        field_r_c: u.Quantity,
+        field_m_tot: u.Q,
+        field_alpha: u.Q,
+        field_r_c: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {

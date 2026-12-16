@@ -89,5 +89,5 @@ def evaluate_orbit(
     Array([ 9.779, -0.3102,  0.        ], dtype=float64)
 
     """
-    orbit: gd.Orbit = gd.evaluate_orbit(pot, w0, convert(t, u.Quantity), **kw)
+    orbit: gd.Orbit = gd.evaluate_orbit(pot, w0, convert(t, u.Q), **kw)
     return orbit

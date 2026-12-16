@@ -124,14 +124,13 @@ can signpost them:
 
 - **A parameter function's return annotation must now record its dimension.**
   unxt v2 made `Quantity` non-parametric and moved the parametric class to the
-  separate `unxts.parametric` distribution, so `u.Quantity["mass"]` no longer
-  carries `"mass"` anywhere galax can read it. `ParameterField` used that
-  annotation to check a user-supplied parameter function returns what the field
-  declares, so:
+  separate `unxts.parametric` distribution, so `u.Q["mass"]` no longer carries
+  `"mass"` anywhere galax can read it. `ParameterField` used that annotation to
+  check a user-supplied parameter function returns what the field declares, so:
 
   ```python
   # before
-  def m_of_t(t: u.Quantity["time"]) -> u.Quantity["mass"]: ...
+  def m_of_t(t: u.Q["time"]) -> u.Q["mass"]: ...
 
 
   # now
@@ -148,9 +147,9 @@ can signpost them:
   wrong annotation is cheaper than a quiet one at analysis time.
 
   Annotations that are not read for their dimension are unaffected -- ordinary
-  return types like `-> u.Quantity["1/s^2"]` need no change, since nothing
-  inspects them. Astropy-annotated parameter functions are also unaffected and
-  still checked.
+  return types like `-> u.Q["1/s^2"]` need no change, since nothing inspects
+  them. Astropy-annotated parameter functions are also unaffected and still
+  checked.
 
 - **`galax.interop.optional_deps` was removed, and not replaced four times
   over.** Every interop distribution _requires_ the library it wraps, so an "is

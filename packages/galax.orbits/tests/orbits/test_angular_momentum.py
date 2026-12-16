@@ -18,13 +18,13 @@ import galax.orbits as go
 
 
 @pytest.fixture
-def q() -> u.Quantity:
+def q() -> u.Q:
     """Two positions on the x-axis."""
     return u.Q([[8.0, 0.0, 0.0], [9.0, 0.0, 0.0]], "kpc")
 
 
 @pytest.fixture
-def p() -> u.Quantity:
+def p() -> u.Q:
     """Two velocities along +y, so the motion is planar in x-y."""
     return u.Q([[0.0, 220.0, 0.0], [0.0, 200.0, 0.0]], "km/s")
 

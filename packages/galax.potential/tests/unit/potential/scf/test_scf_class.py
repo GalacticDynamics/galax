@@ -39,8 +39,8 @@ class TestSCFPotential(
     @override
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_r_s: u.Quantity,
+        field_m_tot: u.Q,
+        field_r_s: u.Q,
         field_Snlm: Shaped[Array, "2 2 2"],
         field_Tnlm: Shaped[Array, "2 2 2"],
         field_units: u.AbstractUnitSystem,

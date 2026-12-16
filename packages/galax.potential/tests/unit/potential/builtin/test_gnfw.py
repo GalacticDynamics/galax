@@ -19,7 +19,7 @@ class GammaParameterMixin(ParameterFieldMixin):
     """Test the inner-slope parameter."""
 
     @pytest.fixture(scope="class")
-    def field_gamma(self) -> u.Quantity["dimensionless"]:
+    def field_gamma(self) -> u.Q["dimensionless"]:
         return u.Q(1.0, "")
 
     # =====================================================
@@ -30,7 +30,7 @@ class GammaParameterMixin(ParameterFieldMixin):
         assert pot.gamma(t=u.Q(0, "Myr")) == u.Q(0.5, "")
 
     def test_gamma_userfunc(self, pot_cls, fields):
-        def cos_gamma(t: u.Quantity["time"]) -> ParametricQuantity[""]:
+        def cos_gamma(t: u.Q["time"]) -> ParametricQuantity[""]:
             return u.Q(0.5 * jnp.cos(t.ustrip("Myr")), "")
 
         fields["gamma"] = cos_gamma
@@ -56,9 +56,9 @@ class TestGNFWPotential(
     @override
     def fields_(
         self,
-        field_m: u.Quantity,
-        field_r_s: u.Quantity,
-        field_gamma: u.Quantity,
+        field_m: u.Q,
+        field_r_s: u.Q,
+        field_gamma: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {

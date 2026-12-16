@@ -21,9 +21,7 @@ class FieldUnitSystemMixin:
     @pytest.fixture
     def fields_unitless(self, fields: dict[str, Any]) -> dict[str, Array]:
         """Fields with no units."""
-        return {
-            k: (v.value if isinstance(v, u.Quantity) else v) for k, v in fields.items()
-        }
+        return {k: (v.value if isinstance(v, u.Q) else v) for k, v in fields.items()}
 
     # ===========================================
 

@@ -26,7 +26,7 @@ def test_bare_quantity_annotation_is_rejected() -> None:
     the fix.
     """
 
-    def m_of_t(t: u.Quantity["time"]) -> u.Quantity["mass"]:
+    def m_of_t(t: u.Q["time"]) -> u.Q["mass"]:
         return u.Q(1e12, "Msun")
 
     with pytest.raises(TypeError, match="must record its dimension"):

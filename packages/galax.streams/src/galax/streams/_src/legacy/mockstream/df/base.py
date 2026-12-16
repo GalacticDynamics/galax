@@ -103,8 +103,8 @@ class AbstractStreamDF(eqx.Module):
         x_lead, v_lead, x_trail, v_trail = self._sample(
             rng,
             pot,
-            convert(prog_orbit.q, u.Quantity),
-            convert(prog_orbit.p, u.Quantity),
+            convert(prog_orbit.q, u.Q),
+            convert(prog_orbit.p, u.Q),
             mprog(ts),
             ts,
         )

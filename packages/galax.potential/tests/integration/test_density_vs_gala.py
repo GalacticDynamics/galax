@@ -85,8 +85,8 @@ def test_density_matches_gala(pot: gp.AbstractSinglePotential) -> None:
     """`density` matches gala's reference implementation for the same model."""
     gala_pot = gp.io.convert_potential(gp.io.GalaLibrary, pot)
 
-    galax_density = convert(pot.density(X, t=0), u.Quantity)
-    gala_density = convert(gala_pot.density(convert(X, apyu.Quantity)), u.Quantity)
+    galax_density = convert(pot.density(X, t=0), u.Q)
+    gala_density = convert(gala_pot.density(convert(X, apyu.Quantity)), u.Q)
     assert jnp.allclose(galax_density, gala_density, atol=u.Q(1e-8, galax_density.unit))
 
 

@@ -41,7 +41,7 @@ class AbstractPhaseSpaceCoordinate_Test(
     def test_t(self, w: WT) -> None:
         """Test `~galax.coordinates.AbstractPhaseSpaceCoordinate.t`."""
         assert w.t.shape == w.shape
-        assert isinstance(w.t, u.Quantity)
+        assert isinstance(w.t, u.Q)
         assert u.dimension_of(w.t) == "time"
 
     # =========================================================
@@ -95,12 +95,8 @@ class AbstractPhaseSpaceCoordinate_Test(
         wt = w.wt(units=usys)
         assert wt.shape == w.full_shape
         assert jnp.array_equal(wt[..., 0], w.t.decompose(usys).value)
-        assert jnp.array_equal(
-            wt[..., 1:4], convert(w.q, u.Quantity).decompose(usys).value
-        )
-        assert jnp.array_equal(
-            wt[..., 4:7], convert(w.p, u.Quantity).decompose(usys).value
-        )
+        assert jnp.array_equal(wt[..., 1:4], convert(w.q, u.Q).decompose(usys).value)
+        assert jnp.array_equal(wt[..., 4:7], convert(w.p, u.Q).decompose(usys).value)
 
     # -----------------------------
 

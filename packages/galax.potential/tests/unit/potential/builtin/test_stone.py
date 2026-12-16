@@ -63,7 +63,7 @@ class ParameterRCMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_r_c(self) -> u.Quantity["length"]:
+    def field_r_c(self) -> u.Q["length"]:
         return u.Q(1.0, "kpc")
 
     # =====================================================
@@ -77,7 +77,7 @@ class ParameterRCMixin(ParameterFieldMixin):
     def test_r_c_userfunc(self, pot_cls, fields):
         """Test the `r_c` parameter."""
 
-        def cos_r_c(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_r_c(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["r_c"] = cos_r_c
@@ -89,7 +89,7 @@ class ParameterRHMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_r_h(self) -> u.Quantity["length"]:
+    def field_r_h(self) -> u.Q["length"]:
         return u.Q(10.0, "kpc")
 
     # =====================================================
@@ -103,7 +103,7 @@ class ParameterRHMixin(ParameterFieldMixin):
     def test_r_h_userfunc(self, pot_cls, fields):
         """Test the `r_h` parameter."""
 
-        def cos_r_h(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_r_h(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["r_h"] = cos_r_h
@@ -127,9 +127,9 @@ class TestStoneOstriker15Potential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_r_c: u.Quantity,
-        field_r_h: u.Quantity,
+        field_m_tot: u.Q,
+        field_r_c: u.Q,
+        field_r_h: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {

@@ -10,7 +10,7 @@ import galax.potential as gp
 
 
 @pytest.fixture
-def path() -> tuple[u.Quantity, u.Quantity]:
+def path() -> tuple[u.Q, u.Q]:
     """Return a straight-line trajectory along x, in Myr and kpc."""
     t = u.Q(jnp.linspace(0.0, 1.0, 10), "Myr")
     xyz = u.Q(

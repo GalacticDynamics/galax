@@ -11,7 +11,7 @@ import galax.coordinates as gc
 import galax.potential as gp
 
 
-def assert_same(a: u.Quantity, b: u.Quantity) -> None:
+def assert_same(a: u.Q, b: u.Q) -> None:
     """Assert equal to rounding: the two routes round in different orders.
 
     Rounding relative to the vectors' size (the larger of the two, so the
@@ -31,7 +31,7 @@ def test_bar_means_of_rotation() -> None:
 
     Omega_z_angv = u.Q(220.0, "deg/Myr")
 
-    def alpha_func(t: u.Quantity) -> ParametricQuantity["deg"]:
+    def alpha_func(t: u.Q) -> ParametricQuantity["deg"]:
         return Omega_z_angv * t
 
     # Hard-coded means of rotation
@@ -46,8 +46,8 @@ def test_bar_means_of_rotation() -> None:
     t = u.Q(0.0, "Myr")
 
     newq, newt = op.inverse(t, q)
-    assert isinstance(newq, u.Quantity)
-    assert isinstance(newt, u.Quantity)
+    assert isinstance(newq, u.Q)
+    assert isinstance(newt, u.Q)
 
     # They should be equivalent at t=0
     assert xpot.potential(q, t) == hardpot.potential(q, t)

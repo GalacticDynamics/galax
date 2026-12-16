@@ -22,7 +22,7 @@ class ParameterOmegaMixin(ParameterFieldMixin):
     """Test the omega parameter."""
 
     @pytest.fixture(scope="class")
-    def field_omega(self) -> u.Quantity["frequency"]:
+    def field_omega(self) -> u.Q["frequency"]:
         return u.Q(1.0, "Hz")
 
     # =====================================================
@@ -36,7 +36,7 @@ class ParameterOmegaMixin(ParameterFieldMixin):
     def test_omega_userfunc(self, pot_cls, fields):
         """Test the `omega` parameter."""
 
-        def cos_omega(t: u.Quantity["time"]) -> ParametricQuantity["frequency"]:
+        def cos_omega(t: u.Q["time"]) -> ParametricQuantity["frequency"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "Hz")
 
         fields["omega"] = cos_omega
@@ -126,7 +126,7 @@ class TestHarmonicOscillatorPotential(
             pytest.skip("potential does not have a gala counterpart")
 
         # Evaluate the galax method. Gala is in 1D, so we take the norm.
-        galax = convert(getattr(pot, method0)(x, t=0), u.Quantity)
+        galax = convert(getattr(pot, method0)(x, t=0), u.Q)
         galax1d = jnp.linalg.vector_norm(jnp.atleast_1d(galax), axis=-1)
 
         # Evaluate the gala method. This works in 1D on Astropy quantities.
@@ -136,7 +136,7 @@ class TestHarmonicOscillatorPotential(
 
         assert jnp.allclose(
             jnp.ravel(galax1d),
-            jnp.ravel(convert(gala, u.Quantity)),
+            jnp.ravel(convert(gala, u.Q)),
             atol=u.Q(atol, galax.unit),
         )
 
@@ -212,7 +212,7 @@ class TestHarmonicOscillatorVectorOmega:
             )
 
     def test_vector_omega_time_dependent(self, q) -> None:
-        def omega(t: u.Quantity["time"]) -> ParametricQuantity["frequency"]:
+        def omega(t: u.Q["time"]) -> ParametricQuantity["frequency"]:
             return u.Q(jnp.asarray([1.0, 2.0, 3.0]) * (1 + t.ustrip("Myr")), "1/Myr")
 
         pot = gp.HarmonicOscillatorPotential(omega=omega, units="galactic")

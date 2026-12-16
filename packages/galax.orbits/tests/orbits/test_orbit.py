@@ -58,7 +58,7 @@ class TestOrbit(AbstractBasicPhaseSpaceCoordinate_Test[go.Orbit]):
     def test_t(self, w: go.Orbit) -> None:
         """Test `~galax.coordinates.AbstractPhaseSpaceCoordinate.t`."""
         assert w.t.shape == w.shape[-1:]
-        assert isinstance(w.t, u.Quantity)
+        assert isinstance(w.t, u.Q)
         assert u.dimension_of(w.t) == "time"
 
     def test_getitem_int(self, w: go.Orbit) -> None:
@@ -103,9 +103,5 @@ class TestOrbit(AbstractBasicPhaseSpaceCoordinate_Test[go.Orbit]):
         assert jnp.array_equal(
             wt[(*(0,) * (w.ndim - 1), slice(None), 0)], w.t.decompose(usys).value
         )
-        assert jnp.array_equal(
-            wt[..., 1:4], convert(w.q, u.Quantity).decompose(usys).value
-        )
-        assert jnp.array_equal(
-            wt[..., 4:7], convert(w.p, u.Quantity).decompose(usys).value
-        )
+        assert jnp.array_equal(wt[..., 1:4], convert(w.q, u.Q).decompose(usys).value)
+        assert jnp.array_equal(wt[..., 4:7], convert(w.p, u.Q).decompose(usys).value)

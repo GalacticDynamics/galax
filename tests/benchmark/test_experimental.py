@@ -83,8 +83,8 @@ w0 = gc.PhaseSpaceCoordinate(
     q=u.Q([15.0, 0.0, 0.0], "kpc"), p=u.Q([0.0, 220.0, 0.0], "km/s"), t=u.Q(0.0, "Gyr")
 )
 qp0 = (
-    convert(w0.q, u.Quantity).ustrip(pot.units["length"]),
-    convert(w0.p, u.Quantity).ustrip(pot.units["speed"]),
+    convert(w0.q, u.Q).ustrip(pot.units["length"]),
+    convert(w0.p, u.Q).ustrip(pot.units["speed"]),
 )
 t0 = w0.t.ustrip(pot.units["time"])
 

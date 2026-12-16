@@ -179,7 +179,7 @@ class CompositePhaseSpaceCoordinate(AbstractCompositePhaseSpaceCoordinate):
         return _concat((x.p for x in self.values()), self._time_sorter)
 
     @property
-    def t(self) -> Shaped[u.Quantity["time"], "..."]:
+    def t(self) -> Shaped[u.Q["time"], "..."]:
         """Times."""
         # TODO: sort during, not after
         return jnp.concat([jnp.atleast_1d(wt.t) for wt in self.values()], axis=0)[

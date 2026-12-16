@@ -31,16 +31,16 @@ def xyz():
     test_r = jnp.geomspace(1e-3, 1e2, 128)
     rand_uvecs = jax.random.normal(jax.random.key(42), shape=(test_r.size, 3))
     rand_uvecs = rand_uvecs / jnp.linalg.norm(rand_uvecs, axis=-1, keepdims=True)
-    return u.Quantity(test_r[:, None] * rand_uvecs, "kpc")
+    return u.Q(test_r[:, None] * rand_uvecs, "kpc")
 
 
 @pytest.mark.parametrize("func_name", check_funcs)
 @pytest.mark.parametrize(("abg", "OtherPotential"), abg_pot_finite)
 def test_zhao_against_finite_mass_correspondences(func_name, abg, OtherPotential, xyz):
-    m_tot = u.Quantity(1.3e11, "Msun")
+    m_tot = u.Q(1.3e11, "Msun")
     zhao = gp.ZhaoPotential.from_m_tot(
         m_tot=m_tot,
-        r_s=u.Quantity(8.1, "kpc"),
+        r_s=u.Q(8.1, "kpc"),
         alpha=abg[0],
         beta=abg[1],
         gamma=abg[2],
@@ -48,11 +48,11 @@ def test_zhao_against_finite_mass_correspondences(func_name, abg, OtherPotential
     )
     other = OtherPotential(m_tot=m_tot, r_s=zhao.param_objs["r_s"], units="galactic")
 
-    zhao_result = getattr(zhao, func_name)(xyz, u.Quantity(0.0, "Myr"))
-    other_result = getattr(other, func_name)(xyz, u.Quantity(0.0, "Myr"))
+    zhao_result = getattr(zhao, func_name)(xyz, u.Q(0.0, "Myr"))
+    other_result = getattr(other, func_name)(xyz, u.Q(0.0, "Myr"))
 
     assert jnp.allclose(
-        zhao_result, other_result, rtol=1e-8, atol=u.Quantity(1e-6, zhao_result.unit)
+        zhao_result, other_result, rtol=1e-8, atol=u.Q(1e-6, zhao_result.unit)
     )
 
 
@@ -68,8 +68,8 @@ def test_zhao_against_infinite_mass_correspondences(
     family's "characteristic mass" convention, m = 4 pi rho0 r_s^3.
     """
     alpha, beta, gamma = abg
-    r_s = u.Quantity(8.1, "kpc")
-    m_char = u.Quantity(5e11, "Msun")
+    r_s = u.Q(8.1, "kpc")
+    m_char = u.Q(5e11, "Msun")
 
     m_enclosed = m_char * incomplete_beta(3.0 - gamma, 0.0, 0.5)
     zhao = gp.ZhaoPotential(
@@ -77,9 +77,9 @@ def test_zhao_against_infinite_mass_correspondences(
     )
     other = OtherPotential(m=m_char, r_s=r_s, units="galactic", **other_kw)
 
-    zhao_result = getattr(zhao, func_name)(xyz, u.Quantity(0.0, "Myr"))
-    other_result = getattr(other, func_name)(xyz, u.Quantity(0.0, "Myr"))
+    zhao_result = getattr(zhao, func_name)(xyz, u.Q(0.0, "Myr"))
+    other_result = getattr(other, func_name)(xyz, u.Q(0.0, "Myr"))
 
     assert jnp.allclose(
-        zhao_result, other_result, rtol=1e-8, atol=u.Quantity(1e-6, zhao_result.unit)
+        zhao_result, other_result, rtol=1e-8, atol=u.Q(1e-6, zhao_result.unit)
     )

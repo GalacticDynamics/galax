@@ -103,7 +103,7 @@ class Linear(AbstractParameter):
 
     slope: gt.QuSzAny = eqx.field(converter=u.Q.from_)
     point_value: gt.QuSzAny = eqx.field(converter=u.Q.from_)
-    point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Quantity["time"].from_)
+    point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Q["time"].from_)
 
     def __check_init__(self) -> None:
         """Check that ``slope * time`` has the dimension of ``point_value``."""
@@ -203,7 +203,7 @@ class Integrated(AbstractParameter):
 
     rate: AbstractParameter = eqx.field(converter=_as_rate)
     value: gt.QuSzAny = eqx.field(converter=u.Q.from_)
-    point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Quantity["time"].from_)
+    point_time: gt.BBtQuSz0 = eqx.field(default=t0, converter=u.Q["time"].from_)
 
     def __check_init__(self) -> None:
         """Check that the rate has a closed-form integral and the right unit."""
@@ -278,8 +278,8 @@ class QuinticRamp(AbstractParameter):
 
     """
 
-    t_start: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
-    t_end: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
+    t_start: gt.BBtQuSz0 = eqx.field(converter=u.Q["time"].from_)
+    t_end: gt.BBtQuSz0 = eqx.field(converter=u.Q["time"].from_)
 
     def _duration(self) -> u.AbstractQuantity:
         """Return ``t_end - t_start``, an error if it is not positive.
@@ -342,7 +342,7 @@ class Custom(AbstractParameter):
     >>> import unxt as u
     >>> from unxts.parametric import ParametricQuantity
 
-    >>> def func(t: u.Quantity["time"]) -> ParametricQuantity["mass"]:
+    >>> def func(t: u.Q["time"]) -> ParametricQuantity["mass"]:
     ...     return u.Q(1e9, "Msun/Gyr") * t
 
     >>> up = Custom(func=func)

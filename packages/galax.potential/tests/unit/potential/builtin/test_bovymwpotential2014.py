@@ -22,7 +22,7 @@ class TestBovyMWPotential2014(AbstractSpecialCompositePotential_Test):
     @pytest.fixture(scope="class")
     def pot_map(
         self, pot_cls: type[gp.BovyMWPotential2014]
-    ) -> dict[str, dict[str, u.Quantity]]:
+    ) -> dict[str, dict[str, u.Q]]:
         """Composite potential."""
         defaults = pot_cls()  # built lazily, so not on the class
         return {

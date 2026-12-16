@@ -240,11 +240,11 @@ class ZhaoPotential(AbstractSinglePotential):
     @classmethod
     def from_m_tot(
         cls,
-        m_tot: gt.Sz0 | u.Quantity["mass"],
-        r_s: gt.Sz0 | u.Quantity["length"],
-        alpha: gt.Sz0 | u.Quantity["dimensionless"],
-        beta: gt.Sz0 | u.Quantity["dimensionless"],
-        gamma: gt.Sz0 | u.Quantity["dimensionless"],
+        m_tot: gt.Sz0 | u.Q["mass"],
+        r_s: gt.Sz0 | u.Q["length"],
+        alpha: gt.Sz0 | u.Q["dimensionless"],
+        beta: gt.Sz0 | u.Q["dimensionless"],
+        gamma: gt.Sz0 | u.Q["dimensionless"],
         *,
         units: u.AbstractUnitSystem | str = "galactic",
         constants: ImmutableMap[str, u.AbstractQuantity] = default_constants,

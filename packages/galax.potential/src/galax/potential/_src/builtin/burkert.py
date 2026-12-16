@@ -182,7 +182,7 @@ class BurkertPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     @classmethod
     def from_central_density(
-        cls, rho_0: u.Quantity, r_s: u.Quantity, **kwargs: Any
+        cls, rho_0: u.Q, r_s: u.Q, **kwargs: Any
     ) -> "BurkertPotential":
         r"""Create a Burkert potential from the central density.
 

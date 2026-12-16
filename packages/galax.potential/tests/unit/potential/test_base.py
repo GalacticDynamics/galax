@@ -92,7 +92,7 @@ class AbstractPotential_Test(GalaIOMixin, metaclass=ABCMeta):
     # ---------------------------------
 
     @pytest.fixture(scope="class")
-    def t(self) -> u.Quantity["time"]:
+    def t(self) -> u.Q["time"]:
         """Create a time for testing."""
         return u.Q(0.0, "Gyr")
 

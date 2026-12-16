@@ -51,8 +51,8 @@ class TestNFWPotential(
     @override
     def fields_(
         self,
-        field_m: u.Quantity,
-        field_r_s: u.Quantity,
+        field_m: u.Q,
+        field_r_s: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {"m": field_m, "r_s": field_r_s, "units": field_units}

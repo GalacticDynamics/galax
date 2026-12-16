@@ -125,7 +125,7 @@ class AbstractCompositePhaseSpaceCoordinate(  # type: ignore[misc,unused-ignore]
 
     @property
     @abstractmethod
-    def t(self) -> Shaped[u.Quantity["time"], "..."]:
+    def t(self) -> Shaped[u.Q["time"], "..."]:
         """Times."""
 
     # ==========================================================================

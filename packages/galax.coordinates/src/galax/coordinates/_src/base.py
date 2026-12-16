@@ -430,7 +430,7 @@ class AbstractPhaseSpaceObject(cx.frames.AbstractCoordinate):  # type: ignore[mi
 
     # TODO: property?
     @ft.partial(jax.jit, inline=True)
-    def kinetic_energy(self) -> Shaped[u.Quantity["specific energy"], "*batch"]:
+    def kinetic_energy(self) -> Shaped[u.Q["specific energy"], "*batch"]:
         r"""Return the specific kinetic energy.
 
         .. math::

@@ -21,7 +21,7 @@ class ShapeA1ParameterMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_a1(self) -> u.Quantity[""]:
+    def field_a1(self) -> u.Q[""]:
         return u.Q(1.0, "")
 
     # =====================================================
@@ -35,7 +35,7 @@ class ShapeA1ParameterMixin(ParameterFieldMixin):
     def test_a1_userfunc(self, pot_cls, fields):
         """Test the `a1` parameter."""
 
-        def cos_a1(t: u.Quantity["time"]) -> ParametricQuantity[""]:
+        def cos_a1(t: u.Q["time"]) -> ParametricQuantity[""]:
             return u.Q(jnp.abs(jnp.cos(t.ustrip("Myr"))) + 1.2, "")
 
         fields["a1"] = cos_a1
@@ -49,7 +49,7 @@ class ShapeA2ParameterMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_a2(self) -> u.Quantity[""]:
+    def field_a2(self) -> u.Q[""]:
         return u.Q(1.0, "")
 
     # =====================================================
@@ -63,7 +63,7 @@ class ShapeA2ParameterMixin(ParameterFieldMixin):
     def test_a2_userfunc(self, pot_cls, fields):
         """Test the `a2` parameter."""
 
-        def cos_a2(t: u.Quantity["time"]) -> ParametricQuantity[""]:
+        def cos_a2(t: u.Q["time"]) -> ParametricQuantity[""]:
             return u.Q(jnp.abs(jnp.cos(t.ustrip("Myr"))) / 2 + 1.1, "")
 
         fields["a1"] = u.Q(2, "")
@@ -77,7 +77,7 @@ class ShapeA3ParameterMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_a3(self) -> u.Quantity[""]:
+    def field_a3(self) -> u.Q[""]:
         return u.Q(1.0, "")
 
     # =====================================================
@@ -91,7 +91,7 @@ class ShapeA3ParameterMixin(ParameterFieldMixin):
     def test_a3_userfunc(self, pot_cls, fields):
         """Test the `a3` parameter."""
 
-        def cos_a3(t: u.Quantity["time"]) -> ParametricQuantity[""]:
+        def cos_a3(t: u.Q["time"]) -> ParametricQuantity[""]:
             return u.Q(jnp.abs(jnp.cos(t.ustrip("Myr"))) + 0.1, "")
 
         fields["a1"] = u.Q(1.3, "")
@@ -262,11 +262,11 @@ class TestLeeSutoTriaxialNFWPotential(
     @override
     def fields_(
         self,
-        field_m: u.Quantity,
-        field_r_s: u.Quantity,
-        field_a1: u.Quantity,
-        field_a2: u.Quantity,
-        field_a3: u.Quantity,
+        field_m: u.Q,
+        field_r_s: u.Q,
+        field_a1: u.Q,
+        field_a2: u.Q,
+        field_a3: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {

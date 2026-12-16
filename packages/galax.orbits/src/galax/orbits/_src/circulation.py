@@ -144,8 +144,8 @@ def _cartesian_qp(w: Any) -> tuple[u.AbstractQuantity, u.AbstractQuantity]:
     wq, wp = w.q, w.p
     if len(shape) > 1 or wq.shape != wp.shape:
         wq, wp = _broadcast(wq, shape).reshape(-1), _broadcast(wp, shape).reshape(-1)
-    q: u.AbstractQuantity = convert(cx.vconvert(cx.CartesianPos3D, wq), u.Quantity)
-    p: u.AbstractQuantity = convert(cx.vconvert(cx.CartesianVel3D, wp, wq), u.Quantity)
+    q: u.AbstractQuantity = convert(cx.vconvert(cx.CartesianPos3D, wq), u.Q)
+    p: u.AbstractQuantity = convert(cx.vconvert(cx.CartesianVel3D, wp, wq), u.Q)
     return q.reshape(*shape, 3), p.reshape(*shape, 3)
 
 

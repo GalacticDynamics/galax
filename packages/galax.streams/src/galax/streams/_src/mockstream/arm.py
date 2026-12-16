@@ -39,10 +39,10 @@ class MockStreamArm(gc.AbstractBasicPhaseSpaceCoordinate):
     p: cx.vecs.AbstractVel3D = eqx.field(converter=cx.vector)
     r"""Conjugate momenta (v_x, v_y, v_z)."""
 
-    t: gt.QuSzTime = eqx.field(converter=u.Quantity["time"].from_)
+    t: gt.QuSzTime = eqx.field(converter=u.Q["time"].from_)
     """Array of times corresponding to the positions."""
 
-    release_time: gt.QuSzTime = eqx.field(converter=u.Quantity["time"].from_)
+    release_time: gt.QuSzTime = eqx.field(converter=u.Q["time"].from_)
     """Release time of the stream particles [Myr]."""
 
     frame: gc.frames.SimulationFrame  # TODO: support frames

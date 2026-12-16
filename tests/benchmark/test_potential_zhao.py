@@ -30,23 +30,23 @@ METHODS = ["potential", "gradient", "laplacian", "hessian"]
 _xyz_all = jax.random.uniform(
     jax.random.key(0), (max(N_POINTS), 3), minval=-50.0, maxval=50.0
 )
-_t = u.Quantity(0.0, "Myr")
+_t = u.Q(0.0, "Myr")
 
 potentials = {
     "Zhao": gp.ZhaoPotential(
-        m=u.Quantity(1e12, "Msun"),
-        r_s=u.Quantity(10.0, "kpc"),
+        m=u.Q(1e12, "Msun"),
+        r_s=u.Q(10.0, "kpc"),
         alpha=1.0,
         beta=4.0,
         gamma=1.0,
         units="galactic",
     ),
     "Plummer": gp.PlummerPotential(
-        m_tot=u.Quantity(1e12, "Msun"), r_s=u.Quantity(10.0, "kpc"), units="galactic"
+        m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10.0, "kpc"), units="galactic"
     ),
 }
 
-xyzs = {n: u.Quantity(_xyz_all[:n], "kpc") for n in N_POINTS}
+xyzs = {n: u.Q(_xyz_all[:n], "kpc") for n in N_POINTS}
 
 # Compile every case once, so the timed bodies below measure execution only.
 for _pot in potentials.values():

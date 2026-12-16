@@ -23,7 +23,7 @@ class ParameterRTMixin(ParameterFieldMixin):
     pot_cls: type[gp.AbstractSinglePotential]
 
     @pytest.fixture(scope="class")
-    def field_r_t(self) -> u.Quantity["length"]:
+    def field_r_t(self) -> u.Q["length"]:
         return u.Q(67.0, "kpc")
 
     # =====================================================
@@ -51,7 +51,7 @@ class ParameterRTMixin(ParameterFieldMixin):
     ):
         """Test the scale radius parameter."""
 
-        def cos_scalelength(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_scalelength(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["r_t"] = cos_scalelength
@@ -119,9 +119,9 @@ class TestHardCutoffNFWPotential(
     @override
     def fields_(
         self,
-        field_m: u.Quantity,
-        field_r_s: u.Quantity,
-        field_r_t: u.Quantity,
+        field_m: u.Q,
+        field_r_s: u.Q,
+        field_r_t: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {"m": field_m, "r_s": field_r_s, "r_t": field_r_t, "units": field_units}

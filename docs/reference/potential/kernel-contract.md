@@ -90,7 +90,7 @@ Build a Plummer potential and take its parameters at $t = 0$:
 
 ```pycon
 >>> pot = gp.PlummerPotential(
-...     m_tot=u.Quantity(1e11, "Msun"), r_s=u.Quantity(5.0, "kpc"), units="galactic"
+...     m_tot=u.Q(1e11, "Msun"), r_s=u.Q(5.0, "kpc"), units="galactic"
 ... )
 >>> p = pot.params(0.0)
 >>> sorted(p)
@@ -119,7 +119,7 @@ These match the potential of the class evaluated on the same points on the x
 axis:
 
 ```pycon
->>> xyz = u.Quantity(jnp.stack([r, 0 * r, 0 * r], axis=-1), "kpc")
+>>> xyz = u.Q(jnp.stack([r, 0 * r, 0 * r], axis=-1), "kpc")
 >>> bool(jnp.allclose(phis, pot.potential(xyz, 0.0).value))
 True
 ```

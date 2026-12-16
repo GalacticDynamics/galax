@@ -21,8 +21,8 @@ from galax.potential._src.utils import safe_sqrt, safe_vector_norm
 
 # Potentials that are regular at the origin, with the analytic value of
 # d^2Phi/dx^2 there (the Hessian is isotropic, so the diagonal suffices).
-M_TOT = u.Quantity(1e12, "Msun")
-R_S = u.Quantity(5.0, "kpc")
+M_TOT = u.Q(1e12, "Msun")
+R_S = u.Q(5.0, "kpc")
 
 REGULAR = [
     # Plummer: Phi = -GM / sqrt(r^2 + b^2)  =>  d2Phi/dx2(0) = GM / b^3
@@ -38,9 +38,9 @@ CUSPY = [
     gp.TriaxialHernquistPotential(
         m_tot=M_TOT, r_s=R_S, q1=1.0, q2=0.9, units="galactic"
     ),
-    gp.LogarithmicPotential(v_c=u.Quantity(220, "km/s"), r_s=R_S, units="galactic"),
+    gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=R_S, units="galactic"),
     gp.StoneOstriker15Potential(
-        m_tot=M_TOT, r_h=u.Quantity(10.0, "kpc"), r_c=R_S, units="galactic"
+        m_tot=M_TOT, r_h=u.Q(10.0, "kpc"), r_c=R_S, units="galactic"
     ),
     # Naive autodiff of their r-derivative would be 0/0 here (e.g. NFW's
     # d/dr[log1p(x)/x]); `radial_derivatives` gives it as G M(r) / r^2.
@@ -127,14 +127,14 @@ def test_gradient_is_continuous_into_the_origin(pot: gp.AbstractPotential) -> No
 # ---------------------------------------------------------------------------
 # Potentials analytic at the origin
 
-V_C = u.Quantity(220, "km/s")
+V_C = u.Q(220, "km/s")
 
 
 def _so15(r_c: float, r_h: float) -> gp.StoneOstriker15Potential:
     return gp.StoneOstriker15Potential(
         m_tot=M_TOT,
-        r_c=u.Quantity(r_c, "kpc"),
-        r_h=u.Quantity(r_h, "kpc"),
+        r_c=u.Q(r_c, "kpc"),
+        r_h=u.Q(r_h, "kpc"),
         units="galactic",
     )
 

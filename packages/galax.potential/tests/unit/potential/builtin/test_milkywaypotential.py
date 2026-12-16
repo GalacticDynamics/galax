@@ -20,9 +20,7 @@ class TestMilkyWayPotential(AbstractSpecialCompositePotential_Test):
         return gp.MilkyWayPotential
 
     @pytest.fixture(scope="class")
-    def pot_map(
-        self, pot_cls: type[gp.MilkyWayPotential]
-    ) -> dict[str, dict[str, u.Quantity]]:
+    def pot_map(self, pot_cls: type[gp.MilkyWayPotential]) -> dict[str, dict[str, u.Q]]:
         """Composite potential."""
         defaults = pot_cls()  # built lazily, so not on the class
         return {

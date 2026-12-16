@@ -82,27 +82,27 @@ class TestMonariEtAl2016BarPotential(
         return gp.MonariEtAl2016BarPotential
 
     @pytest.fixture(scope="class")
-    def field_alpha(self) -> u.Quantity["dimensionless"]:
+    def field_alpha(self) -> u.Q["dimensionless"]:
         return u.Q(0.01, "")
 
     @pytest.fixture(scope="class")
-    def field_R0(self) -> u.Quantity["length"]:
+    def field_R0(self) -> u.Q["length"]:
         return u.Q(8.0, "kpc")
 
     @pytest.fixture(scope="class")
-    def field_v0(self) -> u.Quantity["speed"]:
+    def field_v0(self) -> u.Q["speed"]:
         return u.Q(220.0, "km/s")
 
     @pytest.fixture(scope="class")
-    def field_Rb(self) -> u.Quantity["length"]:
+    def field_Rb(self) -> u.Q["length"]:
         return u.Q(3.5, "kpc")
 
     @pytest.fixture(scope="class")
-    def field_phi_b(self) -> u.Quantity["angle"]:
+    def field_phi_b(self) -> u.Q["angle"]:
         return u.Q(25, "deg")
 
     @pytest.fixture(scope="class")
-    def field_Omega(self) -> u.Quantity["frequency"]:
+    def field_Omega(self) -> u.Q["frequency"]:
         return u.Q(52.2, "km/(s kpc)")
 
     @pytest.fixture(scope="class")

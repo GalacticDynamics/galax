@@ -113,7 +113,7 @@ def _error_if_not_all_constant_parameters[PT: gp.AbstractPotential](pot: PT) -> 
     return pot
 
 
-def _galpy_mass(pot: gpy.Potential, /) -> u.Quantity:
+def _galpy_mass(pot: gpy.Potential, /) -> u.Q:
     """Get the total mass of a Galpy potential."""
     return u.Q.from_(
         pot._amp * conversion.mass_in_msol(pot._vo, pot._ro),  # noqa: SLF001

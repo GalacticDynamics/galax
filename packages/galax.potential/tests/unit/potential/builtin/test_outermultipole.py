@@ -41,8 +41,8 @@ class TestMultipoleOuterPotential(
     @override
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_r_s: u.Quantity,
+        field_m_tot: u.Q,
+        field_r_s: u.Q,
         field_l_max: int,
         field_Slm: Shaped[Array, "3 3"],
         field_Tlm: Shaped[Array, "3 3"],

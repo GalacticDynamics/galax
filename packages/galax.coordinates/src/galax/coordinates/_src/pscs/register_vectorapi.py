@@ -362,7 +362,7 @@ def call(
     # coordinates at the original coordinate. Then the rotation is applied to
     # the momentum. The momentum is then transformed back to the original
     # representation, but at the rotated coordinate.
-    pv = convert(psp.p.vconvert(cx.CartesianVel3D, psp.q), u.Quantity)
+    pv = convert(psp.p.vconvert(cx.CartesianVel3D, psp.q), u.Q)
     pv = batched_matmul(self.rotation, pv)
     p = cx.CartesianVel3D.from_(pv).vconvert(type(psp.p), q)
     # Reasseble and return

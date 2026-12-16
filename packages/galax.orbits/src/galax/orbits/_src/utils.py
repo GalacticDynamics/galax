@@ -240,8 +240,8 @@ def parse_to_t_y(
     ustrip: UnitSystem,
 ) -> tuple[gt.BBtSz0, gt.BBtQParr]:
     t = eqx.error_if(t, t is None, "t is None, q does not contain a time")
-    q = u.ustrip(ustrip["length"], convert(qp[0], u.Quantity))
-    p = u.ustrip(ustrip["speed"], convert(qp[1], u.Quantity))
+    q = u.ustrip(ustrip["length"], convert(qp[0], u.Q))
+    p = u.ustrip(ustrip["speed"], convert(qp[1], u.Q))
     return parse_to_t_y(to_frame, t, (q, p), ustrip=ustrip)
 
 

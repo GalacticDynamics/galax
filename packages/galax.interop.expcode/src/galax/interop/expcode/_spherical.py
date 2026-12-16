@@ -64,8 +64,9 @@ def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray]:
         if kind != ("sphere", "SLGridSph"):
             msg = f"{os.fspath(cache)!r} is not an EXP SLGridSph cache: {kind}"
             raise ValueError(msg)
-        # EXP still reads rmapping under its old name, scale (`ReadH5Cache`).
-        rmap = a.get("rmapping", a.get("scale"))
+        # EXP still reads rmapping under its old name, scale, first
+        # (`ReadH5Cache`).
+        rmap = a.get("scale", a.get("rmapping"))
         if "Version" not in a or rmap is None:
             msg = (
                 f"{os.fspath(cache)!r} is an SLGridSph cache in EXP's older layout "
@@ -202,7 +203,8 @@ def load_spherical(
     converts. So for coefficients made with pyEXP from a basis with these
     flags, those terms are kept. With `EVEN_M` this loader uses each term's
     own coefficients, as EXP's GPU code does, and warns that EXP's CPU code
-    does not for $m \geq 2$.
+    does not for $m \geq 2$. pyEXP's `N1` and `N2`, which limit the radial
+    orders it evaluates, are not read either: pyEXP files do not record them.
 
     EXP interpolates the eigenfunctions and the model's potential linearly in
     its mapped radius between knots. galax fits a cubic spline in $\ln r$
@@ -235,15 +237,15 @@ def load_spherical(
     else:
         units = u.unitsystem(units)
         # A scale the file does not record is the one given. The time unit is
-        # the file's if it records a time or velocity scale, or both of length
-        # and mass; otherwise it depends on a scale given, and is not checked.
+        # fixed by a recorded time, velocity or mass scale (with the length
+        # given); with none of them the units given define it.
         recorded = {k for k, (unit, _) in table.items() if unit != "none"}
         run = exp_units(
             coefs,
             **{k: u.Q(1.0, units[k]) for k in ("length", "mass") if k not in recorded},
         )
         checked = ["length"] if "length" in recorded else []
-        if recorded & {"time", "velocity"} or {"length", "mass"} <= recorded:
+        if recorded & {"time", "velocity", "mass"}:
             checked.append("time")
         if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in checked):
             msg = (

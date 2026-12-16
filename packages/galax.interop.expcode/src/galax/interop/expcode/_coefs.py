@@ -49,7 +49,8 @@ def open_h5(path: Path, /) -> h5py.File:
     if pathlib.Path(path).is_file() and not h5py.is_hdf5(path):
         msg = (
             f"{os.fspath(path)!r} is not an HDF5 file. EXP's native binary "
-            "format is not supported: convert it to HDF5 with pyEXP first."
+            "formats are not supported: write coefficients with pyEXP's "
+            "WriteH5Coefs, and remake a cache with a current EXP or pyEXP."
         )
         raise ValueError(msg)
     return h5py.File(path, "r")
@@ -199,12 +200,11 @@ def read_series(
         sel = snapshots if isinstance(snapshots, slice) else np.asarray(snapshots)
         if isinstance(sel, np.ndarray) and sel.size == 0:
             sel = slice(0)
-        times = np.unique(np.atleast_1d(times[sel]))
-    names = np.array([by_time[t] for t in times])
-    if names.size == 0:
+        times = np.unique(times[sel])
+    if times.size == 0:
         msg = "no snapshots selected"
         raise ValueError(msg)
-    groups = [f["snapshots"][name] for name in names]
+    groups = [f["snapshots"][by_time[t]] for t in times]
     for g in groups:
         rot = g.attrs.get("Rotation", np.eye(3))
         if not np.allclose(rot, np.eye(3), rtol=0, atol=1e-12):

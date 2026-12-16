@@ -65,9 +65,9 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     snapshot series is one potential.
 
     **The axis.** A harmonic of a smooth potential goes as :math:`R^m` near
-    :math:`R = 0`. `from_grid` holds the tables, and any given derivative
-    tables, to that, so the potential, gradient and hessian are finite and
-    accurate on the axis and next to it.
+    :math:`R = 0`. `from_grid` sets the m >= 1 tables to zero on the axis and
+    gives each harmonic the parity of :math:`R^m` across it, so the potential,
+    gradient and hessian are finite and accurate on the axis and next to it.
 
     **Outside the grid** (:math:`R > R_\max`, or :math:`z` beyond either end
     of the grid) each table continues as an exterior multipole,
@@ -291,7 +291,7 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             f = jnp.concat([f[:, :0:-1], f], axis=1)
             if fR is not None and fz is not None:
                 fR = jnp.concat([fR[:, :0:-1], fR], axis=1)
-                fz = jnp.concat([-fz[:, :0:-1], fz], axis=1)
+                fz = jnp.concat([-fz[:, :0:-1], fz.at[:, 0].set(0.0)], axis=1)
 
         f = f.at[0, ..., 1:].set(0.0)  # the m >= 1 harmonics vanish on the axis
         derivs = _fit_knot_derivatives(R, z, a_R, a_z, f, fR, fz)

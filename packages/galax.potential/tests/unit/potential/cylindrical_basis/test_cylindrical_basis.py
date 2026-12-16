@@ -4,7 +4,8 @@ Two oracles with closed forms: a Miyamoto-Nagai disk (axisymmetric, m = 0) and
 a Plummer sphere off the origin, whose azimuthal harmonics on the grid come from
 an FFT of the closed form in phi, so every m and both the cos and sin terms are
 checked against an independent formula. The bounds are the measured worst errors
-over the points below, rounded up.
+over the points below, rounded up and at times loosened a few times
+for headroom.
 """
 
 import jax
@@ -34,14 +35,16 @@ def _half_grid(n: int, r_max: float = 100.0) -> jax.Array:
     return jnp.concat([jnp.zeros(1), jnp.geomspace(0.01, r_max, n)])
 
 
-def _mn_pot(n: int, *, derivs: bool = False) -> gp.CylindricalBasisPotential:
+def _mn_pot(
+    n: int, *, derivs: bool = False, z0_junk: float = 0.0
+) -> gp.CylindricalBasisPotential:
     """MN on an (n+1) x (n+1) grid with z >= 0 (mirrored), optionally with dPhi."""
     R = z = _half_grid(n)
     RR, zz = jnp.meshgrid(R, z, indexing="ij")
     xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1)
     extra = {}
     if derivs:
-        g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz)
+        g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz).at[:, 0, 2].add(z0_junk)
         extra = {
             "dPhi_dR": u.Q(g[..., 0, None, None], "kpc/Myr2"),
             "dPhi_dz": u.Q(g[..., 2, None, None], "kpc/Myr2"),
@@ -245,6 +248,13 @@ def test_derivative_tables_held_to_the_axis_limits(offset_plummer_derivs) -> Non
     x = _random_points(300, (-1.5, 2.2), 20.0).at[0, :2].set(0.0)
     got = junk._potential(x, 0.0)
     assert jnp.array_equal(got, offset_plummer_derivs._potential(x, 0.0))
+
+
+def test_derivative_tables_even_in_z(mn40_quintic) -> None:
+    """A mirrored grid is even in z, so dPhi/dz given at z = 0 is set to 0."""
+    junk = _mn_pot(40, derivs=True, z0_junk=1e-3)
+    got = junk._potential(MN_POINTS, 0.0)
+    assert jnp.array_equal(got, mn40_quintic._potential(MN_POINTS, 0.0))
 
 
 def test_outside_the_grid(offset_plummer) -> None:

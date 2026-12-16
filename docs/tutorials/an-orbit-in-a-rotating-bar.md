@@ -69,7 +69,7 @@ them along its long axis near the center:
 <!-- skip: start -->
 
 ```pycon
->>> grid = u.Q(jnp.linspace(-10, 10, 128), "kpc")
+>>> grid = u.Q(jnp.linspace(-5, 5, 128), "kpc")
 >>> fig = barred.plot.potential_contours(grid=(grid, grid, 0), levels=20, filled=False)
 >>> fig.axes[0].set_aspect("equal")
 ```
@@ -109,7 +109,7 @@ with jax.enable_x64(True):
         bar=bar, disk=disk, halo=mw["halo"], nucleus=mw["nucleus"]
     )
 
-    grid = u.Q(jnp.linspace(-10, 10, 128), "kpc")
+    grid = u.Q(jnp.linspace(-5, 5, 128), "kpc")
     fig, ax = plt.subplots(figsize=(5, 5))
     barred.plot.potential_contours(grid=(grid, grid, 0), levels=20, filled=False, ax=ax)
     ax.set(xlabel="x [kpc]", ylabel="y [kpc]", aspect="equal")
@@ -324,6 +324,7 @@ with jax.enable_x64(True):
     y_bar = -orbit.q.x * jnp.sin(phi) + orbit.q.y * jnp.cos(phi)
 
     fig, ax = plt.subplots(figsize=(5, 5))
+    grid = u.Q(jnp.linspace(-10, 10, 128), "kpc")
     barred.plot.potential_contours(
         grid=(grid, grid, 0), levels=20, filled=False, ax=ax, cmap="Greys"
     )

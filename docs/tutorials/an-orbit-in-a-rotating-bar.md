@@ -13,7 +13,7 @@ that moves at about the bar's speed. The star's energy changes as the bar pulls
 on it, so we check a different quantity, the Jacobi integral, which stays
 constant.
 
-The examples turn on 64-bit floats, which
+The examples switch on 64-bit floats, which
 [Precision](../explanation/precision.md) explains. We start with the imports:
 
 ```pycon
@@ -26,7 +26,6 @@ The examples turn on 64-bit floats, which
 >>> import galax.coordinates as gc
 >>> import galax.orbits as go
 >>> import galax.potential as gp
->>> from scipy.optimize import brentq
 ```
 
 ## Build a barred Milky Way
@@ -34,7 +33,7 @@ The examples turn on 64-bit floats, which
 We use the bar model of [Long & Murali (1992)](https://doi.org/10.1086/171764),
 with a mass of $10^{10}\,M_\odot$, a half-length of 4 kpc, and its long axis at
 25° from the $x$ axis. The rest of the model comes from `MilkyWayPotential2022`:
-its dark matter halo, its nucleus, and its disk with the mass lowered to
+its dark-matter halo, its nucleus, and its disk with the mass lowered to
 $4.1 \times 10^{10}\,M_\odot$. The bar takes the place of the bulge.
 
 ```pycon
@@ -58,9 +57,9 @@ With the lighter disk, the circular velocity at 8 kpc is close to that of
 
 ```pycon
 >>> x = u.Q([8.0, 0, 0], "kpc")
->>> mw.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round(1)
-Q(229.5, 'km / s')
->>> barred.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round(1)
+>>> mw.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round()
+Q(230., 'km / s')
+>>> barred.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round()
 Q(230., 'km / s')
 ```
 
@@ -119,16 +118,14 @@ with jax.enable_x64(True):
     print(buffer.getvalue())
 ```
 
-## Make the bar rotate
+## Make the bar turn
 
-The bar angle `alpha` is a parameter, and a parameter can depend on time
-([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md)).
-A bar with pattern speed $\Omega_b$ has the angle
-$\alpha(t) = \alpha_0 + \Omega_b t$. `gp.params.Integrated` builds that angle
-from its rate of change, which must be an angle per unit time, so we multiply
-$\Omega_b$ by one radian
-([the how-to](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)
-says why). We take $\Omega_b = 30$ km/s/kpc:
+The bar angle `alpha` is a parameter, and a parameter can depend on time. A bar
+with pattern speed $\Omega_b$ has the angle $\alpha(t) = \alpha_0 + \Omega_b t$.
+`gp.params.Integrated` builds that angle from its rate of change, which must be
+an angle per unit time. It refuses a plain frequency such as km/s/kpc
+([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)),
+so we multiply $\Omega_b$ by one radian. We take $\Omega_b = 30$ km/s/kpc:
 
 ```pycon
 >>> Omega = u.Q(30.0, "km/(s kpc)").uconvert("1/Myr")
@@ -177,11 +174,11 @@ with jax.enable_x64(True):
     print(buffer.getvalue())
 ```
 
-## Start a star at corotation
+## Find the corotation radius
 
 At the corotation radius, a circular orbit goes around at the bar's pattern
 speed: $v_c(r) / r = \Omega_b$. We find that radius with a root finder from
-`scipy`, using the circular velocity along the $x$ axis of the bar model at
+`scipy`, using the circular velocity along the $x$ axis of the barred model at
 $t = 0$:
 
 === "Arrays"
@@ -215,19 +212,19 @@ $t = 0$:
 Each tab defines the same function. The root finder calls it:
 
 ```pycon
+>>> from scipy.optimize import brentq
 >>> r_cr = brentq(lambda r: angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0)
 >>> round(r_cr, 2)
 7.69
 ```
 
-The star starts at the corotation radius on the $x$ axis, moving in the $y$
-direction at the circular velocity there, $\Omega_b\, r_{\rm cr}$.
-
 ## Integrate the orbit
 
-We integrate the orbit for 5 Gyr in the rotating model and save it every Myr.
-The Jacobi integral below is a fine test of the integration, so we tighten the
-solver's tolerances from their defaults:
+The star starts at the corotation radius on the $x$ axis, moving in the $y$
+direction at the circular velocity there, $\Omega_b\, r_{\rm cr}$. We integrate
+its orbit for 5 Gyr in the rotating model and save it every Myr. The Jacobi
+integral below is a strict test of the integration, so we tighten the solver's
+tolerances from their defaults:
 
 ```pycon
 >>> import diffrax as dfx
@@ -267,6 +264,14 @@ solver's tolerances from their defaults:
 The orbit holds the star's position in the inertial frame, the frame in which
 the bar turns. There, the star goes around the center many times, and its
 distance from the center wanders between about 6.4 and 8.9 kpc:
+
+```pycon
+>>> r = orbit.q.norm()
+>>> r.min().round(1), r.max().round(1)
+(Q(6.4, 'kpc'), Q(8.9, 'kpc'))
+```
+
+Here is the orbit seen from above:
 
 <!-- skip: start -->
 
@@ -321,10 +326,11 @@ $$
 ```
 
 In this frame the bar stands still, with its long axis at 25° from the $x'$
-axis. The star stays on one side of the center and moves back and forth along a
-banana-shaped path around one of the two Lagrange points that lie near
-corotation at right angles to the bar, where the gravity of the model and the
-centrifugal force balance (Binney & Tremaine 2008, section 3.3.2):
+axis. The star stays on one side of the center. It moves back and forth along a
+banana-shaped path around a Lagrange point. A Lagrange point is a place where
+the gravity of the model and the centrifugal force of the turning frame balance,
+so a star there stays still in this frame. Two of them lie near corotation at
+right angles to the bar (Binney & Tremaine 2008, section 3.3.2):
 
 <!-- skip: start -->
 

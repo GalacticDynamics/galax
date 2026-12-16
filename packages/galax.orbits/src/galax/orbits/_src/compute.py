@@ -17,6 +17,7 @@ import unxt as u
 from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
+import galax.orbits.custom_types as gt
 import galax.potential as gp
 from .field_hamiltonian import HamiltonianField
 from .orbit import Orbit
@@ -104,3 +105,31 @@ def compute_orbit(
 
     # Return the orbit
     return Orbit.from_(soln, frame=w0.frame, units=thefield.units)
+
+
+@dispatch
+def compute_orbit(
+    field: HamiltonianField | gp.AbstractPotential,
+    w0: gt.BtQP,
+    ts: Any,
+    /,
+    **kwargs: Any,
+) -> Orbit:
+    # A `(q, p)` tuple of quantities is a `PhaseSpacePosition` (`t` is `ts[0]`).
+    q, p = w0
+    return compute_orbit(field, gc.PhaseSpacePosition(q=q, p=p), ts, **kwargs)
+
+
+@dispatch
+def compute_orbit(
+    field: HamiltonianField | gp.AbstractPotential,
+    w0: gt.BtQParr | gt.BtSz6,
+    ts: Any,
+    /,
+    **kwargs: Any,
+) -> Orbit:
+    # Arrays are read in the field's unit system.
+    units = field.units
+    q, p = w0 if isinstance(w0, tuple) else (w0[..., 0:3], w0[..., 3:6])
+    qp = (u.Q.from_(q, units["length"]), u.Q.from_(p, units["speed"]))
+    return compute_orbit(field, qp, ts, **kwargs)

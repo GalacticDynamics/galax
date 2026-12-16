@@ -48,7 +48,7 @@ $(x, y, z) = (10, 0, 0)$ kpc, which is on the scale radius. A position can be
 passed as a plain array, as a quantity, or as a `coordinax` vector. A plain
 array is read in the potential's unit system, so the answer comes back in
 kpc/Myr. Plain arrays are generally the fastest form under `jax.jit`, since they
-skip the unit conversion on each call.
+add the least overhead to each call.
 
 === "Arrays"
 
@@ -164,8 +164,8 @@ with jax.enable_x64(True):
 
 The orbit does not close. In a halo whose density falls outward, the star turns
 through less than a full circle between one pericenter and the next (Binney &
-Tremaine 2008, section 3.1 and problem 3.16). Over many passes the orbit fills a
-ring between its pericenter and apocenter.
+Tremaine 2008, section 3.1 and problems 3.16 and 3.17). Over many passes the
+orbit fills a ring between its pericenter and apocenter.
 
 ## Choose a different solver
 
@@ -185,7 +185,7 @@ of its error, so it cannot choose its own steps. It needs
 (Q(8., 'kpc'), Q(10., 'kpc'))
 ```
 
-The two solvers give the same pericenter and apocenter.
+The two solvers give the same pericenter and apocenter to 0.1 kpc.
 
 ## Integrate many orbits at once
 

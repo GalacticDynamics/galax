@@ -83,9 +83,9 @@ def _box_points(n: int, R_max: float, z_max: float) -> jax.Array:
 
 
 # The regions the class docstring and the tutorial name, with the points where
-# a dense sample found their worst errors, and two just below the centre at the
-# 1e-7 kpc where the force bounds start.
-_NEAR_CENTRE = [[0.0, 0.0, -1e-7], [1e-7, 0.0, -2e-9]]
+# a dense sample found their worst errors, and two just below the centre, where
+# the force goes to zero and the round-off floor FORCE_ATOL sets its error.
+_NEAR_CENTRE = [[0.0, 0.0, -1e-12], [1e-9, 0.0, -2e-11]]
 DOCSTRING_POINTS = (
     _box_points(300, 80.0, 15.0)
     .at[:4]
@@ -107,14 +107,23 @@ GRID_POINTS = (
 )
 
 
+# Round-off floor of the force, in kpc/Myr^2: the docs' force bounds are
+# |dF| <= FORCE_ATOL + rtol |F|. Dense worst: 3.6e-14, just below the centre.
+FORCE_ATOL = 1e-13
+
+
 def _errors(pot, f, x):
-    """Worst relative errors in the potential, force and hessian; median hessian."""
+    """Worst relative errors in the potential, force and hessian; median hessian.
+
+    The force's is the smallest rtol with |dF| <= FORCE_ATOL + rtol |F|.
+    """
     g = lambda q: pot._potential(q, 0.0)
     out = []
-    for op in (lambda h: h, jax.grad, jax.hessian):
+    for atol, op in ((0.0, lambda h: h), (FORCE_ATOL, jax.grad), (0.0, jax.hessian)):
         a, b = jax.vmap(op(g))(x), jax.vmap(op(f))(x)
         a, b = a.reshape(len(x), -1), b.reshape(len(x), -1)
-        out.append(jnp.linalg.norm(a - b, axis=1) / jnp.linalg.norm(b, axis=1))
+        d = jnp.linalg.norm(a - b, axis=1)
+        out.append(jnp.maximum(d - atol, 0) / jnp.linalg.norm(b, axis=1))
     return [float(jnp.max(e)) for e in out] + [float(jnp.median(out[2]))]
 
 
@@ -135,9 +144,7 @@ def test_tutorial_bounds(mn80) -> None:
     """The tutorial's grid, over the region it plots and over the whole grid.
 
     Dense maxima for R, |z| < 60 kpc: potential 1.1e-6, force 4.5e-5 (next to
-    the origin). Over the whole grid: 1.35e-5 and 7.9e-4 (at its corner). The
-    relative force holds outside 1e-7 kpc of the origin, where the force goes
-    to zero; within it, below the origin, it grows from round-off.
+    the origin). Over the whole grid: 1.35e-5 and 7.9e-4 (at its corner).
     """
     pot, force, _, _ = _errors(mn80, _mn, TUTORIAL_POINTS)
     assert pot < 2e-6
@@ -163,8 +170,7 @@ def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
     The bounds are the class docstring's, for R < 80 kpc and |z| < 15 kpc.
     Dense maxima there, biquintic vs bicubic: potential 2.7e-6 vs 2.9e-5,
     force 3.6e-4 vs 6.7e-4; median hessian 2.9e-4 vs 3.1e-3. Over the
-    tutorial's region the potential's are 5.0e-6 vs 2.5e-5. The force bounds
-    hold outside 1e-7 kpc of the origin, as in test_tutorial_bounds.
+    tutorial's region the potential's are 5.0e-6 vs 2.5e-5.
     """
     pot, force, _, hess = _errors(mn40_quintic, _mn, DOCSTRING_POINTS)
     assert pot < 5e-6

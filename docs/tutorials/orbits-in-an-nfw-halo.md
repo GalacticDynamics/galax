@@ -89,7 +89,7 @@ Gyr.
 
     ```pycon
     >>> v = u.ustrip("kpc/Myr", u.Q(175.0, "km/s"))
-    >>> w0 = jnp.array([10.0, 0, 0, 0, v, 0])
+    >>> w0 = (jnp.array([10.0, 0, 0]), jnp.array([0, v, 0]))
     >>> t = jnp.linspace(0.0, 4_000.0, 2_001)
     >>> orbit = go.compute_orbit(pot, w0, t)
     ```
@@ -175,13 +175,13 @@ apocenter.
 
 ## Choose a different solver
 
-By default `galax.orbits.compute_orbit` integrates with an adaptive Dopri8
-solver, which chooses its own steps to meet an error tolerance. The times we
-pass set where the orbit starts, ends and is saved, but not where the solver
-steps. To use another solver, pass a `galax.orbits.OrbitSolver`. Here we use a
-leapfrog solver with a fixed step of 2 Myr. Leapfrog gives no estimate of its
-error, so it cannot choose its own steps. It needs `diffrax.ConstantStepSize()`
-and the step size, `dt0`:
+By default `galax.orbits.compute_orbit` integrates with `diffrax.Dopri8`, an
+adaptive solver that chooses its own steps to meet an error tolerance. The times
+we pass set where the orbit starts, ends and is saved, but not where the solver
+steps. To use another solver, pass a `galax.orbits.OrbitSolver`. Here we use the
+leapfrog solver `galax.fields.Leapfrog` with a fixed step of 2 Myr. Leapfrog
+gives no estimate of its error, so it cannot choose its own steps. It needs
+`diffrax.ConstantStepSize()` and the step size, `dt0`:
 
 ```pycon
 >>> import diffrax as dfx
@@ -249,8 +249,9 @@ The batch axis comes first and the time axis second:
 ## Plot where the orbits went
 
 `orbits[:, -1]` picks out the last saved phase-space position of every orbit. We
-plot those over contours of the potential in the $z = 0$ plane. The `grid`
-argument takes one grid per axis, or a fixed value for an axis to slice at:
+plot those over contours of the potential in the $z = 0$ plane, which
+`pot.plot.potential_contours` draws. Its `grid` argument takes one grid per
+axis, or a fixed value for an axis to slice at:
 
 <!-- skip: start -->
 

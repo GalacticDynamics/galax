@@ -135,7 +135,7 @@ def load_spherical(
     Returns
     -------
     galax.potential.AbstractPotential
-        A `galax.potential.TabulatedRadialBasisPotential` in `units`, wrapped
+        A `galax.potential.SphericalBasisPotential` in `units`, wrapped
         in a `galax.potential.TranslatedPotential` when the expansion centre is
         not the origin. With more than one snapshot the coefficients and the
         centre are linear in time between the snapshot times and NaN outside
@@ -216,7 +216,7 @@ def load_spherical(
     c = c[:, : n_max + 1, : l_max + 1, : l_max + 1]
 
     times = u.Q(series.times, units["time"])
-    pot = gp.TabulatedRadialBasisPotential.from_knots(
+    pot = gp.SphericalBasisPotential.from_knots(
         u.Q(scale * r, units["length"]),
         u.Q(g / scale * u_nl[:, : n_max + 1, : l_max + 1], units["specific energy"]),
         interpolate_in_time(times, c.real),

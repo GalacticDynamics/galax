@@ -6,10 +6,10 @@ on:
     branches:
       - main
     tags:
-      - "galax.interop.expcode-v*"
+      - "galax-interop-expcode-v*"
     paths:
       - "packages/galax.interop.expcode/**"
-      - ".github/workflows/cd-galax.interop.expcode.yml"
+      - ".github/workflows/cd-galax-interop-expcode.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

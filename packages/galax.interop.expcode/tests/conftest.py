@@ -17,6 +17,8 @@ import pytest
 
 import quaxed.numpy as jnp
 
+import galax.interop.expcode as gxe
+import galax.potential as gp
 from galax.potential.scf import phi_nl
 
 
@@ -25,6 +27,11 @@ class Run(NamedTuple):
     model: pathlib.Path
     coefs: pathlib.Path
     values: np.ndarray  # (nt, (lmax+1)(lmax+2)/2, nmax), complex
+
+    def load(self, **kw: Any) -> gp.AbstractPotential:
+        return gxe.load_spherical(
+            cache=self.cache, model=self.model, coefs=self.coefs, **kw
+        )
 
 
 def write_model(path: pathlib.Path) -> None:
@@ -54,8 +61,10 @@ def write_cache(
     if cmap == 1:
         xi = np.linspace((rmin - 1) / (rmin + 1), (rmax - 1) / (rmax + 1), numr)
         r = (1 + xi) / (1 - xi)
-    else:
+    elif cmap == 2:
         r = np.geomspace(rmin, rmax, numr)
+    else:
+        r = np.linspace(rmin, rmax, numr)
     phi = np.asarray(phi_nl(nmax - 1, lmax, jnp.asarray(r)))  # (n, l, r)
     header = {
         "geometry": "sphere",
@@ -96,6 +105,7 @@ def write_coefs(
     units: Sequence[tuple[str, str, float]] | None = None,
     scale: float = 1.0,
     version: bool = True,
+    config: str = "",
 ) -> None:
     """Write an HDF5 coefficient file in EXP's current spherical layout."""
     with h5py.File(path, "w") as f:
@@ -104,7 +114,7 @@ def write_coefs(
             lmax=lmax,
             nmax=values.shape[-1],
             scale=scale,
-            config="",
+            config=config,
             geometry="sphere",
             forceID="sphereSL",
         )
@@ -148,6 +158,7 @@ def make_run(tmp_path: pathlib.Path) -> Callable[..., Run]:
         times: Sequence[float] = (0.0,),
         values: np.ndarray | None = None,
         cache_attrs: dict[str, Any] | None = None,
+        cmap: int = 1,
         **coef_kw: Any,
     ) -> Run:
         run = Run(
@@ -157,7 +168,7 @@ def make_run(tmp_path: pathlib.Path) -> Callable[..., Run]:
             _random_coefs(lmax, nmax, len(times)) if values is None else values,
         )
         write_model(run.model)
-        write_cache(run.cache, lmax=lmax, nmax=nmax, attrs=cache_attrs)
+        write_cache(run.cache, lmax=lmax, nmax=nmax, cmap=cmap, attrs=cache_attrs)
         write_coefs(run.coefs, run.values, times, lmax=lmax, **coef_kw)
         return run
 

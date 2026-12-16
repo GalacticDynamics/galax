@@ -9,26 +9,26 @@ holds the attributes `lmax`, `nmax`, `scale`, `geometry` and
 """
 
 __all__ = [
-    "Series",
-    "centre_translation",
     "exp_units",
+    "gravity",
     "interpolate_in_time",
     "open_h5",
-    "read_gravity",
     "read_series",
+    "read_units",
     "text",
 ]
 
 import os
+import pathlib
 
-from typing import Any, NamedTuple
+from typing import Any
 
 import h5py
 import interpax
+import jax.numpy as jnp
 import numpy as np
-from astropy.constants import G as _G
+from astropy.constants import G
 
-import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
 
@@ -44,7 +44,7 @@ def text(x: Any, /) -> str:
 
 def open_h5(path: Path, /) -> h5py.File:
     """Open an EXP HDF5 file for reading, refusing EXP's native binary format."""
-    if not h5py.is_hdf5(path):
+    if pathlib.Path(path).is_file() and not h5py.is_hdf5(path):
         msg = (
             f"{os.fspath(path)!r} is not an HDF5 file. EXP's native binary "
             "format is not supported: convert it to HDF5 with pyEXP first."
@@ -53,7 +53,7 @@ def open_h5(path: Path, /) -> h5py.File:
     return h5py.File(path, "r")
 
 
-def _units_table(f: h5py.File, /) -> dict[str, tuple[str, float]]:
+def read_units(f: h5py.File, /) -> dict[str, tuple[str, float]]:
     """Read the `Units` dataset as `{name: (unit, value)}`, empty when absent.
 
     EXP stores canonical names (`length`, `mass`, `time`, `velocity`, `G`) and
@@ -69,9 +69,9 @@ def _units_table(f: h5py.File, /) -> dict[str, tuple[str, float]]:
     }
 
 
-def read_gravity(f: h5py.File, /) -> float:
+def gravity(table: dict[str, tuple[str, float]], /) -> float:
     """Return the gravitational constant in the run's units, 1 unless `Units` says."""
-    return _units_table(f).get("G", ("none", 1.0))[1]
+    return table.get("G", ("none", 1.0))[1]
 
 
 def _as_unit(q: u.AbstractQuantity, /) -> u.AbstractUnit:
@@ -95,11 +95,12 @@ def exp_units(
     Parameters
     ----------
     coefs
-        An EXP HDF5 coefficient file. The scales are read from its `Units`
-        dataset, when it records them. EXP's N-body code writes `"none"`
-        there, and then `length` and `mass` must be given.
+        An EXP HDF5 coefficient file. The scales and $G$ are read from its
+        `Units` dataset, when it records them. EXP's N-body code writes
+        `"none"` for the scales, and then `length` and `mass` must be given.
     length, mass
         The run's length and mass scales, for files that do not record them.
+        Each may be given only if the file does not record it.
 
     Returns
     -------
@@ -120,25 +121,26 @@ def exp_units(
     table: dict[str, tuple[str, float]] = {}
     if coefs is not None:
         with open_h5(coefs) as f:
-            table = _units_table(f)
+            table = read_units(f)
     in_file = {
         name: u.Q(value, unit)
         for name, (unit, value) in table.items()
         if name in ("length", "mass", "time", "velocity") and unit != "none"
     }
     given = {k: v for k, v in (("length", length), ("mass", mass)) if v is not None}
-    if given and {"length", "mass"} & in_file.keys():
+    if both := sorted(given.keys() & in_file.keys()):
         msg = (
-            f"{os.fspath(coefs)!r} records its units "  # type: ignore[arg-type]
-            f"({ {k: str(v) for k, v in in_file.items()} }); "
-            "do not pass length or mass as well."
+            f"{os.fspath(coefs)!r} records the run's "  # type: ignore[arg-type]
+            f"{' and '.join(f'{k} ({in_file[k]})' for k in both)}; "
+            "do not pass it as well."
         )
         raise ValueError(msg)
     scales = in_file | {k: u.Q.from_(v) for k, v in given.items()}
     if missing := sorted({"length", "mass"} - scales.keys()):
         msg = (
-            f"the run's {' and '.join(missing)} scale is unknown: the file does "
-            "not record it, so pass length= and mass=."
+            f"the run's {' and '.join(missing)} scale is unknown. Pass it to "
+            f"exp_units ({', '.join(f'{k}=...' for k in missing)}), and pass the "
+            "result to load_spherical as units=."
         )
         raise ValueError(msg)
 
@@ -148,25 +150,20 @@ def exp_units(
     elif "velocity" in scales:
         T = (L / scales["velocity"]).uconvert("Myr")
     else:
-        g = table.get("G", ("none", 1.0))[1]
-        G = u.Q(_G.to_value("kpc3 / (Msun Myr2)"), "kpc3 / (Msun Myr2)")
-        T = jnp.sqrt(g * L**3 / (G * M)).uconvert("Myr")
+        G_kpc = u.Q(G.to_value("kpc3 / (Msun Myr2)"), "kpc3 / (Msun Myr2)")
+        T = ((gravity(table) * L**3 / (G_kpc * M)) ** 0.5).uconvert("Myr")
     return u.unitsystem(_as_unit(L), _as_unit(M), _as_unit(T), u.unit("rad"))
 
 
-class Series(NamedTuple):
-    """The snapshots of a coefficient file, in time order."""
-
-    times: np.ndarray  # (nt,), in the run's time unit
-    centers: np.ndarray  # (nt, 3), in the run's length unit
-    coefs: np.ndarray  # (nt, *coefficient shape), complex
-
-
-def read_series(f: h5py.File, /, snapshots: Any = None) -> Series:
-    """Read the snapshots of an EXP coefficient file.
+def read_series(
+    f: h5py.File, /, snapshots: Any = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Read the snapshots of an EXP coefficient file, in time order.
 
     `snapshots` selects snapshots by position in the file, with anything
     that indexes a 1-D numpy array (an int, a slice, a sequence of ints).
+    Returns the times `(nt,)` in the run's time unit, the centres `(nt, 3)`
+    in its length unit, and the complex coefficients `(nt, ...)`.
     """
     if "CoefficientOutputVersion" not in f.attrs:
         msg = (
@@ -198,48 +195,31 @@ def read_series(f: h5py.File, /, snapshots: Any = None) -> Series:
         [np.ravel(g.attrs.get("Center", np.zeros(3))) for g in groups], dtype=float
     )
     coefs = np.stack([g["coefficients"][()] for g in groups])
-    return Series(times, centers, coefs)
+    return times, centers, coefs
 
 
 def _linear_in_time(t: Any, times: u.AbstractQuantity, values: Any) -> Any:
-    """Interpolate `values` (time first) linearly at `t`; NaN outside `times`."""
-    unit = times.unit
-    return interpax.interp1d(
-        u.ustrip(AllowValue, unit, t),
-        u.ustrip(unit, times),
-        values,
-        method="linear",
-        extrap=False,
+    """Interpolate `values` (time first) linearly at `t`; NaN outside `times`.
+
+    A time within a few rounding errors of the first or last snapshot counts as
+    that snapshot, so the end time converted to another unit is not NaN.
+    """
+    t = u.ustrip(AllowValue, times.unit, t)
+    ts = u.ustrip(times.unit, times)
+    tol = 4 * np.finfo(jnp.result_type(t, ts)).eps * jnp.max(jnp.abs(ts))
+    t = jnp.where(
+        (t >= ts[0] - tol) & (t <= ts[-1] + tol), jnp.clip(t, ts[0], ts[-1]), t
     )
+    return interpax.interp1d(t, ts, values, method="linear", extrap=False)
 
 
 def interpolate_in_time(times: u.AbstractQuantity, values: np.ndarray, /) -> Any:
     """Make a parameter linear in time between `times`, NaN outside them.
 
     With a single time the value is constant: one snapshot is a static
-    potential.
+    potential. The coefficients and the expansion centre both use this, as
+    pyEXP does (`AllTimeAccel::evalcoefs` in `expui/BiorthBasis.cc`).
     """
     if times.shape[0] == 1:
         return jnp.asarray(values[0])
     return gp.params.Custom(func=_linear_in_time, args=(times, jnp.asarray(values)))
-
-
-def centre_translation(
-    times: np.ndarray, centers: np.ndarray, units: u.AbstractUnitSystem, /
-) -> Any:
-    """Make the expansion centre a galax translation, or `None` at the origin.
-
-    EXP evaluates an expansion at `x - Center` (`Spherical::computeAccel` in
-    `expui/BiorthBasis.cc`), and `galax.potential.TranslatedPotential`
-    evaluates its base at `x - translation`, so the centre is the
-    translation as it is. Between snapshots it is linear in time, like the
-    coefficients, and NaN outside them.
-    """
-    if not np.any(centers):
-        return None
-    if len(times) == 1:
-        return u.Q(centers[0], units["length"])
-    path = interpax.Interpolator1D(
-        jnp.asarray(times), jnp.asarray(centers), method="linear", extrap=False
-    )
-    return gp.params.TimeDependentTranslationParameter(translation=path, units=units)

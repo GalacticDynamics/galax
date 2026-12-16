@@ -86,24 +86,24 @@ snapshots, and a centre that moves along $x$. With your own EXP output, skip to
 
 ## Load the expansion
 
-Pass the three files by keyword:
+Pass the three files by keyword, here from a dictionary:
 
 ```pycon
 >>> import unxt as u
 >>> import galax.potential as gp
 >>> from galax.interop.expcode import load_spherical
->>> pot = load_spherical(cache=d / "cache.h5", model=d / "model.txt", coefs=d / "coefs.h5")
 >>> files = dict(cache=d / "cache.h5", model=d / "model.txt", coefs=d / "coefs.h5")
+>>> pot = load_spherical(**files)
 >>> type(pot).__name__
 'TranslatedPotential'
 >>> type(pot.base_potential).__name__
 'SphericalBasisPotential'
 ```
 
-The examples below pass the same three files as `**files`. The expansion is a
-`galax.potential.SphericalBasisPotential`. Here the centre moves, so it is
-wrapped in a `galax.potential.TranslatedPotential` that follows the centre. When
-the centre stays at the origin you get the `SphericalBasisPotential` itself.
+The expansion is a `galax.potential.SphericalBasisPotential`. Here the centre
+moves, so it is wrapped in a `galax.potential.TranslatedPotential` that follows
+the centre. When the centre stays at the origin you get the
+`SphericalBasisPotential` itself.
 
 ## Evaluate it
 
@@ -146,10 +146,10 @@ it to the accuracy of the tables in the files.
 
 ## Set the units
 
-EXP runs with $G = 1$, so its units are a length and a mass, and the time unit
-follows from them. `load_spherical` reads them from the coefficient file's
-`Units` dataset, which pyEXP writes when you call `setUnits`. Use
-`galax.interop.expcode.exp_units` to see them:
+An EXP run's units are a length, a mass, and the value of $G$ in them, which is
+1 unless the run set it. The time unit follows from these. `load_spherical`
+reads them from the coefficient file's `Units` dataset, which pyEXP writes when
+you call `setUnits`. Use `galax.interop.expcode.exp_units` to see them:
 
 ```pycon
 >>> from galax.interop.expcode import exp_units
@@ -158,8 +158,10 @@ follows from them. `load_spherical` reads them from the coefficient file's
 (Unit("kpc"), Unit("1e+10 solMass"), Unit("4.71483 Myr"))
 ```
 
-If the file has no units, as when EXP's N-body code wrote it, pass the run's
-length and mass scales yourself:
+If the file does not record the length and mass scales, as when EXP's N-body
+code wrote it, pass them yourself, with the file if it records a $G$ other than
+
+1. A unit system whose $G$ is not the file's raises an error:
 
 ```pycon
 >>> usys = exp_units(length=u.Q(1.0, "kpc"), mass=u.Q(1e10, "Msun"))
@@ -272,7 +274,9 @@ array. One snapshot gives a static potential, defined at every time:
 >>> last = load_spherical(**files, snapshots=-1)
 >>> bool(jnp.isfinite(last.potential(x, 1e4)))
 True
->>> early = load_spherical(**files, snapshots=slice(0, 2))
+>>> first_two = load_spherical(**files, snapshots=slice(0, 2))
+>>> bool(jnp.isnan(first_two.potential(x, 150.0)))
+True
 ```
 
 The first and last snapshots, with the centre marked by a cross:
@@ -305,4 +309,9 @@ EXP's files:
 
 - A `Rotation` other than the identity raises `NotImplementedError`. galax
   cannot yet rotate a potential by an angle that changes with time.
+- pyEXP does not save the basis configuration with the coefficients. If the
+  basis set `NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` or `M0_ONLY`, EXP leaves those
+  terms out when it evaluates the expansion, but a pyEXP file still holds their
+  coefficients and they are kept here. Files from EXP's N-body code save the
+  configuration, and those terms are dropped as in EXP.
 - Cylindrical (disk) expansions are not supported yet.

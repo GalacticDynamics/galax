@@ -5,7 +5,7 @@ equation.
 
 **Functions**
 
-- `radial_velocity_dispersion(potential, r, t, *, beta, density, order)`: the
+- `radial_velocity_dispersion(potential, r, t, /, *, beta, density, order)`: the
   radial velocity dispersion $\sigma_r(r)$ for a constant anisotropy $\beta$
 """
 

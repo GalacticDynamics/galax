@@ -61,9 +61,10 @@ def radial_velocity_dispersion(
     `MilkyWayPotential` through its disks, give NaN in float32 with their own
     density; pass another `density` or use float64. A higher order moves the
     last node further out and can overflow at any radius. Gradients also need
-    the density's derivative to stay finite that far out. In float32 the
-    Hernquist and Plummer densities give NaN gradients with respect to `r` and
-    to their scale radii, so take gradients in float64.
+    the density's derivative to stay finite that far out. In float32 some
+    densities, among them Hernquist, Plummer and a Plummer-like `ZhaoPotential`,
+    give NaN gradients with respect to `r` and to their scale radii, so take
+    gradients in float64.
 
     Parameters
     ----------
@@ -86,9 +87,7 @@ def radial_velocity_dispersion(
         The order of the Gauss-Legendre rule. At the default, 96, the tests
         hold $\sigma_r$ for a Hernquist model with $\beta = 0$ and a Plummer
         model with $\beta$ of $-0.5$, $0$, $0.5$, $0.9$ and $1$ to a relative
-        error below
-        $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii. Below
-        $10^{-3}$ scale radii the error grows.
+        error below $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii.
 
     Returns
     -------

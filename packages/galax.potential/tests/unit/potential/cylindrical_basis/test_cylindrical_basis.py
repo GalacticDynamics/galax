@@ -417,7 +417,8 @@ def test_a_time_per_position() -> None:
 # --- transformations and dtypes ---------------------------------------------------
 
 
-def test_jit_vmap_grad(mn80) -> None:
+def test_jit_through_the_potential(mn80) -> None:
+    """The potential as a jit argument; vmap and grad are in every `_errors`."""
     x = MN_POINTS[:20]
     f = lambda q: mn80._potential(q, 0.0)
     assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), f(x), rtol=1e-14)

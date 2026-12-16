@@ -13,6 +13,7 @@ import galax.coordinates as gc
 import galax.dynamics as gd
 import galax.fields as gf
 import galax.potential as gp
+import galax.streams as gs
 from galax.dynamics._src.examples.uniform_acceleration import UniformAcceleration
 
 TS = jnp.linspace(-10.0, 10.0, 50)
@@ -127,8 +128,8 @@ def test_mock_stream_with_progenitor_potential():
     integ = gd.OrbitSolver(
         gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=400
     )
-    gen = gd.MockStreamGenerator(
-        gd.ChenStreamDF(),
+    gen = gs.legacy.MockStreamGenerator(
+        gs.legacy.ChenStreamDF(),
         host,
         progenitor_potential=gp.PlummerPotential(
             m_tot=1e5, r_s=0.004, units="galactic"

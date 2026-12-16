@@ -3,7 +3,7 @@
 `.github/CONTRIBUTING.md` documents wrapping the first galax import in
 `jaxtyping.install_import_hook("galax", "beartype.beartype")`. A hint beartype
 cannot handle makes the import itself fail. Only modules imported inside the
-hook are checked, so the seven portions are imported in a fresh interpreter.
+hook are checked, so the eight portions are imported in a fresh interpreter.
 """
 
 import subprocess
@@ -17,6 +17,7 @@ PORTIONS = (
     "fields",
     "orbits",
     "nbody",
+    "streams",
     "dynamics",
     "actionangle",
 )

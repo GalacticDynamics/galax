@@ -40,6 +40,7 @@ dependencies = [
   "galax.nbody",
   "galax.orbits",
   "galax.potential",
+  "galax.streams",
 ]
 
 [project.optional-dependencies]
@@ -87,6 +88,7 @@ members = ["packages/*"]
 "galax.nbody" = { workspace = true }
 "galax.orbits" = { workspace = true }
 "galax.potential" = { workspace = true }
+"galax.streams" = { workspace = true }
 
 
 [dependency-groups]
@@ -186,7 +188,7 @@ ignore = ["W007", "W008"]
 
 
 [tool.codespell]
-ignore-words-list = "Hart,numer,Teated" # Hart: dynamics/_src/cluster/relax_time.py; numer: numerator abbreviation; Teated: journal name in the Kuzmin 1953 reference (potential/_src/builtin/kuzmin.py)
+ignore-words-list = "Hart,numer,Teated" # Hart: streams/_src/cluster/relax_time.py; numer: numerator abbreviation; Teated: journal name in the Kuzmin 1953 reference (potential/_src/builtin/kuzmin.py)
 
 
 [tool.commitizen]
@@ -217,6 +219,7 @@ run.source = [
   "packages/galax.nbody/src",
   "packages/galax.orbits/src",
   "packages/galax.potential/src",
+  "packages/galax.streams/src",
 ]
 
 
@@ -241,6 +244,7 @@ mypy_path = [
   "packages/galax.nbody/src",
   "packages/galax.orbits/src",
   "packages/galax.potential/src",
+  "packages/galax.streams/src",
 ]
 namespace_packages = true
 
@@ -269,10 +273,7 @@ module = "galax.*"
 # itself instead of unpacking it. Only bites on py>=3.12, where
 # `DataclassFieldKwargsNotMetadata` is a real TypedDict (it's `Any` below 3.12).
 disable_error_code = ["arg-type"]
-module = [
-  "galax.dynamics._src.experimental.df",
-  "galax.potential._src.params.field",
-]
+module = ["galax.streams._src.spray.df", "galax.potential._src.params.field"]
 
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
@@ -461,6 +462,7 @@ banned-from = ["astropy.coordinates"]
 "galax.fields" = "gf"
 "galax.orbits" = "go"
 "galax.nbody" = "gn"
+"galax.streams" = "gs"
 "jax.extend" = "jex"
 "optimistix" = "optx"
 "unxt" = "u"

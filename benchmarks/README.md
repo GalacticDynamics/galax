@@ -74,9 +74,9 @@ evidence of a fixed overhead being amortized.
 
 ## `spray_stream.py`
 
-Time and `memory_analysis` temp of `galax.dynamics.experimental.SpraySimulator`
-in each mode, forward and gradient: 1002 particles over 5 Gyr, Leapfrog with h =
-0.5 Myr, Chen+24 with a 4 pc Plummer progenitor.
+Time and `memory_analysis` temp of `galax.streams.spray.SpraySimulator` in each
+mode, forward and gradient: 1002 particles over 5 Gyr, Leapfrog with h = 0.5
+Myr, Chen+24 with a 4 pc Plummer progenitor.
 
 ```bash
 uv run python benchmarks/spray_stream.py --host nfw

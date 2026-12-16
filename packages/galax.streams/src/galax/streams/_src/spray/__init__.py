@@ -1,0 +1,1 @@
+"""Spray simulator. Private module."""

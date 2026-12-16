@@ -2,12 +2,11 @@
 
 __all__ = [
     # Modules
-    "cluster",
     "fields",
-    "mockstream",
     "nbody",
     "orbit",
     "plot",
+    "streams",
     "examples",
     "integrate",  # TODO: deprecate
     # fields
@@ -24,18 +23,8 @@ __all__ = [
     "evaluate_orbit",  # TODO: deprecate
     "Orbit",
     "OrbitSolver",
-    # mockstream
-    "MockStreamArm",
-    "MockStream",
-    "MockStreamGenerator",
-    # mockstream.df
-    "AbstractStreamDF",
-    "FardalStreamDF",
-    "ChenStreamDF",
     # functions
     "specific_angular_momentum",
-    "lagrange_points",
-    "tidal_radius",
     "angular_speed",
     "parse_time_specification",
     # ========================
@@ -48,20 +37,12 @@ from typing import TYPE_CHECKING
 
 from diffraxtra import DiffEqSolver
 
-from . import cluster, examples, fields, integrate, mockstream, nbody, plot
-from ._src.cluster import lagrange_points, tidal_radius
+from . import examples, fields, integrate, nbody, plot
 from .fields import AbstractField, AbstractOrbitField, HamiltonianField, NBodyField
 from .integrate import evaluate_orbit
-from .mockstream import (
-    AbstractStreamDF,
-    ChenStreamDF,
-    FardalStreamDF,
-    MockStream,
-    MockStreamArm,
-    MockStreamGenerator,
-)
 from .orbit import AbstractSolver, Orbit, OrbitSolver, compute_orbit
 from .setup_package import load_interop_plugins
+from galax import streams  # noqa: ICN001
 from galax.fields import SolveState, integrate_field, parse_time_specification
 from galax.orbits import angular_speed, specific_angular_momentum
 

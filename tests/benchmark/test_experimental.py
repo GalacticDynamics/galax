@@ -15,6 +15,7 @@ import unxt as u
 import galax.coordinates as gc
 import galax.dynamics as gd
 import galax.potential as gp
+import galax.streams as gs
 from galax.dynamics import loop_strategies
 
 # =============================================================================
@@ -90,7 +91,7 @@ t0 = w0.t.ustrip(pot.units["time"])
 ts = jnp.linspace(0.0, 100.0, 1_000)  # [Myr]
 
 # Stream simulation
-stream_simulator = gd.experimental.stream.StreamSimulator()
+stream_simulator = gs.legacy.StreamSimulator()
 release_times = jnp.linspace(-4_000, -150, 2_000)
 t1 = 0
 Msat = 1e5  # [Msun]
@@ -150,7 +151,7 @@ funcs_id_and_args: list[tuple[Func, ID, JITOpts, *tuple[Arguments, ...]]] = [
     # ================================================
     # DF
     (
-        gd.experimental.df.Fardal2015DF().sample,
+        gs.spray.Fardal2015DF().sample,
         "Fardal15",
         None,
         Arguments(jr.key(0), pot, 0, qp0[0], qp0[1], Msat),
@@ -174,7 +175,7 @@ funcs_id_and_args: list[tuple[Func, ID, JITOpts, *tuple[Arguments, ...]]] = [
             release_times=release_times,
             Msat=Msat,
             key=jr.key(0),
-            kinematic_df=gd.experimental.df.Fardal2015DF(),
+            kinematic_df=gs.spray.Fardal2015DF(),
         ),
     ),
     (

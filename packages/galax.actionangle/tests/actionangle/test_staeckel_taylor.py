@@ -223,7 +223,7 @@ def test_taylor_coeffs_kk_analytic():
         # nu branch at u = 0, tau = u^2: F = (E tau + G(tau) - G(lam) - I_nu)
         # (tau - D2) - Lz^2 tau/2, so F2 = F'(0), F4 = F''(0)/2
         g0, g1, g2 = GM * c2_**0.5, GM / (2 * c2_**0.5), -GM / (4 * c2_**1.5)
-        A0 = g0 - GM * np.sqrt(lam + c2_) - float(iom.I3 - iom.flam)
+        A0 = g0 - GM * np.sqrt(lam + c2_) - float(iom.I_nu)
         F2 = A0 - (E + g1) * D2 - Lz**2 / 2
         F4 = (2 * (E + g1) - g2 * D2) / 2
         np.testing.assert_allclose(tay.F2, F2, rtol=3e-14)

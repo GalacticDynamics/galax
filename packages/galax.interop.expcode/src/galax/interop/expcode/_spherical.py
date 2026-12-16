@@ -133,9 +133,9 @@ def load_spherical(
     cache
         The expansion's `SLGridSph` basis cache (HDF5, current layout).
     model
-        The model file the cache was built from. The cache stores only its
-        name, and the basis is the cache's eigenfunctions times the model's
-        potential.
+        The model file the cache was built from. The cache stores only the path
+        it was built with (only its file name is compared), and the basis is
+        the cache's eigenfunctions times the model's potential.
     coefs
         The HDF5 coefficient file (with `CoefficientOutputVersion`).
     units

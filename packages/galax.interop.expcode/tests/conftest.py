@@ -1,7 +1,7 @@
 """Tiny EXP files, written by the tests themselves.
 
 The basis is the Hernquist SCF basis (G = M = a = 1), tabulated in EXP's
-``SLGridSph`` cache layout: with ``ev = 1`` and ``ef = phi_nl / Phi_0`` the
+``SLGridSph`` cache layout: with ``ef = sqrt(ev) phi_nl / Phi_0`` the
 cache's basis at the knots is ``galax.potential.scf.phi_nl``, up to the loader's
 linear interpolation of the model's potential (about 1e-5), so a loaded
 expansion can be checked against `galax.potential.SCFPotential`.
@@ -91,8 +91,9 @@ def write_cache(
                 f.attrs[k] = v
         for l in range(lmax + 1):
             g = f.create_group(f"Harmonic/{l}")
-            g["ev"] = np.ones((nmax, 1))  # the shape EXP writes
-            g["ef"] = phi[:, l, :] * -(1 + r)  # phi_nl / Phi_0
+            ev = np.arange(1.0, nmax + 1)[:, None]  # the shape EXP writes
+            g["ev"] = ev
+            g["ef"] = phi[:, l, :] * -(1 + r) * np.sqrt(ev)  # sqrt(ev) phi_nl / Phi_0
     return r
 
 

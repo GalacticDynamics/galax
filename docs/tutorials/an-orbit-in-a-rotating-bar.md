@@ -294,9 +294,11 @@ than its defaults:
     >>> orbit = go.compute_orbit(rotating, w0, t, solver=solver)
     ```
 
-The orbit holds the star's position in the inertial frame, the frame in which
-the bar turns. There, the star goes around the center many times, and its
-distance from the center wanders between about 6.4 and 8.9 kpc:
+The orbit holds the star's saved positions, `orbit.q`, and times, `orbit.t`, in
+the inertial frame, the frame in which the bar turns
+([What an orbit holds](../explanation/what-an-orbit-holds.md#what-an-orbit-stores)
+lists what else it stores). There, the star goes around the center many times,
+and its distance from the center wanders between about 6.4 and 8.9 kpc:
 
 ```pycon
 >>> r = orbit.q.norm()

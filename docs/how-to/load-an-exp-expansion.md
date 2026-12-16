@@ -209,7 +209,6 @@ import matplotlib
 import numpy as np
 
 matplotlib.use("agg")
-jax.config.update("jax_enable_x64", True)
 import matplotlib.pyplot as plt
 
 import galax.potential as gp

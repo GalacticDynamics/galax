@@ -1,6 +1,7 @@
 """`load_spherical` against an EXP run written by the tests (see conftest)."""
 
 import contextlib
+import itertools
 import math
 import warnings
 
@@ -80,12 +81,13 @@ def test_sim_written_file_loads(make_run) -> None:
 
 
 def test_model_range_must_cover_cache(make_run, tmp_path) -> None:
-    run = make_run()
-    short = tmp_path / "other" / "model.txt"  # same name: no mismatch warning
-    short.parent.mkdir()
-    short.write_text("2\n0.1 1 1 -1\n1.0 1 1 -0.5\n")
-    with pytest.raises(ValueError, match="covers r"):
-        run._replace(model=short).load(units=USYS)
+    run = make_run()  # the cache covers 1e-3 < r < 1e3
+    for end, rows in (("inner", "0.1 1 1 -1\n1e5"), ("outer", "1e-5 1 1 -1\n100")):
+        short = tmp_path / end / "model.txt"  # same name: no mismatch warning
+        short.parent.mkdir()
+        short.write_text(f"2\n{rows} 1 1 -0.5\n")
+        with pytest.raises(ValueError, match="covers r"):
+            run._replace(model=short).load(units=USYS)
 
 
 def test_cache_range_rounding_is_allowed(make_run) -> None:
@@ -298,7 +300,8 @@ def test_coefs_must_match_cache(make_run) -> None:
     for attrs, ok in (
         ({"forceID": ""}, True),  # what pyEXP writes
         ({"forceID": "BesselForce"}, False),
-        ({"forceID": "", "fieldID": "velocity orthogonal function"}, False),
+        ({"forceID": "", "geometry": "cylinder"}, False),
+        ({"geometry": "sphere", "fieldID": "velocity orthogonal function"}, False),
     ):
         with h5py.File(run.coefs, "a") as f:
             f.attrs.update(attrs)
@@ -372,11 +375,13 @@ def test_time_interpolation(make_run, random_coefs) -> None:
     # NaN just outside the first and last snapshots.
     assert np.isnan(pot.potential(x, 30.0 * (1 + 1e-6)).ustrip("kpc2/Myr2"))
     assert np.isnan(pot.potential(x, -1e-6).ustrip("kpc2/Myr2"))
-    # The snapshot times, also converted to other units, are inside the range.
-    for t in TIMES:
-        for unit in (USYS["time"], "Myr", "Gyr", "yr", "s"):
+    # The snapshot times, also converted to other units, are inside the range,
+    # also when the first is not at t = 0.
+    late = make_run(times=TIMES + 10.0).load(units=USYS)
+    for p, ts in ((pot, TIMES), (late, TIMES + 10.0)):
+        for t, unit in itertools.product(ts, (USYS["time"], "Myr", "Gyr", "yr", "s")):
             tq = u.Q(t, USYS["time"]).uconvert(unit)
-            assert np.isfinite(pot.potential(x, tq).ustrip("kpc2/Myr2"))
+            assert np.isfinite(p.potential(x, tq).ustrip("kpc2/Myr2"))
 
 
 def test_snapshot_selection(make_run, random_coefs) -> None:

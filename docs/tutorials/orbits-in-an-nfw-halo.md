@@ -32,8 +32,9 @@ The NFW profile ([Navarro, Frenk & White 1996](https://doi.org/10.1086/177173))
 describes the density of dark-matter halos in cosmological simulations. Its
 density falls as $r^{-1}$ well inside a scale radius $r_s$ and as $r^{-3}$ far
 outside it. Its enclosed mass grows without limit, so the profile has a mass
-scale in place of a total mass. We set that scale through the circular velocity:
-200 km/s at a scale radius of 10 kpc.
+scale in place of a total mass. We give the scale radius, 10 kpc, and the
+circular velocity at that radius, 200 km/s, and `from_circular_velocity` works
+out the mass scale from them.
 
 ```pycon
 >>> pot = gp.NFWPotential.from_circular_velocity(
@@ -121,8 +122,8 @@ The result is an `Orbit` with one phase-space position per saved time:
 ```
 
 The star swings between about 8 and 10 kpc from the center.
-[How to summarize an orbit](../how-to/summarize-an-orbit.md) shows how these
-estimates are made. Here is the orbit seen from above:
+[What an orbit holds](../explanation/what-an-orbit-holds.md#how-the-summaries-are-estimated)
+explains how these estimates are made. Here is the orbit seen from above:
 
 <!-- skip: start -->
 
@@ -202,7 +203,7 @@ come from `jax.random`, which needs a key:
 >>> n = 1_000
 >>> kq, kp = jr.split(jr.key(42))
 >>> dq = 0.1 * jr.normal(kq, (n, 3))  # kpc
->>> dp = 1.0 * jr.normal(kp, (n, 3))  # km/s
+>>> dp = jr.normal(kp, (n, 3))  # km/s
 ```
 
 Then we build the batch of initial conditions and integrate it, in the same
@@ -236,7 +237,7 @@ three forms as before:
     >>> orbits = go.compute_orbit(pot, ws, t)
     ```
 
-The batch dimension comes first and time second:
+The batch axis comes first and the time axis second:
 
 ```pycon
 >>> orbits.shape
@@ -274,7 +275,8 @@ with jax.enable_x64(True):
     n = 1_000
     kq, kp = jr.split(jr.key(42))
     dq = 0.1 * jr.normal(kq, (n, 3))
-    dp = 1.0 * jr.normal(kp, (n, 3))
+    dp = jr.normal(kp, (n, 3))
+
     ws = gc.PhaseSpacePosition(
         q=u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
         p=u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),

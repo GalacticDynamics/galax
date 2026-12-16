@@ -177,7 +177,7 @@ def load_spherical(
         radii, for `units` whose length or
         time unit is not the one the file sets, for units left out when the
         file does not record its scales, for an empty snapshot selection, and
-        for truncations past the file's `lmax` or `nmax`.
+        for truncations below 0 or past the file's `lmax` or `nmax`.
     FileNotFoundError
         For a file that does not exist.
     IndexError

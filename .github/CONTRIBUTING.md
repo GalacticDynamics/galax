@@ -12,7 +12,7 @@ for best practices in developing scientific packages.
 
 ## Setting up
 
-Clone the repository and install `galax`, all twelve of its distributions and
+Clone the repository and install `galax`, all thirteen of its distributions and
 the development tools with [uv](https://docs.astral.sh/uv/):
 
 ```bash
@@ -308,7 +308,7 @@ model call, and nothing leaves your machine -- and every edge is marked
 `EXTRACTED` (explicit in the source) or `INFERRED` (resolved by graphify), so
 you can tell what was read from what was deduced.
 
-It indexes the library source only: the `src/` tree of each of the twelve
+It indexes the library source only: the `src/` tree of each of the thirteen
 distributions. **Tests are not indexed.** They were the largest part of the
 graph, and `packages/<dist>/tests` mirrors `packages/<dist>/src`, so grep finds
 them; the cost is that graphify's "which tests cover this symbol" lookups find

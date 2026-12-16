@@ -195,8 +195,8 @@ def eval_hermite_2d(
     ``nodes[a, b]`` holds :math:`\partial_u^a \partial_v^b f` at the knots: the
     bicubic patch for ``k = 2``, the biquintic for ``k = 3``. For ``k = 2`` with
     derivatives from `interpax.approx_df` this is
-    ``interpax.interp2d(..., method="cubic", fx=, fy=, fxy=)``, written out:
-    that call is up to about 11 times slower for values, 2 for gradients.
+    ``interpax.interp2d(..., method="cubic", fx=, fy=, fxy=)``, written out,
+    because that call is slower, for values and gradients alike.
     Outside the knot range the edge patch continues.
     """
     k = nodes.shape[0]

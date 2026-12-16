@@ -430,9 +430,15 @@ def test_float32() -> None:
     assert jnp.all(jnp.isfinite(g))
 
 
-def test_float32_derivative_tables() -> None:
-    """The biquintic fit keeps float32 tables in float32."""
-    R = z = _half_grid(16).astype(jnp.float32)
+@pytest.mark.parametrize("knots", [jnp.float32, jnp.float64])
+def test_float32_derivative_tables(knots) -> None:
+    """The biquintic fit keeps float32 tables in float32, with float32 knots.
+
+    float64 knots promote everything to float64, without JAX's warnings about
+    scattering float64 values into float32 arrays.
+    """
+    dt = jnp.result_type(knots, jnp.float32)
+    R = z = _half_grid(16).astype(knots)
     RR, zz = jnp.meshgrid(R, z, indexing="ij")
     xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1).astype(jnp.float64)
     g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz).astype(jnp.float32)
@@ -448,8 +454,8 @@ def test_float32_derivative_tables() -> None:
         dPhi_dz=u.Q(g[..., 2, None, None], "kpc/Myr2"),
         **KW,
     )
-    assert pot.Phi_nm_derivs.dtype == jnp.float32
-    assert pot._potential(MN_POINTS[:5].astype(jnp.float32), 0.0).dtype == jnp.float32
+    assert pot.Phi_nm_derivs.dtype == dt
+    assert pot._potential(MN_POINTS[:5].astype(jnp.float32), 0.0).dtype == dt
 
 
 # --- input checks -----------------------------------------------------------------

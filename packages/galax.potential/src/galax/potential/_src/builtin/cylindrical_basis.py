@@ -39,9 +39,10 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     grid. This is the cylindrical sibling of `SphericalBasisPotential`
     and galax's counterpart of agama's ``CylSpline``. It takes either layout:
 
-    - EXP's cylindrical basis: :math:`\Phi_{nm}` are the basis functions,
-      shared by the cos and sin terms, and :math:`S_{nm}, T_{nm}` its
-      coefficients.
+    - EXP's cylindrical basis: :math:`\Phi_{nm}` are the basis functions and
+      :math:`S_{nm}, T_{nm}` its coefficients. EXP keeps separate cos and sin
+      tables, so each set takes its own ``n``, with :math:`T = 0` on the cos
+      tables and :math:`S = 0` on the sin tables.
     - A potential's azimuthal harmonics, as agama's ``CylSpline`` stores them:
       ``n = 0`` holds the cos tables and ``n = 1`` the sin tables, with
       :math:`S = [1, 0]` and :math:`T = [0, 1]` for every ``m``. This is what
@@ -285,10 +286,15 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             msg = "give both Snm and Tnm, or neither"
             raise ValueError(msg)
 
+        # One dtype, so float64 knots never meet float32 tables in a scatter.
         fR = fz = None
+        dt = jnp.result_type(R, z, f)
         if dPhi_dR is not None:
             fR = ustrip_float(units["acceleration"], dPhi_dR)
             fz = ustrip_float(units["acceleration"], dPhi_dz)
+            dt = jnp.result_type(dt, fR, fz)
+            fR, fz = fR.astype(dt), fz.astype(dt)
+        R, z, f = R.astype(dt), z.astype(dt), f.astype(dt)
         if z[0] == 0:  # even in z: mirror, with dPhi/dz odd
             z = jnp.concat([-z[:0:-1], z])
             f = jnp.concat([f[:, :0:-1], f], axis=1)

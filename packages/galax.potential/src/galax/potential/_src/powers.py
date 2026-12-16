@@ -89,17 +89,36 @@ def dimension_kind(unit: Any, /) -> str | None:
     return "other"
 
 
+def axis_stretch(pot: Any, params: dict[str, Any], /) -> float:
+    """How far ``pot``'s axis ratios stretch a length, as a factor of at least 1.
+
+    A potential lists its axis ratios in ``_axis_ratios``. The kernels form
+    ``z / q``, and the density factors such as ``1 / (q1 q2)``, so each ratio
+    stretches a length by ``max(q, 1 / q)`` and the factors multiply.
+    """
+    stretch = 1.0
+    for k in getattr(type(pot), "_axis_ratios", ()):
+        q = np.abs(np.ravel(np.asarray(params[k], np.float64)))
+        stretch *= max(q.max(), 1 / q.min())
+    return stretch
+
+
 def _value_ranges(
     pot: Any, t: Any, r_min: float, r_max: float, /
 ) -> Iterator[tuple[str, str, str, float, float]]:
     """``(name, kind, dimension, smallest, largest |value|)`` for the note check.
 
     Exact zeros are left out, except for ``G``. A NaN or infinite value is
-    returned as both ends, so the check reports it.
+    returned as both ends, so the check reports it. The radii are also checked
+    stretched by the axis ratios, as `axis_stretch` gives.
     """
     dims = {k: f.dimensions for k, f in type(pot).param_objs.items()}
+    params = pot.params(t)
     rows = [("r_min", "length", "length", r_min), ("r_max", "length", "length", r_max)]
-    for k, v in pot.params(t).items():
+    if (stretch := axis_stretch(pot, params)) != 1.0:
+        rows.append(("r_min * q", "length", "length", r_min / stretch))
+        rows.append(("r_max / q", "length", "length", r_max * stretch))
+    for k, v in params.items():
         if k == "G":
             rows.append((k, "G", "G", v))
         elif (kind := dimension_kind(pot.units[dims[k]])) is not None:
@@ -152,11 +171,12 @@ def fits_dtype(
     unit, and ``k`` are the note's powers. The radii are bare numbers in
     ``pot.units``, checked like the parameters; a radius of 0 is skipped, so
     with ``r_min = 0`` no radius below ``r_max`` is checked: pass the smallest
-    nonzero radius you evaluate. For a flattened potential pass ``r_max / q``,
-    with ``q`` its smallest axis ratio: the kernels form ``z / q``, which the
-    notes don't count. A parameter other than ``G`` of exactly 0 is skipped too,
-    so build ``pot`` with x64 on: in float32 storage a parameter that
-    underflowed reads as 0. Only arithmetic: nothing is compiled or evaluated.
+    nonzero radius you evaluate. The kernels form ``z / q`` with a potential's
+    axis ratios, so the radii are also checked stretched by them: ``r_min``
+    divided, and ``r_max`` multiplied, by the product of ``max(q, 1 / q)`` over
+    the ratios. A parameter other than ``G`` of exactly 0 is skipped too, so
+    build ``pot`` with x64 on: in float32 storage a parameter that underflowed
+    reads as 0. Only arithmetic: nothing is compiled or evaluated.
 
     Raises `TypeError` when ``pot`` has no such module, as composites don't,
     or when no kernel of the module has a note, as for SCF.

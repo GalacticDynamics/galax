@@ -99,6 +99,9 @@ class LMJ09LogarithmicPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
         default=default_constants, converter=ImmutableMap
     )
 
+    _axis_ratios = ("q1", "q2", "q3")
+    """The axis ratios, which `fits_dtype` counts as stretching the radii."""
+
     spatial_symmetry = SpatialSymmetry.ZREFLECTION
     """`SpatialSymmetry.ZREFLECTION`: the potential is even in $z$. The rotation by
     `phi` turns the other two symmetry planes about the z-axis."""

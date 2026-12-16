@@ -163,6 +163,9 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
 
     # ==========================================================================
 
+    _axis_ratios = ("q2",)
+    """The axis ratios, which `fits_dtype` counts as stretching the radii."""
+
     spatial_symmetry = SpatialSymmetry.ZROTATION_ZREFLECTION
     """`SpatialSymmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
 

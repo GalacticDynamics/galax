@@ -229,6 +229,9 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
 
     # ==========================================================================
 
+    _axis_ratios = ("q1", "q2")
+    """The axis ratios, which `fits_dtype` counts as stretching the radii."""
+
     spatial_symmetry = SpatialSymmetry.PLANE_REFLECTION
     """`SpatialSymmetry.PLANE_REFLECTION`: the potential is even in $x$, $y$ and $z$."""
 

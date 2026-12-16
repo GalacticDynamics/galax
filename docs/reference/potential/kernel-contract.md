@@ -242,11 +242,13 @@ leave float32's range from about 5 scale radii out. The match is relative, so it
 can also fail where a result crosses zero, as the logarithmic potential does at
 `r^2 + r_s^2 = 1`.
 
-An axis ratio has no unit, so the notes don't count it. The flattened kernels
-form `z / q`, so a small `q` acts like a length `1 / q` times longer. Near the
-edge of the budget, TriaxialHernquist with `q2 = 0.1` loses float32 accuracy in
-its `hessian`. For a flattened potential, pass `r_max / q` to `fits_dtype`, with
-`q` the smallest axis ratio.
+An axis ratio has no unit, so the notes don't count it. The kernels form
+`z / q`, so a small `q` acts like a longer length and a large `q` like a shorter
+one. So `fits_dtype` also checks `r_min` and `r_max` stretched by the axis
+ratios: it divides `r_min`, and multiplies `r_max`, by the product of
+`max(q, 1 / q)` over the ratios. For the flattened Gaussians the scale radii of
+the losses above are measured in `z / q`, so with `q2 = 0.1` the loss along `z`
+starts about 0.5 scale radii out.
 
 A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
 potential needs units such as galactic in float32. `gp.precision.fits_dtype`

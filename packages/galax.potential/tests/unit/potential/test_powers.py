@@ -1,5 +1,6 @@
 """Tests for the `Powers` note on a kernel's return annotation."""
 
+import inspect
 import sys
 import textwrap
 import warnings
@@ -200,8 +201,8 @@ def test_fits_dtype_inverse_length_is_a_length():
     assert msg.startswith("4 * 20.0 (coeff = 1.0e+20)")
 
 
-def test_fits_dtype_counts_an_axis_ratio_through_r_max():
-    """A small axis ratio acts like a longer length, so pass ``r_max / q``."""
+def test_fits_dtype_counts_a_small_axis_ratio_as_a_longer_length():
+    """The kernel forms ``z / q2``, so ``q2 = 0.02`` acts like a 50x longer length."""
     pot = gp.TriaxialHernquistPotential(
         m_tot=u.Q(1e12, "Msun"),
         r_s=u.Q(1.7e11, "kpc"),
@@ -216,10 +217,84 @@ def test_fits_dtype_counts_an_axis_ratio_through_r_max():
     p32 = {k: jnp.asarray(v, dtype=jnp.float32) for k, v in p.items()}
     got = gp.triaxialhernquist.gradient(p32, xyz.astype(jnp.float32))
     assert jnp.all(want != 0)
-    assert jnp.all(got == 0)  # float32 loses it: z / q2 is a 50x longer length
-    fits = gp.precision.fits_dtype
-    assert fits(pot, jnp.float32, r_min, r_max)["gradient"] is None
-    assert fits(pot, jnp.float32, r_min, r_max / 0.02)["gradient"] is not None
+    assert jnp.all(got == 0)
+    msg = gp.precision.fits_dtype(pot, jnp.float32, r_min, r_max)["gradient"]
+    assert msg is not None
+    assert "r_max / q" in msg
+
+
+# At the edge of the budget with G = 1e-13: a small axis ratio also overflows
+# near r_min (the density grows like 1 / q), and so does a large one (z / q
+# acts like a shorter length).
+_G_LOW = {"G": u.Q(1e-13, "kpc3 / (Msun Myr2)")}
+_AT_THE_EDGE = {
+    "r_s": u.Q(3.77167283310761e-9, "kpc"),
+    "units": "galactic",
+    "constants": _G_LOW,
+}
+
+
+@pytest.mark.parametrize(
+    ("pot", "xyz"),
+    [
+        (
+            gp.AxisymmetricGaussianPotential(
+                m_tot=u.Q(44985021514695.55, "Msun"), q2=0.1, **_AT_THE_EDGE
+            ),
+            [1.0, 0.0, 0.0],
+        ),
+        (
+            gp.TriaxialNFWPotential(
+                m=u.Q(44985021514695.55, "Msun"), q1=1.0, q2=10.0, **_AT_THE_EDGE
+            ),
+            [0.0, 0.0, 1.0],
+        ),
+    ],
+    ids=["flattened", "prolate"],
+)
+def test_fits_dtype_counts_axis_ratios_at_small_lengths(pot, xyz):
+    """``r_min`` is moved by the axis ratios too, both below and above 1."""
+    r_min, r_max = 3.771672833107609e-9, 3.771672833107609e-7
+    module = getattr(gp, type(pot).__name__.removesuffix("Potential").lower())
+    p = pot.params(0.0)
+    x = jnp.asarray(xyz) * r_min
+    p32 = {k: jnp.asarray(v, dtype=jnp.float32) for k, v in p.items()}
+    assert jnp.isfinite(module.density(p, x))
+    assert jnp.isinf(module.density(p32, x.astype(jnp.float32)))
+    msg = gp.precision.fits_dtype(pot, jnp.float32, r_min, r_max)["density"]
+    assert msg is not None
+    assert "r_min * q" in msg
+
+
+def test_fits_dtype_axis_ratios_still_fit_a_galactic_disc():
+    """A ``q2 = 0.1`` disc in galactic units from 0.01 to 100 kpc fits float32."""
+    pot = gp.TriaxialHernquistPotential(
+        m_tot=u.Q(1e11, "Msun"),
+        r_s=u.Q(3.0, "kpc"),
+        q1=1.0,
+        q2=0.1,
+        units="galactic",
+    )
+    out = gp.precision.fits_dtype(pot, jnp.float32, 1e-2, 1e2)
+    assert all(v is None for v in out.values()), out
+
+
+def test_axis_ratios_are_declared():
+    """Each potential lists its dimensionless ``q...`` parameters as axis ratios."""
+    for name in gp.__all__:
+        cls = getattr(gp, name)
+        if not (
+            isinstance(cls, type)
+            and issubclass(cls, gp.AbstractSinglePotential)
+            and not inspect.isabstract(cls)
+        ):
+            continue
+        qs = {
+            k
+            for k, f in cls.param_objs.items()
+            if k.startswith("q") and str(f.dimensions) == "dimensionless"
+        }
+        assert qs == set(getattr(cls, "_axis_ratios", ())), name
 
 
 def test_fits_dtype_skips_angles():

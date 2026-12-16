@@ -11,6 +11,7 @@ import dataclasses
 import functools as ft
 import importlib
 import inspect
+import sys
 import textwrap
 
 from collections.abc import Callable
@@ -24,7 +25,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
-from galax.potential._src.powers import G_RANGE, dimension_kind
+from galax.potential._src.powers import G_RANGE, axis_stretch, dimension_kind
 
 G = "galactic"
 M = u.Q(1e12, "Msun")
@@ -659,13 +660,17 @@ def moved_values(pot, d_len, d_gm, log_g, span):
     becomes ``10**log_g``. The unit factors are the ``log10`` of the length,
     mass and time factors that `rescaled` takes. Each row is ``(kind, log10
     |x|)`` of a nonzero value, radii included, with ``kind`` as in
-    `galax.potential.precision.fits_dtype`.
+    `galax.potential.precision.fits_dtype`, which also checks the radii
+    stretched by the axis ratios.
     """
     p = pot.params(T)
     d_time = (3 * d_len - d_gm) / 2
     d_mass = d_gm - (log_g - np.log10(float(p["G"])))
     dims = {k: f.dimensions for k, f in type(pot).param_objs.items()}
-    rows = [("length", np.log10(r) + d_len) for r in base_radii(pot, span)]
+    radii = np.log10(base_radii(pot, span)) + d_len
+    rows = [("length", r) for r in radii]
+    if (stretch := np.log10(axis_stretch(pot, p))) > 0:
+        rows += [("length", radii.min() - stretch), ("length", radii.max() + stretch)]
     for k, (a, b, c) in base_exponents(pot).items():
         if (kind := dimension_kind(pot.units[dims[k]])) is None:
             continue
@@ -767,27 +772,48 @@ def test_float32_at_the_note(pot, g, mode):
     ``traced`` passes the parameters to the jitted function, ``closed`` closes
     over them.
     """
+    assert_notes_hold(pot, g, mode)
+
+
+def assert_fits_dtype_agrees(pot, fns, direction, s, log_g, span):
+    """`fits_dtype` says ``pot`` fits at the edge ``s``, and not just past it."""
+    for step, fit in ((s, True), (s + 0.01, False)):
+        pe, r, tt = rebuilt(pot, direction, step, log_g, span)
+        out = gp.precision.fits_dtype(pe, jnp.float32, r[0], r[-1], t=tt)
+        assert all((out[n] is None) == fit for n in fns), out
+
+
+def assert_notes_hold(
+    pot, g, mode, directions=DIRECTIONS, spans=SPANS, names=None, *, unfit_ok=False
+):
+    """Check each Powers note of ``pot`` at the edge of its budget.
+
+    See `test_float32_at_the_note`. ``names`` limits the kernels. The known
+    losses are placed in radii stretched by the axis ratios, since the
+    flattened kernels form ``z / q``. With ``unfit_ok`` a note that ``pot``
+    doesn't fit at its own values is skipped.
+    """
     g_value = G_VALUES[g] or float(pot.params(T)["G"])
     log_g = np.log10(g_value)
     groups: dict[gp.precision.Powers, dict[str, Callable]] = {}
     for name, fn in kernels(pot).items():
-        groups.setdefault(gp.precision.powers_of(fn), {})[name] = fn
+        if names is None or name in names:
+            groups.setdefault(gp.precision.powers_of(fn), {})[name] = fn
+    stretch = axis_stretch(pot, pot.params(T))
     checked = False
-    for span in SPANS:
+    for span in spans:
         base_r = base_radii(pot, span)
         for powers, fns in groups.items():
+            own = moved_values(pot, 0.0, 0.0, log_g, span)[1]
+            if unfit_ok and not fits(own, powers, log_g):
+                continue
             base = traced(pot, fns)(pot.params(T), jnp.asarray(base_r), T)
-            for direction in DIRECTIONS:
+            for direction in directions:
                 s = corner(pot, powers, direction, log_g, span)
                 if s is None:
                     continue
-                if not checked:  # fits_dtype: in at the edge, out just past it
-                    for step, fit in ((s, True), (s + 0.01, False)):
-                        pe, r, tt = rebuilt(pot, direction, step, log_g, span)
-                        out = gp.precision.fits_dtype(
-                            pe, jnp.float32, r[0], r[-1], t=tt
-                        )
-                        assert all((out[n] is None) == fit for n in fns), out
+                if not checked:
+                    assert_fits_dtype_agrees(pot, fns, direction, s, log_g, span)
                     checked = True
                 pot_e, radii, t = rebuilt(pot, direction, s, log_g, span)
                 got, want = f32_vs_f64(
@@ -799,8 +825,88 @@ def test_float32_at_the_note(pot, g, mode):
                         f"{direction} * {s:.2f} decades, G = {g}"
                     )
                     assert_at_the_edge(
-                        pot, name, got[name], want[name], base[name], base_r, msg
+                        pot,
+                        name,
+                        got[name],
+                        want[name],
+                        base[name],
+                        base_r * stretch,
+                        msg,
                     )
+
+
+# Potentials with axis ratios, every ratio set to ``q``.
+FLATTENED = {
+    "triaxialhernquist": lambda q: gp.TriaxialHernquistPotential(
+        m_tot=M, r_s=RS, q1=q, q2=q, units=G
+    ),
+    "triaxialnfw": lambda q: gp.TriaxialNFWPotential(m=M, r_s=RS, q1=q, q2=q, units=G),
+    "triaxialgaussian": lambda q: gp.TriaxialGaussianPotential(
+        m_tot=M, r_s=RS, q1=q, q2=q, units=G
+    ),
+    "axisymmetricgaussian": lambda q: gp.AxisymmetricGaussianPotential(
+        m_tot=M, r_s=RS, q2=q, units=G
+    ),
+    "lmj09logarithmic": lambda q: gp.LMJ09LogarithmicPotential(
+        v_c=u.Q(220.0, "km/s"),
+        r_s=RS,
+        q1=q,
+        q2=q,
+        q3=q,
+        phi=u.Q(0.3, "rad"),
+        units=G,
+    ),
+}
+# Positions along each axis as well, since a ratio stretches one axis.
+POSITIONS = {
+    "diagonal": jnp.array([2.0, 3.0, 6.0]) / 7,
+    "x": jnp.array([1.0, 0.0, 0.0]),
+    "y": jnp.array([0.0, 1.0, 0.0]),
+    "z": jnp.array([0.0, 0.0, 1.0]),
+}
+
+
+def at_position(monkeypatch, direction):
+    """Evaluate the edge test along ``direction``, with a fresh jit cache."""
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "F32_DIRECTION", direction)
+    monkeypatch.setattr(module, "_TRACED", {})
+
+
+@pytest.mark.parametrize(
+    ("name", "q"),
+    [
+        ("triaxialhernquist", 0.02),
+        ("triaxialhernquist", 50.0),
+        ("lmj09logarithmic", 0.1),
+    ],
+)
+def test_float32_axis_ratios_at_the_note(monkeypatch, name, q):
+    """`fits_dtype` counts axis ratios: the notes hold at the stretched edge.
+
+    A small set for CI: both ends of the length range, along the short axis.
+    """
+    at_position(monkeypatch, POSITIONS["z"])
+    assert_notes_hold(
+        FLATTENED[name](q),
+        "low",
+        "traced",
+        directions=[(-1, -1), (1, 0)],
+        names=("gradient", "density"),
+        unfit_ok=True,
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("q", [0.02, 0.1, 10.0, 50.0])
+@pytest.mark.parametrize("name", list(FLATTENED))
+def test_float32_axis_ratios_at_the_note_full(monkeypatch, name, q):
+    """As `test_float32_axis_ratios_at_the_note`, over every corner and axis."""
+    pot = FLATTENED[name](q)
+    for direction in POSITIONS.values():
+        at_position(monkeypatch, direction)
+        for g in G_VALUES:
+            assert_notes_hold(pot, g, "traced", unfit_ok=True)
 
 
 # 1e7 Msun, since 1e12 Msun in kg overflows float32.

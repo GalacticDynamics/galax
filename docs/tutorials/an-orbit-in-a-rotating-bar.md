@@ -91,7 +91,6 @@ with jax.enable_x64(True):
 
     import matplotlib.pyplot as plt
     import unxt as u
-    import galax.coordinates as gc
     import galax.orbits as go
     import galax.potential as gp
 
@@ -248,7 +247,7 @@ tolerances from their defaults:
 
     ```pycon
     >>> v_cr = (Omega * u.Q(r_cr, "kpc")).ustrip("km/s")
-    >>> w0 = gc.PhaseSpacePosition(q=u.Q([r_cr, 0, 0], "kpc"), p=u.Q([0, v_cr, 0], "km/s"))
+    >>> w0 = (u.Q([r_cr, 0, 0], "kpc"), u.Q([0, v_cr, 0], "km/s"))
     >>> t = u.Q(jnp.linspace(0.0, 5_000.0, 5_001), "Myr")
     >>> orbit = go.compute_orbit(rotating, w0, t, solver=solver)
     ```
@@ -302,7 +301,7 @@ with jax.enable_x64(True):
         lambda r: circular_angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0
     )
     v_cr = (Omega * u.Q(r_cr, "kpc")).ustrip("km/s")
-    w0 = gc.PhaseSpacePosition(q=u.Q([r_cr, 0, 0], "kpc"), p=u.Q([0, v_cr, 0], "km/s"))
+    w0 = (u.Q([r_cr, 0, 0], "kpc"), u.Q([0, v_cr, 0], "km/s"))
     t = u.Q(jnp.linspace(0.0, 5_000.0, 5_001), "Myr")
     solver = go.OrbitSolver(
         stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12)

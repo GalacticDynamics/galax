@@ -305,7 +305,7 @@ def test_outside_the_grid(offset_plummer) -> None:
 def test_jump_at_the_grid_boundary(offset_plummer) -> None:
     """The fit is least squares, so the boundary is crossed with a small jump.
 
-    Measured: potential 2.9e-7, force 2.1e-4, relative to the true values.
+    Measured: potential 2.7e-7, force 2.1e-4, relative to the true values.
     """
     pot = lambda q: offset_plummer._potential(q, 0.0)
     for xb in (jnp.array([200.0, 0, 10.0]), jnp.array([50.0, 0, 200.0])):

@@ -66,7 +66,7 @@ def test_matches_scf(make_run, scale: float, g: float) -> None:
     run = make_run(lmax=3, nmax=4, scale=scale, units=units)
     pot = run.load()
     ref = scf_reference(run.values[0], 3, scale=scale, g=g)
-    x, t = jnp.asarray(random_points(2000, 0.05 * scale, 20 * scale)), 0.0
+    x, t = XS * scale, 0.0
     assert rel_err(gp.potential(pot, x, t), gp.potential(ref, x, t)) < POT_TOL
     assert rel_err(gp.acceleration(pot, x, t), gp.acceleration(ref, x, t)) < ACC_TOL
 
@@ -305,6 +305,25 @@ def test_coefs_must_match_cache(make_run) -> None:
         refused = pytest.raises(ValueError, match="does not hold SLGridSph")
         with contextlib.nullcontext() if ok else refused:
             run.load(units=USYS)
+
+
+def test_model_potential_linear_in_r(make_run, tmp_path) -> None:
+    """EXP interpolates the model's potential linearly in r (`odd2`)."""
+    run = make_run()
+    coarse = tmp_path / "coarse" / "model.txt"  # make_run writes tmp_path/model.txt
+    coarse.parent.mkdir()
+    mr = np.geomspace(1e-4, 1e4, 30)
+    rows = "\n".join(f"{float(r)!r} 0 0 {-1 / (1 + float(r))!r}" for r in mr)
+    coarse.write_text(f"! coarse Hernquist\n{mr.size}\n{rows}\n")
+    # u_nl is the model's potential times the cache's eigenfunctions, so at the
+    # knots the two loads differ by the ratio of the interpolated potentials.
+    r = run.knots[(run.knots > 0.1) & (run.knots < 100)]
+    x = jnp.asarray(r[:, None] * np.array([0.6, 0.0, 0.8]))
+    fr = np.geomspace(1e-4, 1e4, 2000)  # conftest's write_model
+    ratio = np.interp(r, mr, -1 / (1 + mr)) / np.interp(r, fr, -1 / (1 + fr))
+    a = gp.potential(run._replace(model=coarse).load(units=USYS), x, 0.0)
+    b = gp.potential(run.load(units=USYS), x, 0.0)
+    assert rel_err(a, ratio * b) < 1e-9
 
 
 def test_empty_model_refused(make_run, tmp_path) -> None:

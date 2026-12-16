@@ -132,6 +132,8 @@ def test_basis_flags_drop_terms(make_run, config: str) -> None:
     kept = run.values[0] * ((ls != 1) & (ms % 2 == 0))[:, None]
     with pytest.warns(UserWarning, match="EVEN_M"):
         pot = run.load(units=USYS)
+    with pytest.warns(UserWarning, match="EVEN_M"):  # EXP's first wrong term: (2, 2)
+        run.load(units=USYS, l_max=2)
     ref = scf_reference(kept, 3)
     # No warning where EXP is right: below l = 2, or with M0_ONLY.
     with warnings.catch_warnings():
@@ -376,9 +378,10 @@ def test_time_interpolation(make_run, random_coefs) -> None:
     assert jnp.allclose(pot.potential(x, t).ustrip("kpc2/Myr2"), got, rtol=1e-12)
     t_gyr = u.Q(t, USYS["time"]).uconvert("Gyr")
     assert jnp.allclose(pot.potential(x, t_gyr).ustrip("kpc2/Myr2"), got, rtol=1e-12)
-    # NaN just outside the first and last snapshots.
-    assert np.isnan(pot.potential(x, 30.0 * (1 + 1e-5)).ustrip("kpc2/Myr2"))
-    assert np.isnan(pot.potential(x, -1e-4).ustrip("kpc2/Myr2"))
+    # NaN just outside the first and last snapshots, at about twice the snap's
+    # float32 tolerance (4 eps of 30, 1.4e-5).
+    assert np.isnan(pot.potential(x, 30.0 + 3e-5).ustrip("kpc2/Myr2"))
+    assert np.isnan(pot.potential(x, -3e-5).ustrip("kpc2/Myr2"))
     # The snapshot times, also converted to other units, are inside the range,
     # also when the first is not at t = 0.
     late = make_run(times=TIMES + 10.0).load(units=USYS)
@@ -444,8 +447,10 @@ def test_jit_vmap_grad(make_run) -> None:
 def test_float32_time_at_the_ends(make_run) -> None:
     """A float32 time at the last snapshot is that snapshot, also with x64 on."""
     pot = make_run(times=[0.0, 0.1]).load(units=USYS)  # 0.1 is not a float32
-    x = jnp.asarray([3.0, -1.0, 2.0], dtype=jnp.float32)
-    assert jnp.isfinite(gp.potential(pot, x, jnp.float32(0.1)))
+    x, t = jnp.asarray([3.0, -1.0, 2.0], dtype=jnp.float32), jnp.float32(0.1)
+    assert jnp.isfinite(gp.potential(pot, x, t))
+    dphi = jax.grad(gp.potential, argnums=2)  # the last segment's slope, not 0
+    assert jnp.allclose(dphi(pot, x, t), dphi(pot, x, 0.05), rtol=1e-5)
 
 
 def test_float32(make_run) -> None:

@@ -151,7 +151,8 @@ a straight line in time, so `galax.potential.params.Linear` builds it. Its slope
 must be an angle per unit time, and it refuses a plain frequency such as
 km/s/kpc
 ([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)),
-so we multiply $\Omega_b$ by one radian. We take $\Omega_b = 30$ km/s/kpc:
+so we multiply $\Omega_b$ by one radian. The `point_value` is the angle at
+$t = 0$, $\alpha_0 = 25°$. We take $\Omega_b = 30$ km/s/kpc:
 
 ```pycon
 >>> Omega = u.Q(30.0, "km/(s kpc)").uconvert("1/Myr")
@@ -237,7 +238,8 @@ along the $x$ axis of the barred model at $t = 0$:
     ...
     ```
 
-Each tab defines the same function. The root finder calls it:
+Each tab defines the same function. The root finder calls it, searching between
+1 and 20 kpc:
 
 ```pycon
 >>> from scipy.optimize import brentq
@@ -346,12 +348,15 @@ with jax.enable_x64(True):
 ## Look at the orbit in the rotating frame
 
 The rotating frame turns with the bar. A point $(x, y)$ of the inertial frame is
-at
+at $(x', y')$ in the rotating frame, where
 
 $$
 x' = x \cos\Omega_b t + y \sin\Omega_b t, \qquad
 y' = -x \sin\Omega_b t + y \cos\Omega_b t .
 $$
+
+In the code, `phi` is the angle $\Omega_b t$, and `x_rot`, `y_rot` are $x'$,
+$y'$:
 
 ```pycon
 >>> phi = (Omega * orbit.t).ustrip("")
@@ -366,7 +371,7 @@ the gravity of the model and the centrifugal force of the rotating frame
 balance, so a star there stays still in this frame. Two of them lie near
 corotation at right angles to the bar (Binney & Tremaine 2008, section 3.3.2).
 In the figure, the orange path wraps around the one below and to the right of
-the center:
+the center, near $(x', y') = (3.2, -6.9)$ kpc:
 
 <!-- skip: start -->
 
@@ -424,8 +429,8 @@ momentum per unit mass about the $z$ axis (Binney & Tremaine 2008, section
 >>> E_J = E - Omega * Lz
 ```
 
-The energy changes by several percent over the 5 Gyr, while the Jacobi integral
-changes by less than one part in $10^{10}$:
+The energy changes by more than 5 percent over the 5 Gyr, while the Jacobi
+integral changes by less than one part in $10^{10}$:
 
 ```pycon
 >>> dE = (E / E[0] - 1).ustrip("")

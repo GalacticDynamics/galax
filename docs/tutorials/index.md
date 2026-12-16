@@ -31,9 +31,9 @@ We are porting
 [gala's tutorials](https://gala.adrian.pw/en/latest/tutorials.html) to `galax`,
 one at a time. These are still to come:
 
-- The same barred orbit integrated in a frame that rotates with the bar, from
-  the first half of gala's "Integrating orbits in a barred galaxy potential",
-  once `galax` can integrate orbits in a rotating frame.
+- The same barred orbit integrated in a frame that turns with the bar, from the
+  first half of gala's "Integrating orbits in a barred galaxy potential", once
+  `galax` can integrate orbits in a rotating frame.
 - The orbit of the Milky Way satellite galaxy Draco from its measurement errors,
   and the orbit of the star Kepler-444 next to the Sun's. Draco uses
   pericenters, apocenters and eccentricities, and Kepler-444 uses eccentricities

@@ -9,9 +9,9 @@ description:
 Many disk galaxies, the Milky Way among them, have a bar at their center. In
 this tutorial we build a Milky Way model whose bar turns as a solid body at a
 fixed angular speed, its pattern speed. We then integrate the orbit of a star
-that moves at about the bar's speed. The star's energy changes as the bar pulls
-on it, so we check a different quantity, the Jacobi integral, which stays
-constant.
+that moves at about the bar's pattern speed. The star's energy changes as the
+bar pulls on it, so we check a different quantity, the Jacobi integral, which
+stays constant.
 
 The examples switch on 64-bit floats, which
 [Precision](../explanation/precision.md) explains. We start with the imports:
@@ -123,7 +123,8 @@ with jax.enable_x64(True):
 The bar angle `alpha` is a parameter, and a parameter can depend on time. A bar
 with pattern speed $\Omega_b$ has the angle $\alpha(t) = \alpha_0 + \Omega_b t$.
 `gp.params.Integrated` builds that angle from its rate of change, which must be
-an angle per unit time. It refuses a plain frequency such as km/s/kpc
+an angle per unit time. It refuses a plain frequency such as km/s/kpc, the same
+way `gp.params.Linear` does
 ([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)),
 so we multiply $\Omega_b$ by one radian. We take $\Omega_b = 30$ km/s/kpc:
 
@@ -184,7 +185,7 @@ $t = 0$:
 === "Arrays"
 
     ```pycon
-    >>> def angular_speed(r):
+    >>> def circular_angular_speed(r):
     ...     vc = gp.local_circular_velocity(barred, jnp.array([r, 0, 0]), 0.0)
     ...     return float(vc / r)
     ...
@@ -193,7 +194,7 @@ $t = 0$:
 === "Quantities"
 
     ```pycon
-    >>> def angular_speed(r):
+    >>> def circular_angular_speed(r):
     ...     vc = barred.local_circular_velocity(u.Q([r, 0, 0], "kpc"), u.Q(0.0, "Myr"))
     ...     return float((vc / u.Q(r, "kpc")).ustrip("1/Myr"))
     ...
@@ -202,7 +203,7 @@ $t = 0$:
 === "Coordinates"
 
     ```pycon
-    >>> def angular_speed(r):
+    >>> def circular_angular_speed(r):
     ...     x = cx.CartesianPos3D.from_([r, 0, 0], "kpc")
     ...     vc = barred.local_circular_velocity(x, u.Q(0.0, "Myr"))
     ...     return float((vc / u.Q(r, "kpc")).ustrip("1/Myr"))
@@ -213,7 +214,9 @@ Each tab defines the same function. The root finder calls it:
 
 ```pycon
 >>> from scipy.optimize import brentq
->>> r_cr = brentq(lambda r: angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0)
+>>> r_cr = brentq(
+...     lambda r: circular_angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0
+... )
 >>> round(r_cr, 2)
 7.69
 ```
@@ -222,7 +225,7 @@ Each tab defines the same function. The root finder calls it:
 
 The star starts at the corotation radius on the $x$ axis, moving in the $y$
 direction at the circular velocity there, $\Omega_b\, r_{\rm cr}$. We integrate
-its orbit for 5 Gyr in the rotating model and save it every Myr. The Jacobi
+its orbit for 5 Gyr in the `rotating` model and save it every Myr. The Jacobi
 integral below is a strict test of the integration, so we tighten the solver's
 tolerances from their defaults:
 
@@ -290,11 +293,13 @@ with jax.enable_x64(True):
     import diffrax as dfx
     from scipy.optimize import brentq
 
-    def angular_speed(r):
+    def circular_angular_speed(r):
         vc = barred.local_circular_velocity(u.Q([r, 0, 0], "kpc"), u.Q(0.0, "Myr"))
         return float((vc / u.Q(r, "kpc")).ustrip("1/Myr"))
 
-    r_cr = brentq(lambda r: angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0)
+    r_cr = brentq(
+        lambda r: circular_angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0
+    )
     v_cr = (Omega * u.Q(r_cr, "kpc")).ustrip("km/s")
     w0 = gc.PhaseSpacePosition(q=u.Q([r_cr, 0, 0], "kpc"), p=u.Q([0, v_cr, 0], "km/s"))
     t = u.Q(jnp.linspace(0.0, 5_000.0, 5_001), "Myr")
@@ -328,9 +333,9 @@ $$
 In this frame the bar stands still, with its long axis at 25° from the $x'$
 axis. The star stays on one side of the center. It moves back and forth along a
 banana-shaped path around a Lagrange point. A Lagrange point is a place where
-the gravity of the model and the centrifugal force of the turning frame balance,
-so a star there stays still in this frame. Two of them lie near corotation at
-right angles to the bar (Binney & Tremaine 2008, section 3.3.2):
+the gravity of the model and the centrifugal force of the rotating frame
+balance, so a star there stays still in this frame. Two of them lie near
+corotation at right angles to the bar (Binney & Tremaine 2008, section 3.3.2):
 
 <!-- skip: start -->
 
@@ -437,5 +442,5 @@ with jax.enable_x64(True):
 
 - [How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md)
   covers the other ways a parameter can change with time.
-- [Orbits in an NFW halo](orbits-in-an-nfw-halo.md) integrates many orbits in
-  one call.
+- [Integrating fields](integrate-a-field.md) integrates any vector field, from
+  exponential decay to an orbit.

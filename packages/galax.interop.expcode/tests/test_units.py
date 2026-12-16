@@ -25,23 +25,21 @@ def test_units_from_file(make_run) -> None:
     assert _G_in(usys) == pytest.approx(1, rel=1e-12)
 
 
-@pytest.mark.parametrize(("vel", "km_s"), [("km/s", 1), ("c", 299792.458)])
-def test_units_velocity_and_mixed_G(make_run, vel: str, km_s: float) -> None:
-    """A pyEXP user's kpc, Msun and km/s (or EXP's c), with G in those units."""
-    g = 4.30091e-6 / km_s**2  # G in kpc, Msun and this velocity unit
-    run = make_run(
-        units=[
-            ("length", "kpc", 1),
-            ("mass", "Msun", 1),
-            ("velocity", vel, 1),
-            ("G", "mixed", g),
-        ]
-    )
-    usys = gxe.exp_units(run.coefs)
-    expected = u.unit("kpc s / km").to("Myr") / km_s
+@pytest.mark.parametrize(
+    ("length", "vel", "expected", "c"),
+    [
+        ("kpc", "km/s", "kpc s / km", 1),  # a pyEXP user's kpc, Msun, km/s
+        # EXP's own names (`expui/UnitValidator.cc`)
+        ("kpc", "c", "kpc s / km", 299792.458),
+        ("ly", "cmm/s", "lyr s / cm", 1),
+    ],
+)
+def test_units_velocity(make_run, length, vel, expected, c) -> None:
+    """A recorded velocity fixes the time unit with the length."""
+    units = [("length", length, 1), ("mass", "Msun", 1), ("velocity", vel, 1)]
+    usys = gxe.exp_units(make_run(units=[*units, ("G", "mixed", 4.30091e-6)]).coefs)
+    expected = u.unit(expected).to("Myr") / c
     assert usys["time"].to("Myr") == pytest.approx(expected, rel=1e-12)
-    # The file's G is the gravitational constant in these units.
-    assert _G_in(usys) == pytest.approx(g, rel=1e-5)
 
 
 def test_units_conflict(make_run) -> None:

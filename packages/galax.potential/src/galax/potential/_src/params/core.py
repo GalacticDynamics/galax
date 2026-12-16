@@ -358,8 +358,8 @@ class LogisticRamp(AbstractParameter):
 
     """
 
-    t_mid: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
-    width: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
+    t_mid: gt.BBtQuSz0 = eqx.field(converter=u.Q["time"].from_)
+    width: gt.BBtQuSz0 = eqx.field(converter=u.Q["time"].from_)
 
     def _width(self) -> u.AbstractQuantity:
         """Return ``width``, an error if it is zero (see `QuinticRamp._duration`)."""
@@ -430,7 +430,7 @@ class PiecewiseConstant(AbstractParameter):
 
     """
 
-    edges: gt.QuSzAny = eqx.field(converter=u.Quantity["time"].from_)
+    edges: gt.QuSzAny = eqx.field(converter=u.Q["time"].from_)
     values: gt.QuSzAny = eqx.field(converter=u.Q.from_)
 
     def __check_init__(self) -> None:

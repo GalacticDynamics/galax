@@ -445,12 +445,14 @@ def test_jit_vmap_grad(make_run) -> None:
 
 
 def test_float32_time_at_the_ends(make_run) -> None:
-    """A float32 time at the last snapshot is that snapshot, also with x64 on."""
-    pot = make_run(times=[0.0, 0.1]).load(units=USYS)  # 0.1 is not a float32
-    x, t = jnp.asarray([3.0, -1.0, 2.0], dtype=jnp.float32), jnp.float32(0.1)
-    assert jnp.isfinite(gp.potential(pot, x, t))
-    dphi = jax.grad(gp.potential, argnums=2)  # the last segment's slope, not 0
-    assert jnp.allclose(dphi(pot, x, t), dphi(pot, x, 0.05), rtol=1e-5)
+    """A float32 time at an end snapshot is that snapshot, also with x64 on."""
+    # In float32, 0.7 rounds down and 1.1 up: both land just outside the run.
+    pot = make_run(times=[0.7, 1.1]).load(units=USYS)
+    x = jnp.asarray([3.0, -1.0, 2.0], dtype=jnp.float32)
+    dphi = jax.grad(gp.potential, argnums=2)  # the segment's slope, not 0
+    for t in (jnp.float32(0.7), jnp.float32(1.1)):
+        assert jnp.isfinite(gp.potential(pot, x, t))
+        assert jnp.allclose(dphi(pot, x, t), dphi(pot, x, 0.9), rtol=1e-5)
 
 
 def test_float32(make_run) -> None:

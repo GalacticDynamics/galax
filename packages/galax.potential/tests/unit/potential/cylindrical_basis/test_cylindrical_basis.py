@@ -108,7 +108,8 @@ GRID_POINTS = (
 
 
 # Round-off floor of the force, in kpc/Myr^2: the docs' force bounds are
-# |dF| <= FORCE_ATOL + rtol |F|. Dense worst: 3.6e-14, just below the centre.
+# |dF| <= FORCE_ATOL + rtol |F|. Dense worst on the grids the docs name: 3.6e-14,
+# just below the centre. Finer biquintic grids reach more (1.3e-13 at 81 nodes).
 FORCE_ATOL = 1e-13
 
 
@@ -169,17 +170,20 @@ def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
 
     The bounds are the class docstring's, for R < 80 kpc and |z| < 15 kpc.
     Dense maxima there, biquintic vs bicubic: potential 2.7e-6 vs 2.9e-5,
-    force 3.6e-4 vs 6.7e-4; median hessian 2.9e-4 vs 3.1e-3. Over the
+    force 3.6e-4 vs 6.7e-4; median hessian 2.9e-4 vs 3.1e-3; worst hessian
+    7.1e-2 vs 1.7e-2, at R ~ 73 kpc. Over the
     tutorial's region the potential's are 5.0e-6 vs 2.5e-5.
     """
-    pot, force, _, hess = _errors(mn40_quintic, _mn, DOCSTRING_POINTS)
+    pot, force, worst, hess = _errors(mn40_quintic, _mn, DOCSTRING_POINTS)
     assert pot < 5e-6
     assert force < 5e-4
     assert hess < 5e-4
-    pot, force, _, hess = _errors(mn40, _mn, DOCSTRING_POINTS)
+    assert worst < 0.1
+    pot, force, worst, hess = _errors(mn40, _mn, DOCSTRING_POINTS)
     assert pot < 5e-5
     assert force < 1e-3
     assert hess < 5e-3
+    assert worst < 2e-2
     assert _errors(mn40_quintic, _mn, TUTORIAL_POINTS)[0] < 1e-5
     assert _errors(mn40, _mn, TUTORIAL_POINTS)[0] < 5e-5
 

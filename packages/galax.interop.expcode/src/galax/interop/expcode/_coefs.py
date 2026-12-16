@@ -177,7 +177,9 @@ def read_series(
     """Read the snapshots of an EXP coefficient file, in time order.
 
     As in pyEXP (`SphCoefs`, keyed by `Coefs::roundTime` in
-    `expui/Coefficients.H`), times are rounded to 8 decimals, the snapshots are
+    `expui/Coefficients.H`), the groups `snapshots/00000000` up to the root
+    `count` are read (all groups if there is no `count`), times are rounded to
+    8 decimals, the snapshots are
     sorted by time, and a later group replaces an earlier one at the same time.
     `snapshots` then selects among them by position, with anything that
     indexes a 1-D numpy array (an int, a slice, a sequence of ints).
@@ -191,8 +193,11 @@ def read_series(
             "a current pyEXP (Coefs.WriteH5Coefs)."
         )
         raise ValueError(msg)
+    names = sorted(f["snapshots"])
+    if "count" in f:  # groups past it are left over from an unfinished write
+        names = [f"{n:08d}" for n in range(int(np.squeeze(f["count"][()])))]
     by_time = {}
-    for name in sorted(f["snapshots"]):
+    for name in names:
         t = float(np.squeeze(f["snapshots"][name].attrs["Time"]))
         by_time[math.floor(t * 1e8 + 0.5) / 1e8] = name
     times = np.array(sorted(by_time))

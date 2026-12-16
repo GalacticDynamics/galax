@@ -96,7 +96,7 @@ def test_cache_range_rounding_is_allowed(make_run) -> None:
 
 @pytest.mark.parametrize(("cmap", "rmapping"), [(0, 1.0), (1, 1.0), (1, 3.0), (2, 1.0)])
 def test_knot_radii(make_run, cmap: int, rmapping: float) -> None:
-    """The knots are where EXP puts them for each radial map: exact there."""
+    """The knots are where EXP puts them for each radial map."""
     run = make_run(lmax=2, nmax=3, cmap=cmap, cache_attrs={"rmapping": rmapping})
     pot, ref = run.load(units=USYS), scf_reference(run.values[0], 2)
     r = run.knots[(run.knots > 0.1) & (run.knots < 100)]
@@ -130,6 +130,32 @@ def test_basis_flags_drop_terms(make_run, config: str) -> None:
     assert rel_err(gp.potential(pot, XS, 0.0), gp.potential(ref, XS, 0.0)) < POT_TOL
 
 
+@pytest.mark.parametrize(
+    ("config", "keep"),
+    [
+        ("NO_L0: true\nEVEN_L: True\n", lambda l, _m: l == 2),
+        ("{EVEN_L: 'yes', NO_L0: \"true\"}", lambda l, _m: l == 2),  # quoted
+        ("M0_ONLY: on\n", lambda _l, m: m == 0),
+    ],
+)
+def test_other_basis_flags(make_run, config: str, keep) -> None:
+    run = make_run(lmax=3, nmax=3, config=config)
+    ls, ms = np.tril_indices(4)
+    ref = scf_reference(run.values[0] * keep(ls, ms)[:, None], 3)
+    pot = run.load(units=USYS)
+    assert rel_err(gp.potential(pot, XS, 0.0), gp.potential(ref, XS, 0.0)) < POT_TOL
+
+
+def test_snapshots_past_count_are_ignored(make_run) -> None:
+    """As in EXP, only the first `count` groups are snapshots."""
+    run = make_run(times=TIMES)
+    with h5py.File(run.coefs, "r+") as f:
+        f["count"][()] = 2
+    pot = run.load(units=USYS)
+    assert jnp.isfinite(gp.potential(pot, XS[0], TIMES[1]))
+    assert jnp.isnan(gp.potential(pot, XS[0], TIMES[2]))
+
+
 def test_units_must_be_the_runs(make_run) -> None:
     """Units other than the ones the file records are refused, not relabelled."""
     run = make_run(units=[("length", "kpc", 1), ("mass", "Msun", 1e10)])
@@ -145,6 +171,10 @@ def test_units_must_be_the_runs(make_run) -> None:
     with pytest.raises(ValueError, match="sets the run's units to 4.71483 Myr"):
         run.load(units="galactic")
     run.load(units=gxe.exp_units(run.coefs, length=u.Q(1, "kpc")))
+    # Only a velocity recorded: with the length given, it fixes the time.
+    run = make_run(units=[("length", "none", 1), ("velocity", "km/s", 1)])
+    with pytest.raises(ValueError, match="sets the run's units to 977.7"):
+        run.load(units="galactic")
 
 
 def test_units_define_an_unrecorded_run(make_run) -> None:
@@ -283,14 +313,12 @@ def test_time_interpolation(make_run, random_coefs) -> None:
     assert jnp.allclose(pot.potential(x, t).ustrip("kpc2/Myr2"), got, rtol=1e-12)
     t_gyr = u.Q(t, USYS["time"]).uconvert("Gyr")
     assert jnp.allclose(pot.potential(x, t_gyr).ustrip("kpc2/Myr2"), got, rtol=1e-12)
-    # Finite at the first and last snapshots, NaN just outside them.
-    assert np.isfinite(pot.potential(x, 0.0).ustrip("kpc2/Myr2"))
-    assert np.isfinite(pot.potential(x, 30.0).ustrip("kpc2/Myr2"))
+    # NaN just outside the first and last snapshots.
     assert np.isnan(pot.potential(x, 30.0 * (1 + 1e-6)).ustrip("kpc2/Myr2"))
     assert np.isnan(pot.potential(x, -1e-6).ustrip("kpc2/Myr2"))
-    # The snapshot times converted to other units stay inside the range.
+    # The snapshot times, also converted to other units, are inside the range.
     for t in TIMES:
-        for unit in ("Myr", "Gyr", "yr", "s"):
+        for unit in (USYS["time"], "Myr", "Gyr", "yr", "s"):
             tq = u.Q(t, USYS["time"]).uconvert(unit)
             assert np.isfinite(pot.potential(x, tq).ustrip("kpc2/Myr2"))
 

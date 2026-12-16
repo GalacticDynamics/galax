@@ -170,8 +170,17 @@ def load_spherical(
         time unit is not the one the file sets, for units left out when the
         file does not record its scales, for an empty snapshot selection, and
         for truncations past the file's `lmax` or `nmax`.
+    IndexError
+        For a snapshot selection outside the file's snapshots.
     NotImplementedError
         For snapshots with a non-identity `Rotation` attribute.
+
+    Warns
+    -----
+    UserWarning
+        When the cache was built from a model file of another name, and for
+        a basis with `EVEN_M` whose kept terms EXP's CPU code evaluates
+        differently (see Notes).
 
     Notes
     -----

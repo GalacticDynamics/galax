@@ -31,8 +31,9 @@ The examples turn on 64-bit floats, which
 The NFW profile ([Navarro, Frenk & White 1996](https://doi.org/10.1086/177173))
 describes the density of dark-matter halos in cosmological simulations. Its
 density falls as $r^{-1}$ well inside a scale radius $r_s$ and as $r^{-3}$ far
-outside it. Here we set the halo's mass through its circular velocity: 200 km/s
-at a scale radius of 10 kpc.
+outside it. Its enclosed mass grows without limit, so the profile has a mass
+scale in place of a total mass. We set that scale through the circular velocity:
+200 km/s at a scale radius of 10 kpc.
 
 ```pycon
 >>> pot = gp.NFWPotential.from_circular_velocity(
@@ -291,7 +292,7 @@ with jax.enable_x64(True):
     print(buffer.getvalue())
 ```
 
-The orbits started within a few hundred parsecs of each other. Each has a
+The orbits started within several hundred parsecs of each other. Each has a
 slightly different period, so after 4 Gyr they have spread along the ring that
 the first orbit fills.
 

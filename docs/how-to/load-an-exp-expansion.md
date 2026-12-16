@@ -320,7 +320,7 @@ which makes the potential cheaper to evaluate. Radial orders count from 0, so
 - With `EVEN_M`, EXP evaluates the terms with even $m \geq 2$ wrongly. Its CPU
   code (pyEXP, and N-body runs without a GPU) uses the coefficients of a lower
   $m$, and its GPU code uses the azimuthal angle $(m/2)\phi$. This loader
-  evaluates each term with its own coefficients and angle, and warns that the
-  result differs from EXP's. This is reported as
-  [EXP#232](https://github.com/EXP-code/EXP/issues/232).
+  evaluates each term with its own coefficients and angle and, when the file
+  records the flag, warns that the result differs from EXP's. This is reported
+  as [EXP#232](https://github.com/EXP-code/EXP/issues/232).
 - Cylindrical (disk) expansions are not supported yet.

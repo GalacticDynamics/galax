@@ -349,8 +349,8 @@ show(fig)
 ## Keep one more degree
 
 The remaining 0.13 pc comes from the degrees we left out. Each degree of the
-tide is smaller than the one before by about the cluster's size over the orbit's
-radius, 20 pc over 10 kpc here. Keeping degree 3 as well:
+tide is smaller than the one before by about the star's distance from the centre
+over the orbit's radius, 20 pc over 10 kpc here. Keeping degree 3 as well:
 
 ```pycon
 >>> tide3 = gp.ops.TidalExpansion(host, center=center, l_max=3, l_min=2)
@@ -360,7 +360,7 @@ radius, 20 pc over 10 kpc here. Keeping degree 3 as well:
 True
 ```
 
-Each degree we keep brings the star closer to the full calculation:
+Degree 2, then degree 3, bring the star closer to the full calculation:
 
 ```python exec="on" html="on" session="star-cluster-in-a-tide"
 fig, ax = plt.subplots(figsize=(6, 3.5))
@@ -372,12 +372,12 @@ show(fig)
 ```
 
 Degree 3 brings the gap down to about 0.002 pc. That is more than 50 times
-smaller than with degree 2, but well short of the factor of 500 in the tide
-itself, and keeping degree 4 doesn't lower it further. At this tolerance the
-rest of the gap is the solver's error. With the tolerance at $10^{-12}$, the 1
-Myr spacing of the saved centre, which the tide interpolates between, holds the
-gap near 0.001 pc. Saving the centre every 0.25 Myr as well, degree 3 stays
-within 0.0002 pc and degree 4 within 0.00003 pc.
+smaller than with degree 2, but well short of the factor of 500 between one
+degree of the tide and the next, and keeping degree 4 barely lowers it. At this
+tolerance the rest of the gap is the solver's error. With the tolerance at
+$10^{-12}$, the 1 Myr spacing of the saved centre, which the tide interpolates
+between, holds the gap near 0.001 pc. If we also save the centre every 0.25 Myr,
+degree 3 stays within 0.0002 pc and degree 4 within 0.00003 pc.
 
 ## Tabulate the tide
 

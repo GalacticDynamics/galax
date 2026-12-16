@@ -195,6 +195,13 @@ can signpost them:
   There is no method form: these are plum-dispatched functions, so a third-party
   coordinate type can extend them. `w.kinetic_energy()` is unchanged.
 
+- **A hand-built four-unit "galactic" system no longer equals `galactic`.** unxt
+  2.2 gave the `galactic` and `solarsystem` unit systems a temperature unit (K),
+  so `unitsystem(kpc, Myr, solMass, rad)` is now a different system from
+  `u.unitsystem("galactic")`. Code that compares a hand-built system with
+  `"galactic"` should add the `K` unit to it. Units that come out of galax or
+  gala still equal `u.unitsystem("galactic")`.
+
 ## Version floors
 
 Distributions pin each other with floors only (`galax>0.0.3`), no upper bounds.

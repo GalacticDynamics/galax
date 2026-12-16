@@ -208,7 +208,7 @@ class BurkertPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         >>> pot = gp.BurkertPotential.from_central_density(rho_0, r_s, units="galactic")
         >>> pot
         BurkertPotential(
-            units=LTMAUnitSystem( length=Unit("kpc"), ...),
+            units=unitsystem(...),
             constants=ImmutableMap({'G': ...}),
             m=Constant(...),
             r_s=Constant(...)

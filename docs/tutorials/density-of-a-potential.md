@@ -45,7 +45,7 @@ force law and a solver, which `galax` does not have yet.
 ```pycon
 >>> rho = gp.DensityOf(mw)
 >>> rho.units
-unitsystem(kpc, Myr, solMass, rad)
+unitsystem(['kpc', 'Myr', 'solMass', 'rad', 'K'])
 ```
 
 Notice that the density has the same unit system as the potential. It also has

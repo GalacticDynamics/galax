@@ -19,6 +19,7 @@ nav = [
     "tutorials/first-orbit.md",
     "tutorials/integrate-a-field.md",
     "tutorials/density-of-a-potential.md",
+    "tutorials/star-cluster-in-a-tide.md",
   ] },
   { "How-to guides" = [
     "how-to/index.md",
@@ -26,6 +27,7 @@ nav = [
     "how-to/time-dependent-parameters.md",
     "how-to/call-potential-functions.md",
     "how-to/define-a-density.md",
+    "how-to/add-a-tidal-field.md",
     "how-to/summarize-an-orbit.md",
     "how-to/variational-equations.md",
   ] },
@@ -98,6 +100,7 @@ toc.permalink = true
 pymdownx.arithmatex.generic = true
 pymdownx.snippets.check_paths = true
 pymdownx.superfences = {}
+pymdownx.tabbed = { alternate_style = true }
 
 [project.plugins.exclude]
 glob = ["superpowers/*"]

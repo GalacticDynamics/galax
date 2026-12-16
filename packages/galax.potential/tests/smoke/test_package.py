@@ -7,6 +7,7 @@ expected_all = [
     "io",
     "harmonic",
     "multipole_profile",
+    "ops",
     "papers",
     "params",
     "plot",

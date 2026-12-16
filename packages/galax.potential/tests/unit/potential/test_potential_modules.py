@@ -122,6 +122,7 @@ NOT_PER_POTENTIAL = {
     "harmonic",
     "io",
     "multipole_profile",
+    "ops",
     "papers",
     "params",
     "plot",

@@ -15,9 +15,11 @@ function or class, look in the [reference](../reference/index.md).
    the orbit of a star near the Sun.
 2. [Orbits in an NFW halo](orbits-in-an-nfw-halo.md): build a dark-matter halo,
    integrate an orbit in it, then a thousand orbits in one call.
-3. [Integrating fields](integrate-a-field.md): integrate any vector field
+3. [An orbit in a rotating bar](an-orbit-in-a-rotating-bar.md): give a Milky Way
+   model a rotating bar and follow a star that moves with it.
+4. [Integrating fields](integrate-a-field.md): integrate any vector field
    $dy/dt = f(t, y)$, from exponential decay to an orbit.
-4. [The density of a Milky Way model](density-of-a-potential.md): take the mass
+5. [The density of a Milky Way model](density-of-a-potential.md): take the mass
    density of a potential and evaluate it near the Sun.
 5. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
    a cluster's own frame under its host's tide, and check it against the full
@@ -29,8 +31,9 @@ We are porting
 [gala's tutorials](https://gala.adrian.pw/en/latest/tutorials.html) to `galax`,
 one at a time. These are still to come:
 
-- An orbit in a rotating bar, from gala's "Integrating orbits in a barred galaxy
-  potential".
+- The same barred orbit integrated in a frame that rotates with the bar, from
+  the first half of gala's "Integrating orbits in a barred galaxy potential",
+  once `galax` can integrate orbits in a rotating frame.
 - The orbit of the Milky Way satellite galaxy Draco from its measurement errors,
   and the orbit of the star Kepler-444 next to the Sun's. Draco uses
   pericenters, apocenters and eccentricities, and Kepler-444 uses eccentricities

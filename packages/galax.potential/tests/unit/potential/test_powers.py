@@ -200,6 +200,28 @@ def test_fits_dtype_inverse_length_is_a_length():
     assert msg.startswith("4 * 20.0 (coeff = 1.0e+20)")
 
 
+def test_fits_dtype_counts_an_axis_ratio_through_r_max():
+    """A small axis ratio acts like a longer length, so pass ``r_max / q``."""
+    pot = gp.TriaxialHernquistPotential(
+        m_tot=u.Q(1e12, "Msun"),
+        r_s=u.Q(1.7e11, "kpc"),
+        q1=0.5,
+        q2=0.02,
+        units="galactic",
+    )
+    r_min, r_max = 1.7e9, 1.7e11
+    p = pot.params(0.0)
+    xyz = jnp.asarray([2.0, 3.0, 6.0]) / 7 * r_max
+    want = gp.triaxialhernquist.gradient(p, xyz)
+    p32 = {k: jnp.asarray(v, dtype=jnp.float32) for k, v in p.items()}
+    got = gp.triaxialhernquist.gradient(p32, xyz.astype(jnp.float32))
+    assert jnp.all(want != 0)
+    assert jnp.all(got == 0)  # float32 loses it: z / q2 is a 50x longer length
+    fits = gp.precision.fits_dtype
+    assert fits(pot, jnp.float32, r_min, r_max)["gradient"] is None
+    assert fits(pot, jnp.float32, r_min, r_max / 0.02)["gradient"] is not None
+
+
 def test_fits_dtype_skips_angles():
     """An angle doesn't change with the unit system, so a tiny one fits."""
     pot = gp.LongMuraliBarPotential(

@@ -1,7 +1,8 @@
 """`galax.potential.precision`: float range notes on the kernels.
 
-Each kernel in a per-potential module notes how far its parameters can range
-in a given float dtype. `fits_dtype` checks a potential against those notes.
+Each kernel in a per-potential module notes the highest powers of a length, a
+mass and other units it forms. `fits_dtype` checks a potential against those
+notes in a float dtype. The tests check the notes in float32.
 """
 
 __all__ = ["Powers", "dtype_bound", "fits_dtype", "powers_of"]

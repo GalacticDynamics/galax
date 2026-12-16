@@ -316,9 +316,10 @@ with jax.enable_x64(True):
     print(buffer.getvalue())
 ```
 
-## Look at the orbit in the bar's frame
+## Look at the orbit in the rotating frame
 
-In a frame that turns with the bar, a point $(x, y)$ of the inertial frame is at
+The rotating frame turns with the bar. A point $(x, y)$ of the inertial frame is
+at
 
 $$
 x' = x \cos\Omega_b t + y \sin\Omega_b t, \qquad

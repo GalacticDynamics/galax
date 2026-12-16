@@ -203,11 +203,12 @@ here by 1.4% at 1000 kpc:
 0.986
 ```
 
-The same missing mass makes the force jump by about 5% where a point crosses
-$R = 100$ kpc. For a model whose mass is contained in the grid, the exterior is
-accurate and the jump is small. The exterior series only holds outside a sphere
-that contains the mass, so the grid should reach about as far in $z$ as in $R$.
-A grid much flatter than the disk gives a poor potential above and below it.
+The same missing mass makes the force jump by up to about 5% where a point
+crosses $R = 100$ kpc. For a model whose mass is contained in the grid, the
+exterior is accurate and the jump is small. The exterior series only holds
+outside a sphere that contains the mass, so the grid should reach about as far
+in $z$ as in $R$. A grid much flatter than the disk gives a poor potential above
+and below it.
 
 ## Add a bar
 

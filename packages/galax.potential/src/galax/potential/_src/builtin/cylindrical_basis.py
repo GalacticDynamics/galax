@@ -54,8 +54,9 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
     each table is instead the :math:`C^2` biquintic spline through the values
     and those derivatives, built as agama's ``CylSpline`` builds its own but
-    applied to the raw harmonics. On a Miyamoto-Nagai disk at 41 x 81 nodes,
-    over :math:`R < 80` kpc and :math:`|z| < 15` kpc, the biquintic's
+    applied to the raw harmonics. On a Miyamoto-Nagai disk at 41 x 81 nodes
+    (log-spaced to 100 kpc, with :math:`a_R = 1` kpc and :math:`a_z = 0.3`
+    kpc), over :math:`R < 80` kpc and :math:`|z| < 15` kpc, the biquintic's
     potential and force errors are under 5e-6 and 5e-4 and its median hessian
     error under 5e-4, against 5e-5, 1e-3 and 5e-3 for the bicubic from values
     alone. Its hessian can be worse close to the axis far from the plane,
@@ -544,6 +545,9 @@ def _fit_knot_derivatives(
     v_flat = jnp.all(fv == 0, axis=0, keepdims=True)  # f_v = 0 for all R
     fuv = jnp.where(ub & ~vb, fuv_2, 0.5 * (fuv_1 + fuv_2))
     fuv = jnp.where(~ub & vb, fuv_1, jnp.where(u_flat | v_flat, 0.0, fuv))
+    # On the axis f_u, and so f_uv, vanish but for m = 1. The mirrored spline
+    # of an odd m >= 3 has a slope there, which the z-end rows above keep.
+    fuv = fuv.at[0].multiply(m == 1)
     fuuv = jnp.where(vb, fuuv_1, jnp.where(v_flat, 0.0, fuuv_2))
     fuvv = jnp.where(ub, jnp.where(vb, 0.0, fuvv_2), jnp.where(u_flat, 0.0, fuvv_3))
     fuuvv = jnp.where(

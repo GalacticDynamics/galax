@@ -269,7 +269,7 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
 ) -> None:
     """Where the biquintic's hessian is worse than the bicubic's.
 
-    At R = 0.005-0.06 kpc and |z| = 10-60 kpc the hessian is small and set by
+    At R = 0.005-0.063 kpc and |z| = 10-63 kpc the hessian is small and set by
     the mixed derivatives, which agama's construction takes from cubic splines
     across the coarse z grid there. Measured worst hessian 3.0e-3 for the
     biquintic against 3.5e-4 from the values alone; the force is 1.3e-7
@@ -287,6 +287,24 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
     _, force, hess, _ = _errors(offset_plummer, _plummer, x)
     assert force < 2e-5
     assert hess < 1e-3
+
+
+def test_derivative_tables_next_to_the_axis_at_the_z_ends(
+    offset_plummer_derivs,
+) -> None:
+    """The biquintic's hessian next to the axis in the outermost z cells.
+
+    There the mixed derivative f_uv of an odd m >= 3 once kept a slope on the
+    axis, and the hessian grew as 1/R, to 0.15 at R = 1.6e-8 kpc. Measured
+    worst now 1.1e-3, against 7.2e-2 with that slope kept.
+    """
+    k = jax.random.split(jax.random.key(13), 3)
+    R = 10 ** jax.random.uniform(k[0], (300,), minval=-7.7, maxval=-6.0)
+    z = jnp.sign(jax.random.normal(k[1], (300,)))
+    z = z * jax.random.uniform(k[2], (300,), minval=185.0, maxval=200.0)
+    x = jnp.stack([0.6 * R, 0.8 * R, z], axis=-1)
+    _, _, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
+    assert hess < 2e-3
 
 
 def test_derivative_tables_held_to_the_axis_limits(offset_plummer_derivs) -> None:
@@ -495,7 +513,7 @@ def test_float32_derivative_tables(knots, scale) -> None:
     warnings about scattering float64 values into float32 arrays.
     """
     dt = jnp.result_type(knots, scale, jnp.float32)
-    R = z = _half_grid(16).astype(knots)
+    R = z = _half_grid(40).astype(knots)  # the mn40 fixtures' shape
     RR, zz = jnp.meshgrid(R, z, indexing="ij")
     xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1).astype(jnp.float64)
     g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz).astype(jnp.float32)

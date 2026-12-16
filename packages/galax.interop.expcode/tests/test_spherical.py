@@ -82,10 +82,10 @@ def test_sim_written_file_loads(make_run) -> None:
 
 def test_model_range_must_cover_cache(make_run, tmp_path) -> None:
     run = make_run()  # the cache covers 1e-3 < r < 1e3
-    for end, rows in (("inner", "0.1 1 1 -1\n1e5"), ("outer", "1e-5 1 1 -1\n100")):
-        short = tmp_path / end / "model.txt"  # same name: no mismatch warning
+    for lo, hi in ((0.1, 1e5), (1e-5, 100)):  # one end inside the cache's range
+        short = tmp_path / f"{lo}" / "model.txt"  # same name: no mismatch warning
         short.parent.mkdir()
-        short.write_text(f"2\n{rows} 1 1 -0.5\n")
+        short.write_text(f"2\n{lo} 1 1 -1\n{hi} 1 1 -0.5\n")
         with pytest.raises(ValueError, match="covers r"):
             run._replace(model=short).load(units=USYS)
 
@@ -296,13 +296,13 @@ def test_coefs_must_match_cache(make_run) -> None:
         f.attrs["lmax"] = 4
     with pytest.raises(ValueError, match=r"\(lmax, nmax\)"):
         run.load(units=USYS)
-    run = make_run(lmax=2, nmax=3)
     for attrs, ok in (
         ({"forceID": ""}, True),  # what pyEXP writes
         ({"forceID": "BesselForce"}, False),
-        ({"forceID": "", "geometry": "cylinder"}, False),
-        ({"geometry": "sphere", "fieldID": "velocity orthogonal function"}, False),
+        ({"geometry": "cylinder"}, False),
+        ({"fieldID": "velocity orthogonal function"}, False),
     ):
+        run = make_run(lmax=2, nmax=3)
         with h5py.File(run.coefs, "a") as f:
             f.attrs.update(attrs)
         refused = pytest.raises(ValueError, match="does not hold SLGridSph")

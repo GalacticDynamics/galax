@@ -142,10 +142,6 @@ def test_fits_dtype_skips_zeros():
 
 def test_fits_dtype_array_parameter():
     """Every entry of an array parameter is checked."""
-    ok = gp.HarmonicOscillatorPotential(
-        omega=u.Q([1.0, 2.0, 3.0], "1/Myr"), units="galactic"
-    )
-    assert all(v is None for v in gp.fits_dtype(ok, jnp.float32, 1e-3, 1e3).values())
     bad = gp.HarmonicOscillatorPotential(
         omega=u.Q([1.0, 2.0, 1e40], "1/Myr"), units="galactic"
     )

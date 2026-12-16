@@ -374,10 +374,10 @@ show(fig)
 Degree 3 brings the gap down to about 0.002 pc. That is more than 50 times
 smaller than with degree 2, but well short of the factor of 500 between one
 degree of the tide and the next, and keeping degree 4 barely lowers it. At this
-tolerance the rest of the gap is the solver's error. With the tolerance at
-$10^{-12}$, the 1 Myr spacing of the saved centre, which the tide interpolates
-between, holds the gap near 0.001 pc. If we also save the centre every 0.25 Myr,
-degree 3 stays within 0.0002 pc and degree 4 within 0.00003 pc.
+tolerance the rest of the gap is mostly the solver's error. With the tolerance
+at $10^{-12}$, the 1 Myr spacing of the saved centre, which the tide
+interpolates between, holds the gap near 0.001 pc. If we also save the centre
+every 0.25 Myr, degree 3 stays within 0.0002 pc and degree 4 within 0.00003 pc.
 
 ## Tabulate the tide
 

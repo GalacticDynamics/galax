@@ -225,10 +225,12 @@ together are over the budget, and in SI they fit:
 {None}
 ```
 
-`fits_dtype` skips a radius of 0. A result that is already too small for float32
-in your units comes out as 0. The notes describe the module functions. The class
-methods compute `r` from `xyz` and take derivatives of the class potential, so
-near the edge of a note they can lose range first.
+`fits_dtype` skips a radius of 0, so with `r_min = 0` it checks no radius
+between the origin and `r_max`: pass the smallest nonzero radius you evaluate. A
+result that is already too small for float32 in your units comes out as 0. The
+notes describe the module functions. The class methods compute `r` from `xyz`
+and take derivatives of the class potential, so near the edge of a note they can
+lose range first.
 
 ## The modules
 

@@ -197,6 +197,8 @@ def read_series(
     times = np.array(sorted(by_time))
     if snapshots is not None:  # kept in time order, however they are given
         sel = snapshots if isinstance(snapshots, slice) else np.asarray(snapshots)
+        if isinstance(sel, np.ndarray) and sel.size == 0:
+            sel = slice(0)
         times = np.unique(np.atleast_1d(times[sel]))
     names = np.array([by_time[t] for t in times])
     if names.size == 0:
@@ -219,7 +221,9 @@ def read_series(
     return times, centers, coefs
 
 
-def _linear_in_time(t: Any, times: u.AbstractQuantity, values: Any) -> Any:
+def _linear_in_time(
+    t: Any, times: u.AbstractQuantity, values: u.AbstractQuantity
+) -> u.AbstractQuantity:
     """Interpolate `values` (time first) linearly at `t`; NaN outside `times`.
 
     A time within a few rounding errors outside the first or last snapshot
@@ -232,10 +236,13 @@ def _linear_in_time(t: Any, times: u.AbstractQuantity, values: Any) -> Any:
     tol = 4 * np.finfo(jnp.result_type(t, ts)).eps * jnp.max(jnp.abs(ts))
     t = jnp.where((t < ts[0]) & (t >= ts[0] - tol), ts[0], t)
     t = jnp.where((t > ts[-1]) & (t <= ts[-1] + tol), ts[-1], t)
-    return interpax.interp1d(t, ts, values, method="linear", extrap=False)
+    v = u.ustrip(values.unit, values)
+    return u.Q(interpax.interp1d(t, ts, v, method="linear", extrap=False), values.unit)
 
 
-def interpolate_in_time(times: u.AbstractQuantity, values: np.ndarray, /) -> Any:
+def interpolate_in_time(
+    times: u.AbstractQuantity, values: u.AbstractQuantity, /
+) -> Any:
     """Make a parameter linear in time between `times`, NaN outside them.
 
     With a single time the value is constant: one snapshot is a static
@@ -243,5 +250,5 @@ def interpolate_in_time(times: u.AbstractQuantity, values: np.ndarray, /) -> Any
     pyEXP does (`AllTimeAccel::evalcoefs` in `expui/BiorthBasis.cc`).
     """
     if times.shape[0] == 1:
-        return jnp.asarray(values[0])
-    return gp.params.Custom(func=_linear_in_time, args=(times, jnp.asarray(values)))
+        return values[0]
+    return gp.params.Custom(func=_linear_in_time, args=(times, values))

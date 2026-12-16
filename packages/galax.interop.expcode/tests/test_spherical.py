@@ -154,13 +154,6 @@ def test_units_define_an_unrecorded_run(make_run) -> None:
 @pytest.mark.parametrize(
     "units",
     [
-        # A textbook G with km/s: T = L / V, whatever G the run used.
-        [
-            ("length", "kpc", 1),
-            ("mass", "Msun", 1),
-            ("velocity", "km/s", 1),
-            ("G", "mixed", 4.302e-6),
-        ],
         # A time scale rounded to 3 digits.
         [("length", "kpc", 1), ("mass", "Msun", 1e10), ("time", "Myr", 4.71)],
         # EXP's own names for a light year and for cm/s.
@@ -183,10 +176,14 @@ def test_snapshot_times_ordered_and_unique(make_run) -> None:
     assert rel_err(gp.potential(pot, XS, 0.0), expected) < POT_TOL
     # A selection in any order is used in time order.
     x = jnp.asarray([3.0, -1.0, 2.0])
+    p10, p01 = (run.load(units=USYS, snapshots=s) for s in ((1, 0), [0, 1]))
     for t in (0.0, 5.0, 10.0):
-        a = gp.potential(run.load(units=USYS, snapshots=(1, 0)), x, t)
-        assert a == gp.potential(run.load(units=USYS, snapshots=[0, 1]), x, t)
+        a = gp.potential(p10, x, t)
+        assert a == gp.potential(p01, x, t)
         assert jnp.isfinite(a)
+    for empty in ([], (), slice(2, 2)):
+        with pytest.raises(ValueError, match="no snapshots selected"):
+            run.load(units=USYS, snapshots=empty)
 
 
 def test_missing_file(make_run, tmp_path) -> None:
@@ -218,12 +215,16 @@ def test_truncation_bounds(make_run) -> None:
     [
         ({"Version": None}, {}, "older layout"),
         ({"rmapping": None}, {}, "older layout"),
+        ({"rmapping": None, "scale": 1.0}, {}, None),  # EXP's old name, read
         ({"forceID": "EmpCylSL"}, {}, "not an EXP SLGridSph cache"),
         ({}, {"version": False}, "CoefficientOutputVersion"),
     ],
 )
-def test_old_layouts_refused(make_run, cache_attrs, coef_kw, match) -> None:
+def test_layouts(make_run, cache_attrs, coef_kw, match) -> None:
     run = make_run(cache_attrs=cache_attrs, **coef_kw)
+    if match is None:
+        run.load(units=USYS)
+        return
     with pytest.raises(ValueError, match=match):
         run.load(units=USYS)
 

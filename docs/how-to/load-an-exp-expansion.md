@@ -317,7 +317,7 @@ which makes the potential cheaper to evaluate. Radial orders count from 0, so
   and those terms are dropped as in EXP. The coefficient files pyEXP writes do
   not hold the flags, so for them those terms are kept.
 - With `EVEN_M`, EXP's CPU code (pyEXP, and N-body runs without a GPU) evaluates
-  the even-$m$ terms with the coefficients of the wrong $m$. This loader uses
-  each term's own coefficients, as EXP's GPU code does, and warns that the
-  result can differ from pyEXP's.
+  the terms with even $m \geq 2$ with the coefficients of the wrong $m$. This
+  loader uses each term's own coefficients, as EXP's GPU code does, and warns
+  that the result can differ from pyEXP's.
 - Cylindrical (disk) expansions are not supported yet.

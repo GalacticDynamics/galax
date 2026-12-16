@@ -64,7 +64,9 @@ def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray]:
         if kind != ("sphere", "SLGridSph"):
             msg = f"{os.fspath(cache)!r} is not an EXP SLGridSph cache: {kind}"
             raise ValueError(msg)
-        if "Version" not in a or "rmapping" not in a:
+        # EXP still reads rmapping under its old name, scale (`ReadH5Cache`).
+        rmap = a.get("rmapping", a.get("scale"))
+        if "Version" not in a or rmap is None:
             msg = (
                 f"{os.fspath(cache)!r} is an SLGridSph cache in EXP's older layout "
                 "(no Version or rmapping attribute), which is not supported. "
@@ -72,7 +74,7 @@ def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray]:
             )
             raise ValueError(msg)
         lmax, numr, cmap = int(a["lmax"]), int(a["numr"]), int(a["cmap"])
-        rmin, rmax, rmap = float(a["rmin"]), float(a["rmax"]), float(a["rmapping"])
+        rmin, rmax, rmap = float(a["rmin"]), float(a["rmax"]), float(rmap)
         ef = np.stack([f[f"Harmonic/{l}/ef"][()] for l in range(lmax + 1)])
         # EXP writes ev with shape (nmax, 1).
         ev = np.stack([np.ravel(f[f"Harmonic/{l}/ev"]) for l in range(lmax + 1)])
@@ -198,11 +200,9 @@ def load_spherical(
     terms are dropped here. pyEXP's `config` holds no flags: it is empty for
     coefficients pyEXP computes, and EXP's native header for files it
     converts. So for coefficients made with pyEXP from a basis with these
-    flags, those terms are kept. With `EVEN_M`, EXP's CPU code (pyEXP and the
-    N-body code without a GPU) evaluates the terms it keeps with the
-    coefficients of the wrong `m`: its `EVEN_M` skip comes before the
-    coefficient offset moves on. EXP's GPU code and this loader use each
-    term's own coefficients, and a warning says so.
+    flags, those terms are kept. With `EVEN_M` this loader uses each term's
+    own coefficients, as EXP's GPU code does, and warns that EXP's CPU code
+    does not for $m \geq 2$.
 
     EXP interpolates the eigenfunctions and the model's potential linearly in
     its mapped radius between knots. galax fits a cubic spline in $\ln r$
@@ -242,7 +242,7 @@ def load_spherical(
             coefs,
             **{k: u.Q(1.0, units[k]) for k in ("length", "mass") if k not in recorded},
         )
-        checked = ["length"]
+        checked = ["length"] if "length" in recorded else []
         if recorded & {"time", "velocity"} or {"length", "mass"} <= recorded:
             checked.append("time")
         if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in checked):
@@ -266,7 +266,7 @@ def load_spherical(
         warnings.warn(
             "the basis has EVEN_M: this loader evaluates each kept term with its "
             "own coefficients, like EXP's GPU code, but EXP's CPU code (pyEXP and "
-            "CPU N-body runs) uses the coefficients of the wrong m for them",
+            "CPU N-body runs) uses the coefficients of the wrong m for m >= 2",
             stacklevel=2,
         )
     if not (0 <= l_max <= lmax and 0 <= n_max < nmax):
@@ -300,8 +300,8 @@ def load_spherical(
             gravity(table) / scale * u_nl[:, : n_max + 1, : l_max + 1],
             units["specific energy"],
         ),
-        interpolate_in_time(times_q, c.real),
-        interpolate_in_time(times_q, c.imag),
+        interpolate_in_time(times_q, u.Q(c.real, "")),
+        interpolate_in_time(times_q, u.Q(c.imag, "")),
         units=units,
     )
     if not np.any(centers):
@@ -309,5 +309,5 @@ def load_spherical(
     # EXP evaluates the expansion at x - Center (`Spherical::computeAccel`), and
     # TranslatedPotential evaluates its base at x - translation.
     return gp.TranslatedPotential(
-        pot, translation=interpolate_in_time(times_q, centers)
+        pot, translation=interpolate_in_time(times_q, u.Q(centers, units["length"]))
     )

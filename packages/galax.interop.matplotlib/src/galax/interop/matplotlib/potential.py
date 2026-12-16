@@ -55,7 +55,7 @@ def plot_potential_contours(
     /,
     *,
     grid: tuple[u.Quantity | int, ...],
-    t: u.Quantity["time"] | None = None,
+    t: u.Q["time"] | None = None,
     filled: bool = True,
     ax: Any | None = None,
     labels: tuple[str, ...] | None = None,
@@ -130,7 +130,7 @@ def plot_potential_contours(
 
 def _plot_potential_countours_1d(
     pot: AbstractPotential,
-    t: u.Quantity["time"] | None,
+    t: u.Q["time"] | None,
     *,
     ax: Axes,
     grids: list[Any],
@@ -160,7 +160,7 @@ def _plot_potential_countours_1d(
 
 def _plot_potential_countours_2d(
     pot: AbstractPotential,
-    t: u.Quantity["time"] | None,
+    t: u.Q["time"] | None,
     *,
     ax: Axes,
     grids: list[Any],
@@ -212,7 +212,7 @@ def plot_density_contours(
     /,
     *,
     grid: tuple[u.Quantity | int, ...],
-    t: u.Quantity["time"] | None = None,
+    t: u.Q["time"] | None = None,
     filled: bool = True,
     ax: Axes | None = None,
     labels: tuple[str, ...] | None = None,
@@ -280,7 +280,7 @@ def plot_density_contours(
 
 def _plot_density_countours_1d(
     pot: AbstractPotential,
-    t: u.Quantity["time"] | None,
+    t: u.Q["time"] | None,
     *,
     ax: Axes,
     grids: list[Any],
@@ -310,7 +310,7 @@ def _plot_density_countours_1d(
 
 def _plot_density_countours_2d(
     pot: AbstractPotential,
-    t: u.Quantity["time"] | None,
+    t: u.Q["time"] | None,
     *,
     ax: Axes,
     grids: list[Any],

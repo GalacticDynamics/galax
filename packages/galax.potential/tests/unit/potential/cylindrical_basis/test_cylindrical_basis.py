@@ -116,38 +116,6 @@ def test_derivative_tables_give_the_biquintic(mn40_quintic) -> None:
     assert hess < 2e-3
 
 
-def test_derivative_tables_held_to_the_axis_limits() -> None:
-    """On the axis dPhi/dR comes from the values, and only m = 0 keeps a dPhi/dz.
-
-    So junk in any other axis entry changes nothing.
-    """
-    R = z = _half_grid(24)
-    RR, zz = jnp.meshgrid(R, z, indexing="ij")
-    xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1)
-    g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz)
-    pad = lambda a: jnp.pad(a[..., None, None], ((0, 0), (0, 0), (0, 0), (0, 2)))
-    tab, dR, dz = pad(_mn(xyz)), pad(g[..., 0]), pad(g[..., 2])
-
-    def make(dR, dz):
-        return gp.CylindricalBasisPotential.from_grid(
-            u.Q(R, "kpc"),
-            u.Q(z, "kpc"),
-            u.Q(tab, "kpc2/Myr2"),
-            jnp.ones((1, 3)),
-            jnp.zeros((1, 3)),
-            dPhi_dR=u.Q(dR, "kpc/Myr2"),
-            dPhi_dz=u.Q(dz, "kpc/Myr2"),
-            R_scale=u.Q(1.0, "kpc"),
-            z_scale=u.Q(0.3, "kpc"),
-            **KW,
-        )
-
-    clean = make(dR, dz)
-    junk = make(dR.at[0].add(1e-3), dz.at[0, :, 0, 1:].add(1e-3))
-    x = MN_POINTS[:20].at[0, :2].set(0.0)
-    assert jnp.array_equal(junk._potential(x, 0.0), clean._potential(x, 0.0))
-
-
 def test_derivative_tables_are_matched_at_the_nodes(mn40_quintic) -> None:
     """With given derivatives the force at a node is exactly the given one."""
     pot = mn40_quintic
@@ -170,8 +138,13 @@ def _plummer(xyz):
     return PLUMMER._potential(xyz - OFFSET, 0.0)
 
 
-def _offset_plummer(*, derivs: bool = False) -> gp.CylindricalBasisPotential:
-    """Its harmonics in agama's layout: cos tables at n = 0, sin at n = 1."""
+def _offset_plummer(
+    *, derivs: bool = False, axis_junk: float = 0.0
+) -> gp.CylindricalBasisPotential:
+    """Its harmonics in agama's layout: cos tables at n = 0, sin at n = 1.
+
+    ``axis_junk`` is added to the axis entries that `from_grid` replaces.
+    """
     R = _half_grid(100, 200.0)
     z = jnp.concat([-R[:0:-1], R])
     n_phi = 64
@@ -188,8 +161,10 @@ def _offset_plummer(*, derivs: bool = False) -> gp.CylindricalBasisPotential:
         g = jax.vmap(jax.grad(_plummer))(xyz.reshape(-1, 3)).reshape(xyz.shape)
         dR = g[..., 0] * jnp.cos(pp) + g[..., 1] * jnp.sin(pp)
         extra = {
-            "dPhi_dR": u.Q(harmonics(dR), "kpc/Myr2"),
-            "dPhi_dz": u.Q(harmonics(g[..., 2]), "kpc/Myr2"),
+            "dPhi_dR": u.Q(harmonics(dR).at[0].add(axis_junk), "kpc/Myr2"),
+            "dPhi_dz": u.Q(
+                harmonics(g[..., 2]).at[0, ..., 1:].add(axis_junk), "kpc/Myr2"
+            ),
         }
     return gp.CylindricalBasisPotential.from_grid(
         u.Q(R, "kpc"),
@@ -227,8 +202,7 @@ def test_matches_offset_plummer(offset_plummer) -> None:
 def test_derivative_tables_every_m(offset_plummer_derivs) -> None:
     """The biquintic, from exact dPhi/dR and dPhi/dz tables, m <= 16.
 
-    Measured worst: potential 4.0e-7, force 3.1e-5, hessian 7.5e-4; from the
-    values alone 8.0e-7, 6.6e-5 and 3.1e-3.
+    Measured worst: potential 4.0e-7, force 3.1e-5, hessian 7.5e-4.
     """
     x = _random_points(300, (-1.5, 2.2), 20.0)
     pot, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
@@ -260,6 +234,17 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
     _, force, hess, _ = _errors(offset_plummer, _plummer, x)
     assert force < 2e-5
     assert hess < 1e-3
+
+
+def test_derivative_tables_held_to_the_axis_limits(offset_plummer_derivs) -> None:
+    """On the axis dPhi/dR comes from the values, and only m = 0 keeps a dPhi/dz.
+
+    So junk in any other axis entry changes nothing.
+    """
+    junk = _offset_plummer(derivs=True, axis_junk=1e-3)
+    x = _random_points(300, (-1.5, 2.2), 20.0).at[0, :2].set(0.0)
+    got = junk._potential(x, 0.0)
+    assert jnp.array_equal(got, offset_plummer_derivs._potential(x, 0.0))
 
 
 def test_outside_the_grid(offset_plummer) -> None:
@@ -480,6 +465,9 @@ def test_input_checks() -> None:
         make(u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab[:, :, :1], "kpc2/Myr2"), **KW)
     with pytest.raises(ValueError, match="Phi_nm must have shape"):
         make(u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab[:, :, 0, 0], "kpc2/Myr2"), **KW)
+    tz = u.Q(jnp.swapaxes(tab, 0, 1), "kpc2/Myr2")  # as from meshgrid without "ij"
+    with pytest.raises(ValueError, match="Phi_nm must have shape"):
+        make(u.Q(R, "kpc"), u.Q(z, "kpc"), tz, S0, T0, **KW)
     with pytest.raises(ValueError, match="must be positive"):
         make(
             u.Q(R, "kpc"),

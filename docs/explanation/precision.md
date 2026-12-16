@@ -34,7 +34,12 @@ import galax.orbits as go
 solver = go.OrbitSolver(stepsize_controller=diffrax.PIDController(rtol=1e-5, atol=1e-5))
 ```
 
-Float32 is fine in `galax`'s default units (kpc, Myr and Msun). In SI or CGS
-units, masses such as `1e41` kg are outside the range of float32, so the
+Float32 is usually fine in `galax`'s default units (kpc, Myr and Msun). In SI or
+CGS units, masses such as `1e41` kg are outside the range of float32, so the
 potential functions overflow or underflow and return zero or NaN. Use float64
 inputs with those unit systems.
+
+To check a potential and a range of radii before you run in float32, use
+`gp.precision.fits_dtype`. The
+[Units section of the kernel contract](../reference/potential/kernel-contract.md#units)
+says what it checks and where it stops holding.

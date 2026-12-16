@@ -144,18 +144,19 @@ def fits_dtype(
 
     For each kernel with a `Powers` note in ``galax.potential.<name>``, the
     value is `None` when ``pot`` fits the note in ``dtype``, and otherwise a
-    sentence saying why not. It fits when every parameter of
-    ``pot.params(t)`` with a unit is a normal number of ``dtype``, ``G`` is inside
-    `G_RANGE`, and ``k_L * L + k_M * M + k_O * O <= dtype_bound(dtype)``.
-    ``L``, ``M`` and ``O`` are the largest ``|log10|`` of the lengths (with
-    ``r_min`` and ``r_max``), of ``G * m`` for the masses, and of the other
-    values with a unit, and ``k`` are the note's powers. The radii are bare
-    numbers in ``pot.units``, checked like the parameters; a radius of 0 is
-    skipped, so with ``r_min = 0`` no radius below ``r_max`` is checked: pass
-    the smallest nonzero radius you evaluate. A parameter other than ``G``
-    of exactly 0 is skipped too, so build ``pot`` with x64 on: in float32
-    storage a parameter that underflowed reads as 0. Only arithmetic: nothing
-    is compiled or evaluated.
+    sentence saying why not. It fits when every parameter of ``pot.params(t)``
+    with a unit is a normal number of ``dtype``, ``G`` is between 1e-13 and 1e3,
+    and ``k_L * L + k_M * M + k_O * O <= dtype_bound(dtype)``. ``L``, ``M`` and
+    ``O`` are the largest ``|log10|`` of the lengths (with ``r_min`` and
+    ``r_max``), of ``G * m`` for the masses, and of the other values with a
+    unit, and ``k`` are the note's powers. The radii are bare numbers in
+    ``pot.units``, checked like the parameters; a radius of 0 is skipped, so
+    with ``r_min = 0`` no radius below ``r_max`` is checked: pass the smallest
+    nonzero radius you evaluate. For a flattened potential pass ``r_max / q``,
+    with ``q`` its smallest axis ratio: the kernels form ``z / q``, which the
+    notes don't count. A parameter other than ``G`` of exactly 0 is skipped too,
+    so build ``pot`` with x64 on: in float32 storage a parameter that
+    underflowed reads as 0. Only arithmetic: nothing is compiled or evaluated.
 
     Raises `TypeError` when ``pot`` has no such module, as composites don't,
     or when no kernel of the module has a note, as for SCF.

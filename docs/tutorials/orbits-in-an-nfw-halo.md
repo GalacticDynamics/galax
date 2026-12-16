@@ -1,0 +1,291 @@
+---
+description:
+  Build an NFW dark-matter halo, integrate one orbit in it, then a thousand
+  orbits in one call.
+---
+
+# Orbits in an NFW halo
+
+In this tutorial we build a model of a dark-matter halo, integrate the orbit of
+a star in it, and then integrate a thousand nearby orbits at once. At the end we
+plot where those orbits have spread to after 4 Gyr, over contours of the halo's
+potential.
+
+The examples turn on 64-bit floats, which
+[Precision](../explanation/precision.md) explains. We start with the imports:
+
+```pycon
+>>> import jax
+>>> jax.config.update("jax_enable_x64", True)
+>>> import jax.numpy as jnp
+>>> import jax.random as jr
+>>> import unxt as u
+>>> import coordinax as cx
+>>> import galax.coordinates as gc
+>>> import galax.orbits as go
+>>> import galax.potential as gp
+```
+
+## Build the halo
+
+The NFW profile ([Navarro, Frenk & White 1996](https://doi.org/10.1086/177173))
+describes the density of dark matter halos in cosmological simulations. Its
+density falls as $r^{-1}$ inside a scale radius $r_s$ and as $r^{-3}$ outside
+it. Here we set the halo's mass through its circular velocity: 200 km/s at a
+scale radius of 10 kpc.
+
+```pycon
+>>> pot = gp.NFWPotential.from_circular_velocity(
+...     v_c=u.Q(200.0, "km/s"), r_s=u.Q(10.0, "kpc"), units="galactic"
+... )
+>>> pot.units
+unitsystem(['kpc', 'Myr', 'solMass', 'rad', 'K'])
+```
+
+The `"galactic"` unit system measures lengths in kpc, times in Myr and masses in
+solar masses.
+
+As a check, we can ask the potential for the circular velocity at
+$(x, y, z) = (10, 0, 0)$ kpc, which is on the scale radius. A position can be
+passed as a plain array, as a quantity, or as a `coordinax` vector. A plain
+array is read in the potential's unit system, so the answer comes back in
+kpc/Myr. Plain arrays are generally the fastest form, especially under
+`jax.jit`.
+
+=== "Arrays"
+
+    ```pycon
+    >>> x = jnp.array([10.0, 0, 0])
+    >>> vc = gp.local_circular_velocity(pot, x, 0.0)
+    >>> u.uconvert("km/s", u.Q(vc, "kpc/Myr")).round(6)
+    Q(200., 'km / s')
+    ```
+
+=== "Quantities"
+
+    ```pycon
+    >>> x = u.Q([10.0, 0, 0], "kpc")
+    >>> pot.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round(6)
+    Q(200., 'km / s')
+    ```
+
+=== "Coordinates"
+
+    ```pycon
+    >>> x = cx.CartesianPos3D.from_([10.0, 0, 0], "kpc")
+    >>> pot.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round(6)
+    Q(200., 'km / s')
+    ```
+
+## Integrate one orbit
+
+We start a star at 10 kpc from the center, moving at 175 km/s at right angles to
+its position. That is slower than the circular velocity there, so the star falls
+inward on an eccentric orbit. We save its position every 2 Myr for 4 Gyr.
+
+=== "Arrays"
+
+    ```pycon
+    >>> v = u.ustrip("kpc/Myr", u.Q(175.0, "km/s"))
+    >>> w0 = jnp.array([10.0, 0, 0, 0, v, 0])
+    >>> t = jnp.arange(0.0, 4_000.0, 2.0)
+    >>> orbit = go.compute_orbit(pot, w0, t)
+    ```
+
+=== "Quantities"
+
+    ```pycon
+    >>> w0 = gc.PhaseSpacePosition(q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 175.0, 0], "km/s"))
+    >>> t = u.Q(jnp.arange(0.0, 4_000.0, 2.0), "Myr")
+    >>> orbit = go.compute_orbit(pot, w0, t)
+    ```
+
+=== "Coordinates"
+
+    ```pycon
+    >>> w0 = gc.PhaseSpacePosition(
+    ...     q=cx.CartesianPos3D.from_([10.0, 0, 0], "kpc"),
+    ...     p=cx.CartesianVel3D.from_([0, 175.0, 0], "km/s"),
+    ... )
+    >>> t = u.Q(jnp.arange(0.0, 4_000.0, 2.0), "Myr")
+    >>> orbit = go.compute_orbit(pot, w0, t)
+    ```
+
+The result is an `Orbit` with one phase-space position per saved time:
+
+```pycon
+>>> orbit.shape
+(2000,)
+>>> orbit.pericenter().round(2), orbit.apocenter().round(2)
+(Q(8., 'kpc'), Q(10., 'kpc'))
+```
+
+The star swings between about 8 and 10 kpc from the center.
+[How to summarize an orbit](../how-to/summarize-an-orbit.md) shows how these
+estimates are made. Here is the orbit seen from above:
+
+<!-- skip: next -->
+
+```pycon
+>>> ax = orbit.plot(x="x", y="y")
+```
+
+```python exec="on" html="on" session="nfw-halo"
+import io
+
+import jax.numpy as jnp
+import matplotlib
+
+matplotlib.use("agg")
+
+import unxt as u
+import galax.coordinates as gc
+import galax.orbits as go
+import galax.potential as gp
+
+pot = gp.NFWPotential.from_circular_velocity(
+    v_c=u.Q(200.0, "km/s"), r_s=u.Q(10.0, "kpc"), units="galactic"
+)
+w0 = gc.PhaseSpacePosition(q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 175.0, 0], "km/s"))
+t = u.Q(jnp.arange(0.0, 4_000.0, 2.0), "Myr")
+orbit = go.compute_orbit(pot, w0, t)
+
+ax = orbit.plot(x="x", y="y")
+ax.set_aspect("equal")
+buffer = io.StringIO()
+ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
+print(buffer.getvalue())
+```
+
+The orbit does not close. In a halo whose density falls outward, the star turns
+through less than a full circle between one pericenter and the next (Binney &
+Tremaine 2008, section 3.1). Over many passes the orbit fills a ring between its
+pericenter and apocenter.
+
+## Choose a different solver
+
+By default `go.compute_orbit` integrates with an adaptive Dopri8 solver, which
+chooses its own steps to meet an error tolerance. The times we pass set only
+where the orbit is saved. To use another solver, pass a `go.OrbitSolver`. Here
+we use a leapfrog solver with a fixed step of 2 Myr. A fixed-step solver needs
+the step size, `dt0`:
+
+```pycon
+>>> import diffrax as dfx
+>>> import galax.fields as gf
+>>> leapfrog = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+>>> orbit_lf = go.compute_orbit(pot, w0, t, solver=leapfrog, dt0=u.Q(2.0, "Myr"))
+>>> orbit_lf.pericenter().round(2), orbit_lf.apocenter().round(2)
+(Q(8., 'kpc'), Q(10., 'kpc'))
+```
+
+The two solvers agree on the shape of the orbit.
+
+## Integrate many orbits at once
+
+`galax` integrates a batch of orbits in one call. We draw 1024 initial
+conditions around the first star's, scattered by 100 pc in each position
+component and by 1 km/s in each velocity component. The random numbers come from
+`jax.random`, which needs a key:
+
+```pycon
+>>> n = 1024
+>>> kq, kp = jr.split(jr.key(42))
+>>> dq = 0.1 * jr.normal(kq, (n, 3))  # kpc
+>>> dp = 1.0 * jr.normal(kp, (n, 3))  # km/s
+```
+
+Then we build the batch of initial conditions and integrate it, in the same
+three forms as before:
+
+=== "Arrays"
+
+    ```pycon
+    >>> q = jnp.array([10.0, 0, 0]) + dq
+    >>> p = u.ustrip("kpc/Myr", u.Q(jnp.array([0, 175.0, 0]) + dp, "km/s"))
+    >>> orbits = go.compute_orbit(pot, jnp.concat([q, p], axis=-1), t)
+    ```
+
+=== "Quantities"
+
+    ```pycon
+    >>> ws = gc.PhaseSpacePosition(
+    ...     q=u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
+    ...     p=u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
+    ... )
+    >>> orbits = go.compute_orbit(pot, ws, t)
+    ```
+
+=== "Coordinates"
+
+    ```pycon
+    >>> ws = gc.PhaseSpacePosition(
+    ...     q=cx.CartesianPos3D.from_(jnp.array([10.0, 0, 0]) + dq, "kpc"),
+    ...     p=cx.CartesianVel3D.from_(jnp.array([0, 175.0, 0]) + dp, "km/s"),
+    ... )
+    >>> orbits = go.compute_orbit(pot, ws, t)
+    ```
+
+The batch dimension comes first and time second:
+
+```pycon
+>>> orbits.shape
+(1024, 2000)
+```
+
+## Plot where the orbits went
+
+`orbits[:, -1]` picks out the last saved position of every orbit. We plot those
+over contours of the potential in the $z = 0$ plane. The `grid` argument takes
+one grid per axis, or a fixed value for an axis to slice at:
+
+<!-- skip: start -->
+
+```pycon
+>>> import matplotlib.pyplot as plt
+>>> fig, ax = plt.subplots(figsize=(5, 5))
+>>> grid = u.Q(jnp.linspace(-15, 15, 64), "kpc")
+>>> pot.plot.potential_contours(grid=(grid, grid, 0), ax=ax, cmap="Greys")
+>>> final = orbits[:, -1]
+>>> ax.scatter(final.q.x.ustrip("kpc"), final.q.y.ustrip("kpc"), s=1, alpha=0.5)
+```
+
+<!-- skip: end -->
+
+```python exec="on" html="on" session="nfw-halo"
+import jax.random as jr
+import matplotlib.pyplot as plt
+
+n = 1024
+kq, kp = jr.split(jr.key(42))
+dq = 0.1 * jr.normal(kq, (n, 3))
+dp = 1.0 * jr.normal(kp, (n, 3))
+ws = gc.PhaseSpacePosition(
+    q=u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
+    p=u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
+)
+orbits = go.compute_orbit(pot, ws, t)
+
+fig, ax = plt.subplots(figsize=(5, 5))
+grid = u.Q(jnp.linspace(-15, 15, 64), "kpc")
+pot.plot.potential_contours(grid=(grid, grid, 0), ax=ax, cmap="Greys")
+final = orbits[:, -1]
+ax.scatter(final.q.x.ustrip("kpc"), final.q.y.ustrip("kpc"), s=1, alpha=0.5)
+ax.set(xlabel="x [kpc]", ylabel="y [kpc]", aspect="equal")
+buffer = io.StringIO()
+fig.savefig(buffer, format="svg", bbox_inches="tight")
+print(buffer.getvalue())
+```
+
+The orbits started within a few hundred parsecs of each other. Each has a
+slightly different period, so after 4 Gyr they have spread along the ring that
+the first orbit fills.
+
+## Where to go from here
+
+- [How to summarize an orbit](../how-to/summarize-an-orbit.md) covers the
+  pericenter, apocenter and the other summaries.
+- [What an orbit holds](../explanation/what-an-orbit-holds.md) explains the
+  `Orbit` object.
+- [Your first orbit](first-orbit.md) integrates an orbit in a model of the Milky
+  Way.

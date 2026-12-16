@@ -213,9 +213,11 @@ def load_spherical(
     terms are dropped here. pyEXP's `config` holds no flags: it is empty for
     coefficients pyEXP computes, and EXP's native header for files it
     converts. So for coefficients made with pyEXP from a basis with these
-    flags, those terms are kept. With `EVEN_M` this loader uses each term's
-    own coefficients, as EXP's GPU code does, and warns that EXP's CPU code
-    does not for $m \geq 2$. pyEXP's `N1` and `N2`, which limit the radial
+    flags, those terms are kept. With `EVEN_M` this loader evaluates each
+    kept term with its own coefficients and azimuthal angle, and warns that
+    EXP does not for $m \geq 2$: its CPU code (pyEXP, and N-body runs without
+    a GPU) uses the coefficients of a lower $m$, and its GPU code the angle
+    $(m/2)\phi$. pyEXP's `N1` and `N2`, which limit the radial
     orders it evaluates, are not read either: pyEXP files do not record them.
 
     EXP interpolates the eigenfunctions and the model's potential linearly in
@@ -275,12 +277,13 @@ def load_spherical(
         raise ValueError(msg)
     l_max = lmax if l_max is None else l_max
     n_max = nmax - 1 if n_max is None else n_max
-    # EXP's CPU code goes wrong from m = 2, so only for l >= 2.
+    # EXP goes wrong from m = 2, so only for l >= 2.
     if "EVEN_M" in skip and "M0_ONLY" not in skip and l_max >= 2:
         warnings.warn(
             "the basis has EVEN_M: this loader evaluates each kept term with its "
-            "own coefficients, like EXP's GPU code, but EXP's CPU code (pyEXP and "
-            "CPU N-body runs) uses the coefficients of the wrong m for m >= 2",
+            "own coefficients and angle, but EXP does not for m >= 2: its CPU "
+            "code (pyEXP and CPU N-body runs) uses the coefficients of a lower m, "
+            "and its GPU code the angle (m/2) phi",
             stacklevel=2,
         )
     if not (0 <= l_max <= lmax and 0 <= n_max < nmax):

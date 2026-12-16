@@ -31,8 +31,7 @@ COARSE = {"l_max": 4, "n_r": 32, "n_theta": 24, "n_phi": 24, "units": "galactic"
 def _bare(p: dict[str, Any]) -> dict[str, Any]:
     """Return a Table 1 dict as bare numbers, in kpc and Msun / kpc3."""
     return {
-        k: float(v.ustrip(v.unit)) if isinstance(v, u.Quantity) else v
-        for k, v in p.items()
+        k: float(v.ustrip(v.unit)) if isinstance(v, u.Q) else v for k, v in p.items()
     }
 
 

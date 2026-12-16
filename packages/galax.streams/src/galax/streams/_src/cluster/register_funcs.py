@@ -46,8 +46,8 @@ def lagrange_points(
     t: gt.QuSz0,
 ) -> L1L2LagrangePoints:
     """Compute the lagrange points of a cluster in a host potential."""
-    x = convert(x, u.Quantity)
-    v = convert(v, u.Quantity)
+    x = convert(x, u.Q)
+    v = convert(v, u.Q)
     r_t = tidal_radius_king1962(potential, x, v, mass=mass, t=t)
     r_hat = cx.vecs.normalize_vector(x)
     l1 = x - r_hat * r_t  # close

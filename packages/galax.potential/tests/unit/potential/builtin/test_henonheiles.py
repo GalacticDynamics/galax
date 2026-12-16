@@ -19,7 +19,7 @@ class ParameterCoeffMixin(ParameterFieldMixin):
     """Test the coeff parameter."""
 
     @pytest.fixture(scope="class")
-    def field_coeff(self) -> u.Quantity["wavenumber"]:
+    def field_coeff(self) -> u.Q["wavenumber"]:
         return u.Q(1.0, "1/kpc")
 
     # =====================================================
@@ -33,7 +33,7 @@ class ParameterCoeffMixin(ParameterFieldMixin):
     def test_coeff_userfunc(self, pot_cls, fields):
         """Test the `coeff` parameter."""
 
-        def cos_coeff(t: u.Quantity["time"]) -> ParametricQuantity["wavenumber"]:
+        def cos_coeff(t: u.Q["time"]) -> ParametricQuantity["wavenumber"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "1/kpc")
 
         fields["coeff"] = cos_coeff
@@ -48,7 +48,7 @@ class ParameterTimeScaleMixin(ParameterFieldMixin):
     """Test the timescale parameter."""
 
     @pytest.fixture(scope="class")
-    def field_timescale(self) -> u.Quantity["time"]:
+    def field_timescale(self) -> u.Q["time"]:
         return u.Q(1.0, "Myr")
 
     # =====================================================
@@ -62,7 +62,7 @@ class ParameterTimeScaleMixin(ParameterFieldMixin):
     def test_timescale_userfunc(self, pot_cls, fields):
         """Test the `timescale` parameter."""
 
-        def func(t: u.Quantity["time"]) -> ParametricQuantity["time"]:
+        def func(t: u.Q["time"]) -> ParametricQuantity["time"]:
             return u.Q.from_(t * 1.2, "Myr")
 
         fields["timescale"] = func
@@ -91,8 +91,8 @@ class TestHenonHeilesPotential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_coeff: u.Quantity,
-        field_timescale: u.Quantity,
+        field_coeff: u.Q,
+        field_timescale: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {

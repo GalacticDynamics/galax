@@ -85,8 +85,8 @@ def parse_w(
     The batch shapes are broadcast together.
     """
     w = w.to_frame(gc.frames.simulation_frame)
-    xq: u.Quantity = convert(cx.vconvert(cx.CartesianPos3D, w.q), u.Quantity)
-    vq: u.Quantity = convert(cx.vconvert(cx.CartesianVel3D, w.p, w.q), u.Quantity)
+    xq: u.Q = convert(cx.vconvert(cx.CartesianPos3D, w.q), u.Q)
+    vq: u.Q = convert(cx.vconvert(cx.CartesianVel3D, w.p, w.q), u.Q)
     q, p, t, _ = parse_qpt(pot, xq, vq, w.t)
     return q, p, t
 

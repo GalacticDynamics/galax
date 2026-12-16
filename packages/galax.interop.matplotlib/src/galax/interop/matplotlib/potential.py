@@ -32,7 +32,7 @@ def _get_figure(
 
 
 def _parse_grid(
-    grid: tuple[u.Quantity | int, ...],
+    grid: tuple[u.Q | int, ...],
 ) -> tuple[list[tuple[int, Any]], list[tuple[int, Any]]]:
     _grids: list[tuple[int, Any]] = []
     _slices: list[tuple[int, Any]] = []
@@ -54,7 +54,7 @@ def plot_potential_contours(
     _: type[MatplotlibBackend] = MatplotlibBackend,
     /,
     *,
-    grid: tuple[u.Quantity | int, ...],
+    grid: tuple[u.Q | int, ...],
     t: u.Q["time"] | None = None,
     filled: bool = True,
     ax: Any | None = None,
@@ -74,7 +74,7 @@ def plot_potential_contours(
     grid : tuple[Any, ...]
         Coordinate grids or slice value for each dimension. Should be a
         tuple of 1D arrays or numbers.
-    t : u.Quantity["time"], optional
+    t : u.Q["time"], optional
         The time to evaluate at. Leave it out only for a static potential,
         which is then plotted at 0; see `galax.potential.TimeSymmetry`.
 
@@ -211,7 +211,7 @@ def plot_density_contours(
     _: type[MatplotlibBackend] = MatplotlibBackend,
     /,
     *,
-    grid: tuple[u.Quantity | int, ...],
+    grid: tuple[u.Q | int, ...],
     t: u.Q["time"] | None = None,
     filled: bool = True,
     ax: Axes | None = None,

@@ -153,7 +153,7 @@ class RigidMWandLMCField(AbstractField):
     )
     """Velocity dispersion function of the MW at the LMC position."""
 
-    b_coulomb_min: u.Quantity["length"]
+    b_coulomb_min: u.Q["length"]
     """Minimum impact parameter for Coulomb logarithm."""
 
     _: KW_ONLY
@@ -294,8 +294,8 @@ def make_mw_lmc_potential(
     mw_w0: gdt.QP | gdt.QParr,  # MW present-day phase-space position
     lmc_w0: gdt.QP | gdt.QParr,  # LMC present-day phase-space position
     sigma_func: Callable[[gt.Sz0], gt.Sz0] = _sigma_fn,
-    b_coulomb_min: u.Quantity["length"] = b_coulomb_min_default,
-    t_interp: u.Quantity["time"] | None = None,
+    b_coulomb_min: u.Q["length"] = b_coulomb_min_default,
+    t_interp: u.Q["time"] | None = None,
     solver_kwargs: dict[str, Any] | None = None,
 ) -> gp.CompositePotential:
     """Build a MW + LMC potential.

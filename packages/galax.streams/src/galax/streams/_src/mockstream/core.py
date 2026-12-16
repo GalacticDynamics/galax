@@ -70,12 +70,12 @@ class MockStream(gc.AbstractCompositePhaseSpaceCoordinate):
         )
 
     @property
-    def t(self) -> Shaped[u.Quantity["time"], "..."]:
+    def t(self) -> Shaped[u.Q["time"], "..."]:
         """Times."""
         return jnp.concat([psp.t for psp in self.values()], axis=0)[self._time_sorter]
 
     @property
-    def release_time(self) -> Shaped[u.Quantity["time"], "..."]:
+    def release_time(self) -> Shaped[u.Q["time"], "..."]:
         """Release times."""
         return jnp.concat([psp.release_time for psp in self.values()], axis=0)[
             self._time_sorter

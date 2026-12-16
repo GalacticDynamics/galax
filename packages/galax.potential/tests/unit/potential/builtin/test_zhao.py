@@ -21,78 +21,78 @@ class AlphaParameterMixin(ParameterFieldMixin):
     """Test the alpha parameter."""
 
     @pytest.fixture(scope="class")
-    def field_alpha(self) -> u.Quantity["dimensionless"]:
-        return u.Quantity(0.9, "")
+    def field_alpha(self) -> u.Q["dimensionless"]:
+        return u.Q(0.9, "")
 
     # =====================================================
 
     def test_alpha_constant(self, pot_cls, fields):
         """Test the `alpha` parameter."""
-        fields["alpha"] = u.Quantity(1.0, "")
+        fields["alpha"] = u.Q(1.0, "")
         pot = pot_cls(**fields)
-        assert pot.alpha(t=u.Quantity(0, "Myr")) == u.Quantity(1.0, "")
+        assert pot.alpha(t=u.Q(0, "Myr")) == u.Q(1.0, "")
 
     def test_alpha_userfunc(self, pot_cls, fields):
         """Test the `alpha` parameter."""
 
-        def cos_alpha(t: u.Quantity["time"]) -> ParametricQuantity[""]:
-            return u.Quantity(0.5 * jnp.cos(t.ustrip("Myr")) ** 2 + 0.5, "")
+        def cos_alpha(t: u.Q["time"]) -> ParametricQuantity[""]:
+            return u.Q(0.5 * jnp.cos(t.ustrip("Myr")) ** 2 + 0.5, "")
 
         fields["alpha"] = cos_alpha
         pot = pot_cls(**fields)
-        assert pot.alpha(t=u.Quantity(0, "Myr")) == u.Quantity(1.0, "")
+        assert pot.alpha(t=u.Q(0, "Myr")) == u.Q(1.0, "")
 
 
 class BetaParameterMixin(ParameterFieldMixin):
     """Test the beta parameter."""
 
     @pytest.fixture(scope="class")
-    def field_beta(self) -> u.Quantity["dimensionless"]:
-        return u.Quantity(4.31, "")
+    def field_beta(self) -> u.Q["dimensionless"]:
+        return u.Q(4.31, "")
 
     # =====================================================
 
     def test_beta_constant(self, pot_cls, fields):
         """Test the `beta` parameter."""
-        fields["beta"] = u.Quantity(3.5, "")
+        fields["beta"] = u.Q(3.5, "")
         pot = pot_cls(**fields)
-        assert pot.beta(t=u.Quantity(0, "Myr")) == u.Quantity(3.5, "")
+        assert pot.beta(t=u.Q(0, "Myr")) == u.Q(3.5, "")
 
     def test_beta_userfunc(self, pot_cls, fields):
         """Test the `beta` parameter."""
 
-        def cos_beta(t: u.Quantity["time"]) -> ParametricQuantity[""]:
-            return u.Quantity(jnp.cos(t.ustrip("Myr")) + 4.2, "")
+        def cos_beta(t: u.Q["time"]) -> ParametricQuantity[""]:
+            return u.Q(jnp.cos(t.ustrip("Myr")) + 4.2, "")
 
         fields["beta"] = cos_beta
         pot = pot_cls(**fields)
-        assert pot.beta(t=u.Quantity(0, "Myr")) == u.Quantity(5.2, "")
+        assert pot.beta(t=u.Q(0, "Myr")) == u.Q(5.2, "")
 
 
 class GammaParameterMixin(ParameterFieldMixin):
     """Test the gamma parameter."""
 
     @pytest.fixture(scope="class")
-    def field_gamma(self) -> u.Quantity["dimensionless"]:
-        return u.Quantity(1.2, "")
+    def field_gamma(self) -> u.Q["dimensionless"]:
+        return u.Q(1.2, "")
 
     # =====================================================
 
     def test_gamma_constant(self, pot_cls, fields):
         """Test the `gamma` parameter."""
-        fields["gamma"] = u.Quantity(1.5, "")
+        fields["gamma"] = u.Q(1.5, "")
         pot = pot_cls(**fields)
-        assert pot.gamma(t=u.Quantity(0, "Myr")) == u.Quantity(1.5, "")
+        assert pot.gamma(t=u.Q(0, "Myr")) == u.Q(1.5, "")
 
     def test_gamma_userfunc(self, pot_cls, fields):
         """Test the `gamma` parameter."""
 
-        def cos_gamma(t: u.Quantity["time"]) -> ParametricQuantity[""]:
-            return u.Quantity(0.5 * jnp.cos(t.ustrip("Myr")) + 1.5, "")
+        def cos_gamma(t: u.Q["time"]) -> ParametricQuantity[""]:
+            return u.Q(0.5 * jnp.cos(t.ustrip("Myr")) + 1.5, "")
 
         fields["gamma"] = cos_gamma
         pot = pot_cls(**fields)
-        assert pot.gamma(t=u.Quantity(0, "Myr")) == u.Quantity(2.0, "")
+        assert pot.gamma(t=u.Q(0, "Myr")) == u.Q(2.0, "")
 
 
 class TestZhaoPotential(
@@ -115,11 +115,11 @@ class TestZhaoPotential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_m: u.Quantity,
-        field_r_s: u.Quantity,
-        field_alpha: u.Quantity,
-        field_beta: u.Quantity,
-        field_gamma: u.Quantity,
+        field_m: u.Q,
+        field_r_s: u.Q,
+        field_alpha: u.Q,
+        field_beta: u.Q,
+        field_gamma: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {
@@ -134,24 +134,20 @@ class TestZhaoPotential(
     # ==========================================================================
 
     def test_potential(self, pot: gp.ZhaoPotential, x: gt.QuSz3) -> None:
-        expect = u.Quantity(-2.83144346, unit="kpc2 / Myr2")
-        assert jnp.isclose(
-            pot.potential(x, t=0), expect, atol=u.Quantity(1e-8, expect.unit)
-        )
+        expect = u.Q(-2.83144346, unit="kpc2 / Myr2")
+        assert jnp.isclose(pot.potential(x, t=0), expect, atol=u.Q(1e-8, expect.unit))
 
     def test_gradient(self, pot: gp.ZhaoPotential, x: gt.QuSz3) -> None:
-        expect = u.Quantity([0.1758548, 0.35170961, 0.52756441], "kpc / Myr2")
+        expect = u.Q([0.1758548, 0.35170961, 0.52756441], "kpc / Myr2")
         got = pot.gradient(x, t=0)
-        assert jnp.allclose(got, expect, atol=u.Quantity(1e-8, expect.unit))
+        assert jnp.allclose(got, expect, atol=u.Q(1e-8, expect.unit))
 
     def test_density(self, pot: gp.ZhaoPotential, x: gt.QuSz3) -> None:
-        expect = u.Quantity(8.93719599e08, "solMass / kpc3")
-        assert jnp.isclose(
-            pot.density(x, t=0), expect, atol=u.Quantity(1e-8, expect.unit)
-        )
+        expect = u.Q(8.93719599e08, "solMass / kpc3")
+        assert jnp.isclose(pot.density(x, t=0), expect, atol=u.Q(1e-8, expect.unit))
 
     def test_hessian(self, pot: gp.ZhaoPotential, x: gt.QuSz3) -> None:
-        expect = u.Quantity(
+        expect = u.Q(
             [
                 [0.14178033, -0.06814894, -0.10222341],
                 [-0.06814894, 0.03955692, -0.20444682],
@@ -159,16 +155,14 @@ class TestZhaoPotential(
             ],
             "1/Myr2",
         )
-        assert jnp.allclose(
-            pot.hessian(x, t=0), expect, atol=u.Quantity(1e-8, expect.unit)
-        )
+        assert jnp.allclose(pot.hessian(x, t=0), expect, atol=u.Q(1e-8, expect.unit))
 
     # ---------------------------------
     # Convenience methods
 
     def test_tidal_tensor(self, pot: gp.AbstractPotential, x: gt.QuSz3) -> None:
         """Test the `AbstractPotential.tidal_tensor` method."""
-        expect = u.Quantity(
+        expect = u.Q(
             [
                 [0.12493972, -0.06814894, -0.10222341],
                 [-0.06814894, 0.02271631, -0.20444682],
@@ -177,7 +171,7 @@ class TestZhaoPotential(
             "1/Myr2",
         )
         assert jnp.allclose(
-            pot.tidal_tensor(x, t=0), expect, atol=u.Quantity(1e-8, expect.unit)
+            pot.tidal_tensor(x, t=0), expect, atol=u.Q(1e-8, expect.unit)
         )
 
 
@@ -201,8 +195,8 @@ RADII = [0.05, 0.5, 1.0, 5.0, 50.0]
 def _pot(abg: tuple[float, float, float]) -> gp.ZhaoPotential:
     alpha, beta, gamma = abg
     return gp.ZhaoPotential(
-        m=u.Quantity(1e12, "Msun"),
-        r_s=u.Quantity(8.0, "kpc"),
+        m=u.Q(1e12, "Msun"),
+        r_s=u.Q(8.0, "kpc"),
         alpha=alpha,
         beta=beta,
         gamma=gamma,
@@ -304,8 +298,8 @@ def test_from_m_tot_matches_mpmath(abg) -> None:
     alpha, beta, gamma = abg
     m_tot, r_s = 1e12, 8.0
     pot = gp.ZhaoPotential.from_m_tot(
-        m_tot=u.Quantity(m_tot, "Msun"),
-        r_s=u.Quantity(r_s, "kpc"),
+        m_tot=u.Q(m_tot, "Msun"),
+        r_s=u.Q(r_s, "kpc"),
         alpha=alpha,
         beta=beta,
         gamma=gamma,

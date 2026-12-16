@@ -39,10 +39,10 @@ class TestTriaxialGaussianPotential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_r_s: u.Quantity,
-        field_q1: u.Quantity,
-        field_q2: u.Quantity,
+        field_m_tot: u.Q,
+        field_r_s: u.Q,
+        field_q1: u.Q,
+        field_q2: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {

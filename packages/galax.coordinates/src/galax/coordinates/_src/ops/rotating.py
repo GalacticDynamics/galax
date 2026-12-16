@@ -21,8 +21,8 @@ vec_matmul = jnp.vectorize(jnp.matmul, signature="(3,3),(3)->(3)")
 
 
 def rot_z(
-    theta: Shaped[u.Quantity["angle"], ""],
-) -> Float[u.Quantity["dimensionless"], "3 3"]:
+    theta: Shaped[u.Q["angle"], ""],
+) -> Float[u.Q["dimensionless"], "3 3"]:
     """Rotation matrix for rotation around the z-axis.
 
     Parameters
@@ -104,7 +104,7 @@ class ConstantRotationZOperator(cxo.AbstractOperator):  # type: ignore[misc]
 
 
     >>> newpsp = op(psp)
-    >>> convert(newpsp.q, u.Quantity).value.round(2)
+    >>> convert(newpsp.q, u.Q).value.round(2)
     Array([0., 1., 0.], dtype=float64)
 
     We can also apply the rotation to a :class:`~galax.coordinax.FourVector`.
@@ -120,7 +120,7 @@ class ConstantRotationZOperator(cxo.AbstractOperator):  # type: ignore[misc]
 
     >>> q = cx.CartesianPos3D.from_(u.Q([1, 0, 0], "kpc"))
     >>> newt, newq = op(t, q)
-    >>> convert(newq, u.Quantity).value.round(2)
+    >>> convert(newq, u.Q).value.round(2)
     Array([0., 1., 0.], dtype=float64)
 
     We can also apply the rotation to a :class:`~unxt.Quantity`, which
@@ -210,10 +210,10 @@ class ConstantRotationZOperator(cxo.AbstractOperator):  # type: ignore[misc]
     @cxo.AbstractOperator.__call__.dispatch(precedence=1)
     def __call__(
         self: "ConstantRotationZOperator",
-        t: u.Quantity["time"],
+        t: u.Q["time"],
         vec: cx.vecs.AbstractPos3D,
         /,
-    ) -> tuple[u.Quantity["time"], cx.vecs.AbstractPos3D]:
+    ) -> tuple[u.Q["time"], cx.vecs.AbstractPos3D]:
         """Apply the translation to the coordinates.
 
         Examples
@@ -228,7 +228,7 @@ class ConstantRotationZOperator(cxo.AbstractOperator):  # type: ignore[misc]
         >>> q = cx.CartesianPos3D.from_([1, 0, 0], "kpc")
         >>> t = u.Q(1, "Gyr")
         >>> newt, newq = op(t, q)
-        >>> convert(newq, u.Quantity).value.round(2)
+        >>> convert(newq, u.Q).value.round(2)
         Array([0., 1., 0.], dtype=float64)
 
         >>> newt
@@ -236,11 +236,11 @@ class ConstantRotationZOperator(cxo.AbstractOperator):  # type: ignore[misc]
 
         This rotation is time dependent.
 
-        >>> convert(op(u.Q(2, "Gyr"), q)[1], u.Quantity).round(2)
+        >>> convert(op(u.Q(2, "Gyr"), q)[1], u.Q).round(2)
         Q([-1.,  0.,  0.], 'kpc')
 
         """
-        q = convert(vec.vconvert(cx.CartesianPos3D), u.Quantity)
+        q = convert(vec.vconvert(cx.CartesianPos3D), u.Q)
         tp, qp = self(t, q)
         vecp = cx.CartesianPos3D.from_(qp).vconvert(type(vec))
         return tp, vecp
@@ -274,7 +274,7 @@ class ConstantRotationZOperator(cxo.AbstractOperator):  # type: ignore[misc]
         This rotation is time dependent.
 
         >>> psp2 = replace(psp, t=u.Q(2, "Gyr"))
-        >>> convert(op(psp2).q, u.Quantity).round(2)
+        >>> convert(op(psp2).q, u.Q).round(2)
         Q([-1.,  0.,  0.], 'kpc')
 
         """

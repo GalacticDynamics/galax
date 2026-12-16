@@ -61,7 +61,7 @@ def potential(
 @dispatch
 def potential(
     pot: AbstractPotential, tq: Any, /, *, t: Any = None
-) -> Real[u.Quantity["specific energy"], "*#batch"]:
+) -> Real[u.Q["specific energy"], "*#batch"]:
     """Compute from a q + t object."""
     return api.potential(pot, tq, t)
 
@@ -69,7 +69,7 @@ def potential(
 @dispatch
 def potential(
     pot: AbstractPotential, q: Any, t: Any, /
-) -> Real[u.Quantity["specific energy"], "*#batch"]:
+) -> Real[u.Q["specific energy"], "*#batch"]:
     """Compute the potential energy at the given position(s)."""
     xyz, t = parse_pot_to_xyz_t(pot, q, t, ustrip=pot.units)
     phi = pot._potential(xyz, t)  # noqa: SLF001
@@ -120,7 +120,7 @@ def gradient(
     /,
     *,
     t: u.AbstractQuantity | None = None,
-) -> Real[u.Quantity["acceleration"], "*#batch 3"]:
+) -> Real[u.Q["acceleration"], "*#batch 3"]:
     """Compute from a q + t object."""
     xyz, t = parse_pot_to_xyz_t(pot, xyz, t, ustrip=pot.units)
     grad = pot._gradient(xyz, t)  # noqa: SLF001
@@ -131,7 +131,7 @@ def gradient(
 @ft.partial(jax.jit, inline=True)
 def gradient(
     pot: AbstractPotential, q: u.AbstractQuantity, t: u.AbstractQuantity, /
-) -> Real[u.Quantity["acceleration"], "*#batch 3"]:
+) -> Real[u.Q["acceleration"], "*#batch 3"]:
     """Compute the potential energy at the given position(s)."""
     xyz, t = parse_pot_to_xyz_t(pot, q, t, ustrip=pot.units)
     grad = pot._gradient(xyz, t)  # noqa: SLF001
@@ -198,7 +198,7 @@ def laplacian(
 @dispatch
 def laplacian(
     pot: AbstractPotential, tq: Any, /, *, t: Any = None
-) -> Real[u.Quantity["frequency drift"], "*#batch"]:
+) -> Real[u.Q["frequency drift"], "*#batch"]:
     """Compute from a q + t object."""
     xyz, t = parse_pot_to_xyz_t(pot, tq, t, ustrip=pot.units)
     lapl = pot._laplacian(xyz, t)  # noqa: SLF001
@@ -208,7 +208,7 @@ def laplacian(
 @dispatch
 def laplacian(
     pot: AbstractPotential, q: Any, t: Any, /
-) -> Real[u.Quantity["frequency drift"], "*#batch"]:
+) -> Real[u.Q["frequency drift"], "*#batch"]:
     """Compute the laplacian energy at the given position(s)."""
     xyz, t = parse_pot_to_xyz_t(pot, q, t, ustrip=pot.units)
     lapl = pot._laplacian(xyz, t)  # noqa: SLF001
@@ -255,7 +255,7 @@ def density(
 @dispatch
 def density(
     pot: _DensityLike, tq: Any, /, *, t: Any = None
-) -> Real[u.Quantity["mass density"], "*#batch"]:
+) -> Real[u.Q["mass density"], "*#batch"]:
     """Compute from a q + t object."""
     xyz, t = parse_pot_to_xyz_t(pot, tq, t, ustrip=pot.units)
     rho = pot._density(xyz, t)  # noqa: SLF001
@@ -265,7 +265,7 @@ def density(
 @dispatch
 def density(
     pot: _DensityLike, q: Any, t: Any, /
-) -> Real[u.Quantity["mass density"], "*#batch"]:
+) -> Real[u.Q["mass density"], "*#batch"]:
     """Compute the density at the given position(s)."""
     xyz, t = parse_pot_to_xyz_t(pot, q, t, ustrip=pot.units)
     rho = pot._density(xyz, t)  # noqa: SLF001
@@ -310,7 +310,7 @@ def hessian(
 @dispatch
 def hessian(
     pot: AbstractPotential, tq: Any, /, *, t: Any = None
-) -> Real[u.Quantity["frequency drift"], "*#batch 3 3"]:
+) -> Real[u.Q["frequency drift"], "*#batch 3 3"]:
     """Compute from a q + t object."""
     xyz, t = parse_pot_to_xyz_t(pot, tq, t, ustrip=pot.units)
     phi = pot._hessian(xyz, t)  # noqa: SLF001
@@ -320,7 +320,7 @@ def hessian(
 @dispatch
 def hessian(
     pot: AbstractPotential, q: Any, t: Any, /
-) -> Real[u.Quantity["frequency drift"], "*#batch 3 3"]:
+) -> Real[u.Q["frequency drift"], "*#batch 3 3"]:
     """Compute the potential energy at the given position(s)."""
     xyz, t = parse_pot_to_xyz_t(pot, q, t, ustrip=pot.units)
     phi = pot._hessian(xyz, t)  # noqa: SLF001

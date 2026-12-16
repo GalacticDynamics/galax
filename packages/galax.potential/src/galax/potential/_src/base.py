@@ -305,7 +305,7 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
         hess_op = jax.hessian(self._potential, argnums=0)
         return jnp.trace(hess_op(xyz, t))  # type: ignore[no-any-return]
 
-    def laplacian(self, *args: Any, **kwargs: Any) -> u.Quantity["1/s^2"] | Array:
+    def laplacian(self, *args: Any, **kwargs: Any) -> u.Q["1/s^2"] | Array:
         """Compute the laplacian of the potential at the given position(s).
 
         See :func:`~galax.potential.laplacian` for details.
@@ -371,7 +371,7 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
 
     # ---------------------------------------
 
-    def local_circular_velocity(self, *args: Any, **kwargs: Any) -> u.Quantity["speed"]:
+    def local_circular_velocity(self, *args: Any, **kwargs: Any) -> u.Q["speed"]:
         """Compute the local circular velocity.
 
         See `~galax.potential.local_circular_velocity` for details.

@@ -62,7 +62,7 @@ class ParameterMTotMixin(ParameterFieldMixin):
     pot_cls: type[gp.AbstractSinglePotential]
 
     @pytest.fixture(scope="class")
-    def field_m_tot(self) -> u.Quantity["mass"]:
+    def field_m_tot(self) -> u.Q["mass"]:
         return u.Q(1e12, "Msun")
 
     # =====================================================
@@ -84,7 +84,7 @@ class ParameterMTotMixin(ParameterFieldMixin):
     def test_m_tot_userfunc(self, pot_cls, fields):
         """Test the mass parameter."""
 
-        def cos_mass(t: u.Quantity["time"]) -> ParametricQuantity["mass"]:
+        def cos_mass(t: u.Q["time"]) -> ParametricQuantity["mass"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "Msun")
 
         fields["m_tot"] = cos_mass
@@ -98,7 +98,7 @@ class ParameterMMixin(ParameterFieldMixin):
     pot_cls: type[gp.AbstractSinglePotential]
 
     @pytest.fixture(scope="class")
-    def field_m(self) -> u.Quantity["mass"]:
+    def field_m(self) -> u.Q["mass"]:
         return u.Q(1e12, "Msun")
 
     # =====================================================
@@ -120,7 +120,7 @@ class ParameterMMixin(ParameterFieldMixin):
     def test_m_userfunc(self, pot_cls, fields):
         """Test the mass parameter."""
 
-        def cos_mass(t: u.Quantity["time"]) -> ParametricQuantity["mass"]:
+        def cos_mass(t: u.Q["time"]) -> ParametricQuantity["mass"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "Msun")
 
         fields["m"] = cos_mass
@@ -138,7 +138,7 @@ class ParameterRSMixin(ParameterFieldMixin):
     pot_cls: type[gp.AbstractSinglePotential]
 
     @pytest.fixture(scope="class")
-    def field_r_s(self) -> u.Quantity["length"]:
+    def field_r_s(self) -> u.Q["length"]:
         return u.Q(1.0, "kpc")
 
     # =====================================================
@@ -166,7 +166,7 @@ class ParameterRSMixin(ParameterFieldMixin):
     ):
         """Test the scale radius parameter."""
 
-        def cos_scalelength(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_scalelength(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["r_s"] = cos_scalelength
@@ -196,7 +196,7 @@ class ParameterShapeQ1Mixin(ParameterFieldMixin):
     def test_q1_userfunc(self, pot_cls, fields):
         """Test the q1 parameter."""
 
-        def cos_q1(t: u.Quantity["time"]) -> ParametricQuantity[""]:
+        def cos_q1(t: u.Q["time"]) -> ParametricQuantity[""]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "")
 
         fields["q1"] = cos_q1
@@ -222,7 +222,7 @@ class ParameterShapeQ2Mixin(ParameterFieldMixin):
     def test_q2_userfunc(self, pot_cls, fields):
         """Test the q2 parameter."""
 
-        def cos_q2(t: u.Quantity["time"]) -> ParametricQuantity[""]:
+        def cos_q2(t: u.Q["time"]) -> ParametricQuantity[""]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "")
 
         fields["q2"] = cos_q2
@@ -248,7 +248,7 @@ class ParameterShapeQ3Mixin(ParameterFieldMixin):
     def test_q3_userfunc(self, pot_cls, fields):
         """Test the q3 parameter."""
 
-        def cos_q3(t: u.Quantity["time"]) -> ParametricQuantity[""]:
+        def cos_q3(t: u.Q["time"]) -> ParametricQuantity[""]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "")
 
         fields["q3"] = cos_q3
@@ -263,7 +263,7 @@ class ParameterShapeAMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_a(self) -> u.Quantity["length"]:
+    def field_a(self) -> u.Q["length"]:
         return u.Q(1.0, "kpc")
 
     # =====================================================
@@ -277,7 +277,7 @@ class ParameterShapeAMixin(ParameterFieldMixin):
     def test_a_userfunc(self, pot_cls, fields):
         """Test the `a` parameter."""
 
-        def cos_a(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_a(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["a"] = cos_a
@@ -289,7 +289,7 @@ class ParameterShapeBMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_b(self) -> u.Quantity["length"]:
+    def field_b(self) -> u.Q["length"]:
         return u.Q(1.0, "kpc")
 
     # =====================================================
@@ -303,7 +303,7 @@ class ParameterShapeBMixin(ParameterFieldMixin):
     def test_b_userfunc(self, pot_cls, fields):
         """Test the `b` parameter."""
 
-        def cos_b(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_b(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["b"] = cos_b
@@ -315,7 +315,7 @@ class ParameterShapeCMixin(ParameterFieldMixin):
     """Test the shape parameter."""
 
     @pytest.fixture(scope="class")
-    def field_c(self) -> u.Quantity["length"]:
+    def field_c(self) -> u.Q["length"]:
         return u.Q(1.0, "kpc")
 
     # =====================================================
@@ -329,7 +329,7 @@ class ParameterShapeCMixin(ParameterFieldMixin):
     def test_c_userfunc(self, pot_cls, fields):
         """Test the mass parameter."""
 
-        def cos_c(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_c(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["c"] = cos_c
@@ -341,7 +341,7 @@ class ParameterShapeHRMixin(ParameterFieldMixin):
     """Test the radial scale length parameter."""
 
     @pytest.fixture(scope="class")
-    def field_h_R(self) -> u.Quantity["length"]:
+    def field_h_R(self) -> u.Q["length"]:
         return u.Q(1.0, "kpc")
 
     # =====================================================
@@ -355,7 +355,7 @@ class ParameterShapeHRMixin(ParameterFieldMixin):
     def test_h_R_userfunc(self, pot_cls, fields):
         """Test the `h_R` parameter."""
 
-        def cos_h_R(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_h_R(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["h_R"] = cos_h_R
@@ -367,7 +367,7 @@ class ParameterShapeHZMixin(ParameterFieldMixin):
     """Test the scale height parameter."""
 
     @pytest.fixture(scope="class")
-    def field_h_z(self) -> u.Quantity["length"]:
+    def field_h_z(self) -> u.Q["length"]:
         return u.Q(1.0, "kpc")
 
     # =====================================================
@@ -381,7 +381,7 @@ class ParameterShapeHZMixin(ParameterFieldMixin):
     def test_h_z_userfunc(self, pot_cls, fields):
         """Test the `h_z` parameter."""
 
-        def cos_h_z(t: u.Quantity["time"]) -> ParametricQuantity["length"]:
+        def cos_h_z(t: u.Q["time"]) -> ParametricQuantity["length"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "kpc")
 
         fields["h_z"] = cos_h_z
@@ -395,7 +395,7 @@ class ParameterVCMixin(ParameterFieldMixin):
     pot_cls: type[gp.AbstractSinglePotential]
 
     @pytest.fixture(scope="class")
-    def field_v_c(self) -> u.Quantity["speed"]:
+    def field_v_c(self) -> u.Q["speed"]:
         return u.Q(220, "km/s")
 
     # =====================================================
@@ -417,7 +417,7 @@ class ParameterVCMixin(ParameterFieldMixin):
     def test_v_c_userfunc(self, pot_cls, fields):
         """Test the mass parameter."""
 
-        def cos_v_c(t: u.Quantity["time"]) -> ParametricQuantity["speed"]:
+        def cos_v_c(t: u.Q["time"]) -> ParametricQuantity["speed"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "km/s")
 
         fields["v_c"] = cos_v_c

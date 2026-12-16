@@ -105,19 +105,19 @@ class TestKuzminKutuzovPotential(
         return gp.KuzminKutuzovPotential
 
     @pytest.fixture(scope="class")
-    def field_a(self) -> u.Quantity["length"]:
+    def field_a(self) -> u.Q["length"]:
         return u.Q(A, "kpc")
 
     @pytest.fixture(scope="class")
-    def field_c(self) -> u.Quantity["length"]:
+    def field_c(self) -> u.Q["length"]:
         return u.Q(C, "kpc")
 
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_a: u.Quantity,
-        field_c: u.Quantity,
+        field_m_tot: u.Q,
+        field_a: u.Q,
+        field_c: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {"m_tot": field_m_tot, "a": field_a, "c": field_c, "units": field_units}

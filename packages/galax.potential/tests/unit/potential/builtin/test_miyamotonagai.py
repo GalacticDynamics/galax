@@ -27,9 +27,9 @@ class TestMiyamotoNagaiPotential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_a: u.Quantity,
-        field_b: u.Quantity,
+        field_m_tot: u.Q,
+        field_a: u.Q,
+        field_b: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {"m_tot": field_m_tot, "a": field_a, "b": field_b, "units": field_units}

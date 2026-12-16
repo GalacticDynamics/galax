@@ -27,8 +27,8 @@ class TestLogarithmicPotential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_v_c: u.Quantity,
-        field_r_s: u.Quantity,
+        field_v_c: u.Q,
+        field_r_s: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {"v_c": field_v_c, "r_s": field_r_s, "units": field_units}

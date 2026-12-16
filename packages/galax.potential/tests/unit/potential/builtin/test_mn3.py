@@ -34,9 +34,9 @@ class TestMN3ExponentialPotential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_h_R: u.Quantity,
-        field_h_z: u.Quantity,
+        field_m_tot: u.Q,
+        field_h_R: u.Q,
+        field_h_z: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {
@@ -95,9 +95,9 @@ class TestMN3Sech2Potential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_m_tot: u.Quantity,
-        field_h_R: u.Quantity,
-        field_h_z: u.Quantity,
+        field_m_tot: u.Q,
+        field_h_R: u.Q,
+        field_h_z: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {

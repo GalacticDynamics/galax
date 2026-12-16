@@ -202,12 +202,12 @@ class NFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     @staticmethod
     def _vc_rs_rref_to_m(
-        v_c: u.Quantity["velocity"],
-        r_s: u.Quantity["length"],
-        r_ref: u.Quantity["length"],
+        v_c: u.Q["velocity"],
+        r_s: u.Q["length"],
+        r_ref: u.Q["length"],
         *,
         G: u.AbstractQuantity,
-    ) -> u.Quantity["mass"]:
+    ) -> u.Q["mass"]:
         uu = r_ref / r_s
         vs2 = v_c**2 / uu / (jnp.log(1 + uu) / uu**2 - 1 / (uu * (1 + uu)))
         return r_s * vs2 / G
@@ -215,9 +215,9 @@ class NFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     @classmethod
     def from_circular_velocity(
         cls,
-        v_c: u.Quantity["velocity"],
-        r_s: u.Quantity["length"],
-        r_ref: u.Quantity["length"] | None = None,
+        v_c: u.Q["velocity"],
+        r_s: u.Q["length"],
+        r_ref: u.Q["length"] | None = None,
         *,
         units: u.AbstractUnitSystem | str = "galactic",
         constants: ImmutableMap[str, u.AbstractQuantity] = default_constants,
@@ -247,9 +247,9 @@ class NFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     @classmethod
     def from_M200_c(
         cls,
-        M200: u.Quantity["mass"],
-        c: u.Quantity["dimensionless"],
-        rho_c: u.Quantity["mass density"] | None = None,
+        M200: u.Q["mass"],
+        c: u.Q["dimensionless"],
+        rho_c: u.Q["mass density"] | None = None,
         *,
         units: u.AbstractUnitSystem | str,
     ) -> "NFWPotential":

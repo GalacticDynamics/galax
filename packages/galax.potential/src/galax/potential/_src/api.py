@@ -351,7 +351,7 @@ def gradient(*args: Any, **kwargs: Any) -> Any:
 
 
 @dispatch.abstract
-def laplacian(*args: Any, **kwargs: Any) -> u.Quantity["1/s^2"] | Array:
+def laplacian(*args: Any, **kwargs: Any) -> u.Q["1/s^2"] | Array:
     """Compute the laplacian of the potential at the given position(s).
 
     Examples
@@ -468,7 +468,7 @@ def laplacian(*args: Any, **kwargs: Any) -> u.Quantity["1/s^2"] | Array:
 
 
 @dispatch.abstract
-def density(*args: Any, **kwargs: Any) -> u.Quantity["mass density"] | Array:
+def density(*args: Any, **kwargs: Any) -> u.Q["mass density"] | Array:
     """Compute the density at the given position(s).
 
     Examples

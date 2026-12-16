@@ -25,7 +25,7 @@ dictionary of bare arrays in the unit system of the potential, with `G` in it:
 
 ```pycon
 >>> pot = gp.LogarithmicPotential(
-...     v_c=u.Quantity(220.0, "km/s"), r_s=u.Quantity(5.0, "kpc"), units="galactic"
+...     v_c=u.Q(220.0, "km/s"), r_s=u.Q(5.0, "kpc"), units="galactic"
 ... )
 >>> p = pot.params(0.0)
 >>> sorted(p)
@@ -50,7 +50,7 @@ $\Phi = \tfrac{1}{2} \sum_i (\omega_i q_i)^2$:
 
 ```pycon
 >>> ho = gp.HarmonicOscillatorPotential(
-...     omega=u.Quantity([1.0, 2.0, 3.0], "1/Myr"), units="galactic"
+...     omega=u.Q([1.0, 2.0, 3.0], "1/Myr"), units="galactic"
 ... )
 >>> p_ho = ho.params(0.0)
 >>> xyz = jnp.array([1.0, 1.0, 1.0])
@@ -84,7 +84,7 @@ The gradient of a spherical potential takes the position, not the radius:
 These agree with the potential class on the same points:
 
 ```pycon
->>> bool(jnp.allclose(phis, pot.potential(u.Quantity(pos, "kpc"), 0.0).value))
+>>> bool(jnp.allclose(phis, pot.potential(u.Q(pos, "kpc"), 0.0).value))
 True
 ```
 

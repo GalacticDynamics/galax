@@ -63,7 +63,7 @@ class Orbit(AbstractOrbit):
     r"""Conjugate momenta ($v_x$, $v_y$, $v_z$)."""
 
     # TODO: consider how this should be vectorized
-    t: gt.QuSzTime | gt.QuSz1 = eqx.field(converter=u.Quantity["time"].from_)
+    t: gt.QuSzTime | gt.QuSz1 = eqx.field(converter=u.Q["time"].from_)
     """Array of times corresponding to the positions."""
 
     _: KW_ONLY

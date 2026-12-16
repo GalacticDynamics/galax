@@ -117,7 +117,7 @@ class TestCustom(TestAbstractParameter[Custom]):
 
     @pytest.fixture(scope="class")
     def field_func(self) -> ParameterCallable:
-        def func(t: u.Quantity["time"], **kwargs: Any) -> Any:
+        def func(t: u.Q["time"], **kwargs: Any) -> Any:
             return u.Q(u.ustrip("Gyr", t), "kpc")
 
         return func

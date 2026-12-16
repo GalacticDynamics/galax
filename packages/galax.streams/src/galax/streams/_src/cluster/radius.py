@@ -26,7 +26,7 @@ from plum import dispatch
 import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue, Quantity
+from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
 import galax.potential as gp
@@ -160,7 +160,7 @@ def tidal_radius_king1962_pointmass(
     if isinstance(rperi, cx.vecs.AbstractPos3D):
         x = rperi
     else:
-        x = Quantity(jnp.zeros((*rperi.shape, 3)), rperi.unit)
+        x = u.Q(jnp.zeros((*rperi.shape, 3)), rperi.unit)
         x = x.at[..., 0].set(rperi)
 
     r = jnp.linalg.vector_norm(x, axis=-1)

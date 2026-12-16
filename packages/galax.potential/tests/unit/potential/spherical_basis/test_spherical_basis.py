@@ -31,7 +31,7 @@ def _coeffs() -> tuple[jax.Array, jax.Array]:
     )  # no sin term at m = 0
 
 
-def _table() -> u.Quantity:
+def _table() -> u.Q:
     radial = (
         G * M_TOT / R_S * phi_nl(NMAX, LMAX, R_KNOTS / R_S)
     )  # (n_max+1, l_max+1, n_r)

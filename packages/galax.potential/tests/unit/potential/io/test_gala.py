@@ -72,11 +72,11 @@ class GalaIOMixin:
         if not self.HAS_GALA_COUNTERPART:
             pytest.skip("potential does not have a gala counterpart")
 
-        galax = convert(getattr(pot, method0)(x, t=0), u.Quantity)
+        galax = convert(getattr(pot, method0)(x, t=0), u.Q)
         galap = gp.io.convert_potential(gp.io.GalaLibrary, pot)
         gala = getattr(galap, method1)(convert(x, apyu.Quantity), t=0 * apyu.Myr)
         assert jnp.allclose(
             jnp.ravel(galax),
-            jnp.ravel(convert(gala, u.Quantity)),
+            jnp.ravel(convert(gala, u.Q)),
             atol=u.Q(atol, galax.unit),
         )

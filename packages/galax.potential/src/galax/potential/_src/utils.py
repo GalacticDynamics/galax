@@ -23,7 +23,7 @@ import coordinax.vecs as cxv
 import quaxed.numpy as jnp
 import unxt as u
 from spexial import incomplete_beta
-from unxt.quantity import AllowValue, Quantity
+from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
 import galax.potential.custom_types as gt
@@ -32,7 +32,7 @@ from .symmetry import SpatialSymmetry, TimeSymmetry
 
 OptUSys: TypeAlias = u.AbstractUnitSystem | None
 
-speed_of_light = u.quantity.Quantity(299_792_458, "m/s")
+speed_of_light = u.Q(299_792_458, "m/s")
 
 
 def parse_dtypes(dtype2: np.dtype, dtype1: Any, /) -> np.dtype | None:
@@ -930,7 +930,7 @@ def parse_to_xyz_t(
     ustrip: OptUSys = None,
 ) -> tuple[gt.BBtQorVSz3, gt.BBtQorVSz0]:
     """Parse input arguments to position & time."""
-    xyz = convert(q.vconvert(cx.CartesianPos3D), Quantity)
+    xyz = convert(q.vconvert(cx.CartesianPos3D), u.Q)
     return parse_to_xyz_t(to_frame, xyz, t, dtype=dtype, ustrip=ustrip)
 
 

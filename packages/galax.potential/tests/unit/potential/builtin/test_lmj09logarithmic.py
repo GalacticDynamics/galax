@@ -26,7 +26,7 @@ class ParameterPhiMixin(ParameterFieldMixin):
     pot_cls: type[gp.AbstractSinglePotential]
 
     @pytest.fixture(scope="class")
-    def field_phi(self) -> u.Quantity["angle"]:
+    def field_phi(self) -> u.Q["angle"]:
         return u.Q(220, "deg")
 
     # =====================================================
@@ -47,7 +47,7 @@ class ParameterPhiMixin(ParameterFieldMixin):
     def test_phi_userfunc(self, pot_cls, fields):
         """Test the phi parameter."""
 
-        def cos_phi(t: u.Quantity["time"]) -> ParametricQuantity["angle"]:
+        def cos_phi(t: u.Q["time"]) -> ParametricQuantity["angle"]:
             return u.Q(10 * jnp.cos(t.ustrip("Myr")), "deg")
 
         fields["phi"] = cos_phi
@@ -74,12 +74,12 @@ class TestLMJ09LogarithmicPotential(
     @pytest.fixture(scope="class")
     def fields_(
         self,
-        field_v_c: u.Quantity,
-        field_r_s: u.Quantity,
-        field_q1: u.Quantity,
-        field_q2: u.Quantity,
-        field_q3: u.Quantity,
-        field_phi: u.Quantity,
+        field_v_c: u.Q,
+        field_r_s: u.Q,
+        field_q1: u.Q,
+        field_q2: u.Q,
+        field_q3: u.Q,
+        field_phi: u.Q,
         field_units: u.AbstractUnitSystem,
     ) -> dict[str, Any]:
         return {

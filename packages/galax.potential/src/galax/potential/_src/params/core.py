@@ -4,6 +4,8 @@ __all__ = [
     "Linear",
     "Integrated",
     "QuinticRamp",
+    "LogisticRamp",
+    "PiecewiseConstant",
     "Custom",
 ]
 
@@ -307,6 +309,158 @@ class QuinticRamp(AbstractParameter):
         xi = jnp.clip(2 * u.ustrip(AllowValue, "", x) - 1, -1, 1)
         eps = (3 / 16) * xi**5 - (5 / 8) * xi**3 + (15 / 16) * xi + 0.5
         out = u.Q(eps, "")
+        return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
+
+
+#####################################################################
+# Logistic ramp
+
+
+@final
+class LogisticRamp(AbstractParameter):
+    r"""A dimensionless logistic step from 0 to 1.
+
+    .. math::
+
+        \sigma(t) = \frac{1}{1 + e^{-(t - t_{mid}) / w}}
+
+    It is 0.5 at ``t_mid`` with slope :math:`1 / (4 w)` there, and it tends to 0
+    before ``t_mid`` and to 1 after it. A negative ``width`` gives a falling step
+    from 1 to 0.
+
+    Parameters
+    ----------
+    t_mid : Quantity[float, (), "time"]
+        The time at which the step is 0.5.
+    width : Quantity[float, (), "time"]
+        The width :math:`w` of the step: it goes from 0.12 to 0.88 over
+        :math:`4 w`. It must not be zero, and a negative value gives a falling
+        step.
+
+    Examples
+    --------
+    >>> import galax.potential as gp
+    >>> import unxt as u
+
+    >>> s = gp.params.LogisticRamp(t_mid=u.Q(2, "Gyr"), width=u.Q(0.1, "Gyr"))
+    >>> s(u.Q(2, "Gyr"))
+    Q(0.5, '')
+
+    Multiplying a mass by the step switches the mass on, as in a potential
+    whose mass starts at 2 Gyr:
+
+    >>> m_of_t = gp.params.Custom(
+    ...     func=lambda t, m, s: m * s(t), args=(u.Q(1e12, "Msun"), s))
+    >>> pot = gp.KeplerPotential(m_tot=m_of_t, units="galactic")
+    >>> q = u.Q([8.0, 0.0, 0.0], "kpc")
+    >>> pot.potential(q, u.Q(2.0, "Gyr")) / pot.potential(q, u.Q(5.0, "Gyr"))
+    Q(0.5, '')
+
+    """
+
+    t_mid: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
+    width: gt.BBtQuSz0 = eqx.field(converter=u.Quantity["time"].from_)
+
+    def _width(self) -> u.AbstractQuantity:
+        """Return ``width``, an error if it is zero (see `QuinticRamp._duration`)."""
+        return eqx.error_if(
+            self.width,
+            ~(jnp.abs(u.ustrip(AllowValue, self.width.unit, self.width)) > 0),
+            "LogisticRamp needs a non-zero width.",
+        )
+
+    def __check_init__(self) -> None:
+        """Check that the width is not zero, for concrete times."""
+        self._width()
+
+    @ft.partial(jax.jit, static_argnames=("ustrip",))
+    def __call__(
+        self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
+    ) -> gt.QuSzAny | gt.SzAny:
+        """Return the step value at time ``t``."""
+        x = (t - self.t_mid) / self._width()
+        out = u.Q(jax.nn.sigmoid(u.ustrip(AllowValue, "", x)), "")
+        return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
+
+
+#####################################################################
+# Piecewise-constant function of time
+
+
+@final
+class PiecewiseConstant(AbstractParameter):
+    r"""A function of time that is constant on each of a set of bins.
+
+    The value at :math:`t` is ``values[k]`` where ``edges[k] <= t < edges[k+1]``.
+    Before the first edge and after the last, the value holds the first and last
+    ``values``, so the function is defined for all times.
+
+    Gradients flow to ``values``. The ``edges`` are data, with zero gradient almost
+    everywhere.
+
+    Parameters
+    ----------
+    edges : Quantity[float, (n + 1,), "time"]
+        The bin edges, increasing.
+    values : Quantity[float, (n,)]
+        The value on each bin, in any unit.
+
+    Examples
+    --------
+    >>> import jax.numpy as jnp
+    >>> import galax.potential as gp
+    >>> import unxt as u
+
+    >>> m = gp.params.PiecewiseConstant(
+    ...     edges=u.Q(jnp.asarray([0.0, 1.0, 3.0, 4.0]), "Gyr"),
+    ...     values=u.Q(jnp.asarray([1e11, 3e11, 2e11]), "Msun"))
+    >>> m(u.Q(0.5, "Gyr"))
+    Q(1.e+11, 'solMass')
+    >>> m(u.Q(2.0, "Gyr"))
+    Q(3.e+11, 'solMass')
+    >>> m(u.Q(9.0, "Gyr"))
+    Q(2.e+11, 'solMass')
+
+    A potential whose mass steps from bin to bin:
+
+    >>> pot = gp.KeplerPotential(m_tot=m, units="galactic")
+    >>> q = u.Q([8.0, 0.0, 0.0], "kpc")
+    >>> pot.potential(q, u.Q(2.0, "Gyr")) / pot.potential(q, u.Q(0.5, "Gyr"))
+    Q(3., '')
+
+    """
+
+    edges: gt.QuSzAny = eqx.field(converter=u.Quantity["time"].from_)
+    values: gt.QuSzAny = eqx.field(converter=u.Q.from_)
+
+    def __check_init__(self) -> None:
+        """Check that there is one more edge than there are values."""
+        n_edges, n_values = self.edges.shape, self.values.shape
+        if len(n_values) != 1 or n_values[0] < 1 or n_edges != (n_values[0] + 1,):
+            msg = (
+                "PiecewiseConstant needs one more edge than values, in 1-D "
+                f"arrays with at least one value, not edges of shape {n_edges} "
+                f"and values of shape {n_values}."
+            )
+            raise ValueError(msg)
+        self._edges()
+
+    def _edges(self) -> Any:
+        """Return the bare edges, an error if they do not increase."""
+        e = u.ustrip(AllowValue, self.edges.unit, self.edges)
+        return eqx.error_if(
+            e, ~jnp.all(jnp.diff(e) > 0), "PiecewiseConstant needs increasing edges."
+        )
+
+    @ft.partial(jax.jit, static_argnames=("ustrip",))
+    def __call__(
+        self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
+    ) -> gt.QuSzAny | gt.SzAny:
+        """Return the value of the bin that contains time ``t``."""
+        t_ = u.ustrip(AllowValue, self.edges.unit, t)
+        k = jnp.searchsorted(self._edges(), t_, side="right") - 1
+        k = jnp.clip(k, 0, self.values.shape[0] - 1)
+        out = self.values[k]
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 
 

@@ -59,7 +59,7 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     kpc), over :math:`R < 80` kpc and :math:`|z| < 15` kpc, the biquintic's
     potential and force errors are under 5e-6 and 5e-4 and its median hessian
     error under 5e-4, against 5e-5, 1e-3 and 5e-3 for the bicubic from values
-    alone. The force errors are relative and hold outside 1e-9 kpc of the
+    alone. The force errors are relative and hold outside 1e-7 kpc of the
     centre, where the force goes to zero. Its hessian can be worse close to
     the axis far from the plane, where the hessian is small and set by the
     mixed derivatives that agama's construction estimates, and in the

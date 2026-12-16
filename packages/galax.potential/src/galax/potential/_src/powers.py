@@ -94,18 +94,20 @@ def _value_ranges(
 ) -> Iterator[tuple[str, str, str, float, float]]:
     """``(name, kind, dimension, smallest, largest |value|)`` for the note check.
 
-    Exact zeros are left out. A NaN or infinite value is returned as both
-    ends, so the check reports it.
+    Exact zeros are left out, except for ``G``. A NaN or infinite value is
+    returned as both ends, so the check reports it.
     """
     dims = {k: f.dimensions for k, f in type(pot).param_objs.items()}
     rows = [("r_min", "length", "length", r_min), ("r_max", "length", "length", r_max)]
     for k, v in pot.params(t).items():
-        if k != "G" and (kind := dimension_kind(pot.units[dims[k]])) is not None:
+        if k == "G":
+            rows.append((k, "G", "G", v))
+        elif (kind := dimension_kind(pot.units[dims[k]])) is not None:
             rows.append((k, kind, str(dims[k]), v))
     for name, kind, label, value in rows:
         a = np.abs(np.ravel(np.asarray(value, np.float64)))
         bad = a[~np.isfinite(a)]
-        a = a[a > 0]
+        a = a if kind == "G" else a[a > 0]
         if bad.size:
             yield name, kind, label, bad[0], bad[0]
         elif a.size:
@@ -121,6 +123,8 @@ def _largest_logs(
     """
     worst: dict[str, tuple[float, str]] = {}
     for key, kind, _, lo, hi in ranges:
+        if kind == "G":
+            continue
         what, scale = (f"G * {key}", g) if kind == "mass" else (key, 1.0)
         x = max(scale * lo, scale * hi, key=lambda v: abs(math.log10(v)))
         d = abs(math.log10(x))
@@ -164,7 +168,7 @@ def fits_dtype(
         raise TypeError(msg) from None
     bound, fi = dtype_bound(dtype), np.finfo(dtype)
     ranges = list(_value_ranges(pot, t, r_min, r_max))
-    g = float(pot.params(t).get("G", 1.0))
+    g = next((hi for key, *_, hi in ranges if key == "G"), 1.0)
     problems = [
         f"{key} = {lo if not fi.tiny <= lo else hi:.1e} ({label})"
         f" is not a normal {np.dtype(dtype)} number"

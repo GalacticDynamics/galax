@@ -197,14 +197,10 @@ parameters of a potential and a range of radii against the notes of its kernels,
 and says why a kernel doesn't fit:
 
 ```pycon
->>> nfw = gp.NFWPotential(
-...     m=u.Quantity(1e12, "Msun"), r_s=u.Quantity(20.0, "kpc"), units="galactic"
-... )
+>>> nfw = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="galactic")
 >>> set(gp.fits_dtype(nfw, jnp.float32, 0.2, 2e3).values())
 {None}
->>> nfw_si = gp.NFWPotential(
-...     m=u.Quantity(1e12, "Msun"), r_s=u.Quantity(20.0, "kpc"), units="si"
-... )
+>>> nfw_si = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="si")
 >>> gp.fits_dtype(nfw_si, jnp.float32, 3e16, 1e17)["potential"]
 'm = 2.0e+42 (mass) is not a normal float32 number'
 ```
@@ -213,14 +209,10 @@ A very small NFW goes the other way. In galactic units its lengths and `G m`
 together are over the budget, and in SI they fit:
 
 ```pycon
->>> tiny = gp.NFWPotential(
-...     m=u.Quantity(1e-20, "Msun"), r_s=u.Quantity(1e-9, "pc"), units="galactic"
-... )
+>>> tiny = gp.NFWPotential(m=u.Q(1e-20, "Msun"), r_s=u.Q(1e-9, "pc"), units="galactic")
 >>> gp.fits_dtype(tiny, jnp.float32, 1e-14, 1e-10)["potential"]
 '2 * 14.0 (r_min = 1.0e-14) + 2 * 31.3 (G * m = 4.5e-32) = 90.7 is over 35'
->>> tiny_si = gp.NFWPotential(
-...     m=u.Quantity(1e-20, "Msun"), r_s=u.Quantity(1e-9, "pc"), units="si"
-... )
+>>> tiny_si = gp.NFWPotential(m=u.Q(1e-20, "Msun"), r_s=u.Q(1e-9, "pc"), units="si")
 >>> set(gp.fits_dtype(tiny_si, jnp.float32, 3e5, 3e8).values())
 {None}
 ```

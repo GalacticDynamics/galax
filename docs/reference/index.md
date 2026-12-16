@@ -10,7 +10,7 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 ## Distribution functions
 
 - [Jeans velocity dispersion](api/df/jeans.md): `radial_velocity_dispersion`,
-  from the spherical Jeans equation. It is all of `galax.df` so far.
+  from the spherical Jeans equation.
 
 ## Orbits
 

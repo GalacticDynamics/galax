@@ -286,15 +286,17 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             msg = "give both Snm and Tnm, or neither"
             raise ValueError(msg)
 
-        # One dtype, so float64 knots never meet float32 tables in a scatter.
+        # One dtype, so float64 knots or scales never meet float32 tables in a
+        # scatter.
         fR = fz = None
-        dt = jnp.result_type(R, z, f)
+        dt = jnp.result_type(R, z, f, a_R, a_z)
         if dPhi_dR is not None:
             fR = ustrip_float(units["acceleration"], dPhi_dR)
             fz = ustrip_float(units["acceleration"], dPhi_dz)
             dt = jnp.result_type(dt, fR, fz)
             fR, fz = fR.astype(dt), fz.astype(dt)
         R, z, f = R.astype(dt), z.astype(dt), f.astype(dt)
+        a_R, a_z = jnp.asarray(a_R, dtype=dt), jnp.asarray(a_z, dtype=dt)
         if z[0] == 0:  # even in z: mirror, with dPhi/dz odd
             z = jnp.concat([-z[:0:-1], z])
             f = jnp.concat([f[:, :0:-1], f], axis=1)

@@ -430,29 +430,43 @@ def test_float32() -> None:
     assert jnp.all(jnp.isfinite(g))
 
 
-@pytest.mark.parametrize("knots", [jnp.float32, jnp.float64])
-def test_float32_derivative_tables(knots) -> None:
-    """The biquintic fit keeps float32 tables in float32, with float32 knots.
+@pytest.mark.parametrize(
+    ("knots", "scale"),
+    [
+        (jnp.float32, jnp.float32),
+        (jnp.float64, jnp.float32),
+        (jnp.float32, jnp.float64),
+    ],
+)
+def test_float32_derivative_tables(knots, scale) -> None:
+    """Both fits keep float32 tables in float32, with float32 knots and scales.
 
-    float64 knots promote everything to float64, without JAX's warnings about
-    scattering float64 values into float32 arrays.
+    float64 knots or scales promote everything to float64, without JAX's
+    warnings about scattering float64 values into float32 arrays.
     """
-    dt = jnp.result_type(knots, jnp.float32)
+    dt = jnp.result_type(knots, scale, jnp.float32)
     R = z = _half_grid(16).astype(knots)
     RR, zz = jnp.meshgrid(R, z, indexing="ij")
     xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1).astype(jnp.float64)
     g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz).astype(jnp.float32)
-    pot = gp.CylindricalBasisPotential.from_grid(
-        u.Q(R, "kpc"),
-        u.Q(z, "kpc"),
-        u.Q(_mn(xyz).astype(jnp.float32)[..., None, None], "kpc2/Myr2"),
-        jnp.ones((1, 1), jnp.float32),
-        jnp.zeros((1, 1), jnp.float32),
-        R_scale=u.Q(jnp.float32(1.0), "kpc"),
-        z_scale=u.Q(jnp.float32(0.3), "kpc"),
+
+    def build(**derivs):
+        return gp.CylindricalBasisPotential.from_grid(
+            u.Q(R, "kpc"),
+            u.Q(z, "kpc"),
+            u.Q(_mn(xyz).astype(jnp.float32)[..., None, None], "kpc2/Myr2"),
+            jnp.ones((1, 1), jnp.float32),
+            jnp.zeros((1, 1), jnp.float32),
+            R_scale=u.Q(jnp.asarray(1.0, dtype=scale), "kpc"),
+            z_scale=u.Q(jnp.asarray(0.3, dtype=scale), "kpc"),
+            **derivs,
+            **KW,
+        )
+
+    assert build().Phi_nm_derivs.dtype == dt
+    pot = build(
         dPhi_dR=u.Q(g[..., 0, None, None], "kpc/Myr2"),
         dPhi_dz=u.Q(g[..., 2, None, None], "kpc/Myr2"),
-        **KW,
     )
     assert pot.Phi_nm_derivs.dtype == dt
     assert pot._potential(MN_POINTS[:5].astype(jnp.float32), 0.0).dtype == dt

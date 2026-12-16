@@ -116,9 +116,10 @@ Q(-0.05131901, 'kpc2 / Myr2')
 ## How close is it?
 
 Here is the relative error of the tabulated potential and of its force across
-the meridional plane. Inside the grid the potential is good to about $10^{-6}$
-and the force to a few times $10^{-5}$. The force comes from automatic
-differentiation of the spline, so it costs nothing extra to build.
+the meridional plane. Inside the grid the potential is good to better than
+$2 \times 10^{-6}$ and the force to better than $4 \times 10^{-5}$. The force
+comes from automatic differentiation of the spline, so it costs nothing extra to
+build.
 
 ```python exec="on" html="on" session="tabulate"
 import io
@@ -214,7 +215,7 @@ layout agama's `CylSpline` uses: the $\cos m\phi$ tables at $n = 0$ and the
 $\sin m\phi$ tables at $n = 1$.
 
 We give the disk a bar as an $m = 2$ cos term that vanishes on the axis as
-$R^2$, as an $m = 2$ harmonic must, peaks at 6 kpc and then fades:
+$R^2$, as an $m = 2$ harmonic must, peaks near 4 kpc and then fades:
 
 ```pycon
 >>> bar = 0.3 * table * (RR / 3.0) ** 2 * jnp.exp(-RR / 3.0)
@@ -280,4 +281,4 @@ print(buffer.getvalue())
   as the negated force tables of an N-body code, and then builds a biquintic
   spline as agama does. For this disk on a grid of 41 nodes per half-axis, that
   brings the worst error in the potential over the region plotted above from
-  about $3 \times 10^{-5}$ to about $3 \times 10^{-6}$.
+  below $3 \times 10^{-5}$ to below $4 \times 10^{-6}$.

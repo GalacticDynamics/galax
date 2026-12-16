@@ -59,13 +59,35 @@ copies it with the fields we give changed, and
 With the lighter disk, the circular velocity at 8 kpc is close to that of
 `galax.potential.MilkyWayPotential2022`:
 
-```pycon
->>> x = u.Q([8.0, 0, 0], "kpc")
->>> mw.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round()
-Q(230., 'km / s')
->>> barred.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round()
-Q(230., 'km / s')
-```
+=== "Arrays"
+
+    ```pycon
+    >>> x = jnp.array([8.0, 0, 0])
+    >>> u.Q(mw.local_circular_velocity(x, 0.0), "kpc/Myr").uconvert("km/s").round()
+    Q(230., 'km / s')
+    >>> u.Q(barred.local_circular_velocity(x, 0.0), "kpc/Myr").uconvert("km/s").round()
+    Q(230., 'km / s')
+    ```
+
+=== "Quantities"
+
+    ```pycon
+    >>> x = u.Q([8.0, 0, 0], "kpc")
+    >>> mw.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round()
+    Q(230., 'km / s')
+    >>> barred.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round()
+    Q(230., 'km / s')
+    ```
+
+=== "Coordinates"
+
+    ```pycon
+    >>> x = cx.CartesianPos3D.from_([8.0, 0, 0], "kpc")
+    >>> mw.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round()
+    Q(230., 'km / s')
+    >>> barred.local_circular_velocity(x, u.Q(0.0, "Myr")).uconvert("km/s").round()
+    Q(230., 'km / s')
+    ```
 
 Here are the contours of the potential in the $z = 0$ plane. The bar stretches
 them along its long axis near the center:
@@ -184,15 +206,14 @@ with jax.enable_x64(True):
 
 At the corotation radius, a circular orbit goes around at the bar's pattern
 speed: $v_c(r) / r = \Omega_b$. We find that radius with the root finder
-`scipy.optimize.brentq`, using the circular velocity from
-`galax.potential.local_circular_velocity` along the $x$ axis of the barred model
-at $t = 0$:
+`scipy.optimize.brentq`, using the potential's `local_circular_velocity` method
+along the $x$ axis of the barred model at $t = 0$:
 
 === "Arrays"
 
     ```pycon
     >>> def circular_angular_speed(r):
-    ...     vc = gp.local_circular_velocity(barred, jnp.array([r, 0, 0]), 0.0)
+    ...     vc = barred.local_circular_velocity(jnp.array([r, 0, 0]), 0.0)
     ...     return float(vc / r)
     ...
     ```
@@ -245,7 +266,7 @@ than its defaults:
 
     ```pycon
     >>> v_cr = float(Omega.ustrip("1/Myr")) * r_cr  # kpc/Myr
-    >>> w0 = jnp.array([r_cr, 0, 0, 0, v_cr, 0])
+    >>> w0 = (jnp.array([r_cr, 0, 0]), jnp.array([0, v_cr, 0]))
     >>> t = jnp.linspace(0.0, 5_000.0, 5_001)
     >>> orbit = go.compute_orbit(rotating, w0, t, solver=solver)
     ```

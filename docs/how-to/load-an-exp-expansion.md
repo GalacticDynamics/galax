@@ -24,8 +24,9 @@ A spherical expansion is three files:
 
 - The basis cache, the HDF5 file EXP writes when it first builds an `SLGridSph`
   basis (the `cachename` in the basis configuration).
-- The model file the basis was built from (the `modelname`). EXP stores each
-  basis function divided by the model's potential, so the loader needs both.
+- The model file the basis was built from (the `modelname`). The cache stores
+  each basis function relative to the model's potential, so the loader needs
+  both.
 - The HDF5 coefficient file, from an EXP run or from pyEXP's `WriteH5Coefs`.
 
 Only the current HDF5 layouts are supported. Older caches, older coefficient

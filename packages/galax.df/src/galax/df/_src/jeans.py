@@ -52,11 +52,13 @@ def radial_velocity_dispersion(
     down in float64.
 
     The result has the precision of `r` and `t`, unless the potential,
-    `density` or `beta` holds a float64 array. In float32 use the default
-    order. Its last node is at $r' \approx 2 \times 10^{15} r$, so the density
-    and gradient must stay finite that far out. The density of
-    `IsochronePotential` does not, so it can give NaN in float32. A higher
-    order moves the last node further out and can overflow at any radius.
+    `density` or `beta` holds a float64 array. The quadrature nodes are in the
+    dtype of `r` and `t`, so such a float64 result from float32 inputs is
+    accurate to float32. In float32 use the default order. Its last node is
+    at $r' \approx 2 \times 10^{15} r$, so the density and gradient must stay
+    finite that far out. The density of `IsochronePotential` does not, so it
+    can give NaN in float32. A higher order moves the last node further out
+    and can overflow at any radius.
 
     Parameters
     ----------

@@ -46,5 +46,5 @@ It is added package by package, as each package's docstrings move from reST to
 Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
 `galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`,
 `galax.streams`, `galax.interop.gala`, `galax.orbits` (all but its summaries and
-dynamical friction), `galax.actionangle`, `galax.dynamics`, and
-`galax.potential`.
+dynamical friction), `galax.actionangle`, `galax.dynamics`, `galax.potential`,
+and `galax.interop.expcode`.

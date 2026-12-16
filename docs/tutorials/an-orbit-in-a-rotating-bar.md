@@ -148,7 +148,8 @@ with jax.enable_x64(True):
 The bar angle `alpha` is a parameter, and a parameter can depend on time. A bar
 with pattern speed $\Omega_b$ has the angle $\alpha(t) = \alpha_0 + \Omega_b t$,
 a straight line in time, so `galax.potential.params.Linear` builds it. Its slope
-must be an angle per unit time. It refuses a plain frequency such as km/s/kpc
+must be an angle per unit time. `galax.potential.params.Linear` refuses a plain
+frequency such as km/s/kpc
 ([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)).
 So we multiply $\Omega_b$ by one radian. The `point_value` is the angle at
 $t = 0$, $\alpha_0 = 25°$. We take $\Omega_b = 30$ km/s/kpc:
@@ -254,10 +255,10 @@ Each tab defines the same function. The root finder calls it, searching between
 
 The star starts at the corotation radius on the $x$ axis, moving in the $y$
 direction at the circular velocity there, $\Omega_b\, r_{\rm cr}$. We integrate
-its orbit for 5 Gyr in the `rotating` model and save it every Myr. The Jacobi
-integral below is a strict test of the integration, so we give
-`galax.orbits.OrbitSolver` a `diffrax.PIDController` with tighter tolerances
-than its defaults:
+its orbit for 5 Gyr in the `rotating` model and save its phase-space position
+every Myr. The Jacobi integral below is a strict test of the integration, so we
+give `galax.orbits.OrbitSolver` a `diffrax.PIDController` with tighter
+tolerances than its defaults:
 
 ```pycon
 >>> import diffrax as dfx
@@ -422,8 +423,8 @@ $$
 
 stays constant instead, where $L_z = x v_y - y v_x$ is the star's angular
 momentum per unit mass about the $z$ axis (Binney & Tremaine 2008, section
-3.3.2). We compute both from the orbit with `galax.potential.total_energy` and
-`galax.orbits.specific_angular_momentum`:
+3.3.2). We compute $E$ and $L_z$ from the orbit with
+`galax.potential.total_energy` and `galax.orbits.specific_angular_momentum`:
 
 ```pycon
 >>> E = gp.total_energy(rotating, orbit)

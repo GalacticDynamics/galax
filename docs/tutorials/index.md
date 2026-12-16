@@ -16,7 +16,7 @@ function or class, look in the [reference](../reference/index.md).
 2. [Orbits in an NFW halo](orbits-in-an-nfw-halo.md): build a dark-matter halo,
    integrate an orbit in it, then a thousand orbits in one call.
 3. [An orbit in a rotating bar](an-orbit-in-a-rotating-bar.md): give a Milky Way
-   model a rotating bar and follow a star that moves with it.
+   model a rotating bar and follow a star that goes around with it.
 4. [Integrating fields](integrate-a-field.md): integrate any vector field
    $dy/dt = f(t, y)$, from exponential decay to an orbit.
 5. [The density of a Milky Way model](density-of-a-potential.md): take the mass

@@ -17,9 +17,9 @@ classifiers = [
   "Typing :: Typed",
 ]
 # Two galax dependencies, both downward: this portion sits above
-# `galax.coordinates` and `galax.potential`, and below `galax.orbits`,
-# `galax.nbody` and `galax.dynamics` in the import graph. Not `galax` --
-# depending on the root would recreate the `galax` <-> portion cycle.
+# `galax.coordinates` and `galax.potential` in the import graph and imports no
+# other portion. `galax.dynamics` installs it. Not `galax` -- depending on the
+# root would recreate the `galax` <-> portion cycle.
 dependencies = [
   "galax.coordinates",
   "galax.potential",

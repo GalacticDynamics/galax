@@ -85,8 +85,8 @@ done
 
 echo "== the root wheel ships no Python at all =="
 # Spec acceptance criterion 1: after phase 2 the root is metadata only. The
-# three per-portion assertions below are implied by this one, and kept because
-# each names the specific double-write that portion would cause.
+# per-portion assertions below are implied by this one, and kept because each
+# names the specific double-write that portion would cause.
 if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '\.py$' >/dev/null; then
   echo "the root galax wheel still contains Python files:"
   unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '\.py$'

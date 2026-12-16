@@ -152,10 +152,10 @@ def fits_dtype(
     values with a unit, and ``k`` are the note's powers. The radii are bare
     numbers in ``pot.units``, checked like the parameters; a radius of 0 is
     skipped, so with ``r_min = 0`` no radius below ``r_max`` is checked: pass
-    the smallest nonzero radius you evaluate. A parameter of exactly 0 is
-    skipped too, so build ``pot`` with x64 on: in float32 storage a parameter
-    that underflowed reads as 0. Only arithmetic: nothing is compiled or
-    evaluated.
+    the smallest nonzero radius you evaluate. A parameter other than ``G``
+    of exactly 0 is skipped too, so build ``pot`` with x64 on: in float32
+    storage a parameter that underflowed reads as 0. Only arithmetic: nothing
+    is compiled or evaluated.
 
     Raises `TypeError` when ``pot`` has no such module, as composites don't,
     or when no kernel of the module has a note, as for SCF.

@@ -219,12 +219,12 @@ together are over the budget, and in SI they fit:
 
 `fits_dtype` skips a radius of 0, so with `r_min = 0` it checks no radius
 between the origin and `r_max`: pass the smallest nonzero radius you evaluate.
-It skips a parameter of exactly 0 too. With JAX's x64 off the potential stores
-its values in float32, so a parameter that underflowed reads as 0: build the
-potential with x64 on to check it. A result that is already too small for
-float32 in your units comes out as 0. The notes describe the module functions.
-The class methods compute `r` from `xyz` and take derivatives of the class
-potential, so near the edge of a note they can lose range first.
+It skips a parameter other than `G` of exactly 0 too. With JAX's x64 off the
+potential stores its values in float32, so a parameter that underflowed reads as
+0: build the potential with x64 on to check it. A result that is already too
+small for float32 in your units comes out as 0. The notes describe the module
+functions. The class methods compute `r` from `xyz` and take derivatives of the
+class potential, so near the edge of a note they can lose range first.
 
 ## The modules
 

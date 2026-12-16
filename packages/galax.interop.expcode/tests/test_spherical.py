@@ -76,7 +76,7 @@ def test_sim_written_file_loads(make_run) -> None:
     pot = gxe.load_spherical(
         cache=run.cache, model=run.model, coefs=run.coefs, units=USYS
     )
-    assert isinstance(pot, gp.TabulatedRadialBasisPotential)
+    assert isinstance(pot, gp.SphericalBasisPotential)
 
 
 def test_model_range_must_cover_cache(make_run, tmp_path) -> None:

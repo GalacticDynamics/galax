@@ -11,6 +11,7 @@ alone — but the usual case is a coordinated release of all of them.
 | `galax`                    | `v`                          | repository root                     |
 | `galax.actionangle`        | `galax-actionangle-v`        | `packages/galax.actionangle`        |
 | `galax.coordinates`        | `galax-coordinates-v`        | `packages/galax.coordinates`        |
+| `galax.df`                 | `galax-df-v`                 | `packages/galax.df`                 |
 | `galax.dynamics`           | `galax-dynamics-v`           | `packages/galax.dynamics`           |
 | `galax.fields`             | `galax-fields-v`             | `packages/galax.fields`             |
 | `galax.interop.astropy`    | `galax-interop-astropy-v`    | `packages/galax.interop.astropy`    |
@@ -29,7 +30,7 @@ Two branches release independently, and they do **not** share machinery:
 | line     | branch            | distributions | how CD fires                  |
 | -------- | ----------------- | ------------- | ----------------------------- |
 | `v0.1.x` | `versions/v0.1.x` | one (`galax`) | publish a GitHub release      |
-| `v0.2.x` | `main`            | twelve        | the coordinated fan-out below |
+| `v0.2.x` | `main`            | thirteen      | the coordinated fan-out below |
 
 `versions/v0.1.x` predates the namespace split: it carries only `cd.yml` and
 `ci.yml`, with no per-package CD workflows and no `create-package-tags.yml`, and
@@ -75,7 +76,7 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
 ## What does not work yet
 
 - **The per-package CD workflows build; they do not publish.** Publishing needs
-  twenty-four trusted publishers (twelve distributions, each on PyPI and
+  twenty-six trusted publishers (thirteen distributions, each on PyPI and
   TestPyPI), which only the repository owner can create. That is deliberately
   out of scope for the split itself.
 - **The coordinator fan-out's dispatch step is untested.** Tags pushed with
@@ -89,6 +90,10 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
   direct per-package tag push and the coordinator's
   `gh workflow run --ref <tag>` are validated; a manual dispatch on a branch ref
   is not.
+- **`galax.df` is not yet a dependency of the root `galax`.** Its name is
+  unclaimed on PyPI until its first release, so the root adds it after that.
+  `galax.dynamics` already depends on it, so publish `galax.df` no later than
+  `galax.dynamics`.
 - **The dispatch has no idempotency check**, so re-running it re-dispatches
   every package. Harmless while the workflows only build; add one when
   publishing is enabled.
@@ -96,7 +101,7 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
 ## Trusted publishers
 
 **Each distribution needs its own trusted publisher on both PyPI and TestPyPI,
-keyed to its own workflow filename.** Twenty-four configurations. A publisher
+keyed to its own workflow filename.** Twenty-six configurations. A publisher
 registered against the wrong filename fails with `invalid-publisher` at publish
 time, after the tag exists — so verify one end to end on TestPyPI before tagging
 the rest.
@@ -106,6 +111,7 @@ the rest.
 | `galax`                    | `cd.yml`                          |
 | `galax.actionangle`        | `cd-galax-actionangle.yml`        |
 | `galax.coordinates`        | `cd-galax-coordinates.yml`        |
+| `galax.df`                 | `cd-galax-df.yml`                 |
 | `galax.dynamics`           | `cd-galax-dynamics.yml`           |
 | `galax.fields`             | `cd-galax-fields.yml`             |
 | `galax.interop.astropy`    | `cd-galax-interop-astropy.yml`    |

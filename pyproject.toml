@@ -79,6 +79,7 @@ members = ["packages/*"]
 [tool.uv.sources]
 "galax.actionangle" = { workspace = true }
 "galax.coordinates" = { workspace = true }
+"galax.df" = { workspace = true }
 "galax.dynamics" = { workspace = true }
 "galax.fields" = { workspace = true }
 "galax.interop.astropy" = { workspace = true }
@@ -211,6 +212,7 @@ report.exclude_also = [
 run.source = [
   "packages/galax.actionangle/src",
   "packages/galax.coordinates/src",
+  "packages/galax.df/src",
   "packages/galax.dynamics/src",
   "packages/galax.fields/src",
   "packages/galax.interop.astropy/src",
@@ -236,6 +238,7 @@ explicit_package_bases = true
 mypy_path = [
   "packages/galax.actionangle/src",
   "packages/galax.coordinates/src",
+  "packages/galax.df/src",
   "packages/galax.dynamics/src",
   "packages/galax.fields/src",
   "packages/galax.interop.astropy/src",
@@ -460,6 +463,7 @@ banned-from = ["astropy.coordinates"]
 "galax.coordinates" = "gc"
 "galax.potential" = "gp"
 "galax.dynamics" = "gd"
+"galax.df" = "gdf"
 "galax.fields" = "gf"
 "galax.orbits" = "go"
 "galax.nbody" = "gn"

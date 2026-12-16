@@ -7,6 +7,11 @@ description: Technical description of the galax API.
 This section describes `galax` as it is: the contracts, the tables, and the API.
 It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
+## Distribution functions
+
+- [Jeans velocity dispersion](api/df/jeans.md): `radial_velocity_dispersion`,
+  from the spherical Jeans equation. It is all of `galax.df` so far.
+
 ## Orbits
 
 - [Orbit summaries](api/orbits/summaries.md): `pericenter`, `apocenter`, `zmax`,

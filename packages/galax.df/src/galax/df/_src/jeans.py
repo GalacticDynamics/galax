@@ -11,8 +11,8 @@ import jax
 import quaxed.numpy as jnp
 import unxt as u
 
-from .base import AbstractDensity, AbstractPotential
-from .utils import gauss_legendre, ustrip_float
+import galax.potential as gp
+from galax.potential.utils import gauss_legendre, ustrip_float
 
 _POWER: Final = 4.0
 r"""$k$ in the substitution $r' = r (1 - s)^{-k}$, which maps $[r, \infty)$ to
@@ -21,13 +21,13 @@ $s \in [0, 1)$."""
 
 @ft.partial(jax.jit, static_argnames=("order",))
 def radial_velocity_dispersion(
-    potential: AbstractPotential,
+    potential: gp.AbstractPotential,
     r: Any,
     t: Any,
     /,
     *,
     beta: Any = 0.0,
-    density: AbstractPotential | AbstractDensity | None = None,
+    density: gp.AbstractPotential | gp.AbstractDensity | None = None,
     order: int = 96,
 ) -> Any:
     r"""Radial velocity dispersion from the spherical Jeans equation.
@@ -91,11 +91,12 @@ def radial_velocity_dispersion(
     Examples
     --------
     >>> import unxt as u
+    >>> import galax.df as gdf
     >>> import galax.potential as gp
 
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
     ...                             units="galactic")
-    >>> sigma = gp.radial_velocity_dispersion(pot, u.Q(10, "kpc"), u.Q(0, "Gyr"))
+    >>> sigma = gdf.radial_velocity_dispersion(pot, u.Q(10, "kpc"), u.Q(0, "Gyr"))
     >>> sigma.uconvert("km/s")
     Q(193.26389664, 'km / s')
 
@@ -103,8 +104,8 @@ def radial_velocity_dispersion(
 
     >>> tracer = gp.PlummerDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"),
     ...                            units="galactic")
-    >>> gp.radial_velocity_dispersion(pot, u.Q([1, 5], "kpc"), u.Q(0, "Gyr"),
-    ...                               beta=0.5, density=tracer).uconvert("km/s")
+    >>> gdf.radial_velocity_dispersion(pot, u.Q([1, 5], "kpc"), u.Q(0, "Gyr"),
+    ...                                beta=0.5, density=tracer).uconvert("km/s")
     Q([218.30054057, 169.16979936], 'km / s')
 
     """
@@ -121,14 +122,15 @@ def radial_velocity_dispersion(
     def on_x_axis(x: Any) -> Any:
         return jnp.stack([x, jnp.zeros_like(x), jnp.zeros_like(x)], axis=-1)
 
-    nu_r = nu_model._density(on_x_axis(r_ * k_r), t_ * k_t)  # noqa: SLF001
+    nu_r: Any = gp.density(nu_model, on_x_axis(r_ * k_r), t_ * k_t)
 
     def integrand(s: Any) -> Any:
         # s has shape (order,), the result (order, *r_.shape)
         one_minus_s = jnp.reshape(1 - s, s.shape + (1,) * jnp.ndim(r_))
         rp = r_ * one_minus_s**-_POWER
-        nu = nu_model._density(on_x_axis(rp * k_r), t_ * k_t)  # noqa: SLF001
-        dphi_dr = potential._gradient(on_x_axis(rp), t_)[..., 0]  # noqa: SLF001
+        nu: Any = gp.density(nu_model, on_x_axis(rp * k_r), t_ * k_t)
+        grad: Any = gp.gradient(potential, on_x_axis(rp), t_)
+        dphi_dr = grad[..., 0]
         # dr' r'^{2β} = r^{2β} k (1 - s)^{-(1 + 2βk)} r' ds
         jac = _POWER * one_minus_s ** -(1 + 2 * beta * _POWER)
         return jac * (nu / nu_r) * rp * dphi_dr

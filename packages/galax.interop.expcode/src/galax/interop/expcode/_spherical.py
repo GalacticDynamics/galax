@@ -44,7 +44,10 @@ def _read_model(path: Path, /) -> tuple[np.ndarray, np.ndarray]:
     each row is `r rho M(r) Phi(r)`.
     """
     lines = pathlib.Path(path).read_text().splitlines()
-    start = next((i for i, ln in enumerate(lines) if not {"#", "!"} & set(ln)), None)
+    rows_at = (
+        i for i, ln in enumerate(lines) if ln.split() and not {"#", "!"} & set(ln)
+    )
+    start = next(rows_at, None)
     if start is None:
         msg = f"{os.fspath(path)!r} holds no model rows"
         raise ValueError(msg)
@@ -169,8 +172,8 @@ def load_spherical(
         For files in EXP's older layouts or its native binary format, for a
         cache that is not an `SLGridSph` cache, for a model file with no rows,
         for coefficients that are not spherical, are from EXP's Bessel basis or
-        do not match the cache's `lmax` and `nmax`, for a model
-        that does not cover the cache's radii, for `units` whose length or
+        a pyEXP field basis, or do not match the cache's `lmax` and `nmax`, for
+        a model that does not cover the cache's radii, for `units` whose length or
         time unit is not the one the file sets, for units left out when the
         file does not record its scales, for an empty snapshot selection, and
         for truncations past the file's `lmax` or `nmax`.
@@ -246,9 +249,10 @@ def load_spherical(
     cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1
 
     with open_h5(coefs) as f:
-        # EXP's Bessel basis is spherical too: "BesselForce" (N-body), "bessel".
+        # The N-body code's Bessel basis is spherical too ("BesselForce"), and
+        # pyEXP's field bases write a fieldID in place of the forceID.
         kind = (text(f.attrs.get("geometry", "")), text(f.attrs.get("forceID", "")))
-        if kind[0] != "sphere" or "bessel" in kind[1].lower():
+        if kind[0] != "sphere" or kind[1] == "BesselForce" or "fieldID" in f.attrs:
             msg = f"{os.fspath(coefs)!r} does not hold SLGridSph coefficients: {kind}"
             raise ValueError(msg)
         lmax, nmax = int(f.attrs["lmax"]), int(f.attrs["nmax"])

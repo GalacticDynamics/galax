@@ -11,7 +11,6 @@ import warnings
 from typing import Any
 
 import numpy as np
-from astropy.constants import G
 
 import unxt as u
 
@@ -28,9 +27,12 @@ from ._coefs import (
 )
 
 # The basis flags that make EXP skip terms when it evaluates an expansion
-# (`Spherical::sph_eval` in `expui/BiorthBasis.cc`), as YAML `key: true`.
+# (`Spherical::sph_eval` in `expui/BiorthBasis.cc`), set to a YAML true
+# (yaml-cpp's `as<bool>`) in block (`KEY: true`) or flow (`{KEY: true}`) style.
 _SKIP_FLAGS = re.compile(
-    r"^\s*(NO_L0|NO_L1|EVEN_L|EVEN_M|M0_ONLY)\s*:\s*(?i:true|yes|on)\s*$", re.MULTILINE
+    r"(?<!\w)(NO_L0|NO_L1|EVEN_L|EVEN_M|M0_ONLY)\s*:\s*([\"']?)(?i:true|yes|on|y)\2"
+    r"(?=\s*(?:[,}#]|$))",
+    re.MULTILINE,
 )
 
 
@@ -136,8 +138,8 @@ def load_spherical(
     units
         The run's unit system. Defaults to `exp_units(coefs)`, which needs the
         file to record its length and mass scales; otherwise pass
-        `exp_units(coefs, length=..., mass=...)`. $G$ in these units must be
-        the file's $G$.
+        `exp_units(coefs, length=..., mass=...)`. Units given here must have
+        the run's length and time units.
     snapshots
         Which snapshots to load, by position in the file: an int, a slice or a
         sequence of ints. Defaults to all.
@@ -158,8 +160,9 @@ def load_spherical(
     ------
     ValueError
         For files in EXP's older layouts or its native binary format, for a
-        model that does not cover the cache's radii, for `units` that are not
-        the run's, and for truncations past the file's `lmax` or `nmax`.
+        model that does not cover the cache's radii, for `units` whose length
+        or time unit is not the run's, and for truncations past the file's
+        `lmax` or `nmax`.
     NotImplementedError
         For snapshots with a non-identity `Rotation` attribute.
 
@@ -189,8 +192,10 @@ def load_spherical(
     EXP skip terms when it evaluates the expansion, though their coefficients
     are still in the file. They are read from the basis configuration that
     EXP's N-body code saves in the file's `config` attribute, and the same
-    terms are dropped here. pyEXP saves no configuration, so for coefficients
-    made with pyEXP from a basis with these flags, those terms are kept.
+    terms are dropped here. pyEXP's `config` holds no flags: it is empty for
+    coefficients pyEXP computes, and EXP's native header for files it
+    converts. So for coefficients made with pyEXP from a basis with these
+    flags, those terms are kept.
 
     EXP interpolates the eigenfunctions and the model's potential linearly in
     its mapped radius between knots. galax fits a cubic spline in $\ln r$
@@ -202,7 +207,21 @@ def load_spherical(
     N-body code (`SphericalBasis::determine_acceleration_and_potential_thread`
     in `src/SphericalBasis.cc`).
     """
-    units = exp_units(coefs) if units is None else u.unitsystem(units)
+    if units is None:
+        units = exp_units(coefs)
+    else:
+        units = u.unitsystem(units)
+        with open_h5(coefs) as f:
+            recorded = {k for k, (unit, _) in read_units(f).items() if unit != "none"}
+        given = {k: u.Q(1.0, units[k]) for k in ("length", "mass") if k not in recorded}
+        run = exp_units(coefs, **given)
+        if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in ("length", "time")):
+            msg = (
+                f"the run is in units of {run['length']} and {run['time']}, but the "
+                f"units given have {units['length']} and {units['time']}. Leave "
+                "units out, or build them with exp_units."
+            )
+            raise ValueError(msg)
     r, u_nl = _radial_basis(cache, model)
     cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1
 
@@ -213,17 +232,9 @@ def load_spherical(
         lmax, nmax = int(f.attrs["lmax"]), int(f.attrs["nmax"])
         scale = float(f.attrs["scale"])
         g = gravity(read_units(f))
-        skip = set(_SKIP_FLAGS.findall(text(f.attrs.get("config", ""))))
+        config = text(f.attrs.get("config", ""))
+        skip = {m[1] for m in _SKIP_FLAGS.finditer(config)}
         times, centers, coefs_ = read_series(f, snapshots)
-    # The unit values are stored as float32 with about 6 digits.
-    g_units = G.to_value(units["length"] ** 3 / units["mass"] / units["time"] ** 2)
-    if not math.isclose(g_units, g, rel_tol=1e-4):
-        msg = (
-            f"G is {g_units:.6g} in the units given but {g} in "
-            f"{os.fspath(coefs)!r}, so they are not the run's units. Use "
-            "exp_units(coefs, length=..., mass=...) with the run's scales."
-        )
-        raise ValueError(msg)
     if (lmax, nmax) != (cache_lmax, cache_nmax):
         msg = (
             f"the coefficients have (lmax, nmax) = {(lmax, nmax)} but the cache "

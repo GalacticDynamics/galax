@@ -146,8 +146,9 @@ it to the accuracy of the tables in the files.
 
 ## Set the units
 
-An EXP run's units are a length, a mass, and the value of $G$ in them, which is
-1 unless the run set it. The time unit follows from these. `load_spherical`
+An EXP run's units are a length, a mass, a time or velocity scale, and the value
+of $G$ in them, which is 1 unless the run set it. Without a time or velocity
+scale, the time unit follows from the length, the mass and $G$. `load_spherical`
 reads them from the coefficient file's `Units` dataset, which pyEXP writes when
 you call `setUnits`. Use `galax.interop.expcode.exp_units` to see them:
 
@@ -159,9 +160,9 @@ you call `setUnits`. Use `galax.interop.expcode.exp_units` to see them:
 ```
 
 If the file does not record the length and mass scales, as when EXP's N-body
-code wrote it, pass them yourself, with the file if it records a $G$ other than
-
-1. A unit system whose $G$ is not the file's raises an error:
+code wrote it, pass them yourself. Pass the file as well when it records a value
+of $G$ that is not 1. Units with a different length or time unit from the run's
+raise an error:
 
 ```pycon
 >>> usys = exp_units(length=u.Q(1.0, "kpc"), mass=u.Q(1e10, "Msun"))
@@ -298,8 +299,8 @@ show(fig)
 ## Truncate the expansion
 
 `l_max` and `n_max` keep only the terms up to those degrees and radial orders,
-which makes the potential cheaper to evaluate. `n_max` counts from 0, as in
-EXP's files:
+which makes the potential cheaper to evaluate. Radial orders count from 0, so
+`n_max` is at most the file's `nmax` minus 1:
 
 ```pycon
 >>> mono = load_spherical(**files, l_max=0, n_max=0)
@@ -309,9 +310,9 @@ EXP's files:
 
 - A `Rotation` other than the identity raises `NotImplementedError`. galax
   cannot yet rotate a potential by an angle that changes with time.
-- pyEXP does not save the basis configuration with the coefficients. If the
-  basis set `NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` or `M0_ONLY`, EXP leaves those
-  terms out when it evaluates the expansion, but a pyEXP file still holds their
-  coefficients and they are kept here. Files from EXP's N-body code save the
-  configuration, and those terms are dropped as in EXP.
+- If the basis set `NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` or `M0_ONLY`, EXP leaves
+  those terms out when it evaluates the expansion, though the file still holds
+  their coefficients. Files from EXP's N-body code save the basis configuration,
+  and those terms are dropped as in EXP. The coefficient files pyEXP writes do
+  not hold the flags, so for them those terms are kept.
 - Cylindrical (disk) expansions are not supported yet.

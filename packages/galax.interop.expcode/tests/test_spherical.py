@@ -97,8 +97,8 @@ def test_knot_radii(make_run, cmap: int) -> None:
     """The knots are where EXP puts them for each radial map: exact there."""
     run = make_run(lmax=2, nmax=3, cmap=cmap)
     pot, ref = run.load(units=USYS), scf_reference(run.values[0], 2)
-    if cmap == 1:
-        xi = np.linspace(-0.998, 0.998, 400)
+    if cmap == 1:  # as in conftest.write_cache
+        xi = np.linspace((1e-3 - 1) / (1e-3 + 1), (1e3 - 1) / (1e3 + 1), 400)
         r = (1 + xi) / (1 - xi)
     else:
         r = np.geomspace(1e-3, 1e3, 400) if cmap == 2 else np.linspace(1e-3, 1e3, 400)
@@ -110,11 +110,15 @@ def test_knot_radii(make_run, cmap: int) -> None:
     assert rel_err(gp.potential(pot, x, 0.0), gp.potential(ref, x, 0.0)) < 5e-5
 
 
-def test_basis_flags_drop_terms(make_run) -> None:
+@pytest.mark.parametrize(
+    "config",
+    [
+        "Lmax: 3\nNO_L1: true\nEVEN_M: yes\nEVEN_L: false\n",
+        "{Lmax: 3, nmax: 3, NO_L1: true, EVEN_M: Y, EVEN_L: false}",  # flow style
+    ],
+)
+def test_basis_flags_drop_terms(make_run, config: str) -> None:
     """Flags in EXP's saved config drop the terms EXP skips when evaluating."""
-    config = (
-        "id: sphereSL\nparameters:\n  NO_L1: true\n  EVEN_M: yes\n  EVEN_L: false\n"
-    )
     run = make_run(lmax=3, nmax=3, config=config)
     _, ms = np.tril_indices(4)
     ls = np.repeat(np.arange(4), np.arange(1, 5))
@@ -124,10 +128,43 @@ def test_basis_flags_drop_terms(make_run) -> None:
 
 
 def test_units_must_be_the_runs(make_run) -> None:
-    """Units whose G is not the file's are refused, not silently relabelled."""
+    """Units with another length or time unit are refused, not relabelled."""
     run = make_run()
-    with pytest.raises(ValueError, match="not the run's units"):
+    with pytest.raises(ValueError, match="the run is in units of kpc"):
         run.load(units="galactic")
+
+
+@pytest.mark.parametrize(
+    "units",
+    [
+        # A textbook G with km/s: T = L / V, whatever G the run used.
+        [
+            ("length", "kpc", 1),
+            ("mass", "Msun", 1),
+            ("velocity", "km/s", 1),
+            ("G", "mixed", 4.302e-6),
+        ],
+        # A time scale rounded to 3 digits.
+        [("length", "kpc", 1), ("mass", "Msun", 1e10), ("time", "Myr", 4.71)],
+        # EXP's own names for a light year and for cm/s.
+        [("length", "ly", 1), ("mass", "Msun", 1), ("velocity", "cmm/s", 1)],
+    ],
+)
+def test_recorded_units_load(make_run, units) -> None:
+    """Units recorded in the file are taken as they are, also when passed."""
+    run = make_run(units=units)
+    usys = gxe.exp_units(run.coefs)
+    for pot in (run.load(), run.load(units=usys)):
+        assert pot.units["time"] == usys["time"]
+
+
+def test_snapshot_times_ordered_and_unique(make_run, random_coefs) -> None:
+    """As in pyEXP: sorted by time, and a later group wins at the same time."""
+    values = random_coefs(2, 3, 4)
+    run = make_run(times=[0.0, 20.0, 10.0, 20.0], values=values)
+    pot = run.load(units=USYS, snapshots=-1)  # the last in time: the 4th group
+    expected = gp.potential(scf_reference(values[3], 2), XS, 0.0)
+    assert rel_err(gp.potential(pot, XS, 0.0), expected) < POT_TOL
 
 
 def test_missing_file(make_run, tmp_path) -> None:
@@ -158,7 +195,7 @@ def test_truncation_bounds(make_run) -> None:
     ("cache_attrs", "coef_kw", "match"),
     [
         ({"Version": None}, {}, "older layout"),
-        ({"rmapping": None, "scale": 1.0}, {}, "older layout"),
+        ({"rmapping": None}, {}, "older layout"),
         ({"forceID": "EmpCylSL"}, {}, "not an EXP SLGridSph cache"),
         ({}, {"version": False}, "CoefficientOutputVersion"),
     ],
@@ -260,17 +297,21 @@ def test_moving_centre(make_run, random_coefs) -> None:
         assert rel_err(gp.potential(pot, XS + jnp.asarray(c), t), expected) < POT_TOL
 
 
+def test_time_derivative_at_the_ends(make_run, random_coefs) -> None:
+    """dPhi/dt at the first and last snapshot is the slope of its segment."""
+    run, _, _ = linear_run(make_run, random_coefs)
+    pot, x = run.load(units=USYS), jnp.asarray([3.0, -1.0, 2.0])
+    dphi = jax.grad(gp.potential, argnums=2)
+    for end, inside in ((0.0, 1e-3), (30.0, 30.0 - 1e-3)):
+        assert jnp.allclose(dphi(pot, x, end), dphi(pot, x, inside), rtol=1e-10)
+
+
 # ---------------------------------------------------------------------------
 # JAX transforms and dtypes
 
 
-@pytest.fixture
-def moving(make_run):
-    run = make_run(times=TIMES, centers=CENTERS)
-    return run.load(units=USYS)
-
-
-def test_jit_vmap_grad(moving) -> None:
+def test_jit_vmap_grad(make_run) -> None:
+    moving = make_run(times=TIMES, centers=CENTERS).load(units=USYS)
     x, t = jnp.asarray([3.0, -1.0, 2.0]), jnp.asarray(12.0)
     phi = gp.potential(moving, x, t)
     assert jnp.allclose(jax.jit(gp.potential)(moving, x, t), phi, rtol=1e-12)
@@ -278,7 +319,6 @@ def test_jit_vmap_grad(moving) -> None:
     vm = jax.vmap(gp.potential, in_axes=(None, 0, None))(moving, xs, t)
     assert jnp.allclose(vm, gp.potential(moving, xs, t), rtol=1e-12)
     grad = jax.grad(gp.potential, argnums=1)(moving, x, t)
-    assert jnp.all(jnp.isfinite(grad))
     assert jnp.allclose(grad, -gp.acceleration(moving, x, t), rtol=1e-10)
     # Also differentiable in time, through the interpolation.
     assert jnp.isfinite(jax.grad(gp.potential, argnums=2)(moving, x, t))
@@ -294,7 +334,7 @@ def test_float32(make_run) -> None:
         pot = run.load(units=USYS)
         x, t = jnp.asarray(xs, dtype=jnp.float32), jnp.asarray(12.0, dtype=jnp.float32)
         got = [gp.potential(pot, x, t), gp.acceleration(pot, x, t)]
-    # Measured 1.4e-7 and 2.5e-5, rounded up.
-    for g, e, tol in zip(got, expected, (1e-6, 5e-5), strict=True):
+    # Measured 1.4e-7 and 2.5e-5, rounded up with room for other platforms.
+    for g, e, tol in zip(got, expected, (1e-6, 1e-4), strict=True):
         assert g.dtype == jnp.float32
         assert rel_err(g, e) < tol

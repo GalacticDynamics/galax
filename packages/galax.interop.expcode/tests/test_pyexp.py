@@ -47,8 +47,8 @@ RUNS = {
 # Largest difference over the sample, relative to the largest value on it.
 # EXP's side dominates: it interpolates the basis linearly in xi
 # (`SLGridSph::get_pot`) and takes forces from a 3-point derivative
-# (`SLGridSph::get_force`). Measured at most 5.6e-6 and 2.7e-4 over both runs
-# and both snapshots, rounded up; the wrong
+# (`SLGridSph::get_force`). Measured below 6e-6 and 3e-4 over both runs and
+# both snapshots, rounded up; the wrong
 # sign for the centre or the force would give differences of order 1.
 POT_TOL, ACC_TOL = 1e-5, 5e-4
 

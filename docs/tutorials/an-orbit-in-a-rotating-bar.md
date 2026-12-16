@@ -6,12 +6,12 @@ description:
 
 # An orbit in a rotating bar
 
-Many disk galaxies, the Milky Way among them, have a bar at their center. The
-bar turns as a solid body at a fixed angular speed, its pattern speed. In this
-tutorial we build a Milky Way model with a rotating bar and integrate the orbit
-of a star that moves at about the bar's speed. The star's energy changes as the
-bar pulls on it, so we check a different quantity, the Jacobi integral, which
-stays constant.
+Many disk galaxies, the Milky Way among them, have a bar at their center. In
+this tutorial we build a Milky Way model whose bar turns as a solid body at a
+fixed angular speed, its pattern speed. We then integrate the orbit of a star
+that moves at about the bar's speed. The star's energy changes as the bar pulls
+on it, so we check a different quantity, the Jacobi integral, which stays
+constant.
 
 The examples turn on 64-bit floats, which
 [Precision](../explanation/precision.md) explains. We start with the imports:
@@ -26,6 +26,7 @@ The examples turn on 64-bit floats, which
 >>> import galax.coordinates as gc
 >>> import galax.orbits as go
 >>> import galax.potential as gp
+>>> from scipy.optimize import brentq
 ```
 
 ## Build a barred Milky Way
@@ -124,8 +125,10 @@ The bar angle `alpha` is a parameter, and a parameter can depend on time
 ([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md)).
 A bar with pattern speed $\Omega_b$ has the angle
 $\alpha(t) = \alpha_0 + \Omega_b t$. `gp.params.Integrated` builds that angle
-from its rate of change, an angle per unit time. We take $\Omega_b = 30$
-km/s/kpc:
+from its rate of change, which must be an angle per unit time, so we multiply
+$\Omega_b$ by one radian
+([the how-to](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)
+says why). We take $\Omega_b = 30$ km/s/kpc:
 
 ```pycon
 >>> Omega = u.Q(30.0, "km/(s kpc)").uconvert("1/Myr")
@@ -137,6 +140,21 @@ Q(60.2, 'deg')
 
 After 20 Myr the bar has turned by 35°. The contours at three times show it
 turning counterclockwise:
+
+<!-- skip: start -->
+
+```pycon
+>>> import matplotlib.pyplot as plt
+>>> fig, axes = plt.subplots(1, 3, figsize=(12, 4), sharex=True, sharey=True)
+>>> for ax, time in zip(axes, [0.0, 10.0, 20.0]):
+...     fig = rotating.plot.potential_contours(
+...         grid=(grid, grid, 0), t=u.Q(time, "Myr"), levels=20, filled=False, ax=ax
+...     )
+...     ax.set_aspect("equal")
+...
+```
+
+<!-- skip: end -->
 
 ```python exec="on" html="on" session="rotating-bar"
 import jax
@@ -169,45 +187,41 @@ $t = 0$:
 === "Arrays"
 
     ```pycon
-    >>> from scipy.optimize import brentq
     >>> def angular_speed(r):
     ...     vc = gp.local_circular_velocity(barred, jnp.array([r, 0, 0]), 0.0)
     ...     return float(vc / r)
     ...
-    >>> r_cr = brentq(lambda r: angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0)
-    >>> round(r_cr, 2)
-    7.69
     ```
 
 === "Quantities"
 
     ```pycon
-    >>> from scipy.optimize import brentq
     >>> def angular_speed(r):
     ...     vc = barred.local_circular_velocity(u.Q([r, 0, 0], "kpc"), u.Q(0.0, "Myr"))
     ...     return float((vc / u.Q(r, "kpc")).ustrip("1/Myr"))
     ...
-    >>> r_cr = brentq(lambda r: angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0)
-    >>> round(r_cr, 2)
-    7.69
     ```
 
 === "Coordinates"
 
     ```pycon
-    >>> from scipy.optimize import brentq
     >>> def angular_speed(r):
     ...     x = cx.CartesianPos3D.from_([r, 0, 0], "kpc")
     ...     vc = barred.local_circular_velocity(x, u.Q(0.0, "Myr"))
     ...     return float((vc / u.Q(r, "kpc")).ustrip("1/Myr"))
     ...
-    >>> r_cr = brentq(lambda r: angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0)
-    >>> round(r_cr, 2)
-    7.69
     ```
 
+Each tab defines the same function. The root finder calls it:
+
+```pycon
+>>> r_cr = brentq(lambda r: angular_speed(r) - float(Omega.ustrip("1/Myr")), 1.0, 20.0)
+>>> round(r_cr, 2)
+7.69
+```
+
 The star starts at the corotation radius on the $x$ axis, moving in the $y$
-direction at the circular speed there, $\Omega_b\, r_{\rm cr}$.
+direction at the circular velocity there, $\Omega_b\, r_{\rm cr}$.
 
 ## Integrate the orbit
 
@@ -217,9 +231,7 @@ solver's tolerances from their defaults:
 
 ```pycon
 >>> import diffrax as dfx
->>> solver = go.OrbitSolver(
-...     stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12), max_steps=2**20
-... )
+>>> solver = go.OrbitSolver(stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12))
 ```
 
 === "Arrays"
@@ -282,7 +294,7 @@ with jax.enable_x64(True):
     w0 = gc.PhaseSpacePosition(q=u.Q([r_cr, 0, 0], "kpc"), p=u.Q([0, v_cr, 0], "km/s"))
     t = u.Q(jnp.linspace(0.0, 5_000.0, 5_001), "Myr")
     solver = go.OrbitSolver(
-        stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12), max_steps=2**20
+        stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12)
     )
     orbit = go.compute_orbit(rotating, w0, t, solver=solver)
 
@@ -309,10 +321,24 @@ $$
 ```
 
 In this frame the bar stands still, with its long axis at 25° from the $x'$
-axis. The star never goes around the center. It moves back and forth along a
+axis. The star stays on one side of the center and moves back and forth along a
 banana-shaped path around one of the two Lagrange points that lie near
 corotation at right angles to the bar, where the gravity of the model and the
 centrifugal force balance (Binney & Tremaine 2008, section 3.3.2):
+
+<!-- skip: start -->
+
+```pycon
+>>> fig, ax = plt.subplots(figsize=(5, 5))
+>>> grid = u.Q(jnp.linspace(-10, 10, 128), "kpc")
+>>> fig = barred.plot.potential_contours(
+...     grid=(grid, grid, 0), levels=20, filled=False, ax=ax, cmap="Greys"
+... )
+>>> lines = ax.plot(x_bar.ustrip("kpc"), y_bar.ustrip("kpc"), lw=1, color="C1")
+>>> ax.set_aspect("equal")
+```
+
+<!-- skip: end -->
 
 ```python exec="on" html="on" session="rotating-bar"
 import jax
@@ -351,12 +377,12 @@ both from the orbit:
 
 ```pycon
 >>> E = gp.total_energy(rotating, orbit)
->>> Lz = orbit.q.x * orbit.p.y - orbit.q.y * orbit.p.x
+>>> Lz = go.specific_angular_momentum(orbit).z
 >>> E_J = E - Omega * Lz
 ```
 
 The energy changes by several percent over the 5 Gyr, while the Jacobi integral
-stays constant to within the solver's tolerance:
+changes by less than one part in $10^{10}$:
 
 ```pycon
 >>> dE = (E / E[0] - 1).ustrip("")
@@ -367,20 +393,33 @@ True
 True
 ```
 
+Here are both changes over time:
+
+<!-- skip: start -->
+
+```pycon
+>>> fig, ax = plt.subplots(figsize=(6, 4))
+>>> lines = ax.semilogy(orbit.t.ustrip("Gyr")[1:], jnp.abs(dE)[1:], label="$E$")
+>>> lines = ax.semilogy(orbit.t.ustrip("Gyr")[1:], jnp.abs(dE_J)[1:], label="$E_J$")
+>>> legend = ax.legend()
+```
+
+<!-- skip: end -->
+
 ```python exec="on" html="on" session="rotating-bar"
 import jax
 
 # The doctests run with 64-bit floats; so do the figures.
 with jax.enable_x64(True):
     E = gp.total_energy(rotating, orbit)
-    Lz = orbit.q.x * orbit.p.y - orbit.q.y * orbit.p.x
+    Lz = go.specific_angular_momentum(orbit).z
     E_J = E - Omega * Lz
     dE = (E / E[0] - 1).ustrip("")
     dE_J = (E_J / E_J[0] - 1).ustrip("")
 
     fig, ax = plt.subplots(figsize=(6, 4))
-    ax.semilogy(t.ustrip("Gyr")[1:], jnp.abs(dE)[1:], label="$E$")
-    ax.semilogy(t.ustrip("Gyr")[1:], jnp.abs(dE_J)[1:], label="$E_J$")
+    ax.semilogy(orbit.t.ustrip("Gyr")[1:], jnp.abs(dE)[1:], label="$E$")
+    ax.semilogy(orbit.t.ustrip("Gyr")[1:], jnp.abs(dE_J)[1:], label="$E_J$")
     ax.set(xlabel="t [Gyr]", ylabel="fractional change")
     ax.legend()
     buffer = io.StringIO()

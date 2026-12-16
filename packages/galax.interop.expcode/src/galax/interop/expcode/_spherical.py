@@ -181,8 +181,8 @@ def load_spherical(
     -----
     UserWarning
         When the cache was built from a model file of another name, and for
-        a basis with `EVEN_M` whose kept terms EXP's CPU code evaluates
-        differently (see Notes).
+        a basis with `EVEN_M` whose kept terms EXP evaluates differently (see
+        Notes).
 
     Notes
     -----
@@ -217,8 +217,9 @@ def load_spherical(
     kept term with its own coefficients and azimuthal angle, and warns that
     EXP does not for $m \geq 2$: its CPU code (pyEXP, and N-body runs without
     a GPU) uses the coefficients of a lower $m$, and its GPU code the angle
-    $(m/2)\phi$. pyEXP's `N1` and `N2`, which limit the radial
-    orders it evaluates, are not read either: pyEXP files do not record them.
+    $(m/2)\phi$ ([EXP#232](https://github.com/EXP-code/EXP/issues/232)).
+    pyEXP's `N1` and `N2`, which limit the radial orders it evaluates, are not
+    read either: pyEXP files do not record them.
 
     EXP interpolates the eigenfunctions and the model's potential linearly in
     its mapped radius between knots. galax fits a cubic spline in $\ln r$
@@ -283,7 +284,7 @@ def load_spherical(
             "the basis has EVEN_M: this loader evaluates each kept term with its "
             "own coefficients and angle, but EXP does not for m >= 2: its CPU "
             "code (pyEXP and CPU N-body runs) uses the coefficients of a lower m, "
-            "and its GPU code the angle (m/2) phi",
+            "and its GPU code the angle (m/2) phi; see https://github.com/EXP-code/EXP/issues/232",
             stacklevel=2,
         )
     if not (0 <= l_max <= lmax and 0 <= n_max < nmax):

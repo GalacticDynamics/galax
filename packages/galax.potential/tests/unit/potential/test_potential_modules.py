@@ -431,7 +431,8 @@ def kernels(pot) -> dict[str, Callable]:
     The modules' other exports, such as ``rho0_of_m``, convert parameters and
     take no position, so they have no float-range note.
     """
-    names = (*RADIAL, *VECTOR) if pot.symmetry == gp.Symmetry.SPHERICAL else FULL
+    spherical = pot.spatial_symmetry == gp.SpatialSymmetry.SPHERICAL
+    names = (*RADIAL, *VECTOR) if spherical else FULL
     module = module_for(pot)
     return {name: getattr(module, name) for name in names}
 

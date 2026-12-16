@@ -128,6 +128,7 @@ NOT_PER_POTENTIAL = {
     "papers",
     "params",
     "plot",
+    "precision",
     "scf",
 }
 
@@ -594,7 +595,9 @@ def test_float32_galactic(pot, mode):
 
 def test_every_kernel_has_a_note(pot):
     """Every contract function of every per-potential module has a `Powers` note."""
-    missing = [n for n, fn in kernels(pot).items() if gp.powers_of(fn) is None]
+    missing = [
+        n for n, fn in kernels(pot).items() if gp.precision.powers_of(fn) is None
+    ]
     assert not missing, f"galax.potential.{module_name(pot)}: no note on {missing}"
 
 
@@ -606,7 +609,7 @@ LOW_MASS_NFW_SI_RADII = np.logspace(np.log10(3e5), np.log10(3e8), 9)
 def test_float32_low_mass_nfw_in_si():
     """`fits_dtype` accepts a very low-mass NFW in SI, and float32 is accurate."""
     pot = LOW_MASS_NFW_SI
-    out = gp.fits_dtype(pot, jnp.float32, *LOW_MASS_NFW_SI_RADII[[0, -1]])
+    out = gp.precision.fits_dtype(pot, jnp.float32, *LOW_MASS_NFW_SI_RADII[[0, -1]])
     assert all(v is None for v in out.values()), out
     got, want = f32_vs_f64(
         pot, kernels(pot), pot.params(T), jnp.asarray(LOW_MASS_NFW_SI_RADII), T
@@ -656,7 +659,7 @@ def moved_values(pot, d_len, d_gm, log_g, span):
     becomes ``10**log_g``. The unit factors are the ``log10`` of the length,
     mass and time factors that `rescaled` takes. Each row is ``(kind, log10
     |x|)`` of a nonzero value, radii included, with ``kind`` as in
-    `galax.potential.fits_dtype`.
+    `galax.potential.precision.fits_dtype`.
     """
     p = pot.params(T)
     d_time = (3 * d_len - d_gm) / 2
@@ -687,7 +690,7 @@ def fits(rows, powers, log_g):
     for kind, x in rows:
         worst[kind] = max(worst.get(kind, 0.0), abs(x + log_g * (kind == "mass")))
     total = sum(getattr(powers, kind) * v for kind, v in worst.items())
-    return total <= gp.dtype_bound(np.float32)
+    return total <= gp.precision.dtype_bound(np.float32)
 
 
 def corner(pot, powers, direction, log_g, span):
@@ -759,16 +762,16 @@ def test_float32_at_the_note(pot, g, mode):
 
     The potential is rebuilt in units that set ``G`` and then move its lengths
     and ``G * m`` along each direction of `DIRECTIONS` until one more step
-    would no longer fit the note, as `galax.potential.fits_dtype` decides, for
+    would no longer fit the note, as `galax.potential.precision.fits_dtype` decides, for
     each radius range of `SPANS`.
     ``traced`` passes the parameters to the jitted function, ``closed`` closes
     over them.
     """
     g_value = G_VALUES[g] or float(pot.params(T)["G"])
     log_g = np.log10(g_value)
-    groups: dict[gp.Powers, dict[str, Callable]] = {}
+    groups: dict[gp.precision.Powers, dict[str, Callable]] = {}
     for name, fn in kernels(pot).items():
-        groups.setdefault(gp.powers_of(fn), {})[name] = fn
+        groups.setdefault(gp.precision.powers_of(fn), {})[name] = fn
     checked = False
     for span in SPANS:
         base_r = base_radii(pot, span)
@@ -781,7 +784,9 @@ def test_float32_at_the_note(pot, g, mode):
                 if not checked:  # fits_dtype: in at the edge, out just past it
                     for step, fit in ((s, True), (s + 0.01, False)):
                         pe, r, tt = rebuilt(pot, direction, step, log_g, span)
-                        out = gp.fits_dtype(pe, jnp.float32, r[0], r[-1], t=tt)
+                        out = gp.precision.fits_dtype(
+                            pe, jnp.float32, r[0], r[-1], t=tt
+                        )
                         assert all((out[n] is None) == fit for n in fns), out
                     checked = True
                 pot_e, radii, t = rebuilt(pot, direction, s, log_g, span)

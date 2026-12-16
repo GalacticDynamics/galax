@@ -19,28 +19,28 @@ import galax.potential.custom_types as gt
 
 def test_dtype_bound():
     """The bound leaves two decades under the normal range of the dtype."""
-    assert gp.dtype_bound(jnp.float32) == 35
-    assert gp.dtype_bound(jnp.float64) == 305
+    assert gp.precision.dtype_bound(jnp.float32) == 35
+    assert gp.precision.dtype_bound(jnp.float64) == 305
 
 
 def test_powers_of_reads_jitted_annotation():
     """`powers_of` finds the note through `jax.jit`."""
 
     @jax.jit
-    def f(p, r) -> Annotated[gt.FloatSz0, gp.Powers(length=3)]:
+    def f(p, r) -> Annotated[gt.FloatSz0, gp.precision.Powers(length=3)]:
         return r
 
-    assert gp.powers_of(f) == gp.Powers(length=3)
+    assert gp.precision.powers_of(f) == gp.precision.Powers(length=3)
 
 
 def test_powers_of_none_without_note():
     """A function without a note gives `None`, annotated or not."""
-    assert gp.powers_of(jax.jit(lambda _, r: r)) is None
+    assert gp.precision.powers_of(jax.jit(lambda _, r: r)) is None
 
     def g(p, r) -> gt.FloatSz0:
         return r
 
-    assert gp.powers_of(g) is None
+    assert gp.precision.powers_of(g) is None
 
 
 def test_annotation_passes_beartype_hook(tmp_path, monkeypatch):
@@ -59,7 +59,7 @@ def test_annotation_passes_beartype_hook(tmp_path, monkeypatch):
             @jax.jit
             def potential(
                 p: dict, r: Real[Array, ""], /
-            ) -> Annotated[Float[Array, ""], gp.Powers(length=2)]:
+            ) -> Annotated[Float[Array, ""], gp.precision.Powers(length=2)]:
                 return -p["G"] * p["m"] / jnp.sqrt(r**2 + p["r_s"] ** 2)
             """
         )
@@ -69,7 +69,9 @@ def test_annotation_passes_beartype_hook(tmp_path, monkeypatch):
         import noted_kernel
 
     try:
-        assert gp.powers_of(noted_kernel.potential) == gp.Powers(length=2)
+        assert gp.precision.powers_of(noted_kernel.potential) == gp.precision.Powers(
+            length=2
+        )
         p = {"G": 1.0, "m": 1.0, "r_s": 1.0}
         assert jnp.allclose(noted_kernel.potential(p, jnp.asarray(0.0)), -1.0)
     finally:
@@ -83,7 +85,7 @@ GALACTIC_NFW = gp.NFWPotential(
 
 def test_fits_dtype_galactic_nfw():
     """A galaxy-mass NFW in galactic units fits float32 for every kernel."""
-    out = gp.fits_dtype(GALACTIC_NFW, jnp.float32, 1e-3, 1e3)
+    out = gp.precision.fits_dtype(GALACTIC_NFW, jnp.float32, 1e-3, 1e3)
     assert set(out) >= {"potential", "density", "gradient", "hessian"}
     assert all(v is None for v in out.values()), out
 
@@ -91,7 +93,7 @@ def test_fits_dtype_galactic_nfw():
 def test_fits_dtype_si_galaxy_nfw_names_the_mass():
     """The same NFW in SI fails: 1e12 Msun in kg is beyond float32."""
     pot = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="si")
-    msg = gp.fits_dtype(pot, jnp.float32, 3e16, 1e17)["potential"]
+    msg = gp.precision.fits_dtype(pot, jnp.float32, 3e16, 1e17)["potential"]
     assert msg == "m = 2.0e+42 (mass) is not a normal float32 number"
 
 
@@ -107,7 +109,7 @@ def test_fits_dtype_adds_the_dimensions():
         r_s=u.Q(r_s, "kpc"),
         units="galactic",
     )
-    msg = gp.fits_dtype(pot, jnp.float32, r_s / 100, r_s * 100)["density"]
+    msg = gp.precision.fits_dtype(pot, jnp.float32, r_s / 100, r_s * 100)["density"]
     assert msg is not None
     assert msg.endswith("is over 35")
 
@@ -119,7 +121,7 @@ def test_fits_dtype_checks_g_against_the_tested_range():
         r_s=u.Q(1.0, "pc"),
         units=u.unitsystem("AU", "kg", "day", "rad"),
     )
-    msg = gp.fits_dtype(pot, jnp.float32, 2e3, 2e7)["potential"]
+    msg = gp.precision.fits_dtype(pot, jnp.float32, 2e3, 2e7)["potential"]
     assert msg is not None
     assert msg.startswith("G = 1.5e-34 is outside the tested range")
 
@@ -133,7 +135,7 @@ def test_fits_dtype_flags_g_of_zero():
             units=u.unitsystem("Mpc", "kg", "s", "rad"),
         )
         assert float(pot.params(0.0)["G"]) == 0.0
-        msg = gp.fits_dtype(pot, jnp.float32, 1e-2, 1e2)["potential"]
+        msg = gp.precision.fits_dtype(pot, jnp.float32, 1e-2, 1e2)["potential"]
     assert msg is not None
     assert msg.startswith("G = 0.0e+00")
 
@@ -146,14 +148,14 @@ def test_fits_dtype_takes_a_static_g():
         units="galactic",
         constants={"G": u.StaticQuantity(4.5e-12, "kpc3 / (Msun Myr2)")},
     )
-    out = gp.fits_dtype(pot, jnp.float32, 1e-2, 1e2)
+    out = gp.precision.fits_dtype(pot, jnp.float32, 1e-2, 1e2)
     assert all(v is None for v in out.values()), out
 
 
 def test_fits_dtype_wants_normal_numbers():
     """A parameter that isn't a normal number of the dtype doesn't fit."""
     pot = gp.HarmonicOscillatorPotential(omega=u.Q(1e-40, "1/Myr"), units="galactic")
-    msg = gp.fits_dtype(pot, jnp.float32, 1e-3, 1e3)["potential"]
+    msg = gp.precision.fits_dtype(pot, jnp.float32, 1e-3, 1e3)["potential"]
     assert msg == "omega = 1.0e-40 (frequency) is not a normal float32 number"
 
 
@@ -162,7 +164,7 @@ def test_fits_dtype_skips_zeros():
     pot = gp.HarmonicOscillatorPotential(
         omega=u.Q([0.0, 1.0, 2.0], "1/Myr"), units="galactic"
     )
-    out = gp.fits_dtype(pot, jnp.float32, 1e-3, 1e3)
+    out = gp.precision.fits_dtype(pot, jnp.float32, 1e-3, 1e3)
     assert all(v is None for v in out.values()), out
 
 
@@ -171,9 +173,9 @@ def test_fits_dtype_array_parameter():
     bad = gp.HarmonicOscillatorPotential(
         omega=u.Q([1.0, 2.0, 1e40], "1/Myr"), units="galactic"
     )
-    msg = gp.fits_dtype(bad, jnp.float64, 1e-3, 1e3)
+    msg = gp.precision.fits_dtype(bad, jnp.float64, 1e-3, 1e3)
     assert all(v is None for v in msg.values()), msg
-    msg = gp.fits_dtype(bad, jnp.float32, 1e-3, 1e3)["potential"]
+    msg = gp.precision.fits_dtype(bad, jnp.float32, 1e-3, 1e3)["potential"]
     assert msg is not None
     assert "omega" in msg
 
@@ -183,7 +185,7 @@ def test_fits_dtype_flags_nan():
     pot = gp.HarmonicOscillatorPotential(
         omega=u.Q([1.0, float("nan")], "1/Myr"), units="galactic"
     )
-    msg = gp.fits_dtype(pot, jnp.float32, 1e-3, 1e3)["potential"]
+    msg = gp.precision.fits_dtype(pot, jnp.float32, 1e-3, 1e3)["potential"]
     assert msg is not None
     assert msg.startswith("omega = nan")
 
@@ -193,7 +195,7 @@ def test_fits_dtype_inverse_length_is_a_length():
     pot = gp.HenonHeilesPotential(
         coeff=u.Q(1e20, "1/kpc"), timescale=u.Q(1.0, "Myr"), units="galactic"
     )
-    msg = gp.fits_dtype(pot, jnp.float32, 1e-3, 1e3)["gradient"]
+    msg = gp.precision.fits_dtype(pot, jnp.float32, 1e-3, 1e3)["gradient"]
     assert msg is not None
     assert msg.startswith("4 * 20.0 (coeff = 1.0e+20)")
 
@@ -208,7 +210,7 @@ def test_fits_dtype_skips_angles():
         alpha=u.Q(1e-40, "rad"),
         units="galactic",
     )
-    out = gp.fits_dtype(pot, jnp.float32, 1e-3, 1e1)
+    out = gp.precision.fits_dtype(pot, jnp.float32, 1e-3, 1e1)
     assert all(v is None for v in out.values()), out
 
 
@@ -223,19 +225,19 @@ def test_fits_dtype_rejects_potentials_without_notes():
         units="galactic",
     )
     with pytest.raises(TypeError, match="scf"):
-        gp.fits_dtype(pot, jnp.float32, 1e-3, 1e3)
+        gp.precision.fits_dtype(pot, jnp.float32, 1e-3, 1e3)
 
 
 def test_fits_dtype_rejects_composites():
     """A potential with no kernel module raises `TypeError` naming its class."""
     pot = gp.CompositePotential(a=GALACTIC_NFW, b=GALACTIC_NFW)
     with pytest.raises(TypeError, match="CompositePotential"):
-        gp.fits_dtype(pot, jnp.float32, 1e-3, 1e3)
+        gp.precision.fits_dtype(pot, jnp.float32, 1e-3, 1e3)
 
 
 def test_fits_dtype_allows_r_min_zero():
     """``r_min = 0`` is allowed and raises no ``log10(0)`` warning."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        out = gp.fits_dtype(GALACTIC_NFW, jnp.float32, 0.0, 1e3)
+        out = gp.precision.fits_dtype(GALACTIC_NFW, jnp.float32, 0.0, 1e3)
     assert all(v is None for v in out.values()), out

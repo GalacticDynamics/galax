@@ -11,6 +11,7 @@ expected_all = [
     "papers",
     "params",
     "plot",
+    "precision",
     "scf",
     # per-potential modules
     "axisymmetricgaussian",
@@ -49,10 +50,6 @@ expected_all = [
     # symmetry
     "SpatialSymmetry",
     "TimeSymmetry",
-    "Powers",
-    "dtype_bound",
-    "fits_dtype",
-    "powers_of",
     # base
     "AbstractMassModel",
     "AbstractDensity",

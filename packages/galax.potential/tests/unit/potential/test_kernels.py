@@ -283,26 +283,25 @@ def _factories():
 
 def test_factories_set_the_powers_note():
     """``powers=`` puts the note on the built function's return annotation."""
+    note = gp.precision.Powers(length=4)
     for name, build in _factories().items():
-        assert gp.powers_of(build(powers=gp.Powers(length=4))) == gp.Powers(
-            length=4
-        ), name
-        assert gp.powers_of(build()) is None, name
+        assert gp.precision.powers_of(build(powers=note)) == note, name
+        assert gp.precision.powers_of(build()) is None, name
 
 
 def test_poisson_laplacian_takes_the_density_note():
     """``4 pi G rho`` forms the density, so it needs at least the density's note."""
-    note = gp.Powers(length=4, other=3)
+    note = gp.precision.Powers(length=4, other=3)
     density = k.poisson_density(phi3, powers=note)
-    assert gp.powers_of(k.poisson_laplacian(density)) == note
-    loose = k.poisson_laplacian(density, powers=gp.Powers(length=5))
-    assert gp.powers_of(loose) == gp.Powers(length=5)
+    assert gp.precision.powers_of(k.poisson_laplacian(density)) == note
+    loose = k.poisson_laplacian(density, powers=gp.precision.Powers(length=5))
+    assert gp.precision.powers_of(loose) == gp.precision.Powers(length=5)
 
 
 def test_powers_note_keeps_static_kwargs():
     """A noted Cartesian helper still forwards a keyword-only ``order``."""
     xyz = jnp.array([1.0, 2.0, 3.0])
-    f = k.cartesian_hessian(phi_order, powers=gp.Powers(length=3))
+    f = k.cartesian_hessian(phi_order, powers=gp.precision.Powers(length=3))
     assert str(inspect.signature(f)) == "(p, xyz, /, *, order=3)"
     assert not jnp.allclose(f(p, xyz), f(p, xyz, order=6))
-    assert gp.powers_of(f) == gp.Powers(length=3)
+    assert gp.precision.powers_of(f) == gp.precision.Powers(length=3)

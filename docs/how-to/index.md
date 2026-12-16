@@ -37,6 +37,12 @@ function or class, look in the [reference](../reference/index.md).
   `ScanAdjoint`, saving every k-th step with `saveat=`, and Hessians with
   respect to the initial conditions.
 
+## Interoperability
+
+- [How to load an EXP expansion](load-an-exp-expansion.md): a spherical
+  basis-function expansion from EXP as a galax potential, with its units and
+  snapshot times.
+
 ## Not yet written
 
 - How to choose a solver for orbits and fields.

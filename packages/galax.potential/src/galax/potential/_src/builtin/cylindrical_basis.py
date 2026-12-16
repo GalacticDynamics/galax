@@ -238,8 +238,9 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             Optional tables of :math:`\partial_R \Phi_{nm}` and
             :math:`\partial_z \Phi_{nm}` (acceleration), same shape as
             ``Phi_nm``; EXP's force tables are their negatives. Give both or
-            neither. On the axis, ``dPhi_dR`` and the m >= 1 ``dPhi_dz`` are
-            set by their :math:`R^m` limits, not read from the tables.
+            neither. On the axis, ``dPhi_dR`` comes from the values' spline
+            (zero except for m = 1) and the m >= 1 ``dPhi_dz`` is zero; neither
+            is read from the tables.
         R_scale, z_scale
             Scales of the maps :math:`u = \operatorname{asinh}(R / a_R)` and
             :math:`v = \operatorname{asinh}(z / a_z)` (length). ``R_scale``

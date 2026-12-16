@@ -31,7 +31,11 @@ _SKIP_FRAMES = tuple(f"{Path(f).parent}{os.sep}" for f in (__file__, plum.__file
 @dispatch
 def evaluate_orbit(
     pot: gp.AbstractPotential,
-    w0: gc.PhaseSpaceCoordinate | gc.PhaseSpacePosition | gt.BtQParr | gt.BtSz6,
+    w0: gc.PhaseSpaceCoordinate
+    | gc.PhaseSpacePosition
+    | gt.BtQP
+    | gt.BtQParr
+    | gt.BtSz6,
     t: Any,
     /,
     *,
@@ -70,6 +74,8 @@ def evaluate_orbit(
             A :class:`~galax.coordinates.PhaseSpacePosition` will be
             constructed, interpreting the array as the  'q', 'p', with 't' set
             to ``t[0]``.
+        - tuple[Quantity[number, (*batch, 3)], Quantity[number, (*batch, 3)]]:
+            As for the tuple of arrays, but with units.
         - Array[number, (*batch, 6)]:
             A :class:`~galax.coordinates.PhaseSpacePosition` will be
             constructed, interpreting the array as the  'q', 'p' (each
@@ -227,13 +233,6 @@ def _evaluate_orbit(
     if integrator is not None:
         return _evaluate_orbit_with_integrator(pot, w0, t, integrator, dense=dense)
 
-    # Arrays are (q, p) in the potential's units, with `t` set to ``t[0]``.
-    if not isinstance(w0, gc.AbstractPhaseSpaceObject):
-        q, p = w0 if isinstance(w0, tuple) else (w0[..., 0:3], w0[..., 3:6])
-        w0 = gc.PhaseSpacePosition(
-            q=FastQ.from_(q, pot.units["length"]), p=FastQ.from_(p, pot.units["speed"])
-        )
-
     solver = DEFAULT_SOLVER if solver is None else solver
     return cast("Orbit", compute_orbit(pot, w0, t, solver=solver, dense=dense, dt0=dt0))
 
@@ -280,7 +279,11 @@ def _evaluate_orbit_with_integrator(
 @dispatch
 def evaluate_orbit(
     pot: gp.AbstractPotential,
-    w0: gc.PhaseSpaceCoordinate | gc.PhaseSpacePosition | gt.BtSz6,
+    w0: gc.PhaseSpaceCoordinate
+    | gc.PhaseSpacePosition
+    | gt.BtQP
+    | gt.BtQParr
+    | gt.BtSz6,
     /,
     *,
     t: Any,

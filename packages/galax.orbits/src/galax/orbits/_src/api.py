@@ -72,6 +72,26 @@ def compute_orbit(
     Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q( [...], 'Myr' ),
            frame=SimulationFrame(), interpolant=None )
 
+    `w0` can also be given without `galax.coordinates` objects. A `(q, p)`
+    tuple of quantities is read like a
+    [`PhaseSpacePosition`][galax.coordinates.PhaseSpacePosition], so the orbit
+    starts at `ts[0]`:
+
+    >>> q0, p0 = u.Q([10, 0, 0], "kpc"), u.Q([0, 200, 0], "km/s")
+    >>> orbit = go.compute_orbit(potential, (q0, p0), ts)
+    >>> orbit.shape
+    (10,)
+
+    A `(q, p)` tuple of plain arrays, or one array of shape `(*batch, 6)`,
+    is read in the field's unit system (here kpc and kpc/Myr). Plain arrays
+    work under `jax.jit` with no unit handling:
+
+    >>> q, p = jnp.asarray([10., 0, 0]), jnp.asarray([0, 0.2, 0])
+    >>> orbit = go.compute_orbit(potential, (q, p), ts)
+    >>> orbit = go.compute_orbit(potential, jnp.concat([q, p]), ts)
+    >>> orbit.shape
+    (10,)
+
     :class:`~galax.coordinates.PhaseSpacePosition` has a ``t`` argument for the
     time at which the position is given. As noted earlier, this can be used to
     integrate from a different time than the initial time of the position:

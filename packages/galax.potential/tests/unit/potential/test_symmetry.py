@@ -483,7 +483,7 @@ def test_time_symmetry_may_be_declared_as_a_plain_string() -> None:
         time_symmetry = "static"
 
     assert StrDeclared.time_symmetry is gp.TimeSymmetry.STATIC
-    pot = StrDeclared(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    pot = StrDeclared(m_tot=M, units=G)
     assert pot.potential(XYZ, None) == pot.potential(XYZ, 0)
 
     with pytest.raises(ValueError, match="'statc' is not a valid TimeSymmetry"):

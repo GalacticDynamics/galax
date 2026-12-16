@@ -25,7 +25,7 @@ class AbstractMassModel(eqx.Module):
     A subclass defines ``__call__``, holds a unit system and may declare a
     `SpatialSymmetry`. A class-level ``spatial_symmetry`` written as the
     equivalent string (or `None`) is also converted to a `SpatialSymmetry` when
-    the class is defined:
+    the class is defined, and a string ``time_symmetry`` to a `TimeSymmetry`:
 
     >>> import equinox as eqx
     >>> import quaxed.numpy as jnp

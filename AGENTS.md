@@ -1,6 +1,6 @@
 # Agent guidance for galax
 
-galax is a monorepo: twelve distributions under `packages/`, each with its own
+galax is a monorepo: thirteen distributions under `packages/`, each with its own
 `src/galax/...` and `tests/`. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for
 how to set up a development environment, run the tests and build the docs.
 

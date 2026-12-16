@@ -73,6 +73,34 @@ def _random_points(n: int, log_r: tuple[float, float], z_scale: float) -> jax.Ar
 MN_POINTS = _random_points(300, (-1.5, 1.9), 5.0)
 
 
+def _box_points(n: int, R_max: float, z_max: float) -> jax.Array:
+    """Uniform in R < R_max, |z| < z_max, at random azimuths."""
+    k = jax.random.split(jax.random.key(5), 3)
+    R = jax.random.uniform(k[0], (n,), maxval=R_max)
+    z = jax.random.uniform(k[1], (n,), minval=-z_max, maxval=z_max)
+    phi = jax.random.uniform(k[2], (n,), maxval=2 * np.pi)
+    return jnp.stack([R * jnp.cos(phi), R * jnp.sin(phi), z], axis=-1)
+
+
+# The regions the class docstring and the tutorial name, with the points where
+# a dense sample found their worst errors.
+DOCSTRING_POINTS = (
+    _box_points(300, 80.0, 15.0)
+    .at[:2]
+    .set(jnp.array([[80.0, 0.0, 0.0], [73.0, 0.0, 15.0]]))
+)
+TUTORIAL_POINTS = (
+    _box_points(300, 60.0, 60.0)
+    .at[:3]
+    .set(jnp.array([[0.0, 0.0, 1e-8], [2.3, 0.0, 0.02], [58.5, 0.0, 58.4]]))
+)
+GRID_POINTS = (
+    _box_points(300, 100.0, 100.0)
+    .at[:2]
+    .set(jnp.array([[100.0, 0.0, 100.0], [96.0, 0.0, 96.0]]))
+)
+
+
 def _errors(pot, f, x):
     """Worst relative errors in the potential, force and hessian; median hessian."""
     g = lambda q: pot._potential(q, 0.0)
@@ -97,26 +125,48 @@ def test_matches_miyamoto_nagai(mn80) -> None:
     assert hess < 1e-2
 
 
+def test_tutorial_bounds(mn80) -> None:
+    """The tutorial's grid, over the region it plots and over the whole grid.
+
+    Dense maxima for R, |z| < 60 kpc: potential 1.1e-6, force 4.5e-5 (next to
+    the origin). Over the whole grid: 1.35e-5 and 7.9e-4 (at its corner).
+    """
+    pot, force, _, _ = _errors(mn80, _mn, TUTORIAL_POINTS)
+    assert pot < 2e-6
+    assert force < 5e-5
+    pot, force, _, _ = _errors(mn80, _mn, GRID_POINTS)
+    assert pot < 2e-5
+    assert force < 1e-3
+
+
+@pytest.fixture(scope="module")
+def mn40():
+    return _mn_pot(40)
+
+
 @pytest.fixture(scope="module")
 def mn40_quintic():
     return _mn_pot(40, derivs=True)
 
 
-def test_derivative_tables_give_the_biquintic(mn40_quintic) -> None:
+def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
     """Exact dPhi/dR, dPhi/dz tables on 41 x 81 nodes, against values alone.
 
-    Measured worst, biquintic vs bicubic: potential 5.0e-7 vs 2.6e-5, force
-    1.4e-4 vs 2.8e-4; median hessian 3.0e-5 vs 1.5e-3. The bounds are the
-    ones the class docstring quotes.
+    The bounds are the class docstring's, for R < 80 kpc and |z| < 15 kpc.
+    Dense maxima there, biquintic vs bicubic: potential 2.7e-6 vs 2.9e-5,
+    force 3.6e-4 vs 6.7e-4; median hessian 2.9e-4 vs 3.1e-3. Over the
+    tutorial's region the potential's are 5.0e-6 vs 2.5e-5.
     """
-    pot, force, _, hess = _errors(mn40_quintic, _mn, MN_POINTS)
-    assert pot < 1e-6
-    assert force < 2e-4
-    assert hess < 1e-4
-    pot, force, _, hess = _errors(_mn_pot(40), _mn, MN_POINTS)
-    assert pot < 3e-5
-    assert force < 3e-4
-    assert hess < 2e-3
+    pot, force, _, hess = _errors(mn40_quintic, _mn, DOCSTRING_POINTS)
+    assert pot < 5e-6
+    assert force < 5e-4
+    assert hess < 5e-4
+    pot, force, _, hess = _errors(mn40, _mn, DOCSTRING_POINTS)
+    assert pot < 5e-5
+    assert force < 1e-3
+    assert hess < 5e-3
+    assert _errors(mn40_quintic, _mn, TUTORIAL_POINTS)[0] < 1e-5
+    assert _errors(mn40, _mn, TUTORIAL_POINTS)[0] < 5e-5
 
 
 def test_derivative_tables_are_matched_at_the_nodes(mn40_quintic) -> None:

@@ -118,7 +118,7 @@ Q(-0.05131901, 'kpc2 / Myr2')
 Here is the relative error of the tabulated potential and of its force across
 the meridional plane. Over the region plotted, $R$ and $|z|$ up to 60 kpc, the
 potential is good to better than $2 \times 10^{-6}$ and the force to better than
-$4 \times 10^{-5}$. The outermost cells of the grid are worse, up to
+$5 \times 10^{-5}$. The outermost cells of the grid are worse, up to
 $2 \times 10^{-5}$ in the potential and $10^{-3}$ in the force at its corners.
 The force comes from automatic differentiation of the spline, so it costs
 nothing extra to build.
@@ -283,4 +283,4 @@ print(buffer.getvalue())
   as the negated force tables of an N-body code, and then builds a biquintic
   spline as agama does. For this disk on a grid of 41 nodes per half-axis, that
   brings the worst error in the potential over the region plotted above from
-  below $3 \times 10^{-5}$ to below $4 \times 10^{-6}$.
+  below $5 \times 10^{-5}$ to below $10^{-5}$.

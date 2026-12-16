@@ -54,16 +54,15 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
     each table is instead the :math:`C^2` biquintic spline through the values
     and those derivatives, built as agama's ``CylSpline`` builds its own but
-    applied to the raw harmonics. On a
-    Miyamoto-Nagai disk at 41 x 81 nodes the biquintic's potential, force and
-    median hessian errors, at random points with :math:`R < 80` kpc and
-    :math:`z` drawn from a 5 kpc Gaussian, are under 1e-6, 2e-4 and 1e-4,
-    against 3e-5, 3e-4 and 2e-3 for the bicubic from values alone. Its hessian
-    can be worse close to the axis far from the plane, where the hessian is
-    small and set by the mixed derivatives that agama's construction
-    estimates, and in the outermost cells. The sum is linear in the tables, so
-    time-dependent coefficients need no refit: a
-    snapshot series is one potential.
+    applied to the raw harmonics. On a Miyamoto-Nagai disk at 41 x 81 nodes,
+    over :math:`R < 80` kpc and :math:`|z| < 15` kpc, the biquintic's
+    potential and force errors are under 5e-6 and 5e-4 and its median hessian
+    error under 5e-4, against 5e-5, 1e-3 and 5e-3 for the bicubic from values
+    alone. Its hessian can be worse close to the axis far from the plane,
+    where the hessian is small and set by the mixed derivatives that agama's
+    construction estimates, and in the outermost cells. The sum is linear in
+    the tables, so time-dependent coefficients need no refit: a snapshot
+    series is one potential.
 
     **The axis.** A harmonic of a smooth potential goes as :math:`R^m` near
     :math:`R = 0`. `from_grid` sets the m >= 1 tables to zero on the axis and

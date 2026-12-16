@@ -99,8 +99,8 @@ class TriaxialInThePotential(AbstractTransformedPotential):
     def time_symmetry(self) -> TimeSymmetry:
         """`TimeSymmetry.STATIC` for a static base and constant axis ratios.
 
-        Anything else is `TimeSymmetry.NONE`. A stretch along fixed axes skews
-        the axis a rotating base turns about, so a rotating base is not kept.
+        Anything else is `TimeSymmetry.NONE`. Unequal x and y axis ratios don't
+        commute with a rotation about z, so a rotating base is not kept.
         """
         static = _all_constant(self) and (
             self.base_potential.time_symmetry is TimeSymmetry.STATIC

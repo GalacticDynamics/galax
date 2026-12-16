@@ -472,6 +472,26 @@ class _Rotating(gp.KeplerPotential):
 _ROT = _Rotating(m_tot=M, units=G)
 
 
+def test_time_symmetry_may_be_declared_as_a_plain_string() -> None:
+    """A class-level ``time_symmetry = "static"`` becomes the enum member.
+
+    Left as a string it would fail every ``is TimeSymmetry.STATIC`` check, so
+    a no-time call would raise, and a typo would pass unseen.
+    """
+
+    class StrDeclared(gp.KeplerPotential):
+        time_symmetry = "static"
+
+    assert StrDeclared.time_symmetry is gp.TimeSymmetry.STATIC
+    pot = StrDeclared(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    assert pot.potential(XYZ, None) == pot.potential(XYZ, 0)
+
+    with pytest.raises(ValueError, match="'statc' is not a valid TimeSymmetry"):
+
+        class Typo(gp.KeplerPotential):
+            time_symmetry = "statc"
+
+
 @pytest.mark.parametrize("pot", BUILTINS, ids=_ids)
 def test_builtin_time_symmetry(pot: gp.AbstractPotential) -> None:
     """Every built-in made of `Constant` parameters is static, but Monari's bar."""

@@ -94,3 +94,8 @@ class AbstractMassModel(eqx.Module):
         symmetry = cls.__dict__.get("spatial_symmetry", ...)
         if symmetry is None or isinstance(symmetry, str):
             type(cls).__setattr__(cls, "spatial_symmetry", SpatialSymmetry(symmetry))  # type: ignore[arg-type]
+        # Likewise ``time_symmetry``: left as a string, ``"static"`` would fail
+        # every ``is TimeSymmetry.STATIC`` check and a typo would pass unseen.
+        time_symmetry = cls.__dict__.get("time_symmetry")
+        if isinstance(time_symmetry, str):
+            type(cls).__setattr__(cls, "time_symmetry", TimeSymmetry(time_symmetry))

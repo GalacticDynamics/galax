@@ -74,7 +74,7 @@ def plot_potential_contours(
     grid : tuple[Any, ...]
         Coordinate grids or slice value for each dimension. Should be a
         tuple of 1D arrays or numbers.
-    t : u.Quantity["time"], optional
+    t : u.Q["time"], optional
         The time to evaluate at. Leave it out only for a static potential,
         which is then plotted at 0; see `galax.potential.TimeSymmetry`.
 

@@ -47,8 +47,8 @@ can be checked by hand. The cluster's centre moves on a circular orbit of radius
 
 That is 0.21 kpc/Myr, about 207 km/s, and one orbit takes about 300 Myr.
 
-Every orbit in this tutorial is integrated with tight tolerances, so that what
-we compare at the end is the physics and not the integrator. That includes the
+Every orbit in this tutorial is integrated with tight tolerances, so that the
+integrator's error stays small next to the effects we compare. That includes the
 centre's orbit: the cluster's frame assumes the centre falls freely under the
 host, and a centre path with a larger integration error breaks that.
 
@@ -348,20 +348,21 @@ show(fig)
 
 ## Keep one more degree
 
-The remaining 0.13 pc comes from the degrees we left out. Each degree is smaller
-than the one before by about the cluster's size over the orbit's radius, 20 pc
-over 10 kpc here. Keeping degree 3 as well:
+The remaining 0.13 pc comes from the degrees we left out. Each degree of the
+tide is smaller than the one before by about the cluster's size over the orbit's
+radius, 20 pc over 10 kpc here. Keeping degree 3 as well:
 
 ```pycon
 >>> tide3 = gp.ops.TidalExpansion(host, center=center, l_max=3, l_min=2)
 >>> frame3 = cluster + gp.TranslatedPotential(tide3, translation=minus_center)
 >>> orbit3 = gd.evaluate_orbit(frame3, star.w(units=host.units), t=ts, solver=solver)
->>> largest_gap(offset(orbit3), d_full) < 0.01
-True
+>>> round(largest_gap(offset(orbit3), d_full), 3)
+0.002
 ```
 
-Over the whole run, each degree we keep brings the star closer to the full
-calculation:
+Each degree we keep brings the star closer to the full calculation. The gap
+falls from 28 pc with the cluster alone to 0.13 pc with degree 2 and 0.002 pc
+with degree 3:
 
 ```python exec="on" html="on" session="star-cluster-in-a-tide"
 fig, ax = plt.subplots(figsize=(6, 3.5))
@@ -371,6 +372,13 @@ ax.set(xlabel="t [Myr]", ylabel="distance from the full calculation [pc]")
 ax.legend(fontsize="small")
 show(fig)
 ```
+
+The star's gap falls by less than the tide does from one degree to the next, and
+keeping degree 4 doesn't lower it further. Below about 0.002 pc the gap comes
+from the calculation itself: the solver's tolerance, and the 1 Myr spacing of
+the saved centre that the tide interpolates between. With the tolerance at
+$10^{-12}$ and the centre saved every 0.25 Myr, degree 3 stays within 0.0002 pc
+and degree 4 within 0.00002 pc.
 
 ## Tabulate the tide
 

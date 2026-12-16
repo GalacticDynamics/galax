@@ -867,10 +867,9 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
             If ``pot`` is not `TimeSymmetry.STATIC` *and* ``t`` is a single
             time -- a lone expansion cannot track a varying source, while a
             1-D ``t`` is precisely how one is tracked, so a grid is accepted.
-            Also if
-            ``n_r < 4``, ``l_max < 0``, ``n_theta`` or ``n_phi`` is given and
-            is ``< 1``, ``r_min <= 0``, ``r_min >= r_max``, or ``t`` is
-            rejected by `from_density`.
+            Also if ``n_r < 4``, ``l_max < 0``, ``n_theta`` or ``n_phi`` is
+            given and is ``< 1``, ``r_min <= 0``, ``r_min >= r_max``, or ``t``
+            is rejected by `from_density`.
 
         Notes
         -----

@@ -152,6 +152,42 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version-file: ".python-version"
+      # JAX's persistent compile cache, in this job, `checks` and
+      # `check_interop` (YAML anchors). Threshold 0 stores every XLA compile,
+      # not only those over JAX's 1 s default. Programs with host callbacks
+      # (`eqx.error_if`, diffrax with `throw=True`) are never stored. An
+      # unreadable entry compiles afresh; pyproject.toml's filterwarnings keeps
+      # JAX's warning about it from failing the test.
+      #
+      # Entries are native code for the CPU that compiled them. On x86 JAX's
+      # key already holds the CPU's features; on macOS arm64 it does not, so
+      # the cache key carries a hash of the CPU model. Only main pushes save,
+      # on success; PRs restore. The key needs .python-version, not only the
+      # matrix label: `uv sync` follows that file, and JAX gives 3.12's zlib
+      # entries and 3.14's zstd entries the same key.
+      # ponytail: JAX_COMPILATION_CACHE_MAX_SIZE would cap the cache, but it
+      # needs `filelock`, which the per-package environments do not install.
+      - &jax-cache-setup
+        name: Set up the JAX compile cache
+        id: cpu
+        shell: bash
+        run: |
+          echo "JAX_COMPILATION_CACHE_DIR=$RUNNER_TEMP/jax-cache" >> "$GITHUB_ENV"
+          echo "JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=0" >> "$GITHUB_ENV"
+          echo "id=$({ grep -m1 '^model name' /proc/cpuinfo ||
+            sysctl -n machdep.cpu.brand_string; } 2>/dev/null | cksum |
+            cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Restore the JAX compile cache
+        id: jax-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/jax-cache
+          key: >-
+            jax-${{ github.job }}-${{ runner.os }}-${{ steps.cpu.outputs.id
+            }}-${{ hashFiles('uv.lock', '.python-version') }}-${{ github.sha }}
+          restore-keys: >-
+            jax-${{ github.job }}-${{ runner.os }}-${{ steps.cpu.outputs.id
+            }}-${{ hashFiles('uv.lock', '.python-version') }}-
       - name: Test each package alone
         # Every portion runs even after one fails, so a single push reports
         # them all. `uv sync` is exact: each iteration removes what the
@@ -171,6 +207,13 @@ jobs:
             echo "::error::Failed when tested alone: ${failed[*]}"
             exit 1
           fi
+      - &jax-cache-save
+        name: Save the JAX compile cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/jax-cache
+          key: ${{ steps.jax-cache.outputs.cache-primary-key }}
 
   checks:
     name: Check Python ${{ matrix.python-version }} on ${{ matrix.runs-on }}
@@ -250,6 +293,22 @@ jobs:
         if: runner.os == 'Linux'
         run: nohup vmstat -t -S M 15 > "$RUNNER_TEMP/vmstat.log" 2>&1 &
 
+      - *jax-cache-setup
+      - &jax-cache-restore
+        name: Restore the JAX compile cache
+        id: jax-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/jax-cache
+          key: >-
+            jax-${{ github.job }}-${{ runner.os }}-${{ steps.cpu.outputs.id
+            }}-${{ matrix.python-version }}-${{ hashFiles('uv.lock',
+            '.python-version') }}-${{ github.sha }}
+          restore-keys: >-
+            jax-${{ github.job }}-${{ runner.os }}-${{ steps.cpu.outputs.id
+            }}-${{ matrix.python-version }}-${{ hashFiles('uv.lock',
+            '.python-version') }}-
+
       # Linux runs 2 workers, not 4: with 4 the Ubuntu runner dies ("hosted
       # runner lost communication") in some runs: ~8% on 26.04, and it still
       # happens on 24.04.
@@ -262,6 +321,8 @@ jobs:
           uv run pytest packages docs tests/repo tests/unit tests/integration
           -ra --cov --cov-report=xml --cov-report=term --durations=20
           --arraydiff -m"not slow" -n "$XDIST_N" --dist=loadfile
+
+      - *jax-cache-save
 
       - name: Show memory log
         if: always() && runner.os == 'Linux'
@@ -309,6 +370,9 @@ jobs:
         if: runner.os == 'Linux'
         run: nohup vmstat -t -S M 15 > "$RUNNER_TEMP/vmstat.log" 2>&1 &
 
+      - *jax-cache-setup
+      - *jax-cache-restore
+
       # 2 workers: see `checks`.
       - name: Test package
         run: >-
@@ -316,6 +380,8 @@ jobs:
           -ra --durations=20 --cov --cov-report=xml --cov-report=term
           --arraydiff -m"not slow" --mpl --mpl-hash-library=hashes.json
           --mpl-deterministic -n 2 --dist=loadfile
+
+      - *jax-cache-save
 
       - name: Show memory log
         if: always() && runner.os == 'Linux'

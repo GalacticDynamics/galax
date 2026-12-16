@@ -171,9 +171,10 @@ def load_spherical(
     ValueError
         For files in EXP's older layouts or its native binary format, for a
         cache that is not an `SLGridSph` cache, for a model file with no rows,
-        for coefficients that are not spherical, are from EXP's Bessel basis or
-        a pyEXP field basis, or do not match the cache's `lmax` and `nmax`, for
-        a model that does not cover the cache's radii, for `units` whose length or
+        for coefficients that are not spherical, are from the N-body code's
+        Bessel basis or a pyEXP field basis (see Notes), or do not match the
+        cache's `lmax` and `nmax`, for a model that does not cover the cache's
+        radii, for `units` whose length or
         time unit is not the one the file sets, for units left out when the
         file does not record its scales, for an empty snapshot selection, and
         for truncations past the file's `lmax` or `nmax`.
@@ -243,7 +244,16 @@ def load_spherical(
     continuation at the cache's `rmax` itself, which is the same radius only
     for $s = 1$ (`SphericalBasis::determine_acceleration_and_potential_thread`
     in `src/SphericalBasis.cc`); pyEXP extrapolates the table linearly in its
-    mapped radius.
+    mapped radius. Inside the innermost knot, at $s$ times `rmin`, each term
+    continues as $r^l$, and pyEXP again extrapolates linearly
+    (`SLGridSph::get_pot`).
+
+    The coefficient file does not always say which basis made it. The N-body
+    code's Bessel basis writes the forceID `BesselForce` and pyEXP's field
+    bases a `fieldID`, and both are refused. pyEXP writes no forceID, so
+    coefficients pyEXP makes with its Bessel basis look like SLGridSph ones
+    and load without an error: pass only coefficients made with the cache's
+    own basis.
     """
     r, u_nl = _radial_basis(cache, model)
     cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1

@@ -242,7 +242,7 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
 def test_derivative_tables_held_to_the_axis_limits(offset_plummer_derivs) -> None:
     """On the axis dPhi/dR comes from the values, and only m = 0 keeps a dPhi/dz.
 
-    So junk in any other axis entry changes nothing.
+    So finite junk in any other axis entry changes nothing.
     """
     junk = _offset_plummer(derivs=True, axis_junk=1e-3)
     x = _random_points(300, (-1.5, 2.2), 20.0).at[0, :2].set(0.0)
@@ -460,7 +460,7 @@ def test_input_checks() -> None:
     make = gp.CylindricalBasisPotential.from_grid
     with pytest.raises(ValueError, match="start at 0"):
         make(u.Q(R + 0.1, "kpc"), u.Q(z, "kpc"), u.Q(tab, "kpc2/Myr2"), S0, T0, **KW)
-    with pytest.raises(ValueError, match="strictly increasing"):
+    with pytest.raises(ValueError, match="z_knots must be strictly increasing"):
         make(u.Q(R, "kpc"), u.Q(z[::-1], "kpc"), u.Q(tab, "kpc2/Myr2"), S0, T0, **KW)
     n = R.size
     with pytest.raises(ValueError, match="from below 0"):

@@ -66,8 +66,10 @@ class CylindricalBasisPotential(AbstractSinglePotential):
 
     **The axis.** A harmonic of a smooth potential goes as :math:`R^m` near
     :math:`R = 0`. `from_grid` sets the m >= 1 tables to zero on the axis and
-    gives each harmonic the parity of :math:`R^m` across it, so the potential,
-    gradient and hessian are finite and accurate on the axis and next to it.
+    gives the splines zero slope there for m != 1 and zero curvature for
+    m = 1; with derivative tables, each harmonic gets the parity of
+    :math:`R^m` across the axis. So the potential, gradient and hessian are
+    finite and accurate on the axis and next to it.
 
     **Outside the grid** (:math:`R > R_\max`, or :math:`z` beyond either end
     of the grid) each table continues as an exterior multipole,
@@ -235,7 +237,8 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             Optional tables of :math:`\partial_R \Phi_{nm}` and
             :math:`\partial_z \Phi_{nm}` (acceleration), same shape as
             ``Phi_nm``; EXP's force tables are their negatives. Give both or
-            neither.
+            neither. On the axis, ``dPhi_dR`` and the m >= 1 ``dPhi_dz`` are
+            set by their :math:`R^m` limits, not read from the tables.
         R_scale, z_scale
             Scales of the maps :math:`u = \operatorname{asinh}(R / a_R)` and
             :math:`v = \operatorname{asinh}(z / a_z)` (length). ``R_scale``

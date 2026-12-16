@@ -129,7 +129,9 @@ def test_tutorial_bounds(mn80) -> None:
     """The tutorial's grid, over the region it plots and over the whole grid.
 
     Dense maxima for R, |z| < 60 kpc: potential 1.1e-6, force 4.5e-5 (next to
-    the origin). Over the whole grid: 1.35e-5 and 7.9e-4 (at its corner).
+    the origin). Over the whole grid: 1.35e-5 and 7.9e-4 (at its corner). The
+    relative force holds outside 1e-9 kpc of the origin, where the force goes
+    to zero; within it, below the origin, it grows from round-off.
     """
     pot, force, _, _ = _errors(mn80, _mn, TUTORIAL_POINTS)
     assert pot < 2e-6
@@ -155,7 +157,8 @@ def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
     The bounds are the class docstring's, for R < 80 kpc and |z| < 15 kpc.
     Dense maxima there, biquintic vs bicubic: potential 2.7e-6 vs 2.9e-5,
     force 3.6e-4 vs 6.7e-4; median hessian 2.9e-4 vs 3.1e-3. Over the
-    tutorial's region the potential's are 5.0e-6 vs 2.5e-5.
+    tutorial's region the potential's are 5.0e-6 vs 2.5e-5. The force bounds
+    hold outside 1e-9 kpc of the origin, as in test_tutorial_bounds.
     """
     pot, force, _, hess = _errors(mn40_quintic, _mn, DOCSTRING_POINTS)
     assert pot < 5e-6

@@ -17,6 +17,7 @@ import pytest
 
 import quaxed.numpy as jnp
 
+from galax.potential import SpatialSymmetry
 from galax.potential._src.builtin.multipole_profile.build import build_expansion
 from galax.potential._src.harmonic import default_angular_resolution, lm_keys
 from galax.potential._src.utils import safe_vector_norm
@@ -142,7 +143,7 @@ def test_anchoring_is_never_worse_than_an_unanchored_solve(
     two round-off numbers measures the platform rather than the solve; the
     comment at the assertion records both.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     mass = 4.0 * jnp.pi / (3.0 - gamma)
@@ -250,7 +251,7 @@ def test_a_core_at_the_overflow_radius_degrades_no_further(
     r_overflow = (float(jnp.finfo(jnp.float32).max) / amp) ** (-1.0 / gamma)
     rc = r_overflow * rc_over_r_overflow
 
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def build(r_knots):
@@ -344,7 +345,12 @@ def _family_build(params, r_knots, l_max):
     ``(n_r, l_max, dtype)`` share a compile instead of paying one each.
     """
     neg_gamma, outer, alpha, rs, rc2, amp = params
-    keys = lm_keys(l_max, "spherical" if l_max == 0 else "zrotation_zreflection")
+    keys = lm_keys(
+        l_max,
+        SpatialSymmetry.SPHERICAL
+        if l_max == 0
+        else SpatialSymmetry.ZROTATION_ZREFLECTION,
+    )
     n_theta, n_phi = default_angular_resolution(l_max)
     q = 1.0 if l_max == 0 else 0.8
 

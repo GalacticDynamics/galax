@@ -227,7 +227,7 @@ def test_multipole_profile_private_gradient_float32() -> None:
         r_max=u.Q(1e4, "kpc"),
         n_r=64,
         l_max=0,
-        spatial_symmetry="spherical",
+        spatial_symmetry=gp.SpatialSymmetry.SPHERICAL,
     )
     xyz = jnp.asarray([3.0, 1.0, 2.0])
     got = mp._gradient(xyz.astype(jnp.float32), 0.5)

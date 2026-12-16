@@ -725,7 +725,7 @@ def _flattened_log_density(A, s, q):
 def test_log_harmonic_coeffs_matches_the_linear_projection() -> None:
     """Projecting ``log(rho)`` gives the coefficients projecting ``rho`` does."""
     l_max = 4
-    keys = lm_keys(l_max, "zrotation_zreflection")
+    keys = lm_keys(l_max, SpatialSymmetry.ZROTATION_ZREFLECTION)
     n_theta, n_phi = default_angular_resolution(l_max)
     r = jnp.geomspace(1e-3, 1e3, 12)
     t = jnp.asarray(0.0)
@@ -744,7 +744,7 @@ def test_log_harmonic_coeffs_marks_unrepresentable_rows_without_a_gradient() -> 
     The cotangent of a dropped row is typically ``nan`` or ``inf`` (the build
     discards the row), which must not reach the density's own derivative.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
 
     def coeffs(A):
         r = jnp.asarray([1e-30, 1e-2, 1.0, 1e30], dtype=A.dtype)
@@ -776,7 +776,7 @@ def test_log_harmonic_coeffs_differentiates_to_any_order_without_repair() -> Non
     derivative in ``A`` is ``rho / A``, beyond the float32 maximum, yet the
     reverse-mode gradient, Hessian and forward mode all match float64 here.
     """
-    keys = lm_keys(2, "zrotation_zreflection")
+    keys = lm_keys(2, SpatialSymmetry.ZROTATION_ZREFLECTION)
     n_theta, n_phi = default_angular_resolution(2)
 
     def total(p):
@@ -801,7 +801,7 @@ def test_log_harmonic_coeffs_differentiates_to_any_order_without_repair() -> Non
 
 def test_log_harmonic_coeffs_gives_a_nan_row_for_a_nan_sample() -> None:
     """One ``nan`` on a ring makes its row ``nan``, as in the linear projection."""
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     r = jnp.asarray([0.5, 1.0, 2.0])
 
     def nan_at_one(xyz, t):

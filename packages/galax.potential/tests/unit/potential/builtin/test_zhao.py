@@ -1,3 +1,6 @@
+import gc
+
+from collections.abc import Iterator
 from typing import Any, ClassVar
 
 import jax
@@ -15,6 +18,17 @@ from ..param.test_field import ParameterFieldMixin
 from ..test_core import AbstractSinglePotential_Test
 from .test_common import ParameterMMixin, ParameterRSMixin, mp_spherical_potential
 from galax.potential import zhao
+
+
+@pytest.fixture(autouse=True)
+def _collect_garbage() -> Iterator[None]:
+    """Collect garbage after each test.
+
+    A test can leave objects in reference cycles that Python's collector
+    rarely reaches, and without this the memory grows with every test.
+    """
+    yield
+    gc.collect()
 
 
 class AlphaParameterMixin(ParameterFieldMixin):

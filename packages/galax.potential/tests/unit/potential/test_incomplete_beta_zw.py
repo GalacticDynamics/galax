@@ -6,6 +6,9 @@ is what the function promises (the digits of $1 - z$ that $z$ cannot hold).
 """
 
 import functools as ft
+import gc
+
+from collections.abc import Iterator
 
 import jax
 import mpmath as mp
@@ -15,6 +18,18 @@ import pytest
 import quaxed.numpy as jnp
 
 from galax.potential._src.utils import incomplete_beta_zw
+
+
+@pytest.fixture(autouse=True)
+def _collect_garbage() -> Iterator[None]:
+    """Collect garbage after each test.
+
+    A test can leave objects in reference cycles that Python's collector
+    rarely reaches, and without this the memory grows with every test.
+    """
+    yield
+    gc.collect()
+
 
 # z <= 1/2 for the first four; the rest are given by w, down to 1 - z = 1e-12.
 Z_LOW = [1e-6, 0.1, 0.3, 0.5]
@@ -48,6 +63,11 @@ def _ref(a: float, b: float, z: float, w: float) -> float:
     return float(mp.betainc(mp.mpf(a), mp.mpf(b), 0, _point(z, w)))
 
 
+# One jitted function, defined once and shared by the tests below, so each test
+# compiles once for all its (a, b) cases, not once per case.
+_beta_zw = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))
+
+
 def _zw() -> tuple[np.ndarray, np.ndarray]:
     z = np.asarray(Z_LOW + [1.0 - w for w in W_HIGH])
     w = np.asarray([1.0 - v for v in Z_LOW] + W_HIGH)
@@ -61,8 +81,7 @@ def test_matches_mpmath(a: float, b: float) -> None:
     Asserted at 1e-12. ``a`` and ``b`` are traced and ``z``, ``w`` batched, in one jit.
     """
     z, w = _zw()
-    f = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))
-    got = f(jnp.asarray(a), jnp.asarray(b), z, w)
+    got = _beta_zw(jnp.asarray(a), jnp.asarray(b), z, w)
     ref = np.asarray([_ref(a, b, zi, wi) for zi, wi in zip(z, w, strict=True)])
     np.testing.assert_allclose(got, ref, rtol=1e-12)
 
@@ -75,9 +94,7 @@ def test_large_a_mid_w(a: float, b: float) -> None:
     $a = 1000$.
     """
     w = np.linspace(0.35, 0.45, 11)
-    got = jax.jit(jax.vmap(incomplete_beta_zw, in_axes=(None, None, 0, 0)))(
-        jnp.asarray(a), jnp.asarray(b), 1.0 - w, w
-    )
+    got = _beta_zw(jnp.asarray(a), jnp.asarray(b), 1.0 - w, w)
     ref = [_ref(a, b, 1.0 - wi, wi) for wi in w]
     np.testing.assert_allclose(got, ref, rtol=1e-12)
 
@@ -130,6 +147,13 @@ F32_AB = [
 F32_W = [0.7, 0.1, 1e-3, 1e-8]
 
 
+@jax.jit
+@ft.partial(jax.vmap, in_axes=(None, None, 0, 0))
+def _value_and_ab_grad(a: jax.Array, b: jax.Array, z: jax.Array, w: jax.Array) -> tuple:
+    value, (da, db) = jax.value_and_grad(incomplete_beta_zw, argnums=(0, 1))(a, b, z, w)
+    return value, da, db
+
+
 @pytest.mark.parametrize(("a", "b"), F32_AB)
 def test_float32_value_and_derivatives(a: float, b: float) -> None:
     r"""float32 value and $a$, $b$ derivatives for $8 < a < 120$.
@@ -142,14 +166,7 @@ def test_float32_value_and_derivatives(a: float, b: float) -> None:
     f32 = np.float32
     w32 = np.asarray(F32_W, dtype=f32)
     z32 = (1 - np.asarray(F32_W)).astype(f32)
-
-    def f(a_: jax.Array, b_: jax.Array, z_: jax.Array, w_: jax.Array) -> tuple:
-        value, (da, db) = jax.value_and_grad(incomplete_beta_zw, argnums=(0, 1))(
-            a_, b_, z_, w_
-        )
-        return value, da, db
-
-    got = jax.jit(jax.vmap(f, in_axes=(None, None, 0, 0)))(
+    got = _value_and_ab_grad(
         jnp.asarray(a, dtype=jnp.float32), jnp.asarray(b, dtype=jnp.float32), z32, w32
     )
     assert all(g.dtype == jnp.float32 for g in got)

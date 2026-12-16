@@ -491,7 +491,7 @@ def gauss_legendre(
     Examples
     --------
     >>> import quaxed.numpy as jnp
-    >>> from galax.potential._src.utils import gauss_legendre
+    >>> from galax.potential.utils import gauss_legendre
 
     >>> gauss_legendre(lambda x: x**2, 10).round(12)
     Array(0.33333333, dtype=float64)

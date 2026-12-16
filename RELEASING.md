@@ -90,10 +90,10 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
   direct per-package tag push and the coordinator's
   `gh workflow run --ref <tag>` are validated; a manual dispatch on a branch ref
   is not.
-- **`galax.df` is not yet a dependency of the root `galax`.** Its name is
-  unclaimed on PyPI until its first release, so the root adds it after that.
-  `galax.dynamics` already depends on it, so publish `galax.df` no later than
-  `galax.dynamics`.
+- **The root `galax` does not list `galax.df` directly yet.** A plain
+  `pip install galax` still gets it through `galax.dynamics`. The direct
+  dependency is added after `galax.df`'s first release. Since `galax.dynamics`
+  depends on it, publish `galax.df` no later than `galax.dynamics`.
 - **The dispatch has no idempotency check**, so re-running it re-dispatches
   every package. Harmless while the workflows only build; add one when
   publishing is enabled.

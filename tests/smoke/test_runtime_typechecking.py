@@ -14,6 +14,7 @@ import pytest
 PORTIONS = (
     "coordinates",
     "potential",
+    "df",
     "fields",
     "orbits",
     "nbody",
@@ -25,7 +26,7 @@ PORTIONS = (
 
 @pytest.mark.slow
 def test_every_portion_imports_under_the_hook() -> None:
-    """The documented recipe imports all seven portions without error."""
+    """The documented recipe imports all eight portions without error."""
     code = (
         "from jaxtyping import install_import_hook\n"
         "with install_import_hook('galax', 'beartype.beartype'):\n"

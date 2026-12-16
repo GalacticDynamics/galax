@@ -9,8 +9,8 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 ## Distribution functions
 
-- [Jeans velocity dispersion](api/df/jeans.md): `radial_velocity_dispersion`,
-  from the spherical Jeans equation.
+- [`galax.df.spherical_jeans`](api/df/spherical-jeans.md): velocity moments from
+  the spherical Jeans equation, `radial_velocity_dispersion`.
 
 ## Orbits
 

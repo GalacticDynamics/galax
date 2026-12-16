@@ -55,13 +55,13 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     and those derivatives, built as agama's ``CylSpline`` builds its own but
     applied to the raw harmonics. On a
     Miyamoto-Nagai disk at 41 x 81 nodes the biquintic's potential, force and
-    median hessian errors at random points within 80 kpc of the axis and a
-    few kpc of the plane are under 1e-6, 2e-4 and 1e-4, against 3e-5, 3e-4
-    and 2e-3 for the bicubic from values alone. Its hessian can be worse
-    close to the axis far from the plane, where the hessian is small and set
-    by the mixed derivatives that agama's construction estimates, and in the
-    outermost cells. The sum is
-    linear in the tables, so time-dependent coefficients need no refit: a
+    median hessian errors, at random points with :math:`R < 80` kpc and
+    :math:`z` drawn from a 5 kpc Gaussian, are under 1e-6, 2e-4 and 1e-4,
+    against 3e-5, 3e-4 and 2e-3 for the bicubic from values alone. Its hessian
+    can be worse close to the axis far from the plane, where the hessian is
+    small and set by the mixed derivatives that agama's construction
+    estimates, and in the outermost cells. The sum is linear in the tables, so
+    time-dependent coefficients need no refit: a
     snapshot series is one potential.
 
     **The axis.** A harmonic of a smooth potential goes as :math:`R^m` near
@@ -77,7 +77,10 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     ``CylSpline`` does. Harmonics with :math:`m > l_\mathrm{ext}` have no
     exterior part. The fit sees only the mass inside the grid and is not
     exact, so the potential and force jump at the grid boundary: little when
-    the grid holds the mass, by percents when a few percent lies outside.
+    the grid holds the mass, by percents when a few percent lies outside. The
+    series converges only outside a sphere that holds the mass, so a grid
+    much flatter than the mass (``z`` ending well inside ``R_max``) gives a
+    poor exterior above and below it.
 
     Build one with `from_grid`, which fits the knot derivatives and the
     exterior coefficients, rather than by passing them directly.
@@ -210,8 +213,8 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     ) -> "CylindricalBasisPotential":
         r"""Build from tables at grid nodes, fitting the spline and the exterior.
 
-        Call it outside `jax.jit`: the knots set the shapes of the arrays it
-        builds. `jax.vmap` and `jax.grad` through the tables work.
+        Call it outside `jax.jit`: it checks and branches on the knot values.
+        `jax.vmap` and `jax.grad` through the tables work.
 
         Parameters
         ----------
@@ -220,7 +223,9 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             at 0, the tables are taken as even in :math:`z` and mirrored to
             :math:`z < 0`, as agama does.
         Phi_nm
-            Tables (specific energy), shape ``(n_R, n_z, n_max+1, m_max+1)``.
+            Tables (specific energy), shape ``(n_R, n_z, n_max+1, m_max+1)``:
+            indexed by ``R`` first, so build them with
+            ``jnp.meshgrid(..., indexing="ij")``.
         Snm, Tnm
             Coefficients, shape ``(n_max+1, m_max+1)``, any parameter (including
             a time-dependent one). Leave both out when ``Phi_nm`` holds a

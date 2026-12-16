@@ -19,7 +19,7 @@ function or class, look in the [reference](../reference/index.md).
    $dy/dt = f(t, y)$, from exponential decay to an orbit.
 4. [The density of a Milky Way model](density-of-a-potential.md): take the mass
    density of a potential and evaluate it near the Sun.
-4. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
+5. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
    a cluster's own frame under its host's tide, and check it against the full
    calculation.
 

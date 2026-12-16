@@ -139,6 +139,11 @@ def test_units_must_be_the_runs(make_run) -> None:
     with pytest.raises(ValueError, match="sets the run's units to kpc, but"):
         run.load(units=u.unitsystem("pc", "Myr", "Msun", "rad"))
     run.load(units="galactic")
+    # Only the mass recorded: with the length given, it fixes the time.
+    run = make_run(units=[("length", "none", 1), ("mass", "Msun", 1e10)])
+    with pytest.raises(ValueError, match="sets the run's units to 4.71483 Myr"):
+        run.load(units="galactic")
+    run.load(units=gxe.exp_units(run.coefs, length=u.Q(1, "kpc")))
 
 
 def test_units_define_an_unrecorded_run(make_run) -> None:

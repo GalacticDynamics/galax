@@ -29,8 +29,9 @@ A spherical expansion is three files:
 - The HDF5 coefficient file, from an EXP run or from pyEXP's `WriteH5Coefs`.
 
 Only the current HDF5 layouts are supported. Older caches, older coefficient
-files and EXP's native binary coefficients raise an error that says so. Read
-them with pyEXP and write them again to convert them.
+files and EXP's native binary files raise an error that says so. Read older
+coefficients with pyEXP and write them again with `WriteH5Coefs`, and remake an
+older cache by building the basis with a current EXP or pyEXP.
 
 ## Make example files
 

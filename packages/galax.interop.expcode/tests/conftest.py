@@ -52,9 +52,6 @@ def write_cache(
     *,
     lmax: int,
     nmax: int,
-    numr: int = 400,
-    rmin: float = 1e-3,
-    rmax: float = 1e3,
     cmap: int = 1,
     attrs: dict[str, Any] | None = None,
 ) -> np.ndarray:
@@ -62,6 +59,7 @@ def write_cache(
 
     Returns the knot radii, placed as EXP places them for `cmap`.
     """
+    numr, rmin, rmax = 400, 1e-3, 1e3
     if cmap == 1:
         xi = np.linspace((rmin - 1) / (rmin + 1), (rmax - 1) / (rmax + 1), numr)
         r = (1 + xi) / (1 - xi)

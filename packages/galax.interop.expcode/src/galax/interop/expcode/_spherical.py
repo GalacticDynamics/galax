@@ -5,24 +5,32 @@ __all__ = ["load_spherical"]
 import math
 import os
 import pathlib
+import re
 import warnings
 
 from typing import Any
 
 import numpy as np
+from astropy.constants import G
 
 import unxt as u
 
 import galax.potential as gp
 from ._coefs import (
     Path,
-    centre_translation,
     exp_units,
+    gravity,
     interpolate_in_time,
     open_h5,
-    read_gravity,
     read_series,
+    read_units,
     text,
+)
+
+# The basis flags that make EXP skip terms when it evaluates an expansion
+# (`Spherical::sph_eval` in `expui/BiorthBasis.cc`), as YAML `key: true`.
+_SKIP_FLAGS = re.compile(
+    r"^\s*(NO_L0|NO_L1|EVEN_L|EVEN_M|M0_ONLY)\s*:\s*(?i:true|yes|on)\s*$", re.MULTILINE
 )
 
 
@@ -40,8 +48,8 @@ def _read_model(path: Path, /) -> tuple[np.ndarray, np.ndarray]:
     return rows[:, 0], rows[:, 3]
 
 
-def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray, int]:
-    r"""Read the knot radii, $u_{nl}$ at the knots `(n_r, nmax, lmax+1)`, and `nmax`.
+def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray]:
+    r"""Read the knot radii and $u_{nl}$ at the knots, `(n_r, nmax, lmax+1)`.
 
     From `SLGridSph` (`exputil/SLGridMP2.cc`): `init_table` puts the knots
     uniformly in the mapped radius `xi` (`r_to_xi`), and `get_pot` gives
@@ -86,18 +94,21 @@ def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray, 
         r = np.linspace(rmin, rmax, numr)
 
     model_r, model_pot = _read_model(model)
-    if r[0] < model_r[0] * (1 - 1e-12) or r[-1] > model_r[-1] * (1 + 1e-12):
+    # EXP clips the cache's range to the model's, and rebuilding the knots from
+    # xi can land them a rounding error outside it.
+    if r[0] < model_r[0] * (1 - 1e-6) or r[-1] > model_r[-1] * (1 + 1e-6):
         msg = (
             f"the model {os.fspath(model)!r} covers r = [{model_r[0]}, "
             f"{model_r[-1]}], but the cache needs [{r[0]}, {r[-1]}]: "
             "is it the model the cache was built from?"
         )
         raise ValueError(msg)
-    # SphericalModelTable::get_pot is linear interpolation (`odd2`) here.
+    # SphericalModelTable::get_pot is linear interpolation (`odd2`) here;
+    # np.interp holds the end values a rounding error outside the table.
     pot0 = np.interp(r, model_r, model_pot)
     u_nl = ef / np.sqrt(ev)[..., None] * pot0  # (lmax+1, nmax, numr)
     keep = r > 0  # a knot at r = 0 has no log; the class continues as r^l there
-    return r[keep], np.moveaxis(u_nl, -1, 0)[keep].swapaxes(1, 2), ef.shape[1]
+    return r[keep], np.moveaxis(u_nl, -1, 0)[keep].swapaxes(1, 2)
 
 
 def load_spherical(
@@ -124,7 +135,9 @@ def load_spherical(
         The HDF5 coefficient file (with `CoefficientOutputVersion`).
     units
         The run's unit system. Defaults to `exp_units(coefs)`, which needs the
-        file to record its length and mass scales.
+        file to record its length and mass scales; otherwise pass
+        `exp_units(coefs, length=..., mass=...)`. $G$ in these units must be
+        the file's $G$.
     snapshots
         Which snapshots to load, by position in the file: an int, a slice or a
         sequence of ints. Defaults to all.
@@ -145,8 +158,8 @@ def load_spherical(
     ------
     ValueError
         For files in EXP's older layouts or its native binary format, for a
-        model that does not cover the cache's radii, and for truncations past
-        the file's `lmax` or `nmax`.
+        model that does not cover the cache's radii, for `units` that are not
+        the run's, and for truncations past the file's `lmax` or `nmax`.
     NotImplementedError
         For snapshots with a non-identity `Rotation` attribute.
 
@@ -172,18 +185,26 @@ def load_spherical(
     and $T_{nlm} = c_m b_{lmn}$, the knots as $r_i \to s r_i$, and the basis as
     $u_{nl} \to (G/s) u_{nl}$.
 
+    The basis flags `NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` and `M0_ONLY` make
+    EXP skip terms when it evaluates the expansion, though their coefficients
+    are still in the file. They are read from the basis configuration that
+    EXP's N-body code saves in the file's `config` attribute, and the same
+    terms are dropped here. pyEXP saves no configuration, so for coefficients
+    made with pyEXP from a basis with these flags, those terms are kept.
+
     EXP interpolates the eigenfunctions and the model's potential linearly in
     its mapped radius between knots. galax fits a cubic spline in $\ln r$
-    through the same knot values, so the two agree at the knots. EXP's knots
-    are uniform in its mapped radius, which puts them far apart in $\ln r$
-    near both ends of the table, so the spline is least accurate there.
+    through the same knot values, so the two agree at the knots. The spline is
+    least accurate where the knots are far apart in $\ln r$: near both ends of
+    the table for `cmap = 1` (EXP's default), near the inner end for
+    `cmap = 0`. For `cmap = 2` the knots are uniform in $\ln r$.
     Beyond the outermost knot each term continues as $r^{-(l+1)}$, as in EXP's
     N-body code (`SphericalBasis::determine_acceleration_and_potential_thread`
     in `src/SphericalBasis.cc`).
     """
     units = exp_units(coefs) if units is None else u.unitsystem(units)
-    r, u_nl, cache_nmax = _radial_basis(cache, model)
-    cache_lmax = u_nl.shape[2] - 1
+    r, u_nl = _radial_basis(cache, model)
+    cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1
 
     with open_h5(coefs) as f:
         if text(f.attrs.get("geometry", "")) != "sphere":
@@ -191,8 +212,18 @@ def load_spherical(
             raise ValueError(msg)
         lmax, nmax = int(f.attrs["lmax"]), int(f.attrs["nmax"])
         scale = float(f.attrs["scale"])
-        g = read_gravity(f)
-        series = read_series(f, snapshots)
+        g = gravity(read_units(f))
+        skip = set(_SKIP_FLAGS.findall(text(f.attrs.get("config", ""))))
+        times, centers, coefs_ = read_series(f, snapshots)
+    # The unit values are stored as float32 with about 6 digits.
+    g_units = G.to_value(units["length"] ** 3 / units["mass"] / units["time"] ** 2)
+    if not math.isclose(g_units, g, rel_tol=1e-4):
+        msg = (
+            f"G is {g_units:.6g} in the units given but {g} in "
+            f"{os.fspath(coefs)!r}, so they are not the run's units. Use "
+            "exp_units(coefs, length=..., mass=...) with the run's scales."
+        )
+        raise ValueError(msg)
     if (lmax, nmax) != (cache_lmax, cache_nmax):
         msg = (
             f"the coefficients have (lmax, nmax) = {(lmax, nmax)} but the cache "
@@ -210,18 +241,33 @@ def load_spherical(
 
     # (nt, (lmax+1)(lmax+2)/2, nmax), rows l-major then m, to (nt, n, l, m).
     ls, ms = np.tril_indices(lmax + 1)
-    c = np.zeros((len(series.times), nmax, lmax + 1, lmax + 1), dtype=complex)
-    c[:, :, ls, ms] = np.swapaxes(series.coefs, 1, 2)
+    c = np.zeros((len(times), nmax, lmax + 1, lmax + 1), dtype=complex)
+    c[:, :, ls, ms] = np.swapaxes(coefs_, 1, 2)
     c = c * np.where(np.arange(lmax + 1) > 0, math.sqrt(2), 1.0)
+    l, m = np.indices((lmax + 1, lmax + 1))
+    drop = {
+        "NO_L0": l == 0,
+        "NO_L1": l == 1,
+        "EVEN_L": l % 2 == 1,
+        "EVEN_M": m % 2 == 1,
+        "M0_ONLY": m > 0,
+    }
+    for flag in skip:
+        c[:, :, drop[flag]] = 0
     c = c[:, : n_max + 1, : l_max + 1, : l_max + 1]
 
-    times = u.Q(series.times, units["time"])
+    times_q = u.Q(times, units["time"])
     pot = gp.SphericalBasisPotential.from_knots(
         u.Q(scale * r, units["length"]),
         u.Q(g / scale * u_nl[:, : n_max + 1, : l_max + 1], units["specific energy"]),
-        interpolate_in_time(times, c.real),
-        interpolate_in_time(times, c.imag),
+        interpolate_in_time(times_q, c.real),
+        interpolate_in_time(times_q, c.imag),
         units=units,
     )
-    shift = centre_translation(series.times, series.centers, units)
-    return pot if shift is None else gp.TranslatedPotential(pot, translation=shift)
+    if not np.any(centers):
+        return pot
+    # EXP evaluates the expansion at x - Center (`Spherical::computeAccel`), and
+    # TranslatedPotential evaluates its base at x - translation.
+    return gp.TranslatedPotential(
+        pot, translation=interpolate_in_time(times_q, centers)
+    )

@@ -62,7 +62,7 @@ def test_matches_scf(make_run, scale: float, g: float) -> None:
     """EXP's conventions map onto galax's: SCF from the same coefficients."""
     units = [("length", "kpc", 1), ("mass", "Msun", 1e10), ("G", "none", g)]
     run = make_run(lmax=3, nmax=4, scale=scale, units=units)
-    pot = gxe.load_spherical(cache=run.cache, model=run.model, coefs=run.coefs)
+    pot = run.load()
     ref = scf_reference(run.values[0], 3, scale=scale, g=g)
     x, t = jnp.asarray(random_points(2000, 0.05 * scale, 20 * scale)), 0.0
     assert rel_err(gp.potential(pot, x, t), gp.potential(ref, x, t)) < POT_TOL
@@ -73,9 +73,7 @@ def test_sim_written_file_loads(make_run) -> None:
     """EXP's N-body code: units "none", identity Rotation, Center at 0."""
     none = [("length", "none", 1), ("mass", "none", 1), ("time", "none", 1)]
     run = make_run(units=[*none, ("G", "none", 1)])
-    pot = gxe.load_spherical(
-        cache=run.cache, model=run.model, coefs=run.coefs, units=USYS
-    )
+    pot = run.load(units=USYS)
     assert isinstance(pot, gp.SphericalBasisPotential)
 
 
@@ -85,7 +83,57 @@ def test_model_range_must_cover_cache(make_run, tmp_path) -> None:
     short.parent.mkdir()
     short.write_text("2\n0.1 1 1 -1\n1.0 1 1 -0.5\n")
     with pytest.raises(ValueError, match="covers r"):
-        gxe.load_spherical(cache=run.cache, model=short, coefs=run.coefs, units=USYS)
+        run._replace(model=short).load(units=USYS)
+
+
+def test_cache_range_rounding_is_allowed(make_run) -> None:
+    """EXP clips the cache to the model's range, up to rounding in xi."""
+    run = make_run(cache_attrs={"rmin": 1e-4 * (1 - 1e-9), "rmax": 1e4 * (1 + 1e-9)})
+    run.load(units=USYS)
+
+
+@pytest.mark.parametrize("cmap", [0, 1, 2])
+def test_knot_radii(make_run, cmap: int) -> None:
+    """The knots are where EXP puts them for each radial map: exact there."""
+    run = make_run(lmax=2, nmax=3, cmap=cmap)
+    pot, ref = run.load(units=USYS), scf_reference(run.values[0], 2)
+    if cmap == 1:
+        xi = np.linspace(-0.998, 0.998, 400)
+        r = (1 + xi) / (1 - xi)
+    else:
+        r = np.geomspace(1e-3, 1e3, 400) if cmap == 2 else np.linspace(1e-3, 1e3, 400)
+    r = r[(r > 0.1) & (r < 100)]
+    x = jnp.asarray(r[:, None] * np.array([0.6, 0.0, 0.8]))
+    # Not round-off: the loader interpolates the model's potential linearly
+    # between its rows (measured 1.5e-5 for cmap = 0, rounded up). Knots in the
+    # wrong places would put this error near 1e-2.
+    assert rel_err(gp.potential(pot, x, 0.0), gp.potential(ref, x, 0.0)) < 5e-5
+
+
+def test_basis_flags_drop_terms(make_run) -> None:
+    """Flags in EXP's saved config drop the terms EXP skips when evaluating."""
+    config = (
+        "id: sphereSL\nparameters:\n  NO_L1: true\n  EVEN_M: yes\n  EVEN_L: false\n"
+    )
+    run = make_run(lmax=3, nmax=3, config=config)
+    _, ms = np.tril_indices(4)
+    ls = np.repeat(np.arange(4), np.arange(1, 5))
+    kept = run.values[0] * ((ls != 1) & (ms % 2 == 0))[:, None]
+    pot, ref = run.load(units=USYS), scf_reference(kept, 3)
+    assert rel_err(gp.potential(pot, XS, 0.0), gp.potential(ref, XS, 0.0)) < POT_TOL
+
+
+def test_units_must_be_the_runs(make_run) -> None:
+    """Units whose G is not the file's are refused, not silently relabelled."""
+    run = make_run()
+    with pytest.raises(ValueError, match="not the run's units"):
+        run.load(units="galactic")
+
+
+def test_missing_file(make_run, tmp_path) -> None:
+    run = make_run()
+    with pytest.raises(FileNotFoundError):
+        run._replace(coefs=tmp_path / "nope.h5").load(units=USYS)
 
 
 def test_model_name_mismatch_warns(make_run, tmp_path) -> None:
@@ -93,18 +141,17 @@ def test_model_name_mismatch_warns(make_run, tmp_path) -> None:
     other = tmp_path / "other.txt"
     other.write_text(run.model.read_text())
     with pytest.warns(UserWarning, match="model.txt"):
-        gxe.load_spherical(cache=run.cache, model=other, coefs=run.coefs, units=USYS)
+        run._replace(model=other).load(units=USYS)
 
 
 def test_truncation_bounds(make_run) -> None:
     run = make_run(lmax=2, nmax=3)
-    kw = {"cache": run.cache, "model": run.model, "coefs": run.coefs, "units": USYS}
-    pot = gxe.load_spherical(**kw, l_max=1, n_max=0)
+    pot = run.load(units=USYS, l_max=1, n_max=0)
     assert pot.Snlm(u.Q(0.0, "Myr")).shape == (1, 2, 2)
     assert (pot.l_max, pot.n_max) == (1, 0)
     for bad in ({"l_max": 3}, {"n_max": 3}, {"l_max": -1}):
         with pytest.raises(ValueError, match=r"l_max must be in \[0, 2\]"):
-            gxe.load_spherical(**kw, **bad)
+            run.load(units=USYS, **bad)
 
 
 @pytest.mark.parametrize(
@@ -119,9 +166,7 @@ def test_truncation_bounds(make_run) -> None:
 def test_old_layouts_refused(make_run, cache_attrs, coef_kw, match) -> None:
     run = make_run(cache_attrs=cache_attrs, **coef_kw)
     with pytest.raises(ValueError, match=match):
-        gxe.load_spherical(
-            cache=run.cache, model=run.model, coefs=run.coefs, units=USYS
-        )
+        run.load(units=USYS)
 
 
 def test_native_binary_refused(make_run, tmp_path) -> None:
@@ -129,7 +174,7 @@ def test_native_binary_refused(make_run, tmp_path) -> None:
     native = tmp_path / "outcoef.halo.run0"
     native.write_bytes(b"\x00" * 64)
     with pytest.raises(ValueError, match="native binary"):
-        gxe.load_spherical(cache=run.cache, model=run.model, coefs=native, units=USYS)
+        run._replace(coefs=native).load(units=USYS)
 
 
 def test_coefs_must_match_cache(make_run, tmp_path) -> None:
@@ -137,9 +182,7 @@ def test_coefs_must_match_cache(make_run, tmp_path) -> None:
     with h5py.File(run.coefs, "a") as f:
         f.attrs["lmax"] = 4
     with pytest.raises(ValueError, match=r"\(lmax, nmax\)"):
-        gxe.load_spherical(
-            cache=run.cache, model=run.model, coefs=run.coefs, units=USYS
-        )
+        run.load(units=USYS)
 
 
 def test_rotation_not_implemented(make_run) -> None:
@@ -147,29 +190,27 @@ def test_rotation_not_implemented(make_run) -> None:
     rot = np.array([[[c, -s, 0], [s, c, 0], [0, 0, 1]]])
     run = make_run(rotations=rot)
     with pytest.raises(NotImplementedError, match="Rotation"):
-        gxe.load_spherical(
-            cache=run.cache, model=run.model, coefs=run.coefs, units=USYS
-        )
+        run.load(units=USYS)
 
 
 # ---------------------------------------------------------------------------
 # Time dependence
 
 
-def linear_run(make_run, random_coefs, **kw):
+TIMES = np.array([0.0, 10.0, 30.0])
+CENTERS = np.array([[0.0, 0, 0], [1.0, 2.0, 0], [3.0, 2.0, -1.0]])
+
+
+def linear_run(make_run, random_coefs):
     """Three snapshots whose coefficients are linear in time: a + b t."""
-    lmax, nmax = 2, 3
-    a, b = random_coefs(lmax, nmax, 2, seed=3)
-    times = np.array([0.0, 10.0, 30.0])
-    values = a + b * times[:, None, None]
-    return make_run(lmax=lmax, nmax=nmax, times=times, values=values, **kw), a, b
+    a, b = random_coefs(2, 3, 2, seed=3)
+    values = a + b * TIMES[:, None, None]
+    return make_run(lmax=2, nmax=3, times=TIMES, values=values), a, b
 
 
 def test_time_interpolation(make_run, random_coefs) -> None:
     run, a, b = linear_run(make_run, random_coefs)
-    pot = gxe.load_spherical(
-        cache=run.cache, model=run.model, coefs=run.coefs, units=USYS
-    )
+    pot = run.load(units=USYS)
     t = 20.0  # in the run's time unit
     expected = gp.potential(scf_reference(a + b * t, 2), XS, t)
     assert rel_err(gp.potential(pot, XS, t), expected) < POT_TOL
@@ -184,13 +225,17 @@ def test_time_interpolation(make_run, random_coefs) -> None:
     assert np.isfinite(pot.potential(x, 30.0).ustrip("kpc2/Myr2"))
     assert np.isnan(pot.potential(x, 30.0 * (1 + 1e-6)).ustrip("kpc2/Myr2"))
     assert np.isnan(pot.potential(x, -1e-6).ustrip("kpc2/Myr2"))
+    # The snapshot times converted to other units stay inside the range.
+    for t in TIMES:
+        for unit in ("Myr", "Gyr", "yr", "s"):
+            tq = u.Q(t, USYS["time"]).uconvert(unit)
+            assert np.isfinite(pot.potential(x, tq).ustrip("kpc2/Myr2"))
 
 
 def test_snapshot_selection(make_run, random_coefs) -> None:
     run, _, _ = linear_run(make_run, random_coefs)
-    kw = {"cache": run.cache, "model": run.model, "coefs": run.coefs, "units": USYS}
     x = u.Q([3.0, -1.0, 2.0], "kpc")
-    pot = gxe.load_spherical(**kw, snapshots=slice(1, None))
+    pot = run.load(units=USYS, snapshots=slice(1, None))
     assert np.isnan(pot.potential(x, 5.0).ustrip("kpc2/Myr2"))
     assert np.isfinite(pot.potential(x, 20.0).ustrip("kpc2/Myr2"))
 
@@ -198,13 +243,7 @@ def test_snapshot_selection(make_run, random_coefs) -> None:
 @pytest.mark.parametrize("snapshots", [1, [1]])
 def test_single_snapshot_is_static(make_run, random_coefs, snapshots) -> None:
     run, a, b = linear_run(make_run, random_coefs)
-    pot = gxe.load_spherical(
-        cache=run.cache,
-        model=run.model,
-        coefs=run.coefs,
-        units=USYS,
-        snapshots=snapshots,
-    )
+    pot = run.load(units=USYS, snapshots=snapshots)
     expected = gp.potential(scf_reference(a + b * 10.0, 2), XS, 0.0)
     for t in (-100.0, 10.0, 1e4):
         assert rel_err(gp.potential(pot, XS, t), expected) < POT_TOL
@@ -212,13 +251,9 @@ def test_single_snapshot_is_static(make_run, random_coefs, snapshots) -> None:
 
 def test_moving_centre(make_run, random_coefs) -> None:
     """At ``x + c(t)`` the moving expansion equals the static one at ``x``."""
-    times = np.array([0.0, 10.0, 30.0])
-    centers = np.array([[0.0, 0, 0], [1.0, 2.0, 0], [3.0, 2.0, -1.0]])
     values = np.repeat(random_coefs(2, 3, 1), 3, axis=0)
-    run = make_run(times=times, values=values, centers=centers)
-    pot = gxe.load_spherical(
-        cache=run.cache, model=run.model, coefs=run.coefs, units=USYS
-    )
+    run = make_run(times=TIMES, values=values, centers=CENTERS)
+    pot = run.load(units=USYS)
     assert isinstance(pot, gp.TranslatedPotential)
     expected = gp.potential(scf_reference(values[0], 2), XS, 0.0)
     for t, c in ((5.0, [0.5, 1.0, 0]), (20.0, [2.0, 2.0, -0.5])):
@@ -231,12 +266,8 @@ def test_moving_centre(make_run, random_coefs) -> None:
 
 @pytest.fixture
 def moving(make_run):
-    times = np.array([0.0, 10.0, 30.0])
-    centers = np.array([[0.0, 0, 0], [1.0, 2.0, 0], [3.0, 2.0, -1.0]])
-    run = make_run(times=times, centers=centers)
-    return gxe.load_spherical(
-        cache=run.cache, model=run.model, coefs=run.coefs, units=USYS
-    )
+    run = make_run(times=TIMES, centers=CENTERS)
+    return run.load(units=USYS)
 
 
 def test_jit_vmap_grad(moving) -> None:
@@ -255,15 +286,12 @@ def test_jit_vmap_grad(moving) -> None:
 
 def test_float32(make_run) -> None:
     """Loaded and evaluated with x64 off, a run stays float32 and close to float64."""
-    times = np.array([0.0, 10.0, 30.0])
-    centers = np.array([[0.0, 0, 0], [1.0, 2.0, 0], [3.0, 2.0, -1.0]])
-    run = make_run(times=times, centers=centers)
-    kw = {"cache": run.cache, "model": run.model, "coefs": run.coefs, "units": USYS}
+    run = make_run(times=TIMES, centers=CENTERS)
     xs = np.asarray(random_points(20, 0.1, 10.0))
-    pot64 = gxe.load_spherical(**kw)
+    pot64 = run.load(units=USYS)
     expected = [gp.potential(pot64, xs, 12.0), gp.acceleration(pot64, xs, 12.0)]
     with jax.enable_x64(False):  # noqa: FBT003
-        pot = gxe.load_spherical(**kw)
+        pot = run.load(units=USYS)
         x, t = jnp.asarray(xs, dtype=jnp.float32), jnp.asarray(12.0, dtype=jnp.float32)
         got = [gp.potential(pot, x, t), gp.acceleration(pot, x, t)]
     # Measured 1.4e-7 and 2.5e-5, rounded up.

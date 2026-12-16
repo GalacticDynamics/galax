@@ -54,8 +54,18 @@ def test_units_velocity_and_mixed_G(make_run) -> None:
 
 def test_units_conflict(make_run) -> None:
     run = make_run(units=[("length", "kpc", 1), ("mass", "Msun", 1e10)])
-    with pytest.raises(ValueError, match="do not pass length or mass"):
+    with pytest.raises(ValueError, match="do not pass it as well"):
         gxe.exp_units(run.coefs, length=u.Q(1, "kpc"), mass=u.Q(1, "Msun"))
+
+
+def test_units_partly_in_file(make_run) -> None:
+    """A file that records the length but not the mass, with G = 0.5."""
+    run = make_run(units=[("length", "kpc", 1), ("mass", "none", 1), ("G", "", 0.5)])
+    with pytest.raises(ValueError, match="mass=..."):
+        gxe.exp_units(run.coefs)
+    usys = gxe.exp_units(run.coefs, mass=u.Q(1e10, "Msun"))
+    assert usys["length"] == u.unit("kpc")
+    assert _G_in(usys) == pytest.approx(0.5, rel=1e-12)
 
 
 def test_units_unknown(make_run) -> None:

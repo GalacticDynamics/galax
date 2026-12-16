@@ -76,7 +76,7 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
 ## What does not work yet
 
 - **The per-package CD workflows build; they do not publish.** Publishing needs
-  twenty-four trusted publishers (twelve distributions, each on PyPI and
+  twenty-six trusted publishers (thirteen distributions, each on PyPI and
   TestPyPI), which only the repository owner can create. That is deliberately
   out of scope for the split itself.
 - **The coordinator fan-out's dispatch step is untested.** Tags pushed with

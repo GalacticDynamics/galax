@@ -28,7 +28,7 @@ Potentials and densities in `galax.potential` share the base class
       members:
         - potential
         - units
-        - symmetry
+        - spatial_symmetry
         - time_symmetry
 
 ::: galax.potential.SpatialSymmetry

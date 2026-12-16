@@ -100,7 +100,9 @@ def radial_velocity_dispersion(
 
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
     ...                             units="galactic")
-    >>> sigma = gdf.radial_velocity_dispersion(pot, u.Q(10, "kpc"), u.Q(0, "Gyr"))
+    >>> sigma = gdf.spherical_jeans.radial_velocity_dispersion(
+    ...     pot, u.Q(10, "kpc"), u.Q(0, "Gyr")
+    ... )
     >>> sigma.uconvert("km/s")
     Q(193.26389664, 'km / s')
 
@@ -108,8 +110,9 @@ def radial_velocity_dispersion(
 
     >>> tracer = gp.PlummerDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"),
     ...                            units="galactic")
-    >>> gdf.radial_velocity_dispersion(pot, u.Q([1, 5], "kpc"), u.Q(0, "Gyr"),
-    ...                                beta=0.5, density=tracer).uconvert("km/s")
+    >>> gdf.spherical_jeans.radial_velocity_dispersion(
+    ...     pot, u.Q([1, 5], "kpc"), u.Q(0, "Gyr"), beta=0.5, density=tracer
+    ... ).uconvert("km/s")
     Q([218.30054057, 169.16979936], 'km / s')
 
     """

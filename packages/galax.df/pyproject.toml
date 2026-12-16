@@ -54,7 +54,7 @@ requires = ["hatch-vcs", "hatchling"]
 # `conftest.py` imports `sybil` and `optional_dependencies` at module level, so
 # every run rooted at the repo loads them whatever it collects.
 test = [
-  # 50-digit closed-form references in `tests/df/test_jeans.py`.
+  # 50-digit closed-form references in `tests/df/test_spherical_jeans.py`.
   "mpmath>=1.3",
   "optional-dependencies>=0.4.0",
   "pytest>=8.3",

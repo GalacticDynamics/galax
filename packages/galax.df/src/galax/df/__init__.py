@@ -1,5 +1,8 @@
-"""`galax.df`: equilibrium models and distribution functions."""
+"""`galax.df`: equilibrium models and distribution functions.
 
-__all__ = ["radial_velocity_dispersion"]
+Each method has its own public module, such as `galax.df.spherical_jeans`.
+"""
 
-from ._src.jeans import radial_velocity_dispersion
+__all__: list[str] = []
+
+from . import spherical_jeans  # noqa: F401

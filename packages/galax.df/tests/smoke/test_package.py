@@ -11,9 +11,10 @@ import galax.df as gdf
 
 def test_all() -> None:
     """Test the `galax.df` API."""
-    assert set(gdf.__all__) == {"radial_velocity_dispersion"}
-    for name in gdf.__all__:
-        assert hasattr(gdf, name)
+    assert gdf.__all__ == []
+    assert gdf.spherical_jeans.__all__ == ["radial_velocity_dispersion"]
+    for name in gdf.spherical_jeans.__all__:
+        assert hasattr(gdf.spherical_jeans, name)
 
 
 def test_imports_are_declared_dependencies() -> None:

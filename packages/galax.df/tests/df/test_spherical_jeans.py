@@ -1,4 +1,4 @@
-r"""`galax.df.radial_velocity_dispersion` against closed forms.
+r"""`galax.df.spherical_jeans.radial_velocity_dispersion` against closed forms.
 
 The references are evaluated with mpmath at 50 digits. In units of $G M / a$,
 with $x = r/a$:
@@ -57,7 +57,7 @@ def unit_speed(pot: gp.AbstractPotential) -> float:
 
 def test_hernquist_isotropic() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
-    got = gdf.radial_velocity_dispersion(pot, jnp.asarray(X * A), 0.0)
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(X * A), 0.0)
     want = unit_speed(pot) * np.array([hernquist_ref(x) for x in X])
     np.testing.assert_allclose(got, want, rtol=RTOL)
 
@@ -65,7 +65,9 @@ def test_hernquist_isotropic() -> None:
 @pytest.mark.parametrize("beta", [-0.5, 0.0, 0.5, 0.9, 1.0])
 def test_plummer_anisotropic(beta: float) -> None:
     pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
-    got = gdf.radial_velocity_dispersion(pot, jnp.asarray(X * A), 0.0, beta=beta)
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(X * A), 0.0, beta=beta
+    )
     want = unit_speed(pot) * np.array([plummer_ref(x, beta) for x in X])
     np.testing.assert_allclose(got, want, rtol=RTOL)
 
@@ -83,8 +85,8 @@ def test_density_in_other_units() -> None:
     usys = u.unitsystem("pc", "yr", "Msun", "rad")
     tracer = gp.HernquistDensity(m_tot=u.Q(M, "Msun"), r_s=u.Q(A, "kpc"), units=usys)
     r = u.Q(X * A, "kpc")
-    got = gdf.radial_velocity_dispersion(pot, r, T, density=tracer)
-    want = gdf.radial_velocity_dispersion(pot, r, T)
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, T, density=tracer)
+    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, T)
     np.testing.assert_allclose(
         u.ustrip(pot.units["velocity"], got),
         u.ustrip(pot.units["velocity"], want),
@@ -94,9 +96,9 @@ def test_density_in_other_units() -> None:
 
 def test_quantity_in_and_out() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
-    got = gdf.radial_velocity_dispersion(pot, u.Q(A * 1000, "pc"), T)
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, u.Q(A * 1000, "pc"), T)
     assert got.unit == pot.units["velocity"]
-    want = gdf.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
+    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
     assert jnp.shape(got) == ()
     np.testing.assert_allclose(u.ustrip(pot.units["velocity"], got), want, rtol=1e-14)
 
@@ -104,10 +106,10 @@ def test_quantity_in_and_out() -> None:
 def test_jit_and_vmap() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
     r = jnp.asarray(X * A)
-    eager = gdf.radial_velocity_dispersion(pot, r, 0.0, beta=0.3)
+    eager = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, 0.0, beta=0.3)
 
     def f(r: jax.Array) -> jax.Array:
-        return gdf.radial_velocity_dispersion(pot, r, 0.0, beta=0.3)
+        return gdf.spherical_jeans.radial_velocity_dispersion(pot, r, 0.0, beta=0.3)
 
     np.testing.assert_allclose(jax.jit(f)(r), eager, rtol=1e-14)
     np.testing.assert_allclose(jax.vmap(f)(r), eager, rtol=1e-14)
@@ -118,7 +120,9 @@ def test_grad_wrt_potential_parameter() -> None:
 
     def sigma(m: jax.Array) -> jax.Array:
         pot = gp.HernquistPotential(m_tot=m, r_s=A, units="galactic")
-        return gdf.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0, beta=0.5)
+        return gdf.spherical_jeans.radial_velocity_dispersion(
+            pot, jnp.asarray(A), 0.0, beta=0.5
+        )
 
     m = jnp.asarray(M)
     np.testing.assert_allclose(jax.grad(sigma)(m), sigma(m) / (2 * M), rtol=1e-12)
@@ -136,17 +140,19 @@ def test_grad_wrt_potential_parameter() -> None:
 def test_float32(pot: gp.AbstractPotential, beta: float) -> None:
     """Float32 inputs give a float32 result, to float32 precision."""
     r = jnp.asarray(X * A)
-    got = gdf.radial_velocity_dispersion(
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
         pot, r.astype(jnp.float32), jnp.float32(0), beta=beta
     )
     assert got.dtype == jnp.float32
-    want = gdf.radial_velocity_dispersion(pot, r, 0.0, beta=beta)
+    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, 0.0, beta=beta)
     np.testing.assert_allclose(got, want, rtol=2e-6)
 
 
 def test_time_broadcasts_against_r() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
-    got = gdf.radial_velocity_dispersion(pot, jnp.asarray(A), jnp.zeros(4))
-    want = gdf.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(A), jnp.zeros(4)
+    )
+    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
     assert got.shape == (4,)
     np.testing.assert_allclose(got, want, rtol=1e-14)

@@ -240,14 +240,15 @@ def _linear_in_time(
 ) -> u.AbstractQuantity:
     """Interpolate `values` (time first) linearly at `t`; NaN outside `times`.
 
-    A time within a few rounding errors outside the first or last snapshot
-    counts as that snapshot, so the end time converted to another unit is not
-    NaN. Times inside pass through, which keeps the full time derivative at the
-    ends (`jnp.clip` would halve it there).
+    A time within a few float32 rounding errors outside the first or last
+    snapshot counts as that snapshot, so the end time given in float32 or
+    converted to another unit is not NaN. Times inside pass through, which
+    keeps the full time derivative at the ends (`jnp.clip` would halve it).
     """
     t = u.ustrip(AllowValue, times.unit, t)
     ts = u.ustrip(times.unit, times)
-    tol = 4 * np.finfo(jnp.result_type(t, ts)).eps * jnp.max(jnp.abs(ts))
+    # float32's even with x64 on: galax passes a float32 time on as float64.
+    tol = 4 * np.finfo(np.float32).eps * jnp.max(jnp.abs(ts))
     t = jnp.where((t < ts[0]) & (t >= ts[0] - tol), ts[0], t)
     t = jnp.where((t > ts[-1]) & (t <= ts[-1] + tol), ts[-1], t)
     v = u.ustrip(values.unit, values)

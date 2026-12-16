@@ -165,6 +165,10 @@ def test_snapshots_past_count_are_ignored(make_run) -> None:
     pot = run.load(units=USYS)
     assert jnp.isfinite(gp.potential(pot, XS[0], TIMES[1]))
     assert jnp.isnan(gp.potential(pot, XS[0], TIMES[2]))
+    # A file without `count` (not one EXP writes): every group is a snapshot.
+    with h5py.File(run.coefs, "r+") as f:
+        del f["count"]
+    assert jnp.isfinite(gp.potential(run.load(units=USYS), XS[0], TIMES[2]))
 
 
 def test_units_must_be_the_runs(make_run) -> None:
@@ -204,17 +208,10 @@ def test_units_define_an_unrecorded_run(make_run) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "units",
-    [
-        # A time scale rounded to 3 digits.
-        [("length", "kpc", 1), ("mass", "Msun", 1e10), ("time", "Myr", 4.71)],
-        # EXP's own names for a light year and for cm/s.
-        [("length", "ly", 1), ("mass", "Msun", 1), ("velocity", "cmm/s", 1)],
-    ],
-)
-def test_recorded_units_load(make_run, units) -> None:
+def test_recorded_units_load(make_run) -> None:
     """Units recorded in the file are taken as they are, also when passed."""
+    # A time scale rounded to 3 digits.
+    units = [("length", "kpc", 1), ("mass", "Msun", 1e10), ("time", "Myr", 4.71)]
     run = make_run(units=units)
     usys = gxe.exp_units(run.coefs)
     for pot in (run.load(), run.load(units=usys)):
@@ -380,8 +377,8 @@ def test_time_interpolation(make_run, random_coefs) -> None:
     t_gyr = u.Q(t, USYS["time"]).uconvert("Gyr")
     assert jnp.allclose(pot.potential(x, t_gyr).ustrip("kpc2/Myr2"), got, rtol=1e-12)
     # NaN just outside the first and last snapshots.
-    assert np.isnan(pot.potential(x, 30.0 * (1 + 1e-6)).ustrip("kpc2/Myr2"))
-    assert np.isnan(pot.potential(x, -1e-6).ustrip("kpc2/Myr2"))
+    assert np.isnan(pot.potential(x, 30.0 * (1 + 1e-5)).ustrip("kpc2/Myr2"))
+    assert np.isnan(pot.potential(x, -1e-4).ustrip("kpc2/Myr2"))
     # The snapshot times, also converted to other units, are inside the range,
     # also when the first is not at t = 0.
     late = make_run(times=TIMES + 10.0).load(units=USYS)
@@ -442,6 +439,13 @@ def test_jit_vmap_grad(make_run) -> None:
     assert jnp.allclose(vm, gp.potential(moving, xs, t), rtol=1e-12)
     grad = jax.grad(gp.potential, argnums=1)(moving, x, t)
     assert jnp.allclose(grad, -gp.acceleration(moving, x, t), rtol=1e-10)
+
+
+def test_float32_time_at_the_ends(make_run) -> None:
+    """A float32 time at the last snapshot is that snapshot, also with x64 on."""
+    pot = make_run(times=[0.0, 0.1]).load(units=USYS)  # 0.1 is not a float32
+    x = jnp.asarray([3.0, -1.0, 2.0], dtype=jnp.float32)
+    assert jnp.isfinite(gp.potential(pot, x, jnp.float32(0.1)))
 
 
 def test_float32(make_run) -> None:

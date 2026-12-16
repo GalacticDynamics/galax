@@ -14,12 +14,20 @@ import unxt as u
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
-from .base import AbstractPotential, default_constants
+from .base import AbstractPotential, _all_constant, default_constants
 from .composite import CompositePotential
+from .symmetry import TimeSymmetry
 
 
 class AbstractSinglePotential(AbstractPotential):
-    """Abstract base class for all potential objects."""
+    """Abstract base class for all potential objects.
+
+    Its time symmetry is `galax.potential.TimeSymmetry.STATIC` when every
+    parameter is a `galax.potential.params.Constant`, and
+    `galax.potential.TimeSymmetry.NONE` otherwise. A subclass whose own code
+    uses the time ``t`` directly, not only through `params`, must override
+    ``time_symmetry`` to say it is not static.
+    """
 
     _: KW_ONLY
     units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
@@ -29,6 +37,11 @@ class AbstractSinglePotential(AbstractPotential):
 
     def __post_init__(self) -> None:
         self._apply_unitsystem()
+
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """`TimeSymmetry.STATIC` when every parameter is a `Constant`."""
+        return TimeSymmetry.STATIC if _all_constant(self) else TimeSymmetry.NONE
 
     ###########################################################################
 

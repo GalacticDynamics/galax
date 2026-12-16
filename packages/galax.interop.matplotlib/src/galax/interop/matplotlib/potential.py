@@ -55,7 +55,7 @@ def plot_potential_contours(
     /,
     *,
     grid: tuple[u.Quantity | int, ...],
-    t: u.Quantity["time"] = u.Q(0.0, "Myr"),  # noqa: B008
+    t: u.Q["time"] | None = None,
     filled: bool = True,
     ax: Any | None = None,
     labels: tuple[str, ...] | None = None,
@@ -75,7 +75,8 @@ def plot_potential_contours(
         Coordinate grids or slice value for each dimension. Should be a
         tuple of 1D arrays or numbers.
     t : u.Quantity["time"], optional
-        The time to evaluate at.
+        The time to evaluate at. Leave it out only for a static potential,
+        which is then plotted at 0; see `galax.potential.TimeSymmetry`.
 
     filled : bool, optional keyword-only
         Use :func:`~matplotlib.pyplot.contourf` instead of
@@ -129,7 +130,7 @@ def plot_potential_contours(
 
 def _plot_potential_countours_1d(
     pot: AbstractPotential,
-    t: u.Quantity["time"],
+    t: u.Q["time"] | None,
     *,
     ax: Axes,
     grids: list[Any],
@@ -159,7 +160,7 @@ def _plot_potential_countours_1d(
 
 def _plot_potential_countours_2d(
     pot: AbstractPotential,
-    t: u.Quantity["time"],
+    t: u.Q["time"] | None,
     *,
     ax: Axes,
     grids: list[Any],
@@ -211,7 +212,7 @@ def plot_density_contours(
     /,
     *,
     grid: tuple[u.Quantity | int, ...],
-    t: u.Quantity["time"] = u.Q(0.0, "Myr"),  # noqa: B008
+    t: u.Q["time"] | None = None,
     filled: bool = True,
     ax: Axes | None = None,
     labels: tuple[str, ...] | None = None,
@@ -228,7 +229,8 @@ def plot_density_contours(
         Coordinate grids or slice value for each dimension. Should be a tuple of
         1D arrays or numbers.
     t : quantity-like (optional)
-        The time to evaluate at.
+        The time to evaluate at. Leave it out only for a static potential,
+        which is then plotted at 0; see `galax.potential.TimeSymmetry`.
     filled : bool (optional)
         Use :func:`~matplotlib.pyplot.contourf` instead of
         :func:`~matplotlib.pyplot.contour`. Default is ``True``.
@@ -278,7 +280,7 @@ def plot_density_contours(
 
 def _plot_density_countours_1d(
     pot: AbstractPotential,
-    t: u.Quantity["time"],
+    t: u.Q["time"] | None,
     *,
     ax: Axes,
     grids: list[Any],
@@ -308,7 +310,7 @@ def _plot_density_countours_1d(
 
 def _plot_density_countours_2d(
     pot: AbstractPotential,
-    t: u.Quantity["time"],
+    t: u.Q["time"] | None,
     *,
     ax: Axes,
     grids: list[Any],

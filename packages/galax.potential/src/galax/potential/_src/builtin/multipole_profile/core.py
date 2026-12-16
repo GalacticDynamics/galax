@@ -40,9 +40,8 @@ from galax.potential._src.harmonic import (
 from galax.potential._src.harmonic.asympt import _ln_huge
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.base import AbstractParameter
-from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import Symmetry, TimeSymmetry
 from galax.potential._src.utils import ustrip_float
 
 
@@ -271,7 +270,7 @@ def _check_build_times(t: Float[Array, "..."], /) -> tuple[Float[Array, "..."], 
 
 
 def _check_time_independent(pot: AbstractPotential, /) -> None:
-    """Raise if any parameter of ``pot`` varies with time.
+    """Raise unless ``pot`` is `TimeSymmetry.STATIC`.
 
     Only for a *single-time* build: one expansion cannot track a source that
     changes, and returning one anyway would give a potential inconsistent
@@ -279,17 +278,12 @@ def _check_time_independent(pot: AbstractPotential, /) -> None:
     of those times instead, which is exactly what a varying source needs, so
     the caller applies this check only when ``t`` is scalar.
     """
-    varying = sorted(
-        name
-        for name, param in pot.param_objs.items()
-        if not isinstance(param, Constant)
-    )
-    if varying:
+    if pot.time_symmetry is not TimeSymmetry.STATIC:
         msg = (
             f"cannot build a multipole profile from {type(pot).__name__} at a "
-            f"single time: its parameter(s) {varying} vary with time. Pass a "
-            "1-D `t` to build the expansion on a time grid and interpolate "
-            "between those times."
+            f"single time: it declares time symmetry '{pot.time_symmetry}', so "
+            "it may vary with time. Pass a 1-D `t` to build the expansion on a "
+            "time grid and interpolate between those times."
         )
         raise ValueError(msg)
 
@@ -854,8 +848,9 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         t : Quantity, optional
             Time(s) at which to build the expansion. Defaults to 0 Gyr. A 1-D
             ``t`` builds the expansion on a time grid; see
-            `MultipoleProfilePotential.from_density`. A time-dependent ``pot``
-            requires one, since a single-time expansion cannot track it.
+            `MultipoleProfilePotential.from_density`. A ``pot`` that is not
+            `TimeSymmetry.STATIC` requires one, since a single-time expansion
+            cannot track it.
 
         Returns
         -------
@@ -865,9 +860,10 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         Raises
         ------
         ValueError
-            If ``pot`` is time-dependent *and* ``t`` is a single time -- a
-            lone expansion cannot track a varying source, while a 1-D ``t``
-            is precisely how one is tracked, so a grid is accepted. Also if
+            If ``pot`` is not `TimeSymmetry.STATIC` *and* ``t`` is a single
+            time -- a lone expansion cannot track a varying source, while a
+            1-D ``t`` is precisely how one is tracked, so a grid is accepted.
+            Also if
             ``n_r < 4``, ``l_max < 0``, ``n_theta`` or ``n_phi`` is given and
             is ``< 1``, ``r_min <= 0``, ``r_min >= r_max``, or ``t`` is
             rejected by `from_density`.

@@ -1,14 +1,14 @@
 ---
 description:
-  The base class of potentials and densities, densities, and symmetry, in
-  galax.potential.
+  The base class of potentials and densities, densities, and symmetry in space
+  and time, in galax.potential.
 ---
 
 # Mass models and densities
 
 Potentials and densities in `galax.potential` share the base class
-`AbstractMassModel`. This page describes that base, the density classes, and
-`Symmetry`, which both kinds of model declare.
+`AbstractMassModel`. This page describes that base, the density classes,
+`Symmetry` and `TimeSymmetry`, which both kinds of model declare.
 
 <!-- prettier-ignore-start -->
 ::: galax.potential.AbstractMassModel
@@ -29,8 +29,13 @@ Potentials and densities in `galax.potential` share the base class
         - potential
         - units
         - symmetry
+        - time_symmetry
 
 ::: galax.potential.Symmetry
+    options:
+      show_root_heading: true
+
+::: galax.potential.TimeSymmetry
     options:
       show_root_heading: true
 <!-- prettier-ignore-end -->

@@ -16,12 +16,13 @@ import galax.potential.custom_types as gt
 from .base import (
     AbstractDensity,
     AbstractPotential,
+    _all_constant,
     _convert_fields,
     _eval_fields,
     _rebuild_param_objs,
 )
 from .params.attr import ParamObjsAttribute
-from .symmetry import Symmetry
+from .symmetry import Symmetry, TimeSymmetry
 
 
 class AbstractSingleDensity(AbstractDensity):
@@ -60,6 +61,11 @@ class AbstractSingleDensity(AbstractDensity):
     def __post_init__(self) -> None:
         _convert_fields(self)
 
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """`TimeSymmetry.STATIC` when every parameter is a `Constant`."""
+        return TimeSymmetry.STATIC if _all_constant(self) else TimeSymmetry.NONE
+
     param_objs: ClassVar = ParamObjsAttribute(MappingProxyType({}))
 
     def params(self, t: Any, /, *, ustrip: bool = True) -> dict[str, Any]:
@@ -86,8 +92,8 @@ def eval_params(
 class DensityOf(AbstractDensity):
     """The density of a potential, read from the potential's own ``_density``.
 
-    The units and the symmetry are the potential's. It covers every potential,
-    including those with no density class of their own.
+    The units, the symmetry and the time symmetry are the potential's. It
+    covers every potential, including those with no density class of their own.
 
     Parameters
     ----------
@@ -124,6 +130,11 @@ class DensityOf(AbstractDensity):
     def symmetry(self) -> Symmetry:
         """The symmetry of the potential."""
         return self.potential.symmetry
+
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """The time symmetry of the potential."""
+        return self.potential.time_symmetry
 
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
         return self.potential._density(xyz, t)  # type: ignore[no-any-return]  # noqa: SLF001

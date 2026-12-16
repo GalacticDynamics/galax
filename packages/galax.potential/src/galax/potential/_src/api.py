@@ -73,7 +73,8 @@ def potential(*args: Any, **kwargs: Any) -> Any:
     >>> pot.potential(xyz, t=t)
     Array([-1.20227527, -0.5126519 ], dtype=float64)
 
-    The time is optional and defaults to ``t=0``:
+    The time is optional for a static potential, and then defaults to ``t=0``
+    (see `galax.potential.TimeSymmetry`):
 
     >>> pot.potential(xyz)
     Array([-1.20227527, -0.5126519 ], dtype=float64)

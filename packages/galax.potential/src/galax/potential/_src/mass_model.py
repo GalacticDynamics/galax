@@ -11,7 +11,7 @@ import equinox as eqx
 
 import unxt as u
 
-from .symmetry import Symmetry
+from .symmetry import Symmetry, TimeSymmetry
 
 
 class AbstractMassModel(eqx.Module):
@@ -71,6 +71,16 @@ class AbstractMassModel(eqx.Module):
         well defined under that symmetry (e.g. a `coordinax.vecs.RadialPos`).
         """
         return Symmetry.NONE
+
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """The symmetry in time this model asserts about itself.
+
+        Defaults to `TimeSymmetry.NONE`, the safe answer: a call that passes no
+        time then raises an error asking for one. Subclasses override this
+        from the types of what they hold, never from values.
+        """
+        return TimeSymmetry.NONE
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)

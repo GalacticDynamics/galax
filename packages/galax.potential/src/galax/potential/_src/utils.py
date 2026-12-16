@@ -15,7 +15,7 @@ import numpy as np
 import optype as op
 from jax.custom_derivatives import SymbolicZero
 from jax.dtypes import canonicalize_dtype
-from plum import Dispatcher, convert
+from plum import Dispatcher, NotFoundLookupError, convert
 
 import coordinax as cx
 import coordinax.frames as cxf
@@ -28,7 +28,7 @@ from unxt.quantity import AllowValue, Quantity
 import galax.coordinates as gc
 import galax.potential.custom_types as gt
 from .mass_model import AbstractMassModel
-from .symmetry import Symmetry
+from .symmetry import Symmetry, TimeSymmetry
 
 OptUSys: TypeAlias = u.AbstractUnitSystem | None
 
@@ -978,9 +978,9 @@ def parse_to_xyz_t(
     ustrip: OptUSys = None,
 ) -> tuple[gt.BBtQorVSz3, gt.BBtQorVSz0]:
     """Parse input arguments to position & time."""
-    q = space["length"]
-    q = eqx.error_if(q, not isinstance(q, cx.vecs.FourVector), "q is not a FourVector")
-    return parse_to_xyz_t(to_frame, q, dtype=dtype, ustrip=ustrip)
+    # Only a `FourVector` carries its own time. A 3D position has no method
+    # here, so it fails dispatch, as a bare position without a time does.
+    return parse_to_xyz_t(to_frame, space["length"], dtype=dtype, ustrip=ustrip)
 
 
 @coord_dispatcher
@@ -996,7 +996,7 @@ def parse_to_xyz_t(
     """Parse input arguments to position & time."""
     q = space["length"]
 
-    # Case 1: 3D position, `t=None` is the default time
+    # Case 1: 3D position; `parse_pot_to_xyz_t` decides whether `t` may be None
     if isinstance(q, cx.vecs.AbstractPos3D):
         return parse_to_xyz_t(to_frame, q, t, dtype=dtype, ustrip=ustrip)
 
@@ -1116,6 +1116,12 @@ def parse_pot_to_xyz_t(
     radius only determines a position if the field is spherically symmetric, so
     it is resolved here, where `galax.potential.AbstractMassModel.symmetry` is known.
 
+    Leaving out the time (``t=None``) is the other exception: it is allowed for
+    a bare position only when the field is `galax.potential.TimeSymmetry.STATIC`,
+    and the time is then 0. Inputs that carry their own time, such as a
+    `coordinax.vecs.FourVector`, a
+    `galax.coordinates.PhaseSpaceCoordinate` or a ``(..., 4)`` array, use it.
+
     Examples
     --------
     >>> import unxt as u
@@ -1143,6 +1149,17 @@ def parse_pot_to_xyz_t(
     RadialPos needs 'spherical'. Pass a 3D position instead, e.g.
     coordinax.vecs.SphericalPos.
 
+    A time-dependent potential called without a time raises a `TypeError`
+    (see `galax.potential.TimeSymmetry`), unless the input carries its own:
+
+    >>> pot = gp.HernquistPotential(
+    ...     m_tot=gp.params.Linear(slope=u.Q(1e9, "Msun/Gyr"),
+    ...                            point_value=u.Q(1e12, "Msun")),
+    ...     r_s=u.Q(5, "kpc"), units="galactic")
+    >>> xyz = u.Q([8.0, 0.0, 0.0], "kpc")
+    >>> parse_pot_to_xyz_t(pot, cx.vecs.FourVector(q=xyz, t=u.Q(1, "Gyr")), None)
+    (Q([8., 0., 0.], 'kpc'), Q(1., 'Gyr'))
+
     """
     if isinstance(q, cxv.RadialPos):
         # `pot.symmetry` is a `Symmetry`: `AbstractMassModel` converts a
@@ -1156,8 +1173,28 @@ def parse_pot_to_xyz_t(
             raise TypeError(msg)
         q = q.vconvert(cx.CartesianPos3D)
 
+    # A call with no time is allowed only for a static potential, which is then
+    # evaluated at t = 0. Otherwise the input must carry its own time, so the
+    # `None` is dropped to parse the input alone; a bare position can't be.
+    no_t = (
+        bool(args) and args[0] is None and pot.time_symmetry is not TimeSymmetry.STATIC
+    )
+    if no_t:
+        args = args[1:]
+
     # TODO: frame
-    xyz, t = parse_to_xyz_t(None, q, *args, **({"dtype": jnp.inexact} | kwargs))
+    try:
+        xyz, t = parse_to_xyz_t(None, q, *args, **({"dtype": jnp.inexact} | kwargs))
+    except NotFoundLookupError:
+        if not no_t:
+            raise
+        # An input that can't be parsed even with a time raises its own error.
+        parse_to_xyz_t(None, q, None, *args, **kwargs)
+        msg = (
+            f"{type(pot).__name__} declares time symmetry '{pot.time_symmetry}'; "
+            f"a call without a time needs '{TimeSymmetry.STATIC}'. Pass the time t."
+        )
+        raise TypeError(msg) from None
     # A strongly typed float array in the potential or the time, such as a
     # NumPy float64 parameter, promotes the position in the kernels anyway.
     # Promote it here instead: `lax.select` and `lax.scan` in some kernels

@@ -1,11 +1,11 @@
 """Wrapper to add frame operations to a potential."""
 
-__all__ = ["TransformedPotential"]
+__all__ = ["TransformedPotential", "time_symmetry_kept"]
 
 
 from dataclasses import replace
 
-from typing import final
+from typing import Any, TypeAlias, final
 
 import equinox as eqx
 from plum import dispatch
@@ -16,6 +16,7 @@ import unxt as u
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
 from galax.potential._src.base import AbstractPotential
+from galax.potential._src.symmetry import TimeSymmetry
 
 
 @final
@@ -190,6 +191,32 @@ class TransformedPotential(AbstractTransformedPotential):
 
     """
 
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """The base's time symmetry, as far as the operator keeps it.
+
+        See `time_symmetry_kept` for the rules.
+
+        Examples
+        --------
+        >>> import unxt as u
+        >>> import coordinax as cx
+        >>> import galax.potential as gp
+
+        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+        >>> op = cx.ops.GalileanSpatialTranslation.from_([3, 0, 0], "kpc")
+        >>> gp.TransformedPotential(pot, op).time_symmetry
+        <TimeSymmetry.STATIC: 'static'>
+
+        A boost moves the potential over time:
+
+        >>> op = cx.ops.GalileanBoost.from_([0, 200, 0], "km/s")
+        >>> gp.TransformedPotential(pot, op).time_symmetry
+        <TimeSymmetry.NONE: 'none'>
+
+        """
+        return time_symmetry_kept(self.xop, self.base_potential)  # type: ignore[no-any-return]
+
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         """Compute the potential energy at the given position(s).
 
@@ -250,3 +277,107 @@ def simplify_op(pot: TransformedPotential, /) -> TransformedPotential:
 
     """
     return replace(pot, xop=cxo.simplify_op(pot.xop))  # type: ignore[call-arg]
+
+
+# ---------------------------------------------------------------------------
+# Time symmetry kept by an operator. Decided from the operator's type only,
+# never from its values. Rules for new operators are added by dispatch.
+
+# Operators whose action on positions does not depend on time. They keep a
+# static base static, but may move the z-axis, so a rotating base is not kept.
+# A `GalileanTranslation` also shifts time, which doesn't matter to a static
+# base.
+_StaticMap: TypeAlias = (
+    cxo.GalileanRotation | cxo.GalileanSpatialTranslation | cxo.GalileanTranslation
+)
+
+
+@dispatch
+def time_symmetry_kept(xop: cxo.AbstractOperator, base: Any, /) -> TimeSymmetry:  # noqa: ARG001
+    """Return the time symmetry of ``base`` transformed by ``xop``.
+
+    ``base`` is a potential or density. With no rule for the operator, this is
+    `galax.potential.TimeSymmetry.NONE`. That includes the boosts, and so a
+    `coordinax.ops.GalileanOperator`, which always carries a boost, even a
+    zero one.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import coordinax as cx
+    >>> import galax.potential as gp
+    >>> from galax.potential._src.xfm.xop import time_symmetry_kept
+
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    >>> time_symmetry_kept(cx.ops.GalileanBoost.from_([0, 200, 0], "km/s"), pot)
+    <TimeSymmetry.NONE: 'none'>
+
+    """
+    return TimeSymmetry.NONE
+
+
+@dispatch
+def time_symmetry_kept(xop: cxo.Identity, base: Any, /) -> TimeSymmetry:  # noqa: ARG001
+    """Return the base's time symmetry, which the identity keeps.
+
+    >>> import unxt as u
+    >>> import coordinax as cx
+    >>> import galax.potential as gp
+    >>> from galax.potential._src.xfm.xop import time_symmetry_kept
+
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    >>> time_symmetry_kept(cx.ops.Identity(), pot)
+    <TimeSymmetry.STATIC: 'static'>
+
+    """
+    return base.time_symmetry
+
+
+@dispatch
+def time_symmetry_kept(xop: _StaticMap, base: Any, /) -> TimeSymmetry:  # noqa: ARG001
+    """Return `STATIC` for a static base: a fixed rotation or translation keeps it.
+
+    Anything else is `galax.potential.TimeSymmetry.NONE`. A rotating base is not
+    kept, because the operator may move the z-axis, even a rotation that
+    happens to be about z: telling would mean reading the matrix.
+
+    >>> import unxt as u
+    >>> import coordinax as cx
+    >>> import galax.potential as gp
+    >>> from galax.potential._src.xfm.xop import time_symmetry_kept
+
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    >>> op = cx.ops.GalileanRotation.from_euler("x", u.Q(30, "deg"))
+    >>> time_symmetry_kept(op, pot)
+    <TimeSymmetry.STATIC: 'static'>
+
+    """
+    static = base.time_symmetry is TimeSymmetry.STATIC
+    return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
+
+
+@dispatch
+def time_symmetry_kept(xop: cxo.Pipe, base: Any, /) -> TimeSymmetry:
+    """Return `STATIC` for a static base and a pipe of fixed rotations and translations.
+
+    Anything else is `galax.potential.TimeSymmetry.NONE`.
+
+    >>> import unxt as u
+    >>> import coordinax as cx
+    >>> import galax.potential as gp
+    >>> from galax.potential._src.xfm.xop import time_symmetry_kept
+
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    >>> op = (cx.ops.GalileanRotation.from_euler("x", u.Q(30, "deg"))
+    ...       | cx.ops.GalileanSpatialTranslation.from_([3, 0, 0], "kpc"))
+    >>> time_symmetry_kept(op, pot)
+    <TimeSymmetry.STATIC: 'static'>
+
+    """
+    # ponytail: only fixed maps compose here. Asking each operator's rule about
+    # the original base would be wrong once a rule depends on the base's
+    # spatial symmetry (a rotation about z after a tilt), so that needs a fold.
+    static = base.time_symmetry is TimeSymmetry.STATIC and all(
+        isinstance(op, cxo.Identity | _StaticMap) for op in xop.operators
+    )
+    return TimeSymmetry.STATIC if static else TimeSymmetry.NONE

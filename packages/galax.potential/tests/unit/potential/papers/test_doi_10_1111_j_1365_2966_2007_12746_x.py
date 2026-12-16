@@ -114,6 +114,14 @@ def test_operator_roundtrip() -> None:
     np.testing.assert_allclose(back.ustrip("kpc"), X, rtol=1e-12, atol=0)
 
 
+def test_static() -> None:
+    """The map along each ray doesn't depend on time, so the halo is static."""
+    pot = _pot()
+    assert pot.time_symmetry is gp.TimeSymmetry.STATIC
+    q = u.Q(X_OFF, "kpc")
+    assert jnp.array_equal(pot.potential(q), pot.potential(q, u.Q(1.3, "Gyr")))
+
+
 def test_limits() -> None:
     nfw = gp.NFWPotential(M, R_S, units="galactic")
     x = u.Q(X_OFF, "kpc")

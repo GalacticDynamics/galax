@@ -1,17 +1,21 @@
-"""Tests for `galax.potential.Symmetry` and symmetry-aware input parsing."""
+"""Tests for `Symmetry`, `TimeSymmetry` and symmetry-aware input parsing."""
 
 import inspect
 
 import jax
 import pytest
+from plum import NotFoundLookupError
 
 import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
+from unxt.quantity import AllowValue
 
+import galax.coordinates as gc
 import galax.potential as gp
 from galax.potential._src.symmetry import (
     common_symmetry,
+    common_time_symmetry,
     from_invariances,
     invariances,
 )
@@ -442,3 +446,221 @@ def test_none_declaration_is_normalized_in_the_ambiguity_message() -> None:
 
     with pytest.raises(TypeError, match="declares symmetry 'none'"):
         pot.potential(cx.vecs.RadialPos(r=u.Q(8.0, "kpc")), t=0)
+
+
+# ============================================================================
+# Time symmetry
+
+# Classes whose own code reads `t`, so constant parameters don't make them
+# static.
+NOT_STATIC = {gp.MonariEtAl2016BarPotential}
+
+STATIC_POTS = [p for p in BUILTINS if type(p) not in NOT_STATIC]
+
+T1 = u.Q(1.3, "Gyr")
+_GROWING = gp.params.Linear(slope=u.Q(1e11, "Msun/Gyr"), point_value=M)
+
+
+class _Rotating(gp.KeplerPotential):
+    """Stands in for a rotating part; only its declared symmetries are used."""
+
+    time_symmetry = gp.TimeSymmetry.ZROTATING
+
+
+_ROT = _Rotating(m_tot=M, units=G)
+
+
+@pytest.mark.parametrize("pot", BUILTINS, ids=_ids)
+def test_builtin_time_symmetry(pot: gp.AbstractPotential) -> None:
+    """Every built-in made of `Constant` parameters is static, but Monari's bar."""
+    expected = "none" if type(pot) in NOT_STATIC else "static"
+    assert pot.time_symmetry is gp.TimeSymmetry(expected)
+
+
+@pytest.mark.parametrize("pot", STATIC_POTS, ids=_ids)
+def test_declared_static_is_time_independent(pot: gp.AbstractPotential) -> None:
+    """A potential declared static has the same value at two different times."""
+    assert jnp.array_equal(pot.potential(_XYZ, T), pot.potential(_XYZ, T1))
+
+
+def test_time_dependent_parameter_is_not_static() -> None:
+    assert gp.KeplerPotential(m_tot=_GROWING, units=G).time_symmetry is (
+        gp.TimeSymmetry.NONE
+    )
+
+
+@pytest.mark.parametrize(
+    ("parts", "expected"),
+    [
+        ([], "static"),
+        ([_HERNQUIST, _MN], "static"),
+        ([_ROT, _HERNQUIST, _MN], "zrotating"),
+        ([_ROT], "zrotating"),
+        # The other part isn't invariant under rotation about z.
+        ([_ROT, _BAR], "none"),
+        # Two pattern speeds can't be compared by type.
+        ([_ROT, _ROT], "none"),
+        ([_ROT, gp.KeplerPotential(m_tot=_GROWING, units=G)], "none"),
+        ([_HERNQUIST, gp.KeplerPotential(m_tot=_GROWING, units=G)], "none"),
+    ],
+)
+def test_common_time_symmetry(parts: list, expected: str) -> None:
+    assert common_time_symmetry(parts) is gp.TimeSymmetry(expected)
+    if parts:  # a `CompositePotential` takes its units from its first part
+        pot = gp.CompositePotential({str(i): p for i, p in enumerate(parts)})
+        assert pot.time_symmetry is gp.TimeSymmetry(expected)
+
+
+_ROTATION = cx.ops.GalileanRotation.from_euler("x", u.Q(30, "deg"))
+_TRANSLATION = cx.ops.GalileanSpatialTranslation(_SHIFT)
+_BOOST = cx.ops.GalileanBoost.from_([0, 200, 0], "km/s")
+_PATH = gp.params.TimeDependentTranslationParameter.from_(
+    u.Q(jnp.linspace(0, 1, 8), "Gyr"),
+    u.Q(jnp.zeros((8, 3)), "kpc"),
+    units=_HERNQUIST.units,
+)
+
+
+@pytest.mark.parametrize(
+    ("pot", "expected"),
+    [
+        (gp.TransformedPotential(_HERNQUIST, cx.ops.Identity()), "static"),
+        (gp.TransformedPotential(_ROT, cx.ops.Identity()), "zrotating"),
+        (gp.TransformedPotential(_HERNQUIST, _ROTATION), "static"),
+        (gp.TransformedPotential(_HERNQUIST, _TRANSLATION), "static"),
+        (
+            gp.TransformedPotential(
+                _HERNQUIST, cx.ops.GalileanTranslation.from_([1, 0, 0, 0], "kpc")
+            ),
+            "static",
+        ),
+        (gp.TransformedPotential(_HERNQUIST, _ROTATION | _TRANSLATION), "static"),
+        # A fixed rotation may move the axis a rotating base turns about.
+        (gp.TransformedPotential(_ROT, _ROTATION), "none"),
+        (gp.TransformedPotential(_ROT, _ROTATION | _TRANSLATION), "none"),
+        (gp.TransformedPotential(_HERNQUIST, _BOOST), "none"),
+        (gp.TransformedPotential(_HERNQUIST, _ROTATION | _BOOST), "none"),
+        (
+            gp.TransformedPotential(
+                _HERNQUIST, cx.ops.GalileanOperator(rotation=_ROTATION)
+            ),
+            "none",
+        ),
+        (
+            gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
+            "static",
+        ),
+        (gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_PATH), "none"),
+        (gp.TranslatedPotential(base_potential=_ROT, translation=_SHIFT), "none"),
+        (gp.TriaxialInThePotential(base_potential=_ROT, y_over_x=0.8), "none"),
+        (
+            gp.TriaxialInThePotential(
+                base_potential=_HERNQUIST,
+                y_over_x=gp.params.Custom(lambda t: 0.8 + 0 * t),
+            ),
+            "none",
+        ),
+        # Scaling z commutes with a rotation about z.
+        (gp.FlattenedInThePotential(base_potential=_ROT, q_z=0.7), "zrotating"),
+        (
+            gp.FlattenedInThePotential(
+                base_potential=_ROT, q_z=gp.params.Custom(lambda t: 0.7 + 0 * t)
+            ),
+            "none",
+        ),
+        (gp.DensityOf(_ROT), "zrotating"),
+    ],
+    ids=lambda x: x if isinstance(x, str) else _ids(x),
+)
+def test_derived_time_symmetry(pot: gp.AbstractMassModel, expected: str) -> None:
+    """Wrappers keep the base's time symmetry only as far as their types prove."""
+    assert pot.time_symmetry is gp.TimeSymmetry(expected)
+
+
+def test_density_time_symmetry() -> None:
+    rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
+    assert rho.time_symmetry is gp.TimeSymmetry.STATIC
+    rho = gp.HernquistDensity(m_tot=_GROWING, r_s=RS, units=G)
+    assert rho.time_symmetry is gp.TimeSymmetry.NONE
+    with pytest.raises(TypeError, match="Pass the time t"):
+        rho.density(_XYZ, None)
+
+
+# ----------------------------------------------------------------------------
+# The no-time rule
+
+XYZ_ARR = jnp.asarray([8.0, 0.0, 0.0])  # kpc, in the potential's units
+_NOT_STATIC = gp.HernquistPotential(m_tot=_GROWING, r_s=RS, units=G)
+
+
+@pytest.mark.parametrize("method", ["potential", "density", "gradient", "hessian"])
+def test_static_may_leave_out_the_time(method: str) -> None:
+    f = getattr(_HERNQUIST, method)
+    assert jnp.array_equal(f(_XYZ, t=None), f(_XYZ, T))
+    assert jnp.array_equal(f(_XYZ), f(_XYZ, T))
+    for q in (
+        cx.vecs.KinematicSpace(length=XYZ),
+        cx.Coordinate({"length": XYZ}, frame=gc.frames.simulation_frame),
+        gc.PhaseSpacePosition(q=XYZ, p=cx.vecs.CartesianVel3D.from_([0, 0, 0], "km/s")),
+    ):
+        got, exp = jax.tree.leaves(f(q)), jax.tree.leaves(f(q, T))
+        assert all(map(jnp.array_equal, got, exp)), type(q)
+
+
+@pytest.mark.parametrize("method", ["potential", "density", "gradient", "hessian"])
+@pytest.mark.parametrize(
+    "q",
+    [
+        _XYZ,
+        _XYZ.ustrip("kpc"),
+        XYZ,
+        cx.vecs.KinematicSpace(length=XYZ),
+        cx.Coordinate({"length": XYZ}, frame=gc.frames.simulation_frame),
+        gc.PhaseSpacePosition(q=XYZ, p=cx.vecs.CartesianVel3D.from_([0, 0, 0], "km/s")),
+    ],
+    ids=[
+        "Quantity",
+        "Array",
+        "CartesianPos3D",
+        "KinematicSpace",
+        "Coordinate",
+        "PhaseSpacePosition",
+    ],
+)
+def test_not_static_without_time_raises(method: str, q: object) -> None:
+    with pytest.raises(TypeError, match=r"time symmetry 'none'.*Pass the time t"):
+        getattr(_NOT_STATIC, method)(q)
+    with pytest.raises(TypeError, match="Pass the time t"):
+        getattr(_NOT_STATIC, method)(q, None)
+
+
+@pytest.mark.parametrize("method", ["potential", "density", "gradient", "hessian"])
+def test_not_static_reads_the_time_its_input_carries(method: str) -> None:
+    f = getattr(_NOT_STATIC, method)
+    wt = gc.PhaseSpaceCoordinate(
+        q=XYZ, p=cx.vecs.CartesianVel3D.from_([0, 0, 0], "km/s"), t=T1
+    )
+    assert jnp.array_equal(f(wt), f(XYZ, T1))
+    assert jnp.array_equal(f(cx.vecs.FourVector(q=XYZ, t=T1)), f(XYZ, T1))
+
+
+def test_not_static_reads_the_time_of_a_txyz_array() -> None:
+    t = T1.ustrip("Myr")
+    got = _NOT_STATIC.potential(jnp.concat([t[None], XYZ_ARR]))
+    exp = _NOT_STATIC.potential(XYZ_ARR, t)
+    assert jnp.array_equal(u.ustrip(AllowValue, "kpc2 / Myr2", got), exp)
+
+
+def test_unparsable_input_keeps_its_own_error() -> None:
+    """Only a missing time is reported as one; a bad input fails dispatch."""
+    q = cx.vecs.PolarPos(r=u.Q(1.0, "kpc"), phi=u.Q(0.0, "rad"))
+    with pytest.raises(NotFoundLookupError):
+        _NOT_STATIC.potential(q)
+
+
+def test_no_time_rule_under_jit() -> None:
+    """The rule is decided from types, so it holds while tracing."""
+    with pytest.raises(TypeError, match="Pass the time t"):
+        jax.jit(lambda p, x: p.potential(x))(_NOT_STATIC, _XYZ)
+    phi = jax.jit(lambda p, x: p.potential(x))(_HERNQUIST, _XYZ)
+    assert jnp.array_equal(phi, _HERNQUIST.potential(_XYZ, T))

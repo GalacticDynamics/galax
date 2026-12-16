@@ -10,10 +10,15 @@ import unxt as u
 
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
-from galax.potential._src.base import AbstractPotential
+from galax.potential._src.base import AbstractPotential, _all_constant
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry, from_invariances, invariances
+from galax.potential._src.symmetry import (
+    Symmetry,
+    TimeSymmetry,
+    from_invariances,
+    invariances,
+)
 from galax.potential._src.utils import ustrip_float
 
 
@@ -89,6 +94,18 @@ class TriaxialInThePotential(AbstractTransformedPotential):
             invariances(self.base_potential.symmetry)
             & {"x_reflection", "y_reflection", "z_reflection"}
         )
+
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """`TimeSymmetry.STATIC` for a static base and constant axis ratios.
+
+        Anything else is `TimeSymmetry.NONE`. A stretch along fixed axes skews
+        the axis a rotating base turns about, so a rotating base is not kept.
+        """
+        static = _all_constant(self) and (
+            self.base_potential.time_symmetry is TimeSymmetry.STATIC
+        )
+        return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:

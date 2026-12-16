@@ -55,10 +55,12 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     and those derivatives, built as agama's ``CylSpline`` builds its own but
     applied to the raw harmonics. On a
     Miyamoto-Nagai disk at 41 x 81 nodes the biquintic's potential, force and
-    median hessian errors are under 1e-6, 2e-4 and 1e-4, against 3e-5, 3e-4
-    and 2e-3 for the bicubic from values alone. Its hessian is worse where it
-    is small and set by the mixed derivatives, which agama's construction
-    estimates: close to the axis far from the plane. The sum is
+    median hessian errors at random points within 80 kpc of the axis and a
+    few kpc of the plane are under 1e-6, 2e-4 and 1e-4, against 3e-5, 3e-4
+    and 2e-3 for the bicubic from values alone. Its hessian can be worse
+    close to the axis far from the plane, where the hessian is small and set
+    by the mixed derivatives that agama's construction estimates, and in the
+    outermost cells. The sum is
     linear in the tables, so time-dependent coefficients need no refit: a
     snapshot series is one potential.
 
@@ -248,8 +250,11 @@ class CylindricalBasisPotential(AbstractSinglePotential):
         R = ustrip_float(units["length"], R_knots)
         z = ustrip_float(units["length"], z_knots)
         f = ustrip_float(units["specific energy"], Phi_nm)
-        if f.ndim != 4:  # before the fits index it
-            msg = f"Phi_nm must have shape (n_R, n_z, n_max+1, m_max+1), got {f.shape}."
+        if f.shape[:2] != (R.shape[0], z.shape[0]) or f.ndim != 4:  # before the fits
+            msg = (
+                "Phi_nm must have shape (n_R, n_z, n_max+1, m_max+1) with "
+                f"n_R = {R.shape[0]}, n_z = {z.shape[0]}; got {f.shape}."
+            )
             raise ValueError(msg)
         a_R = (
             R[R.shape[0] // 2]

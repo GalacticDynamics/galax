@@ -3,7 +3,8 @@
 The layout is EXP's (`expui/Coefficients.cc`: `Coefs::WriteH5Units`,
 `SphCoefs::SphCoefs(HighFive::File&)` and `SphCoefs::WriteH5Times`). The root
 holds the attributes `lmax`, `nmax`, `scale`, `geometry` and
-`CoefficientOutputVersion` and an optional `Units` dataset. Each group
+`CoefficientOutputVersion`, the snapshot `count` and an optional `Units`
+dataset. Each group
 `snapshots/<8-digit index>` holds the attributes `Time`, `Center` and
 `Rotation` and the complex dataset `coefficients`.
 """
@@ -112,6 +113,12 @@ def exp_units(
         The run's length and mass scales, for files that do not record them.
         Each may be given only if the file does not record it.
 
+    Raises
+    ------
+    ValueError
+        For a scale both recorded in the file and given, and for a length or
+        mass scale that is neither.
+
     Returns
     -------
     unxt.AbstractUnitSystem
@@ -179,8 +186,8 @@ def read_series(
     As in pyEXP (`SphCoefs`, keyed by `Coefs::roundTime` in
     `expui/Coefficients.H`), the groups `snapshots/00000000` up to the root
     `count` are read (all groups if there is no `count`), times are rounded to
-    8 decimals, the snapshots are
-    sorted by time, and a later group replaces an earlier one at the same time.
+    8 decimals, the snapshots are sorted by time, and a later group replaces
+    an earlier one at the same time.
     `snapshots` then selects among them by position, with anything that
     indexes a 1-D numpy array (an int, a slice, a sequence of ints).
     Returns the times `(nt,)` in the run's time unit, the centres `(nt, 3)`

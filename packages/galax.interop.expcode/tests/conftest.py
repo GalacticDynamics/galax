@@ -2,7 +2,8 @@
 
 The basis is the Hernquist SCF basis (G = M = a = 1), tabulated in EXP's
 ``SLGridSph`` cache layout: with ``ev = 1`` and ``ef = phi_nl / Phi_0`` the
-cache's basis at the knots is ``galax.potential.scf.phi_nl``, so a loaded
+cache's basis at the knots is ``galax.potential.scf.phi_nl``, up to the loader's
+linear interpolation of the model's potential (about 1e-5), so a loaded
 expansion can be checked against `galax.potential.SCFPotential`.
 """
 

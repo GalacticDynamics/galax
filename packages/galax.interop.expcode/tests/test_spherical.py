@@ -146,7 +146,7 @@ def test_basis_flags_drop_terms(make_run, config: str) -> None:
     [
         ("NO_L0: true\nEVEN_L: True\n", lambda l, _m: l == 2),
         ("{EVEN_L: 'yes', NO_L0: \"true\"}", lambda l, _m: l == 2),  # quoted
-        ("M0_ONLY: on\n", lambda _l, m: m == 0),
+        ("M0_ONLY: on\nMY_NO_L0: true\n", lambda _l, m: m == 0),  # not NO_L0
     ],
 )
 def test_other_basis_flags(make_run, config: str, keep) -> None:
@@ -186,6 +186,12 @@ def test_units_must_be_the_runs(make_run) -> None:
     run = make_run(units=[("length", "none", 1), ("velocity", "km/s", 1)])
     with pytest.raises(ValueError, match=r"sets the run's units to 977\.7"):
         run.load(units="galactic")
+    # A time recorded without the mass.
+    run = make_run(
+        units=[("length", "kpc", 1), ("mass", "none", 1), ("time", "Myr", 1)]
+    )
+    with pytest.raises(ValueError, match="sets the run's units to kpc, Myr"):
+        run.load(units=u.unitsystem("kpc", "Gyr", "Msun", "rad"))
 
 
 def test_units_define_an_unrecorded_run(make_run) -> None:
@@ -273,6 +279,7 @@ def test_truncation_bounds(make_run) -> None:
         ({"rmapping": None}, {}, "older layout"),
         ({"rmapping": None, "scale": 1.0}, {}, None),  # EXP's old name, read
         ({"forceID": "EmpCylSL"}, {}, "not an EXP SLGridSph cache"),
+        ({"geometry": "cylinder"}, {}, "not an EXP SLGridSph cache"),
         ({}, {"version": False}, "CoefficientOutputVersion"),
     ],
 )

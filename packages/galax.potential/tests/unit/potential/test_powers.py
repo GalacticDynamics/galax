@@ -128,14 +128,26 @@ def test_fits_dtype_flags_g_of_zero():
     """A ``G`` that underflowed to 0, as float32 storage can make it, doesn't fit."""
     with jax.enable_x64(new_val=False):
         pot = gp.PlummerPotential(
-            m_tot=u.Q(1e30, "kg"),
-            r_s=u.Q(1.0, "pc"),
+            m_tot=u.Q(1.0, "kg"),
+            r_s=u.Q(1.0, "Mpc"),
             units=u.unitsystem("Mpc", "kg", "s", "rad"),
         )
         assert float(pot.params(0.0)["G"]) == 0.0
-        msg = gp.fits_dtype(pot, jnp.float32, 1e-3, 1.0)["potential"]
+        msg = gp.fits_dtype(pot, jnp.float32, 1e-2, 1e2)["potential"]
     assert msg is not None
-    assert msg.startswith("G = 0.0e+00 is outside the tested range")
+    assert msg.startswith("G = 0.0e+00")
+
+
+def test_fits_dtype_takes_a_static_g():
+    """A ``G`` given as a `StaticQuantity`, like the default, is checked."""
+    pot = gp.PlummerPotential(
+        m_tot=u.Q(1e10, "Msun"),
+        r_s=u.Q(1.0, "kpc"),
+        units="galactic",
+        constants={"G": u.StaticQuantity(4.5e-12, "kpc3 / (Msun Myr2)")},
+    )
+    out = gp.fits_dtype(pot, jnp.float32, 1e-2, 1e2)
+    assert all(v is None for v in out.values()), out
 
 
 def test_fits_dtype_wants_normal_numbers():

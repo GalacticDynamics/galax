@@ -122,7 +122,7 @@ def write_coefs(
             scale=scale,
             config=config,
             geometry="sphere",
-            forceID="sphereSL",
+            forceID="SphereSL",  # the N-body code's; pyEXP writes ""
         )
         if version:
             f.attrs["CoefficientOutputVersion"] = "1.0"

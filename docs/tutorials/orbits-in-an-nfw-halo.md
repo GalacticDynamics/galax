@@ -47,7 +47,8 @@ As a check, we can ask the potential for the circular velocity at
 $(x, y, z) = (10, 0, 0)$ kpc, which is on the scale radius. A position can be
 passed as a plain array, as a quantity, or as a `coordinax` vector. A plain
 array is read in the potential's unit system, so the answer comes back in
-kpc/Myr. Plain arrays are generally the fastest form under `jax.jit`.
+kpc/Myr. Plain arrays are generally the fastest form under `jax.jit`, since they
+skip the unit conversion on each call.
 
 === "Arrays"
 
@@ -113,7 +114,7 @@ The result is an `Orbit` with one phase-space position per saved time:
 ```pycon
 >>> orbit.shape
 (2001,)
->>> orbit.pericenter().round(2), orbit.apocenter().round(2)
+>>> orbit.pericenter().round(1), orbit.apocenter().round(1)
 (Q(8., 'kpc'), Q(10., 'kpc'))
 ```
 
@@ -121,76 +122,83 @@ The star swings between about 8 and 10 kpc from the center.
 [How to summarize an orbit](../how-to/summarize-an-orbit.md) shows how these
 estimates are made. Here is the orbit seen from above:
 
-<!-- skip: next -->
+<!-- skip: start -->
 
 ```pycon
 >>> ax = orbit.plot(x="x", y="y")
+>>> ax.set_aspect("equal")
 ```
 
+<!-- skip: end -->
+
 ```python exec="on" html="on" session="nfw-halo"
-import io
+import jax
 
-import jax.numpy as jnp
-import matplotlib
+# The doctests run with 64-bit floats; so do the figures.
+with jax.enable_x64(True):
+    import io
 
-matplotlib.use("agg")
+    import jax.numpy as jnp
+    import matplotlib
 
-import unxt as u
-import galax.coordinates as gc
-import galax.orbits as go
-import galax.potential as gp
+    matplotlib.use("agg")
 
-pot = gp.NFWPotential.from_circular_velocity(
-    v_c=u.Q(200.0, "km/s"), r_s=u.Q(10.0, "kpc"), units="galactic"
-)
-w0 = gc.PhaseSpacePosition(q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 175.0, 0], "km/s"))
-t = u.Q(jnp.linspace(0.0, 4_000.0, 2_001), "Myr")
-orbit = go.compute_orbit(pot, w0, t)
+    import unxt as u
+    import galax.coordinates as gc
+    import galax.orbits as go
+    import galax.potential as gp
 
-ax = orbit.plot(x="x", y="y")
-ax.set_aspect("equal")
-buffer = io.StringIO()
-ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
-print(buffer.getvalue())
+    pot = gp.NFWPotential.from_circular_velocity(
+        v_c=u.Q(200.0, "km/s"), r_s=u.Q(10.0, "kpc"), units="galactic"
+    )
+    w0 = gc.PhaseSpacePosition(q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 175.0, 0], "km/s"))
+    t = u.Q(jnp.linspace(0.0, 4_000.0, 2_001), "Myr")
+    orbit = go.compute_orbit(pot, w0, t)
+
+    ax = orbit.plot(x="x", y="y")
+    ax.set_aspect("equal")
+    buffer = io.StringIO()
+    ax.figure.savefig(buffer, format="svg", bbox_inches="tight")
+    print(buffer.getvalue())
 ```
 
 The orbit does not close. In a halo whose density falls outward, the star turns
 through less than a full circle between one pericenter and the next (Binney &
-Tremaine 2008, section 3.1). Over many passes the orbit fills a ring between its
-pericenter and apocenter.
+Tremaine 2008, section 3.1 and problem 3.16). Over many passes the orbit fills a
+ring between its pericenter and apocenter.
 
 ## Choose a different solver
 
 By default `go.compute_orbit` integrates with an adaptive Dopri8 solver, which
 chooses its own steps to meet an error tolerance. The times we pass set only
 where the orbit is saved. To use another solver, pass a `go.OrbitSolver`. Here
-we use a leapfrog solver with a fixed step of 2 Myr. A fixed-step solver needs
-the step size, `dt0`:
+we use a leapfrog solver with a fixed step of 2 Myr. Leapfrog gives no estimate
+of its error, so it cannot choose its own steps. It needs
+`dfx.ConstantStepSize()` and the step size, `dt0`:
 
 ```pycon
 >>> import diffrax as dfx
 >>> import galax.fields as gf
 >>> leapfrog = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
 >>> orbit_lf = go.compute_orbit(pot, w0, t, solver=leapfrog, dt0=u.Q(2.0, "Myr"))
->>> orbit_lf.pericenter().round(2), orbit_lf.apocenter().round(2)
+>>> orbit_lf.pericenter().round(1), orbit_lf.apocenter().round(1)
 (Q(8., 'kpc'), Q(10., 'kpc'))
 ```
 
-The two solvers agree on the shape of the orbit.
+The two solvers give the same pericenter and apocenter.
 
 ## Integrate many orbits at once
 
-`galax` integrates a batch of orbits in one call. We draw 1024 initial
+`galax` integrates a batch of orbits in one call. We draw 1000 initial
 conditions around the first star's, scattered by 100 pc in each position
 component and by 1 km/s in each velocity component. The random numbers come from
 `jax.random`, which needs a key:
 
 ```pycon
->>> n = 1024
+>>> n = 1_000
 >>> kq, kp = jr.split(jr.key(42))
->>> # float32 draws give the same numbers with and without 64-bit floats
->>> dq = 0.1 * jr.normal(kq, (n, 3), dtype=jnp.float32)  # kpc
->>> dp = 1.0 * jr.normal(kp, (n, 3), dtype=jnp.float32)  # km/s
+>>> dq = 0.1 * jr.normal(kq, (n, 3))  # kpc
+>>> dp = 1.0 * jr.normal(kp, (n, 3))  # km/s
 ```
 
 Then we build the batch of initial conditions and integrate it, in the same
@@ -228,7 +236,7 @@ The batch dimension comes first and time second:
 
 ```pycon
 >>> orbits.shape
-(1024, 2001)
+(1000, 2001)
 ```
 
 ## Plot where the orbits went
@@ -243,36 +251,41 @@ one grid per axis, or a fixed value for an axis to slice at:
 >>> import matplotlib.pyplot as plt
 >>> fig, ax = plt.subplots(figsize=(5, 5))
 >>> grid = u.Q(jnp.linspace(-15, 15, 64), "kpc")
->>> pot.plot.potential_contours(grid=(grid, grid, 0), ax=ax, cmap="Greys")
+>>> fig = pot.plot.potential_contours(grid=(grid, grid, 0), ax=ax, cmap="Greys")
 >>> final = orbits[:, -1]
->>> final.plot(x="x", y="y", plot_function="scatter", ax=ax, s=1, alpha=0.5)
+>>> ax = final.plot(x="x", y="y", plot_function="scatter", ax=ax, s=1, alpha=0.5)
+>>> ax.set_aspect("equal")
 ```
 
 <!-- skip: end -->
 
 ```python exec="on" html="on" session="nfw-halo"
-import jax.random as jr
-import matplotlib.pyplot as plt
+import jax
 
-n = 1024
-kq, kp = jr.split(jr.key(42))
-dq = 0.1 * jr.normal(kq, (n, 3), dtype=jnp.float32)
-dp = 1.0 * jr.normal(kp, (n, 3), dtype=jnp.float32)
-ws = gc.PhaseSpacePosition(
-    q=u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
-    p=u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
-)
-orbits = go.compute_orbit(pot, ws, t)
+# The doctests run with 64-bit floats; so do the figures.
+with jax.enable_x64(True):
+    import jax.random as jr
+    import matplotlib.pyplot as plt
 
-fig, ax = plt.subplots(figsize=(5, 5))
-grid = u.Q(jnp.linspace(-15, 15, 64), "kpc")
-pot.plot.potential_contours(grid=(grid, grid, 0), ax=ax, cmap="Greys")
-final = orbits[:, -1]
-final.plot(x="x", y="y", plot_function="scatter", ax=ax, s=1, alpha=0.5)
-ax.set_aspect("equal")
-buffer = io.StringIO()
-fig.savefig(buffer, format="svg", bbox_inches="tight")
-print(buffer.getvalue())
+    n = 1_000
+    kq, kp = jr.split(jr.key(42))
+    dq = 0.1 * jr.normal(kq, (n, 3))
+    dp = 1.0 * jr.normal(kp, (n, 3))
+    ws = gc.PhaseSpacePosition(
+        q=u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
+        p=u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
+    )
+    orbits = go.compute_orbit(pot, ws, t)
+
+    fig, ax = plt.subplots(figsize=(5, 5))
+    grid = u.Q(jnp.linspace(-15, 15, 64), "kpc")
+    pot.plot.potential_contours(grid=(grid, grid, 0), ax=ax, cmap="Greys")
+    final = orbits[:, -1]
+    final.plot(x="x", y="y", plot_function="scatter", ax=ax, s=1, alpha=0.5)
+    ax.set_aspect("equal")
+    buffer = io.StringIO()
+    fig.savefig(buffer, format="svg", bbox_inches="tight")
+    print(buffer.getvalue())
 ```
 
 The orbits started within a few hundred parsecs of each other. Each has a

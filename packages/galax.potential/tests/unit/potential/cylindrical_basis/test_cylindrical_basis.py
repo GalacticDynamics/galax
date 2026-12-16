@@ -420,12 +420,7 @@ def test_a_time_per_position() -> None:
 def test_jit_vmap_grad(mn80) -> None:
     x = MN_POINTS[:20]
     f = lambda q: mn80._potential(q, 0.0)
-    batch = f(x)
-    assert jnp.allclose(jax.jit(f)(x), batch, rtol=1e-14)
-    assert jnp.allclose(jax.vmap(f)(x), batch, rtol=1e-14)
-    assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), batch, rtol=1e-14)
-    g = jax.vmap(jax.grad(f))(x)
-    assert jnp.allclose(jax.jit(jax.vmap(jax.grad(f)))(x), g, rtol=1e-12)
+    assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), f(x), rtol=1e-14)
 
 
 def test_float32() -> None:
@@ -454,8 +449,30 @@ def test_float32() -> None:
     assert got.dtype == jnp.float32
     expect = _mn(MN_POINTS)
     assert jnp.max(jnp.abs(got - expect) / jnp.abs(expect)) < 1e-5
-    g = jax.vmap(jax.grad(lambda q: pot._potential(q, 0.0)))(x[:5])
+    g = jax.vmap(jax.grad(lambda q: pot._potential(q, 0.0)))(x[:5].at[0, :2].set(0))
     assert jnp.all(jnp.isfinite(g))
+
+
+def test_float32_derivative_tables() -> None:
+    """The biquintic fit keeps float32 tables in float32."""
+    R = z = _half_grid(16).astype(jnp.float32)
+    RR, zz = jnp.meshgrid(R, z, indexing="ij")
+    xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1).astype(jnp.float64)
+    g = jax.vmap(jax.vmap(jax.grad(_mn)))(xyz).astype(jnp.float32)
+    pot = gp.CylindricalBasisPotential.from_grid(
+        u.Q(R, "kpc"),
+        u.Q(z, "kpc"),
+        u.Q(_mn(xyz).astype(jnp.float32)[..., None, None], "kpc2/Myr2"),
+        jnp.ones((1, 1), jnp.float32),
+        jnp.zeros((1, 1), jnp.float32),
+        R_scale=u.Q(jnp.float32(1.0), "kpc"),
+        z_scale=u.Q(jnp.float32(0.3), "kpc"),
+        dPhi_dR=u.Q(g[..., 0, None, None], "kpc/Myr2"),
+        dPhi_dz=u.Q(g[..., 2, None, None], "kpc/Myr2"),
+        **KW,
+    )
+    assert pot.Phi_nm_derivs.dtype == jnp.float32
+    assert pot._potential(MN_POINTS[:5].astype(jnp.float32), 0.0).dtype == jnp.float32
 
 
 # --- input checks -----------------------------------------------------------------

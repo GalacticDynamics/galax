@@ -44,9 +44,7 @@ _CYL_R, _CYL_Z = jnp.linspace(0.0, 20.0, 12), jnp.linspace(-20.0, 20.0, 13)
 _CYL_RR, _CYL_ZZ = jnp.meshgrid(_CYL_R, _CYL_Z, indexing="ij")
 _CYL_M0 = -0.1 / (1.0 + jnp.hypot(_CYL_RR, _CYL_ZZ - 2.0))  # off z = 0
 _CYL_TABLE = u.Q(
-    jnp.stack([jnp.stack([_CYL_M0, 0.2 * _CYL_RR * _CYL_M0**2], -1)] * 2, axis=2)
-    .at[:, :, 1, 0]
-    .set(0.0),
+    jnp.stack([jnp.stack([_CYL_M0, 0.2 * _CYL_RR * _CYL_M0**2], -1)] * 2, axis=2),
     "kpc2 / Myr2",
 )
 # A bar rotated in the x-y plane. It is even in z, and its other symmetry planes

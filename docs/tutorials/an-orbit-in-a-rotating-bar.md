@@ -32,9 +32,10 @@ The examples switch on 64-bit floats, which
 
 We use the bar model of [Long & Murali (1992)](https://doi.org/10.1086/171764),
 with a mass of $10^{10}\,M_\odot$, a half-length of 4 kpc, and its long axis at
-25° from the $x$ axis. The rest of the model comes from `MilkyWayPotential2022`:
-its dark-matter halo, its nucleus, and its disk with the mass lowered to
-$4.1 \times 10^{10}\,M_\odot$. The bar takes the place of the bulge.
+25° from the $x$ axis. The rest of the model comes from
+`galax.potential.MilkyWayPotential2022`: its dark-matter halo, its nucleus, and
+its disk with the mass lowered to $4.1 \times 10^{10}\,M_\odot$. The bar takes
+the place of the bulge.
 
 ```pycon
 >>> mw = gp.MilkyWayPotential2022()
@@ -53,7 +54,7 @@ $4.1 \times 10^{10}\,M_\odot$. The bar takes the place of the bulge.
 ```
 
 With the lighter disk, the circular velocity at 8 kpc is close to that of
-`MilkyWayPotential2022`:
+`galax.potential.MilkyWayPotential2022`:
 
 ```pycon
 >>> x = u.Q([8.0, 0, 0], "kpc")
@@ -121,8 +122,9 @@ with jax.enable_x64(True):
 
 The bar angle `alpha` is a parameter, and a parameter can depend on time. A bar
 with pattern speed $\Omega_b$ has the angle $\alpha(t) = \alpha_0 + \Omega_b t$,
-a straight line in time, so `gp.params.Linear` builds it. Its slope must be an
-angle per unit time, and it refuses a plain frequency such as km/s/kpc
+a straight line in time, so `galax.potential.params.Linear` builds it. Its slope
+must be an angle per unit time, and it refuses a plain frequency such as
+km/s/kpc
 ([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)),
 so we multiply $\Omega_b$ by one radian. We take $\Omega_b = 30$ km/s/kpc:
 

@@ -214,7 +214,7 @@ layout agama's `CylSpline` uses: the $\cos m\phi$ tables at $n = 0$ and the
 $\sin m\phi$ tables at $n = 1$.
 
 We give the disk a bar as an $m = 2$ cos term that vanishes on the axis as
-$R^2$, as an $m = 2$ harmonic must, and fades beyond a few kpc:
+$R^2$, as an $m = 2$ harmonic must, peaks at 6 kpc and then fades:
 
 ```pycon
 >>> bar = 0.3 * table * (RR / 3.0) ** 2 * jnp.exp(-RR / 3.0)

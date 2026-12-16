@@ -1,5 +1,6 @@
 """`load_spherical` against an EXP run written by the tests (see conftest)."""
 
+import contextlib
 import math
 import warnings
 
@@ -93,16 +94,16 @@ def test_cache_range_rounding_is_allowed(make_run) -> None:
     run.load(units=USYS)
 
 
-@pytest.mark.parametrize("cmap", [0, 1, 2])
-def test_knot_radii(make_run, cmap: int) -> None:
+@pytest.mark.parametrize(("cmap", "rmapping"), [(0, 1.0), (1, 1.0), (1, 3.0), (2, 1.0)])
+def test_knot_radii(make_run, cmap: int, rmapping: float) -> None:
     """The knots are where EXP puts them for each radial map: exact there."""
-    run = make_run(lmax=2, nmax=3, cmap=cmap)
+    run = make_run(lmax=2, nmax=3, cmap=cmap, cache_attrs={"rmapping": rmapping})
     pot, ref = run.load(units=USYS), scf_reference(run.values[0], 2)
     r = run.knots[(run.knots > 0.1) & (run.knots < 100)]
     x = jnp.asarray(r[:, None] * np.array([0.6, 0.0, 0.8]))
     # Not round-off: the loader interpolates the model's potential linearly
     # between its rows (measured 1.5e-5 for cmap = 0, rounded up). Knots in the
-    # wrong places would put this error near 1e-2.
+    # wrong places (another cmap or rmapping) put it above 1e-2.
     assert rel_err(gp.potential(pot, x, 0.0), gp.potential(ref, x, 0.0)) < 5e-5
 
 
@@ -227,10 +228,7 @@ def test_truncation_bounds(make_run) -> None:
 )
 def test_layouts(make_run, cache_attrs, coef_kw, match) -> None:
     run = make_run(cache_attrs=cache_attrs, **coef_kw)
-    if match is None:
-        run.load(units=USYS)
-        return
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises(ValueError, match=match) if match else contextlib.nullcontext():
         run.load(units=USYS)
 
 
@@ -242,7 +240,7 @@ def test_native_binary_refused(make_run, tmp_path) -> None:
         run._replace(coefs=native).load(units=USYS)
 
 
-def test_coefs_must_match_cache(make_run, tmp_path) -> None:
+def test_coefs_must_match_cache(make_run) -> None:
     run = make_run(lmax=2, nmax=3)
     with h5py.File(run.coefs, "a") as f:
         f.attrs["lmax"] = 4

@@ -171,24 +171,24 @@ Here `L`, `M` and `O` are the largest `|log10|` of the lengths and radii, of
 `G m`, and of the other values with a unit, the `k` are the note's powers, and
 `B = gp.dtype_bound(dtype)` is 35 for float32. So the lengths and masses share
 one budget. The tests check every note at the edge of its budget, along 8
-directions of lengths and `G m`, with `G` galactic and at both ends of its
-range.
+directions of lengths and `G m`, over radii from 0.01 to 1 and from 1 to 100
+scale lengths, with `G` galactic and at both ends of its range. A narrower range
+of radii leaves room for more extreme parameters, so each end is checked on its
+own.
 
 A note describes what a change of units does. Changing units scales every length
 by one factor and every `G m` by another, so ratios such as `r / r_s` stay the
-same. The tests check radii from 0.01 to 1 and from 1 to 100 scale lengths at
-the edge, since a narrower range leaves room for more extreme parameters. Ratios
-far outside 0.01 to 100, such as `r / r_s = 1e8`, can lose float32 accuracy in
-any unit system. So can a few kernels inside that range: the `d2potential_dr2`
-of Zhao with `gamma = 1` near the centre, Long-Murali's `density` and
-`laplacian` beyond about 3 `a` for `b = 0.25 a` and `c = 0.15 a`, and closer in
-for thinner bars, the rotating bar of Monari et al. at large `Omega t`, and the
-`density` of the Gaussian potentials and of PowerLawCutoff from about 9 scale
-radii out, where their `exp` factor underflows float32 before the result does.
-These densities fall off like a Gaussian in `r`, which the note does not count,
-so near the edge of the budget their `density` and `laplacian` leave float32's
-range from about 5 scale radii out. The match is relative, so it can also fail
-where a result crosses zero, as the logarithmic potential does at
+same. Ratios far outside 0.01 to 100, such as `r / r_s = 1e8`, can lose float32
+accuracy in any unit system. So can a few kernels inside that range: the
+`d2potential_dr2` of Zhao with `gamma = 1` near the centre, Long-Murali's
+`density` and `laplacian` beyond about 3 `a` for `b = 0.25 a` and `c = 0.15 a`,
+and closer in for thinner bars, the rotating bar of Monari et al. at large
+`Omega t`, and the `density` of the Gaussian potentials and of PowerLawCutoff
+from about 9 scale radii out, where their `exp` factor underflows float32 before
+the result does. These densities fall off like a Gaussian in `r`, which the note
+does not count, so near the edge of the budget their `density` and `laplacian`
+leave float32's range from about 5 scale radii out. The match is relative, so it
+can also fail where a result crosses zero, as the logarithmic potential does at
 `r^2 + r_s^2 = 1`.
 
 A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
@@ -225,11 +225,10 @@ together are over the budget, and in SI they fit:
 {None}
 ```
 
-`fits_dtype` only looks at parameters and radii, and skips a radius of 0. A
-result that is already too small for float32 in your units comes out as 0. The
-notes describe the module functions. The class methods compute `r` from `xyz`
-and take derivatives of the class potential, so near the edge of a note they can
-lose range first.
+`fits_dtype` skips a radius of 0. A result that is already too small for float32
+in your units comes out as 0. The notes describe the module functions. The class
+methods compute `r` from `xyz` and take derivatives of the class potential, so
+near the edge of a note they can lose range first.
 
 ## The modules
 

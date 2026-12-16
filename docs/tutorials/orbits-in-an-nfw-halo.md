@@ -33,8 +33,9 @@ describes the density of dark-matter halos in cosmological simulations. Its
 density falls as $r^{-1}$ well inside a scale radius $r_s$ and as $r^{-3}$ far
 outside it. Its enclosed mass grows without limit, so the profile has a mass
 scale in place of a total mass. We give the scale radius, 10 kpc, and the
-circular velocity at that radius, 200 km/s, and `from_circular_velocity` works
-out the mass scale from them.
+circular velocity at that radius, 200 km/s, and
+`galax.potential.NFWPotential.from_circular_velocity` works out the mass scale
+from them.
 
 ```pycon
 >>> pot = gp.NFWPotential.from_circular_velocity(
@@ -112,7 +113,8 @@ Gyr.
     >>> orbit = go.compute_orbit(pot, w0, t)
     ```
 
-The result is an `Orbit` with one phase-space position per saved time:
+The result is a `galax.orbits.Orbit` with one phase-space position per saved
+time:
 
 ```pycon
 >>> orbit.shape
@@ -173,12 +175,13 @@ apocenter.
 
 ## Choose a different solver
 
-By default `go.compute_orbit` integrates with an adaptive Dopri8 solver, which
-chooses its own steps to meet an error tolerance. The times we pass set only
-where the orbit is saved. To use another solver, pass a `go.OrbitSolver`. Here
-we use a leapfrog solver with a fixed step of 2 Myr. Leapfrog gives no estimate
-of its error, so it cannot choose its own steps. It needs
-`dfx.ConstantStepSize()` and the step size, `dt0`:
+By default `galax.orbits.compute_orbit` integrates with an adaptive Dopri8
+solver, which chooses its own steps to meet an error tolerance. The times we
+pass set where the orbit starts, ends and is saved, but not where the solver
+steps. To use another solver, pass a `galax.orbits.OrbitSolver`. Here we use a
+leapfrog solver with a fixed step of 2 Myr. Leapfrog gives no estimate of its
+error, so it cannot choose its own steps. It needs `diffrax.ConstantStepSize()`
+and the step size, `dt0`:
 
 ```pycon
 >>> import diffrax as dfx
@@ -302,4 +305,4 @@ the first orbit fills.
 - [Integrating fields](integrate-a-field.md) integrates any vector field, from
   exponential decay to an orbit.
 - [What an orbit holds](../explanation/what-an-orbit-holds.md) explains the
-  `Orbit` object.
+  `galax.orbits.Orbit` object.

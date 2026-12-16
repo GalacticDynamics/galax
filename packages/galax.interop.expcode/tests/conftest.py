@@ -61,7 +61,8 @@ def write_cache(
     Returns the knot radii, placed as EXP places them for `cmap`.
     """
     numr, rmin, rmax = 400, 1e-3, 1e3
-    a = (attrs or {}).get("rmapping") or 1.0
+    # EXP reads rmapping under its old name, scale, first (`ReadH5Cache`).
+    a = (attrs or {}).get("scale") or (attrs or {}).get("rmapping") or 1.0
     if cmap == 1:
         xi = np.linspace((rmin - a) / (rmin + a), (rmax - a) / (rmax + a), numr)
         r = a * (1 + xi) / (1 - xi)

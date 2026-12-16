@@ -239,8 +239,9 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             neither.
         R_scale, z_scale
             Scales of the maps :math:`u = \operatorname{asinh}(R / a_R)` and
-            :math:`v = \operatorname{asinh}(z / a_z)` (length). Default: the
-            middle ``R_knots`` node for both. EXP's vertical map is
+            :math:`v = \operatorname{asinh}(z / a_z)` (length). ``R_scale``
+            defaults to the middle ``R_knots`` node, ``z_scale`` to
+            ``R_scale``. EXP's vertical map is
             :math:`v` with :math:`a_z` its ``hcyl``.
         l_ext
             Highest degree of the exterior multipole.

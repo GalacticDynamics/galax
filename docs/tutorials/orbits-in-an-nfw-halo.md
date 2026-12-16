@@ -29,17 +29,15 @@ The examples turn on 64-bit floats, which
 ## Build the halo
 
 The NFW profile ([Navarro, Frenk & White 1996](https://doi.org/10.1086/177173))
-describes the density of dark matter halos in cosmological simulations. Its
-density falls as $r^{-1}$ inside a scale radius $r_s$ and as $r^{-3}$ outside
-it. Here we set the halo's mass through its circular velocity: 200 km/s at a
-scale radius of 10 kpc.
+describes the density of dark-matter halos in cosmological simulations. Its
+density falls as $r^{-1}$ well inside a scale radius $r_s$ and as $r^{-3}$ far
+outside it. Here we set the halo's mass through its circular velocity: 200 km/s
+at a scale radius of 10 kpc.
 
 ```pycon
 >>> pot = gp.NFWPotential.from_circular_velocity(
 ...     v_c=u.Q(200.0, "km/s"), r_s=u.Q(10.0, "kpc"), units="galactic"
 ... )
->>> pot.units
-unitsystem(['kpc', 'Myr', 'solMass', 'rad', 'K'])
 ```
 
 The `"galactic"` unit system measures lengths in kpc, times in Myr and masses in
@@ -49,15 +47,14 @@ As a check, we can ask the potential for the circular velocity at
 $(x, y, z) = (10, 0, 0)$ kpc, which is on the scale radius. A position can be
 passed as a plain array, as a quantity, or as a `coordinax` vector. A plain
 array is read in the potential's unit system, so the answer comes back in
-kpc/Myr. Plain arrays are generally the fastest form, especially under
-`jax.jit`.
+kpc/Myr. Plain arrays are generally the fastest form under `jax.jit`.
 
 === "Arrays"
 
     ```pycon
     >>> x = jnp.array([10.0, 0, 0])
-    >>> vc = gp.local_circular_velocity(pot, x, 0.0)
-    >>> u.uconvert("km/s", u.Q(vc, "kpc/Myr")).round(6)
+    >>> vc = pot.local_circular_velocity(x, 0.0)
+    >>> u.Q(vc, "kpc/Myr").uconvert("km/s").round(6)
     Q(200., 'km / s')
     ```
 
@@ -88,7 +85,7 @@ inward on an eccentric orbit. We save its position every 2 Myr for 4 Gyr.
     ```pycon
     >>> v = u.ustrip("kpc/Myr", u.Q(175.0, "km/s"))
     >>> w0 = jnp.array([10.0, 0, 0, 0, v, 0])
-    >>> t = jnp.arange(0.0, 4_000.0, 2.0)
+    >>> t = jnp.linspace(0.0, 4_000.0, 2_001)
     >>> orbit = go.compute_orbit(pot, w0, t)
     ```
 
@@ -96,7 +93,7 @@ inward on an eccentric orbit. We save its position every 2 Myr for 4 Gyr.
 
     ```pycon
     >>> w0 = gc.PhaseSpacePosition(q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 175.0, 0], "km/s"))
-    >>> t = u.Q(jnp.arange(0.0, 4_000.0, 2.0), "Myr")
+    >>> t = u.Q(jnp.linspace(0.0, 4_000.0, 2_001), "Myr")
     >>> orbit = go.compute_orbit(pot, w0, t)
     ```
 
@@ -107,7 +104,7 @@ inward on an eccentric orbit. We save its position every 2 Myr for 4 Gyr.
     ...     q=cx.CartesianPos3D.from_([10.0, 0, 0], "kpc"),
     ...     p=cx.CartesianVel3D.from_([0, 175.0, 0], "km/s"),
     ... )
-    >>> t = u.Q(jnp.arange(0.0, 4_000.0, 2.0), "Myr")
+    >>> t = u.Q(jnp.linspace(0.0, 4_000.0, 2_001), "Myr")
     >>> orbit = go.compute_orbit(pot, w0, t)
     ```
 
@@ -115,7 +112,7 @@ The result is an `Orbit` with one phase-space position per saved time:
 
 ```pycon
 >>> orbit.shape
-(2000,)
+(2001,)
 >>> orbit.pericenter().round(2), orbit.apocenter().round(2)
 (Q(8., 'kpc'), Q(10., 'kpc'))
 ```
@@ -147,7 +144,7 @@ pot = gp.NFWPotential.from_circular_velocity(
     v_c=u.Q(200.0, "km/s"), r_s=u.Q(10.0, "kpc"), units="galactic"
 )
 w0 = gc.PhaseSpacePosition(q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 175.0, 0], "km/s"))
-t = u.Q(jnp.arange(0.0, 4_000.0, 2.0), "Myr")
+t = u.Q(jnp.linspace(0.0, 4_000.0, 2_001), "Myr")
 orbit = go.compute_orbit(pot, w0, t)
 
 ax = orbit.plot(x="x", y="y")
@@ -191,8 +188,9 @@ component and by 1 km/s in each velocity component. The random numbers come from
 ```pycon
 >>> n = 1024
 >>> kq, kp = jr.split(jr.key(42))
->>> dq = 0.1 * jr.normal(kq, (n, 3))  # kpc
->>> dp = 1.0 * jr.normal(kp, (n, 3))  # km/s
+>>> # float32 draws give the same numbers with and without 64-bit floats
+>>> dq = 0.1 * jr.normal(kq, (n, 3), dtype=jnp.float32)  # kpc
+>>> dp = 1.0 * jr.normal(kp, (n, 3), dtype=jnp.float32)  # km/s
 ```
 
 Then we build the batch of initial conditions and integrate it, in the same
@@ -230,7 +228,7 @@ The batch dimension comes first and time second:
 
 ```pycon
 >>> orbits.shape
-(1024, 2000)
+(1024, 2001)
 ```
 
 ## Plot where the orbits went
@@ -247,7 +245,7 @@ one grid per axis, or a fixed value for an axis to slice at:
 >>> grid = u.Q(jnp.linspace(-15, 15, 64), "kpc")
 >>> pot.plot.potential_contours(grid=(grid, grid, 0), ax=ax, cmap="Greys")
 >>> final = orbits[:, -1]
->>> ax.scatter(final.q.x.ustrip("kpc"), final.q.y.ustrip("kpc"), s=1, alpha=0.5)
+>>> final.plot(x="x", y="y", plot_function="scatter", ax=ax, s=1, alpha=0.5)
 ```
 
 <!-- skip: end -->
@@ -258,8 +256,8 @@ import matplotlib.pyplot as plt
 
 n = 1024
 kq, kp = jr.split(jr.key(42))
-dq = 0.1 * jr.normal(kq, (n, 3))
-dp = 1.0 * jr.normal(kp, (n, 3))
+dq = 0.1 * jr.normal(kq, (n, 3), dtype=jnp.float32)
+dp = 1.0 * jr.normal(kp, (n, 3), dtype=jnp.float32)
 ws = gc.PhaseSpacePosition(
     q=u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
     p=u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
@@ -270,8 +268,8 @@ fig, ax = plt.subplots(figsize=(5, 5))
 grid = u.Q(jnp.linspace(-15, 15, 64), "kpc")
 pot.plot.potential_contours(grid=(grid, grid, 0), ax=ax, cmap="Greys")
 final = orbits[:, -1]
-ax.scatter(final.q.x.ustrip("kpc"), final.q.y.ustrip("kpc"), s=1, alpha=0.5)
-ax.set(xlabel="x [kpc]", ylabel="y [kpc]", aspect="equal")
+final.plot(x="x", y="y", plot_function="scatter", ax=ax, s=1, alpha=0.5)
+ax.set_aspect("equal")
 buffer = io.StringIO()
 fig.savefig(buffer, format="svg", bbox_inches="tight")
 print(buffer.getvalue())
@@ -283,9 +281,7 @@ the first orbit fills.
 
 ## Where to go from here
 
-- [How to summarize an orbit](../how-to/summarize-an-orbit.md) covers the
-  pericenter, apocenter and the other summaries.
+- [Integrating fields](integrate-a-field.md) integrates any vector field, from
+  exponential decay to an orbit.
 - [What an orbit holds](../explanation/what-an-orbit-holds.md) explains the
   `Orbit` object.
-- [Your first orbit](first-orbit.md) integrates an orbit in a model of the Milky
-  Way.

@@ -128,6 +128,48 @@ def test_grad_wrt_potential_parameter() -> None:
     np.testing.assert_allclose(jax.grad(sigma)(m), sigma(m) / (2 * M), rtol=1e-12)
 
 
+def test_grad_matches_finite_differences() -> None:
+    """jax.grad against central differences in the potential, tracer and beta."""
+
+    def sigma(p: jax.Array) -> jax.Array:
+        pot = gp.HernquistPotential(m_tot=M, r_s=p[0], units="galactic")
+        nu = gp.PlummerPotential(m_tot=M, r_s=p[1], units="galactic")
+        return gdf.spherical_jeans.radial_velocity_dispersion(
+            pot, jnp.asarray(A), 0.0, beta=p[2], density=nu
+        )
+
+    p = jnp.asarray([A, 2.0, 0.3])
+    h = 1e-5 * jnp.abs(p)
+    fd = jnp.asarray(
+        [
+            (sigma(p.at[i].add(h[i])) - sigma(p.at[i].add(-h[i]))) / (2 * h[i])
+            for i in range(3)
+        ]
+    )
+    np.testing.assert_allclose(jax.grad(sigma)(p), fd, rtol=1e-8)
+
+
+def test_float32_gradients() -> None:
+    """The documented float32 gradient limit: NFW is finite, Hernquist is NaN.
+
+    The Hernquist density's derivative is NaN at the last node in float32. If
+    this test fails because it became finite, update the docstring.
+    """
+    r32 = jnp.asarray(A, dtype=jnp.float32)
+
+    def grad_r(pot: gp.AbstractPotential, r: jax.Array) -> jax.Array:
+        return jax.grad(
+            lambda r: gdf.spherical_jeans.radial_velocity_dispersion(
+                pot, r, jnp.zeros((), r.dtype)
+            )
+        )(r)
+
+    nfw = gp.NFWPotential(m=M, r_s=A, units="galactic")
+    np.testing.assert_allclose(grad_r(nfw, r32), grad_r(nfw, jnp.asarray(A)), rtol=1e-4)
+    hernquist = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    assert jnp.isnan(grad_r(hernquist, r32))
+
+
 @pytest.mark.parametrize(
     "pot",
     [

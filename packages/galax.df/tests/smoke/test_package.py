@@ -38,10 +38,7 @@ def test_imports_are_declared_dependencies() -> None:
     for mod in mods:
         parts = mod.split(".")
         name = ".".join(parts[:2]) if parts[0] == "galax" else parts[0]
-        if name not in sys.stdlib_module_names and name not in {
-            "galax.df",
-            "__future__",
-        }:
+        if name not in sys.stdlib_module_names and name != "galax.df":
             imported.add(name)
     assert imported - declared == set()
     sources = project["tool"]["uv"]["sources"]

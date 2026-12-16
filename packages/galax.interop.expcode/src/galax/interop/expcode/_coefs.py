@@ -116,8 +116,10 @@ def exp_units(
     Raises
     ------
     ValueError
-        For a scale both recorded in the file and given, and for a length or
-        mass scale that is neither.
+        For a file that is not HDF5, for a scale both recorded in the file and
+        given, and for a length or mass scale that is neither.
+    FileNotFoundError
+        For a file that does not exist.
 
     Returns
     -------

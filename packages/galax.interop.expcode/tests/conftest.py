@@ -97,9 +97,6 @@ def write_cache(
     return r
 
 
-UNITS_DTYPE = np.dtype([("name", "S16"), ("unit", "S16"), ("value", "<f4")])
-
-
 def write_coefs(
     path: pathlib.Path,
     values: np.ndarray,
@@ -128,7 +125,9 @@ def write_coefs(
             f.attrs["CoefficientOutputVersion"] = "1.0"
         f["count"] = len(times)
         if units is not None:
-            f["Units"] = np.array(units, dtype=UNITS_DTYPE)
+            f["Units"] = np.array(
+                units, dtype=[("name", "S16"), ("unit", "S16"), ("value", "<f4")]
+            )
         for i, t in enumerate(times):
             g = f.create_group(f"snapshots/{i:08d}")
             g.attrs["Time"] = t

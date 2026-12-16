@@ -37,9 +37,10 @@ older cache by building the basis with a current EXP or pyEXP.
 ## Make example files
 
 The examples below use small files written with `h5py`. They hold a Hernquist
-halo with $G = M = a = 1$ in EXP's layout, a quadrupole that grows over three
-snapshots, and a centre that moves along $x$. With your own EXP output, skip to
-[Load the expansion](#load-the-expansion).
+halo with $G = M = a = 1$, a quadrupole that grows over three snapshots, and a
+centre that moves along $x$. They follow EXP's layout but hold only what this
+loader reads, so EXP itself would not read them. With your own EXP output, skip
+to [Load the expansion](#load-the-expansion).
 
 ```pycon
 >>> import pathlib, tempfile

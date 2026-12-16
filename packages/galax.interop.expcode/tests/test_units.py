@@ -1,6 +1,5 @@
 """`exp_units`: an EXP run's unit system, from its file or from arguments."""
 
-import numpy as np
 import pytest
 
 import unxt as u
@@ -65,4 +64,4 @@ def test_units_unknown(make_run) -> None:
     with pytest.raises(ValueError, match="length and mass scales are"):
         gxe.exp_units(run.coefs)
     usys = gxe.exp_units(run.coefs, length=u.Q(2, "kpc"), mass=u.Q(1, "Msun"))
-    assert np.isclose(_G_in(usys), 1, rtol=1e-12)
+    assert _G_in(usys) == pytest.approx(1, rel=1e-12)

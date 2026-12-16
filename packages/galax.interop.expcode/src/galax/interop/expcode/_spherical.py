@@ -141,9 +141,9 @@ def load_spherical(
     units
         The run's unit system. Defaults to `exp_units(coefs)`, which needs the
         file to record its length and mass scales; otherwise pass
-        `exp_units(coefs, length=..., mass=...)`. If the file records its
-        length and mass scales, units given here must have the run's length
-        and time units.
+        `exp_units(coefs, length=..., mass=...)`. Units given here must have
+        the length unit the file records, if it does, and the time unit its
+        recorded time, velocity or mass scale fixes, if it has one.
     snapshots
         Which snapshots to load, by position in time order: an int, a slice or
         a sequence of ints. Defaults to all.
@@ -163,12 +163,13 @@ def load_spherical(
     Raises
     ------
     ValueError
-        For files in EXP's older layouts or its native binary format, for
-        coefficients that are not spherical or do not match the cache's `lmax`
-        and `nmax`, for a model that does not cover the cache's radii, for
-        `units` whose length or time unit is not the one the file sets, for an
-        empty snapshot selection, and for truncations past the file's `lmax` or
-        `nmax`.
+        For files in EXP's older layouts or its native binary format, for a
+        cache that is not an `SLGridSph` cache, for coefficients that are not
+        spherical or do not match the cache's `lmax` and `nmax`, for a model
+        that does not cover the cache's radii, for `units` whose length or
+        time unit is not the one the file sets, for units left out when the
+        file does not record its scales, for an empty snapshot selection, and
+        for truncations past the file's `lmax` or `nmax`.
     NotImplementedError
         For snapshots with a non-identity `Rotation` attribute.
 

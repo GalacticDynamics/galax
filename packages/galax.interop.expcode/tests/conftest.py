@@ -60,9 +60,10 @@ def write_cache(
     Returns the knot radii, placed as EXP places them for `cmap`.
     """
     numr, rmin, rmax = 400, 1e-3, 1e3
+    a = (attrs or {}).get("rmapping") or 1.0
     if cmap == 1:
-        xi = np.linspace((rmin - 1) / (rmin + 1), (rmax - 1) / (rmax + 1), numr)
-        r = (1 + xi) / (1 - xi)
+        xi = np.linspace((rmin - a) / (rmin + a), (rmax - a) / (rmax + a), numr)
+        r = a * (1 + xi) / (1 - xi)
     elif cmap == 2:
         r = np.geomspace(rmin, rmax, numr)
     else:

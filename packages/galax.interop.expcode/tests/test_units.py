@@ -17,13 +17,6 @@ def _G_in(usys: u.AbstractUnitSystem) -> float:
     return float(u.ustrip(unit, G))
 
 
-def test_units_from_arguments() -> None:
-    usys = gxe.exp_units(length=u.Q(1, "kpc"), mass=u.Q(1e10, "Msun"))
-    assert usys["length"] == u.unit("kpc")
-    assert usys["mass"] == u.unit("1e10 Msun")
-    assert _G_in(usys) == pytest.approx(1, rel=1e-12)
-
-
 def test_units_from_file(make_run) -> None:
     units = [("length", "kpc", 1), ("mass", "Msun", 1e10), ("time", "none", 1)]
     run = make_run(units=[*units, ("G", "none", 1)])

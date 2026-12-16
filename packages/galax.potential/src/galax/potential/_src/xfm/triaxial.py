@@ -14,7 +14,7 @@ from galax.potential._src.base import AbstractPotential, _all_constant
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import (
-    Symmetry,
+    SpatialSymmetry,
     TimeSymmetry,
     from_invariances,
     invariances,
@@ -88,10 +88,10 @@ class TriaxialInThePotential(AbstractTransformedPotential):
     )
 
     @property
-    def symmetry(self) -> Symmetry:
+    def spatial_symmetry(self) -> SpatialSymmetry:
         """The base's plane reflections, the only symmetries axis scaling keeps."""
         return from_invariances(
-            invariances(self.base_potential.symmetry)
+            invariances(self.base_potential.spatial_symmetry)
             & {"x_reflection", "y_reflection", "z_reflection"}
         )
 

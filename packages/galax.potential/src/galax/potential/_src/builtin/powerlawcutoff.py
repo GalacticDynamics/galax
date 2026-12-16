@@ -50,7 +50,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import horner, r_spherical, radial_derivatives
 
 X_SWITCH: Final = 2.0
@@ -255,8 +255,8 @@ class PowerLawCutoffPotential(LaplacianFromDensityMixin, AbstractSinglePotential
         default=default_constants, converter=ImmutableMap
     )
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQuSz3, t: gt.BBtQuSz0, /) -> gt.BtSz0:
@@ -320,8 +320,8 @@ class PowerLawCutoffDensity(AbstractSingleDensity):
 
     r_c: AbstractParameter = ParameterField(dimensions="length", doc="Cutoff radius.")  # type: ignore[assignment]
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:

@@ -15,7 +15,7 @@ from xmmutablemap import ImmutableMap
 import galax.potential.custom_types as gt
 from .multipole_profile import MultipoleProfilePotential
 from galax.potential._src.base import default_constants
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float
 
 DEFAULT_R_Q: Final = u.Q(30.0, "kpc")
@@ -122,7 +122,7 @@ def flattened_gnfw_halo(
     radius-dependent axis ratio has no such formula, because the surfaces of
     constant density are not similar spheroids. So the density is expanded with
     `MultipoleProfilePotential.from_density`, keeping even :math:`l` and
-    :math:`m = 0` (``Symmetry.ZROTATION_ZREFLECTION``). The returned
+    :math:`m = 0` (``SpatialSymmetry.ZROTATION_ZREFLECTION``). The returned
     potential's ``density`` is the expansion's reconstructed density, which is
     consistent with its potential.
 
@@ -194,8 +194,8 @@ def flattened_gnfw_halo(
     >>> err = u.ustrip("", halo.potential(x, 0) / nfw.potential(x, 0) - 1)
     >>> bool(abs(err) < 1e-6)
     True
-    >>> halo.symmetry
-    <Symmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
+    >>> halo.spatial_symmetry
+    <SpatialSymmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
     """
     usys = u.unitsystem(units)
 
@@ -247,7 +247,7 @@ def _build(
         r_max=r_max,
         n_r=n_r,
         l_max=l_max,
-        symmetry=Symmetry.ZROTATION_ZREFLECTION,
+        spatial_symmetry=SpatialSymmetry.ZROTATION_ZREFLECTION,
         units=units,
         constants=constants,
     )

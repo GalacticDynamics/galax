@@ -24,7 +24,7 @@ from galax.potential._src.harmonic.project import (
     lm_keys,
 )
 from galax.potential._src.harmonic.spline import eval_log_spline, fit_log_spline
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 
 R_MIN, R_MAX, N_R = 0.05, 20.0, 128
 """A deliberately small ``r_max`` so that 2x, 5x and 10x are all real space."""
@@ -56,7 +56,7 @@ def _splined(phi_of_r, n_r=N_R):
 
 def _expansion(pot):
     """Run the whole build: density -> rho_lm -> Phi_lm -> spline -> tails."""
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.geomspace(R_MIN, R_MAX, N_R)
     log_r = jnp.log(r)

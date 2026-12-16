@@ -70,7 +70,7 @@ def _pot(l_max: int, n_r: int) -> gp.MultipoleProfilePotential:
         r_max=u.Q(1e4, "kpc"),
         n_r=n_r,
         l_max=l_max,
-        symmetry="plane_reflection",
+        spatial_symmetry="plane_reflection",
     )
 
 
@@ -127,7 +127,7 @@ def _pot_on_time_grid(l_max: int, n_r: int, n_t: int):
         r_max=u.Q(1e4, "kpc"),
         n_r=n_r,
         l_max=l_max,
-        symmetry="plane_reflection",
+        spatial_symmetry="plane_reflection",
         t=u.Q(jnp.linspace(0.0, 1000.0, n_t), "Myr"),
     )
 

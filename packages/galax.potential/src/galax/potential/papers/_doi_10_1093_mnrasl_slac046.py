@@ -15,7 +15,7 @@ import galax.potential.custom_types as gt
 from galax.potential._src.base import default_constants
 from galax.potential._src.builtin.multipole_profile import MultipoleProfilePotential
 from galax.potential._src.composite import CompositePotential
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float
 
 # exp(80) is finite in float32. A cut this large already makes the density 0.
@@ -174,7 +174,7 @@ def _expand(
         log_rho=ft.partial(log_density, p),
         r_min=_R_MIN,
         r_max=_R_MAX,
-        symmetry=Symmetry.PLANE_REFLECTION,
+        spatial_symmetry=SpatialSymmetry.PLANE_REFLECTION,
         **kw,
     )
     return out
@@ -255,7 +255,8 @@ def doi_10_1093_mnrasl_slac046(
     expansion of its own density, Eq. 2 for the first component and Eq. 6 for
     the second and for the long bar, made with
     `galax.potential.MultipoleProfilePotential.from_density`, keeping the
-    even-:math:`l`, even-:math:`m` modes of `galax.potential.Symmetry.PLANE_REFLECTION`.
+    even-:math:`l`, even-:math:`m` modes of
+    `galax.potential.SpatialSymmetry.PLANE_REFLECTION`.
     The result is a `galax.potential.CompositePotential` of them, with keys
     ``"bar_1"``, ``"bar_2"`` and ``"long_bar"``. The bar is static and its long
     axis is along :math:`x`. To orient it, wrap the result in a

@@ -37,7 +37,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry, TimeSymmetry
+from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
 from galax.potential._src.utils import ustrip_float
 
 
@@ -197,8 +197,9 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
         doc="Bar pattern speed.",
     )
 
-    symmetry = Symmetry.ZREFLECTION
-    """`Symmetry.ZREFLECTION`: the potential depends on $z$ only through $z^2$."""
+    spatial_symmetry = SpatialSymmetry.ZREFLECTION
+    """`SpatialSymmetry.ZREFLECTION`: the potential depends on $z$ only through
+    $z^2$."""
 
     time_symmetry = TimeSymmetry.NONE
     """`TimeSymmetry.NONE`: the bar angle reads ``t`` directly (``Omega t``)."""

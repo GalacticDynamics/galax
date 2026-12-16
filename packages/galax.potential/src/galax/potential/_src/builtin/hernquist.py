@@ -47,7 +47,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import r_spherical
 
 
@@ -127,8 +127,8 @@ class HernquistPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         default=default_constants, converter=ImmutableMap
     )
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
@@ -186,8 +186,8 @@ class HernquistDensity(AbstractSingleDensity):
         dimensions="length", doc="Scale radius."
     )
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:

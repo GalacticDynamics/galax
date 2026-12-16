@@ -45,7 +45,7 @@ def test_potential_with_float64_arrays() -> None:
         r_max=u.Q(1e4, "kpc"),
         n_r=64,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
     )
     w0 = gc.PhaseSpaceCoordinate(
         q=u.Q(jnp.asarray([8.0, 0, 1], dtype=f32), "kpc"),

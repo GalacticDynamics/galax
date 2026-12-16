@@ -33,7 +33,7 @@ def test_spherical_expansion_matches_the_closed_form(_analytic, name) -> None:  
     """Monopole-only expansions reproduce their analytic counterparts."""
     ref = _analytic[name]
     pot = gp.MultipoleProfilePotential.from_potential(
-        ref, r_min=R_MIN, r_max=R_MAX, n_r=512, l_max=0, symmetry="spherical"
+        ref, r_min=R_MIN, r_max=R_MAX, n_r=512, l_max=0, spatial_symmetry="spherical"
     )
     assert jnp.isclose(
         pot.potential(X, t=0),
@@ -75,7 +75,12 @@ def test_triaxial_nfw_matches_the_homoeoid_integral() -> None:
         units="galactic",
     )
     pot = gp.MultipoleProfilePotential.from_potential(
-        ref, r_min=R_MIN, r_max=R_MAX, n_r=256, l_max=8, symmetry="plane_reflection"
+        ref,
+        r_min=R_MIN,
+        r_max=R_MAX,
+        n_r=256,
+        l_max=8,
+        spatial_symmetry="plane_reflection",
     )
     for x in [
         u.Q([1.0, 2.0, 3.0], "kpc"),
@@ -138,7 +143,12 @@ def test_error_is_at_machine_precision_across_n_r(_analytic) -> None:  # noqa: P
     errs = []
     for n_r in (64, 128, 256, 512):
         pot = gp.MultipoleProfilePotential.from_potential(
-            ref, r_min=R_MIN, r_max=R_MAX, n_r=n_r, l_max=0, symmetry="spherical"
+            ref,
+            r_min=R_MIN,
+            r_max=R_MAX,
+            n_r=n_r,
+            l_max=0,
+            spatial_symmetry="spherical",
         )
         errs.append(float(jnp.abs((pot.potential(X, t=0) - expect) / expect)))
 
@@ -157,10 +167,15 @@ def test_symmetry_modes_agree_for_a_triaxial_density() -> None:
         units="galactic",
     )
     full = gp.MultipoleProfilePotential.from_potential(
-        ref, r_min=R_MIN, r_max=R_MAX, n_r=128, l_max=4, symmetry=None
+        ref, r_min=R_MIN, r_max=R_MAX, n_r=128, l_max=4, spatial_symmetry=None
     )
     pruned = gp.MultipoleProfilePotential.from_potential(
-        ref, r_min=R_MIN, r_max=R_MAX, n_r=128, l_max=4, symmetry="plane_reflection"
+        ref,
+        r_min=R_MIN,
+        r_max=R_MAX,
+        n_r=128,
+        l_max=4,
+        spatial_symmetry="plane_reflection",
     )
     x = u.Q([3.0, 4.0, 5.0], "kpc")
     assert jnp.isclose(
@@ -200,7 +215,7 @@ def test_triaxial_nfw_reaches_outer_tail() -> None:
         r_max=r_max,
         n_r=256,
         l_max=8,
-        symmetry="plane_reflection",
+        spatial_symmetry="plane_reflection",
     )
     # Evaluate at r/r_max ~ 0.83, extending coverage toward r_max
     x = u.Q([150.0, 150.0, 132.0], "kpc")
@@ -252,7 +267,7 @@ def test_outer_tail_stays_bounded_and_signed() -> None:
         r_max=u.Q(r_max, "kpc"),
         n_r=128,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
     )
 
     for ratio in (1.17, 1.67, 2.33, 3.33, 10.0):
@@ -279,7 +294,7 @@ def test_inner_tail_stays_finite() -> None:
         r_max=u.Q(300.0, "kpc"),
         n_r=128,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
     )
     # Two decades below r_min, where a cubic in log r has plenty of room.
     x = u.Q([1e-2, 0.0, 0.0], "kpc")
@@ -312,7 +327,7 @@ def test_potential_and_gradient_are_sane_at_the_exact_origin(_analytic) -> None:
     """
     ref = _analytic["hernquist"]
     pot = gp.MultipoleProfilePotential.from_potential(
-        ref, r_min=R_MIN, r_max=R_MAX, n_r=64, l_max=0, symmetry="spherical"
+        ref, r_min=R_MIN, r_max=R_MAX, n_r=64, l_max=0, spatial_symmetry="spherical"
     )
     origin = u.Q([0.0, 0.0, 0.0], "kpc")
 
@@ -382,9 +397,9 @@ def test_symmetry_modes_agree_for_an_axisymmetric_density() -> None:
         units="galactic",
     )
     kw = {"r_min": R_MIN, "r_max": u.Q(1e3, "kpc"), "n_r": 128, "l_max": 4}
-    full = gp.MultipoleProfilePotential.from_potential(ref, symmetry=None, **kw)
+    full = gp.MultipoleProfilePotential.from_potential(ref, spatial_symmetry=None, **kw)
     pruned = gp.MultipoleProfilePotential.from_potential(
-        ref, symmetry="zrotation", **kw
+        ref, spatial_symmetry="zrotation", **kw
     )
     assert len(pruned.lm_keys) == 5  # (0,0) .. (4,0), odd l included
     for x in [u.Q([3.0, 4.0, 5.0], "kpc"), u.Q([8.0, 0.0, 1.0], "kpc")]:

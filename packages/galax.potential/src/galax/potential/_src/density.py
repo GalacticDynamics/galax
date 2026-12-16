@@ -22,7 +22,7 @@ from .base import (
     _rebuild_param_objs,
 )
 from .params.attr import ParamObjsAttribute
-from .symmetry import Symmetry, TimeSymmetry
+from .symmetry import SpatialSymmetry, TimeSymmetry
 
 
 class AbstractSingleDensity(AbstractDensity):
@@ -109,8 +109,8 @@ class DensityOf(AbstractDensity):
     ...                       units="galactic")
     >>> rho = gp.DensityOf(pot)
 
-    >>> rho.symmetry
-    <Symmetry.SPHERICAL: 'spherical'>
+    >>> rho.spatial_symmetry
+    <SpatialSymmetry.SPHERICAL: 'spherical'>
 
     >>> xyz = u.Q([8.0, 0.0, 0.0], "kpc")
     >>> t = u.Q(0, "Gyr")
@@ -127,9 +127,9 @@ class DensityOf(AbstractDensity):
         return self.potential.units
 
     @property
-    def symmetry(self) -> Symmetry:
+    def spatial_symmetry(self) -> SpatialSymmetry:
         """The symmetry of the potential."""
-        return self.potential.symmetry
+        return self.potential.spatial_symmetry
 
     @property
     def time_symmetry(self) -> TimeSymmetry:

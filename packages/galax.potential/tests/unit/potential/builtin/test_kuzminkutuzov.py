@@ -279,7 +279,7 @@ class TestKuzminKutuzovPotential(
 
     def test_symmetry(self, pot: gp.KuzminKutuzovPotential) -> None:
         """Axisymmetric and symmetric about the plane."""
-        assert pot.symmetry is gp.Symmetry.ZROTATION_ZREFLECTION
+        assert pot.spatial_symmetry is gp.SpatialSymmetry.ZROTATION_ZREFLECTION
         q = jnp.asarray([1.0, 2.0, 3.0])
         rot = jnp.asarray([-2.0, 1.0, 3.0])  # q rotated by 90 deg about z
         flip = jnp.asarray([1.0, 2.0, -3.0])

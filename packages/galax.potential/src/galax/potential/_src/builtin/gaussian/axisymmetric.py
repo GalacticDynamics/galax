@@ -45,7 +45,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 
 
 @final
@@ -166,8 +166,8 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     """
     # ==========================================================================
 
-    symmetry = Symmetry.ZROTATION_ZREFLECTION
-    """`Symmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
+    spatial_symmetry = SpatialSymmetry.ZROTATION_ZREFLECTION
+    """`SpatialSymmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def rho0(

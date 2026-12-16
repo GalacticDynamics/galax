@@ -20,12 +20,12 @@ from galax.potential._src.harmonic.project import (
     log_harmonic_coeffs,
     real_ylm,
 )
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 
 
 def test_lm_keys_none_is_every_mode() -> None:
-    """`Symmetry.NONE` keeps all (l, m) with -l <= m <= l."""
-    assert lm_keys(2, Symmetry.NONE) == (
+    """`SpatialSymmetry.NONE` keeps all (l, m) with -l <= m <= l."""
+    assert lm_keys(2, SpatialSymmetry.NONE) == (
         (0, 0),
         (1, -1),
         (1, 0),
@@ -39,16 +39,16 @@ def test_lm_keys_none_is_every_mode() -> None:
 
 
 def test_lm_keys_accepts_none_as_an_alias_for_symmetry_none() -> None:
-    assert lm_keys(2, None) == lm_keys(2, Symmetry.NONE)
+    assert lm_keys(2, None) == lm_keys(2, SpatialSymmetry.NONE)
 
 
 def test_lm_keys_spherical_is_monopole_only() -> None:
-    assert lm_keys(8, Symmetry.SPHERICAL) == ((0, 0),)
+    assert lm_keys(8, SpatialSymmetry.SPHERICAL) == ((0, 0),)
 
 
 def test_lm_keys_zrotation_is_every_l_with_m_zero() -> None:
     """Rotation about z kills m != 0 and nothing else -- odd l is kept."""
-    assert lm_keys(5, Symmetry.ZROTATION) == (
+    assert lm_keys(5, SpatialSymmetry.ZROTATION) == (
         (0, 0),
         (1, 0),
         (2, 0),
@@ -60,14 +60,14 @@ def test_lm_keys_zrotation_is_every_l_with_m_zero() -> None:
 
 def test_lm_keys_zrotation_zreflection_is_even_l_with_m_zero() -> None:
     """Adding z -> -z to the z-rotation drops the odd l."""
-    assert lm_keys(5, Symmetry.ZROTATION_ZREFLECTION) == ((0, 0), (2, 0), (4, 0))
+    assert lm_keys(5, SpatialSymmetry.ZROTATION_ZREFLECTION) == ((0, 0), (2, 0), (4, 0))
 
 
 def test_zrotation_retains_odd_l_of_a_z_offset_density() -> None:
     """An exactly z-rotation-invariant density offset in z has odd-l power.
 
-    `Symmetry.ZROTATION` constrains rotation about z, not z -> -z. Restricting
-    to even l -- as `Symmetry.ZROTATION_ZREFLECTION` does, and as anything
+    `SpatialSymmetry.ZROTATION` constrains rotation about z, not z -> -z. Restricting
+    to even l -- as `SpatialSymmetry.ZROTATION_ZREFLECTION` does, and as anything
     calling that combination simply "axisymmetric" would -- silently discards
     that power: here the (1, 0) mode is 27% of the monopole.
     """
@@ -78,10 +78,14 @@ def test_zrotation_retains_odd_l_of_a_z_offset_density() -> None:
         return jnp.exp(-jnp.sqrt(R2 + 1.0)) * jnp.exp(-(((z - 2.0) / 3.0) ** 2))
 
     l_max = 4
-    keys = lm_keys(l_max, Symmetry.ZROTATION)
+    keys = lm_keys(l_max, SpatialSymmetry.ZROTATION)
     assert keys == ((0, 0), (1, 0), (2, 0), (3, 0), (4, 0))
     # ZROTATION_ZREFLECTION would drop exactly the odd-l modes measured below.
-    assert lm_keys(l_max, Symmetry.ZROTATION_ZREFLECTION) == ((0, 0), (2, 0), (4, 0))
+    assert lm_keys(l_max, SpatialSymmetry.ZROTATION_ZREFLECTION) == (
+        (0, 0),
+        (2, 0),
+        (4, 0),
+    )
 
     # Converged quadrature, so this measures the mode set and not the rule.
     got = harmonic_coeffs(
@@ -99,7 +103,7 @@ def test_zrotation_retains_odd_l_of_a_z_offset_density() -> None:
 
 def test_lm_keys_plane_reflection_is_even_l_even_nonneg_m() -> None:
     """Reflection about all three principal planes: both indices even, m >= 0."""
-    assert lm_keys(4, Symmetry.PLANE_REFLECTION) == (
+    assert lm_keys(4, SpatialSymmetry.PLANE_REFLECTION) == (
         (0, 0),
         (2, 0),
         (2, 2),
@@ -111,7 +115,7 @@ def test_lm_keys_plane_reflection_is_even_l_even_nonneg_m() -> None:
 
 def test_lm_keys_zreflection_is_even_l_plus_m() -> None:
     """Under z -> -z alone, every m of either sign with l + m even is kept."""
-    assert lm_keys(2, Symmetry.ZREFLECTION) == (
+    assert lm_keys(2, SpatialSymmetry.ZREFLECTION) == (
         (0, 0),
         (1, -1),
         (1, 1),
@@ -124,8 +128,8 @@ def test_lm_keys_zreflection_is_even_l_plus_m() -> None:
 def test_zreflection_keeps_exactly_the_modes_even_in_z() -> None:
     """The kept real harmonics are even under z -> -z, the dropped ones odd."""
     l_max = 4
-    every = lm_keys(l_max, Symmetry.NONE)
-    kept = set(lm_keys(l_max, Symmetry.ZREFLECTION))
+    every = lm_keys(l_max, SpatialSymmetry.NONE)
+    kept = set(lm_keys(l_max, SpatialSymmetry.ZREFLECTION))
     uvec = jax.random.normal(jax.random.key(1), (32, 3))
     uvec = uvec / jnp.linalg.vector_norm(uvec, axis=-1, keepdims=True)
     Y = real_ylm(l_max, every, uvec)
@@ -139,9 +143,9 @@ def test_lm_keys_rejects_unknown_symmetry() -> None:
         lm_keys(4, "octahedral")
 
 
-@pytest.mark.parametrize("sym", list(Symmetry))
+@pytest.mark.parametrize("sym", list(SpatialSymmetry))
 def test_plain_string_and_member_behave_identically(sym) -> None:
-    """`Symmetry` is a `StrEnum`: the value is accepted wherever the member is."""
+    """`SpatialSymmetry` is a `StrEnum`: the value is accepted wherever the member is."""  # noqa: E501
     assert sym == sym.value
     assert lm_keys(5, sym.value) == lm_keys(5, sym)
 
@@ -343,7 +347,7 @@ def test_harmonic_coeffs_gradient_is_finite_where_the_density_overflows() -> Non
     infinite derivative inside the density (``0 * inf``), so the gradient with
     respect to ``A`` was `nan` however the result was masked afterwards.
     """
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def kept(A, r):
@@ -370,7 +374,7 @@ def test_harmonic_coeffs_amplitude_gradient_survives_an_all_zero_density() -> No
     REGRESSION: a row whose density is zero is treated as discarded, which must
     not apply when *every* row is zero -- ``d(A f)/dA = f`` there.
     """
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.asarray([1e-2, 1.0, 1e3])
 
@@ -391,7 +395,7 @@ def test_harmonic_coeffs_grad_with_a_traced_integer_closure() -> None:
     REGRESSION: `jax.closure_convert` leaves it closed over, and the custom
     rule could not capture the tracer.
     """
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.asarray([0.5, 1.0, 2.0])
 
@@ -409,7 +413,7 @@ def test_harmonic_coeffs_grad_with_a_traced_integer_closure() -> None:
 
 def test_harmonic_coeffs_jacfwd_with_integer_radii() -> None:
     """Integer radii (a ``float0`` tangent) are accepted."""
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.asarray([1, 2, 3])
 
@@ -428,7 +432,7 @@ def test_harmonic_coeffs_gradient_survives_a_zero_row_with_disjoint_support() ->
     ``d/dA`` of ``A * [r < 3] + B * [r > 3]`` at ``A = 0`` is the coefficient of
     ``[r < 3]``.
     """
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.asarray([0.5, 1.0, 2.0, 4.0, 8.0, 16.0])
 
@@ -451,7 +455,7 @@ def test_harmonic_coeffs_hessian_is_finite_where_the_density_overflows() -> None
     A guard for the projection alone: the end-to-end regression (a build whose
     pad overflows) is in ``multipole_profile/test_build.py``.
     """
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     radii = [1e-20, 1e-16, 1e-14, 1e-6, 1e-2, 1.0, 1e3]
     keep = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]  # the rows float32 can represent
@@ -489,7 +493,7 @@ def test_harmonic_coeffs_float32_hessian_at_a_zero_amplitude_is_symmetric() -> N
     ``d2/dA ds`` (the zero one first) was zeroed where the shape's derivative
     overflows, while ``d2/ds dA`` was right.
     """
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def total(p):
@@ -520,7 +524,7 @@ def test_harmonic_coeffs_replaces_a_spurious_overflow_with_a_difference() -> Non
     ``A / x**g`` differentiates through ``1 / x**(2 g)``, which overflows before
     the density; the gradient at such a sample is a central difference.
     """
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     radii = [1e-12, 1e-10, 1e-8, 1e-4, 1e-2, 1.0]
 
@@ -546,7 +550,7 @@ def test_harmonic_coeffs_replaces_a_spurious_overflow_with_a_difference() -> Non
 @pytest.mark.parametrize("n", [3, 40])
 def test_harmonic_coeffs_gradient_wrt_an_array_closure(n) -> None:
     """A density closing over an array has its gradient."""
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.asarray([0.5, 1.0, 2.0])
     k = jnp.arange(1, n + 1.0)
@@ -569,7 +573,7 @@ def test_harmonic_coeffs_gradient_wrt_an_array_closure_past_the_column_cap(
 ) -> None:
     """Past ``_MAX_PARAMS`` the density is differentiated as written, correctly."""
     monkeypatch.setattr(project, "_MAX_PARAMS", 2)
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.asarray([0.5, 1.0, 2.0])
     k = jnp.arange(1, 5.0)
@@ -588,7 +592,7 @@ def test_harmonic_coeffs_gradient_wrt_an_array_closure_past_the_column_cap(
 
 def test_harmonic_coeffs_float32_gradient_with_many_closed_over_scalars() -> None:
     """A 40-element closure keeps the float32 overflow protection."""
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def total(p, r):
@@ -608,7 +612,7 @@ def test_harmonic_coeffs_float32_gradient_with_many_closed_over_scalars() -> Non
 
 def test_harmonic_coeffs_gradient_with_an_empty_array_closure() -> None:
     """A density closing over a traced zero-size float array differentiates."""
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.asarray([0.3, 1.0, 2.5])
 
@@ -631,7 +635,7 @@ def test_harmonic_coeffs_does_not_differentiate_a_concrete_table(monkeypatch) ->
     protection holds.
     """
     monkeypatch.setattr(project, "_MAX_PARAMS", 4)
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def kept(A, r):
@@ -656,7 +660,7 @@ def test_harmonic_coeffs_repair_step_follows_the_parameter_precision() -> None:
 
     A float64 ``t`` promotes the columns but must not set the step.
     """
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     radii = np.array([1e-12, 1e-10, 1e-8, 1e-4, 1e-2, 1.0])
 
@@ -679,7 +683,7 @@ def test_harmonic_coeffs_repair_step_follows_the_parameter_precision() -> None:
 
 def test_harmonic_coeffs_with_all_integer_inputs() -> None:
     """Integer radii and time, with nothing traced, evaluate."""
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def rho(xyz, t):
@@ -693,7 +697,7 @@ def test_harmonic_coeffs_with_all_integer_inputs() -> None:
 
 def test_harmonic_coeffs_with_python_and_numpy_scalar_closures() -> None:
     """Python and NumPy scalars in the density closure are held fixed."""
-    keys = lm_keys(0, Symmetry.SPHERICAL)
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.asarray([0.3, 1.0, 2.5])
     k = 2.0 * 3 * True * np.float32(1.5) * np.int64(2)

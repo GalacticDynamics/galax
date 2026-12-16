@@ -153,7 +153,7 @@ def module_for(pot: gp.AbstractSinglePotential) -> ModuleType:
 
 
 def is_radial(pot: gp.AbstractSinglePotential, name: str) -> bool:
-    return pot.symmetry == gp.Symmetry.SPHERICAL and name in RADIAL
+    return pot.spatial_symmetry == gp.SpatialSymmetry.SPHERICAL and name in RADIAL
 
 
 def scale_key(p: dict) -> str:
@@ -202,7 +202,7 @@ def test_module_exists_and_exports_contract(pot):
     module = module_for(pot)
     assert getattr(module, type(pot).__name__) is type(pot)
 
-    spherical = pot.symmetry == gp.Symmetry.SPHERICAL
+    spherical = pot.spatial_symmetry == gp.SpatialSymmetry.SPHERICAL
     radial = RADIAL if spherical else ()
     names = (*radial, *VECTOR) if spherical else FULL
     assert set(names) <= set(module.__all__)
@@ -274,7 +274,7 @@ def test_class_matches_vmap(pot, name, shape):
 
 def test_autodiff_reference(pot):
     module, p, ex = module_for(pot), pot.params(T), extra(pot)
-    spherical = pot.symmetry == gp.Symmetry.SPHERICAL
+    spherical = pot.spatial_symmetry == gp.SpatialSymmetry.SPHERICAL
     phi = point_fn(pot, "potential")  # a function of xyz, through the norm
 
     for xyz in XYZ:
@@ -334,7 +334,7 @@ RADII = (0.5, 1.7, 3.0, 7.0, 30.0)
 
 def test_d2potential_dr2_poisson_identity(pot):
     """``Phi'' = 4 pi G rho - 2 Phi'/r`` (Poisson in radial form), and ``(Phi')'``."""
-    if pot.symmetry != gp.Symmetry.SPHERICAL:
+    if pot.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL:
         pytest.skip("radial kernels only")
     module, p = module_for(pot), pot.params(0.0)
     d1, d2 = module.dpotential_dr, module.d2potential_dr2
@@ -351,7 +351,7 @@ def test_d2potential_dr2_poisson_identity(pot):
 
 def test_origin(pot):
     """Spherical origin rule: gradient 0, hessian `laplacian(p, 0) / 3 * I`."""
-    if pot.symmetry != gp.Symmetry.SPHERICAL:
+    if pot.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL:
         pytest.skip("origin handling is a spherical-kernel contract")
     module, p, x0 = module_for(pot), pot.params(0.0), jnp.zeros(3)
     key = scale_key(p)
@@ -383,7 +383,7 @@ def test_origin(pot):
 
 def test_origin_hessian_without_jit(pot):
     """No NaN at the origin even when nothing rewrites `inf * 0` (`disable_jit`)."""
-    if pot.symmetry != gp.Symmetry.SPHERICAL:
+    if pot.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL:
         pytest.skip("origin handling is a spherical-kernel contract")
     module, p = module_for(pot), pot.params(0.0)
 
@@ -467,7 +467,7 @@ F32_SI_MAX_R = {"jaffe": 9.2e18, "kepler": 9.2e18}
 @pytest.mark.parametrize("name", VECTOR)
 def test_float32_si_gradient_hessian(pot, name):
     """The jitted float32 ``gradient`` and ``hessian`` in SI units match float64."""
-    if pot.symmetry != gp.Symmetry.SPHERICAL:
+    if pot.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL:
         pytest.skip("radial kernels only")
     if module_name(pot) in F32_SI_EXCLUDED[name]:
         pytest.skip(F32_SI_EXCLUDED[name][module_name(pot)])

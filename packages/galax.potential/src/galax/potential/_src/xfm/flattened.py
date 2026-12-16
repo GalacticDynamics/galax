@@ -14,7 +14,7 @@ from galax.potential._src.base import AbstractPotential, _all_constant
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import (
-    Symmetry,
+    SpatialSymmetry,
     TimeSymmetry,
     from_invariances,
     invariances,
@@ -80,13 +80,13 @@ class FlattenedInThePotential(AbstractTransformedPotential):
     )
 
     @property
-    def symmetry(self) -> Symmetry:
+    def spatial_symmetry(self) -> SpatialSymmetry:
         """The base's symmetry, less any rotation that moves the z-axis.
 
         Scaling z keeps rotations about z and the plane reflections.
         """
         return from_invariances(
-            invariances(self.base_potential.symmetry) - {"rotation"}
+            invariances(self.base_potential.spatial_symmetry) - {"rotation"}
         )
 
     @property

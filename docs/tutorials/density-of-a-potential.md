@@ -53,8 +53,8 @@ the potential's symmetry, which says the model is unchanged by a rotation about
 the $z$ axis and by a reflection $z \to -z$:
 
 ```pycon
->>> rho.symmetry
-<Symmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
+>>> rho.spatial_symmetry
+<SpatialSymmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
 ```
 
 ## Evaluate it at the Sun
@@ -109,8 +109,8 @@ density:
 ...     m_tot=u.Q(1e10, "Msun"), r_s=u.Q(1.0, "kpc"), units="galactic"
 ... )
 >>> rho_hern = gp.DensityOf(hern)
->>> rho_hern.symmetry
-<Symmetry.SPHERICAL: 'spherical'>
+>>> rho_hern.spatial_symmetry
+<SpatialSymmetry.SPHERICAL: 'spherical'>
 ```
 
 Give it a radius of 2 kpc as a `RadialPos`:
@@ -147,4 +147,4 @@ disk, above the disk, and for a spherical model from a radius alone.
 - [How to define your own density](../how-to/define-a-density.md) shows how to
   write a density of your own and check it against a potential.
 - The [mass models reference](../reference/api/potential/mass-models.md)
-  describes `DensityOf`, `AbstractDensity` and `Symmetry`.
+  describes `DensityOf`, `AbstractDensity` and `SpatialSymmetry`.

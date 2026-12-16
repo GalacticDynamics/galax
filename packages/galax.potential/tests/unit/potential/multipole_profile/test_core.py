@@ -11,7 +11,7 @@ import unxt as u
 
 import galax.potential as gp
 import galax.potential.params as gpp
-from galax.potential import CompositePotential, HernquistPotential, Symmetry
+from galax.potential import CompositePotential, HernquistPotential, SpatialSymmetry
 from galax.potential._src.base import default_constants
 from galax.potential._src.builtin.multipole_profile.build import build_expansion
 from galax.potential._src.builtin.multipole_profile.core import (
@@ -72,7 +72,7 @@ def _hernquist_potential() -> MultipoleProfilePotential:
         rho_amplitude=u.Q(coeffs["rho_amplitude"], "Msun / kpc3"),
         rho_alpha=u.Q(coeffs["rho_alpha"], ""),
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         units="galactic",
     )
 
@@ -87,7 +87,7 @@ def test_exposes_expansion_configuration() -> None:
     pot = _hernquist_potential()
     assert pot.l_max == 0
     assert pot.lm_keys == ((0, 0),)
-    assert pot.symmetry is Symmetry.SPHERICAL
+    assert pot.spatial_symmetry is SpatialSymmetry.SPHERICAL
 
 
 def test_params_carries_every_coefficient() -> None:
@@ -146,7 +146,7 @@ def test_from_potential_reproduces_hernquist() -> None:
         r_max=u.Q(1e4, "kpc"),
         n_r=256,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
     )
     x = u.Q([1.0, 2.0, 3.0], "kpc")
     got_pot, exp_pot = pot.potential(x, t=0), hern.potential(x, t=0)
@@ -177,7 +177,7 @@ def test_a_half_precision_bracket_builds_in_float32() -> None:
         r_max=u.Q(jnp.asarray(100.0, dtype=half), "kpc"),
         n_r=32,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
     )
     assert pot.phi_lm.value.dtype == jnp.float32
     x = u.Q(jnp.asarray([1.0, 2.0, 3.0], dtype=jnp.float32), "kpc")
@@ -192,7 +192,7 @@ def test_an_integer_bracket_builds_in_the_default_float() -> None:
         r_max=u.Q(jnp.asarray(100), "kpc"),
         n_r=32,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
     )
     assert pot.phi_lm.value.dtype == jnp.zeros(()).dtype
 
@@ -203,16 +203,16 @@ def test_an_integer_bracket_builds_in_the_default_float() -> None:
     ids=["spherical", "zrotation_zreflection"],
 )
 def test_from_potential_symmetry_defaults_to_the_source(src) -> None:
-    """The default keeps only the modes ``src.symmetry`` allows.
+    """The default keeps only the modes ``src.spatial_symmetry`` allows.
 
     The build is bit-identical to passing that symmetry explicitly.
     """
     pot = MultipoleProfilePotential.from_potential(src, l_max=4, **_SMALL_BUILD)
-    assert pot.symmetry is src.symmetry
-    assert pot.lm_keys == lm_keys(4, src.symmetry)
+    assert pot.spatial_symmetry is src.spatial_symmetry
+    assert pot.lm_keys == lm_keys(4, src.spatial_symmetry)
 
     explicit = MultipoleProfilePotential.from_potential(
-        src, l_max=4, symmetry=src.symmetry, **_SMALL_BUILD
+        src, l_max=4, spatial_symmetry=src.spatial_symmetry, **_SMALL_BUILD
     )
     assert eqx.tree_equal(pot, explicit)
 
@@ -220,10 +220,10 @@ def test_from_potential_symmetry_defaults_to_the_source(src) -> None:
 def test_from_potential_explicit_symmetry_wins() -> None:
     """An explicit symmetry overrides the source's, even a weaker one."""
     pot = MultipoleProfilePotential.from_potential(
-        _reference(), l_max=2, symmetry=Symmetry.NONE, **_SMALL_BUILD
+        _reference(), l_max=2, spatial_symmetry=SpatialSymmetry.NONE, **_SMALL_BUILD
     )
-    assert pot.symmetry is Symmetry.NONE
-    assert pot.lm_keys == lm_keys(2, Symmetry.NONE)
+    assert pot.spatial_symmetry is SpatialSymmetry.NONE
+    assert pot.lm_keys == lm_keys(2, SpatialSymmetry.NONE)
 
 
 def test_from_density_accepts_a_plain_callable() -> None:
@@ -239,7 +239,7 @@ def test_from_density_accepts_a_plain_callable() -> None:
         r_max=u.Q(1e4, "kpc"),
         n_r=256,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         units="galactic",
     )
     x = u.Q([1.0, 2.0, 3.0], "kpc")
@@ -256,7 +256,7 @@ def _phi_from_bracket(r_min_pc, r_max_kpc, x):
         r_max=u.Q(r_max_kpc, "kpc"),
         n_r=64,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         units=hern.units,
     )
     return pot.potential(x, t=0).value
@@ -293,7 +293,7 @@ def test_from_density_time_grid_may_be_a_jit_argument() -> None:
             r_max=u.Q(1e3, "kpc"),
             n_r=32,
             l_max=0,
-            symmetry="spherical",
+            spatial_symmetry="spherical",
             t=u.Q(ts, "Myr"),
             units=hern.units,
         )
@@ -339,7 +339,7 @@ def test_from_density_accepts_a_bound_density_method() -> None:
         r_max=u.Q(1e4, "kpc"),
         n_r=256,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         units=hern.units,
     )
     x = u.Q([1.0, 2.0, 3.0], "kpc")
@@ -362,7 +362,7 @@ def test_from_density_takes_a_log_density_and_agrees_with_the_linear_one() -> No
         "r_max": u.Q(1e3, "kpc"),
         "n_r": 48,
         "l_max": 2,
-        "symmetry": "spherical",
+        "spatial_symmetry": "spherical",
         "units": "galactic",
     }
     from_rho = MultipoleProfilePotential.from_density(rho, **kw)
@@ -401,11 +401,11 @@ def test_from_density_defaults_angular_resolution_from_l_max() -> None:
         r_max=u.Q(1e2, "kpc"),
         n_r=32,
         l_max=4,
-        symmetry="plane_reflection",
+        spatial_symmetry="plane_reflection",
         units="galactic",
     )
     assert pot.l_max == 4
-    assert pot.symmetry is Symmetry.PLANE_REFLECTION
+    assert pot.spatial_symmetry is SpatialSymmetry.PLANE_REFLECTION
     assert len(pot.lm_keys) == 6
 
 
@@ -419,7 +419,7 @@ def test_from_density_rejects_an_unknown_symmetry() -> None:
             r_min=u.Q(1e-2, "kpc"),
             r_max=u.Q(1e2, "kpc"),
             l_max=2,
-            symmetry="cubic",
+            spatial_symmetry="cubic",
             units="galactic",
         )
 
@@ -536,7 +536,7 @@ def _raw_fields(pot) -> dict:
         "rho_amplitude": pot.rho_amplitude(t0),
         "rho_alpha": pot.rho_alpha(t0),
         "l_max": pot.l_max,
-        "symmetry": pot.symmetry,
+        "spatial_symmetry": pot.spatial_symmetry,
         "units": pot.units,
     }
 
@@ -652,7 +652,7 @@ def test_from_density_builds_at_the_requested_time() -> None:
         "r_max": u.Q(1e2, "kpc"),
         "n_r": 32,
         "l_max": 0,
-        "symmetry": "spherical",
+        "spatial_symmetry": "spherical",
         "units": "galactic",
     }
     at_0 = MultipoleProfilePotential.from_density(_time_scaled_density, **kw)
@@ -778,7 +778,7 @@ def test_an_array_time_builds_a_grid_and_does_not_average() -> None:
         "r_max": u.Q(1e2, "kpc"),
         "n_r": 32,
         "l_max": 0,
-        "symmetry": "spherical",
+        "spatial_symmetry": "spherical",
         "units": "galactic",
     }
     ts = u.Q(jnp.asarray([0.0, 1000.0]), "Myr")
@@ -882,7 +882,7 @@ def test_density_is_finite_in_float32_for_a_steep_cusp(scale) -> None:
         r_max=u.Q(20.0, "kpc"),
         n_r=64,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         units="galactic",
     )
 
@@ -927,7 +927,7 @@ def test_from_density_warns_when_the_padding_is_capped(
                 r_max=u.Q(r_max, "kpc"),
                 n_r=32,
                 l_max=0,
-                symmetry="spherical",
+                spatial_symmetry="spherical",
                 units="galactic",
             )
 
@@ -978,7 +978,7 @@ def test_time_grid_build_matches_the_closed_form_at_each_knot() -> None:
         r_max=u.Q(1e4, "kpc"),
         n_r=256,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         t=ts,
         units="galactic",
     )
@@ -1006,7 +1006,7 @@ def test_time_grid_interpolates_between_knots() -> None:
         r_max=u.Q(1e4, "kpc"),
         n_r=256,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         t=ts,
         units="galactic",
     )
@@ -1033,7 +1033,7 @@ def test_time_grid_clamps_outside_the_grid() -> None:
         r_max=u.Q(1e4, "kpc"),
         n_r=64,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         t=ts,
         units="galactic",
     )
@@ -1099,7 +1099,7 @@ def test_time_grid_rejects_a_malformed_time(t, match: str, exc) -> None:
             r_max=u.Q(1e3, "kpc"),
             n_r=16,
             l_max=0,
-            symmetry="spherical",
+            spatial_symmetry="spherical",
             t=u.Q(t, "Myr"),
             units="galactic",
         )
@@ -1124,7 +1124,7 @@ def test_a_time_varying_source_builds_on_a_time_grid() -> None:
         "r_max": u.Q(1e3, "kpc"),
         "n_r": 64,
         "l_max": 0,
-        "symmetry": "spherical",
+        "spatial_symmetry": "spherical",
     }
 
     with pytest.raises(ValueError, match="vary with time"):
@@ -1176,7 +1176,7 @@ def test_gradient_matches_autodiff(l_max: int, symmetry: str) -> None:
         r_max=u.Q(1e3, "kpc"),
         n_r=128,
         l_max=l_max,
-        symmetry=symmetry,
+        spatial_symmetry=symmetry,
     )
     t = u.Q(0.0, "Gyr")
 
@@ -1246,7 +1246,7 @@ def test_refining_the_time_grid_converges_on_a_direct_build() -> None:
             r_max=u.Q(1e2, "kpc"),
             n_r=32,
             l_max=0,
-            symmetry="spherical",
+            spatial_symmetry="spherical",
             units="galactic",
             t=t,
         )
@@ -1318,7 +1318,7 @@ def test_a_time_grid_build_evaluates_at_a_batch_of_times(method: str) -> None:
         r_max=u.Q(1e2, "kpc"),
         n_r=64,
         l_max=0,
-        symmetry="spherical",
+        spatial_symmetry="spherical",
         units="galactic",
         t=u.Q(jnp.linspace(0.0, 400.0, 5), "Myr"),
     )
@@ -1362,7 +1362,7 @@ def test_a_constant_multipole_keeps_every_other_potential_s_shapes() -> None:
         r_max=u.Q(1e2, "kpc"),
         n_r=64,
         l_max=2,
-        symmetry="plane_reflection",
+        spatial_symmetry="plane_reflection",
     )
     other = HernquistPotential(
         m_tot=u.Q(1e11, "Msun"), r_s=u.Q(3.0, "kpc"), units="galactic"
@@ -1419,7 +1419,7 @@ def test_a_time_grid_density_survives_a_sign_changing_mode() -> None:
         r_max=u.Q(1e2, "kpc"),
         n_r=64,
         l_max=2,
-        symmetry="plane_reflection",
+        spatial_symmetry="plane_reflection",
         units="galactic",
     )
     xyz = [[0.05, 0.02, 0.01], [0.3, 0.1, 0.05], [1.0, 0.5, 0.2], [3.0, 1.0, 0.5]]

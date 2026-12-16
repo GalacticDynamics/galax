@@ -41,7 +41,7 @@ from galax.potential._src.harmonic.asympt import _ln_huge
 from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry, TimeSymmetry
+from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
 from galax.potential._src.utils import ustrip_float
 
 
@@ -186,12 +186,15 @@ class AbstractMultipoleProfilePotential(MultipoleProfileMixin, AbstractSinglePot
 
     _: KW_ONLY
     l_max: int = field(static=True)
-    symmetry: Symmetry = field(static=True, converter=Symmetry, default=Symmetry.NONE)
-    """Symmetry assumption; `None` is accepted as an alias for `Symmetry.NONE`."""
+    spatial_symmetry: SpatialSymmetry = field(
+        static=True, converter=SpatialSymmetry, default=SpatialSymmetry.NONE
+    )
+    """Symmetry assumption; `None` is accepted as an alias for
+    `SpatialSymmetry.NONE`."""
 
     @property
     def lm_keys(self) -> tuple[tuple[int, int], ...]:
-        """The (l, m) modes, determined by ``l_max`` and ``symmetry``.
+        """The (l, m) modes, determined by ``l_max`` and ``spatial_symmetry``.
 
         Recomputed rather than stored: it is a pure function of two static
         fields, so a stored copy could only ever disagree with them. The
@@ -199,7 +202,8 @@ class AbstractMultipoleProfilePotential(MultipoleProfileMixin, AbstractSinglePot
         value, so passing it as a `jax.jit` static argument on the
         evaluation path does not defeat the compilation cache.
         """
-        return lm_keys(self.l_max, self.symmetry)  # validates `symmetry`
+        # validates `spatial_symmetry`
+        return lm_keys(self.l_max, self.spatial_symmetry)
 
 
 def _check_grid_config(n_r: int, l_max: int, /) -> None:
@@ -447,9 +451,9 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
     ...                              r_s=u.Q(10.0, "kpc"), units="galactic")
     >>> pot = gp.MultipoleProfilePotential.from_potential(
     ...     hern, r_min=u.Q(1e-2, "kpc"), r_max=u.Q(1e4, "kpc"),
-    ...     n_r=256, l_max=0, symmetry=gp.Symmetry.SPHERICAL)
-    >>> pot.l_max, pot.symmetry
-    (0, <Symmetry.SPHERICAL: 'spherical'>)
+    ...     n_r=256, l_max=0, spatial_symmetry=gp.SpatialSymmetry.SPHERICAL)
+    >>> pot.l_max, pot.spatial_symmetry
+    (0, <SpatialSymmetry.SPHERICAL: 'spherical'>)
     """
 
     @classmethod
@@ -465,7 +469,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         l_max: int = 8,
         n_theta: int | None = None,
         n_phi: int | None = None,
-        symmetry: Symmetry | str | None = None,
+        spatial_symmetry: SpatialSymmetry | str | None = None,
         t: Any = None,
         units: Any,
         constants: Any = default_constants,
@@ -507,7 +511,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         r_min, r_max : Quantity
             Inner and outer radii bracketing the region of interest. Scalars,
             and traceable: they may be `jax.jit` arguments or be differentiated
-            through. (``n_r``, ``l_max`` and ``symmetry`` set array shapes and
+            through. (``n_r``, ``l_max`` and ``spatial_symmetry`` set array shapes and
             stay static.) Under `jax.jit` the bracket checks are runtime
             errors, and the warning below is not issued.
         n_r : int, optional
@@ -551,9 +555,9 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
             Maximum multipole order (default 8).
         n_theta, n_phi : int, optional
             Angular quadrature resolution. Defaults follow `default_angular_resolution`.
-        symmetry : Symmetry or str or None, optional
-            Symmetry assumption; see `Symmetry`. `None` is an alias for
-            `Symmetry.NONE`, which keeps every mode.
+        spatial_symmetry : SpatialSymmetry or str or None, optional
+            Symmetry assumption; see `SpatialSymmetry`. `None` is an alias for
+            `SpatialSymmetry.NONE`, which keeps every mode.
         t : Quantity, optional
             Time(s) at which to build the expansion. Defaults to 0 Gyr.
 
@@ -673,7 +677,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
           higher derivative in ``g``; write the density in log form. Measured
           for a monopole build (``gamma`` 2.9, bracket ``[1e-4, 1e4]``, ``A`` of
           0.03 or more). A log-form density with ``(A, s, q)`` traced gives
-          4e-6 to 1.4e-5 at ``l_max`` 2 to 8, for `Symmetry`
+          4e-6 to 1.4e-5 at ``l_max`` 2 to 8, for `SpatialSymmetry`
           zrotation-zreflection and plane-reflection, and ``n_r`` 16 to 64.
         - Third derivative in an exponent, log form: ~5e-5 at ``gamma`` 2.9 and
           ~1e-3 up to 2.99, for ``n_r`` of 16 or more. The headroom stops at the
@@ -715,7 +719,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         usys = u.unitsystem(units)
         consts = ImmutableMap(constants)
 
-        keys = lm_keys(l_max, symmetry)  # validates `symmetry`
+        keys = lm_keys(l_max, spatial_symmetry)  # validates `spatial_symmetry`
         default_theta, default_phi = default_angular_resolution(l_max)
         n_theta = default_theta if n_theta is None else n_theta
         n_phi = default_phi if n_phi is None else n_phi
@@ -798,7 +802,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
             rho_amplitude=coeff("rho_amplitude", usys["mass density"]),
             rho_alpha=coeff("rho_alpha", ""),
             l_max=l_max,
-            symmetry=symmetry,
+            spatial_symmetry=spatial_symmetry,
             units=usys,
             constants=consts,
         )
@@ -815,7 +819,7 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
         l_max: int = 8,
         n_theta: int | None = None,
         n_phi: int | None = None,
-        symmetry: Symmetry | str | None = None,
+        spatial_symmetry: SpatialSymmetry | str | None = None,
         t: Any = None,
     ) -> "MultipoleProfilePotential":
         """Build an expansion of another potential's density (see class docstring).
@@ -838,13 +842,13 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
             Maximum multipole order (default 8).
         n_theta, n_phi : int, optional
             Angular quadrature resolution. Defaults follow `default_angular_resolution`.
-        symmetry : Symmetry or str or None, optional
-            Symmetry assumption; see `Symmetry`. `None` (the default) uses
-            ``pot.symmetry``, so only the modes the source allows are kept --
+        spatial_symmetry : SpatialSymmetry or str or None, optional
+            Symmetry assumption; see `SpatialSymmetry`. `None` (the default) uses
+            ``pot.spatial_symmetry``, so only the modes the source allows are kept --
             e.g. ``l = 0`` alone for a spherical one. An explicit value wins,
             even one ``pot`` does not have: a stronger symmetry deliberately
             drops modes, a weaker one keeps modes that come out ~zero. Pass
-            ``Symmetry.NONE`` (or ``"none"``) to keep every mode.
+            ``SpatialSymmetry.NONE`` (or ``"none"``) to keep every mode.
         t : Quantity, optional
             Time(s) at which to build the expansion. Defaults to 0 Gyr. A 1-D
             ``t`` builds the expansion on a time grid; see
@@ -887,7 +891,9 @@ class MultipoleProfilePotential(AbstractMultipoleProfilePotential):
             l_max=l_max,
             n_theta=n_theta,
             n_phi=n_phi,
-            symmetry=pot.symmetry if symmetry is None else symmetry,
+            spatial_symmetry=pot.spatial_symmetry
+            if spatial_symmetry is None
+            else spatial_symmetry,
             t=t,
             units=pot.units,
             constants=pot.constants,

@@ -130,7 +130,7 @@ def test_parameters_are_those_of_the_potential(pair):
         assert np.array_equal(value, pot.params(0.0)[name])
 
     assert not hasattr(rho, "constants")
-    assert rho.symmetry is gp.Symmetry.SPHERICAL
+    assert rho.spatial_symmetry is gp.SpatialSymmetry.SPHERICAL
 
 
 def test_parameters_in_other_units_are_converted(pair):

@@ -71,7 +71,8 @@ We integrate the centre's orbit for 600 Myr and save it every Myr:
 (601, 3)
 ```
 
-The centre goes around the host twice:
+The centre's path is a circle of radius 10 kpc, and it goes around it twice in
+600 Myr:
 
 ```python exec="on" html="on" session="star-cluster-in-a-tide"
 import io
@@ -122,7 +123,7 @@ star_host = gc.PhaseSpacePosition(
 )
 
 
-def offset(pot):
+def run_offset(pot):
     orbit = gd.evaluate_orbit(pot, star.w(units=host.units), t=ts, solver=solver)
     return convert(orbit.q, u.Q).ustrip("pc")
 
@@ -136,11 +137,15 @@ full = host + gp.TranslatedPotential(cluster, translation=center)
 orbit_full = gd.evaluate_orbit(full, star_host.w(units=host.units), t=ts, solver=solver)
 d_full = (convert(orbit_full.q, u.Q) - path).ustrip("pc")
 d = {
-    "cluster alone": offset(cluster),
-    "degree-2 tide": offset(in_cluster_frame(2)),
-    "degree-3 tide": offset(in_cluster_frame(3)),
+    "cluster alone": run_offset(cluster),
+    "degree-2 tide": run_offset(in_cluster_frame(2)),
+    "degree-3 tide": run_offset(in_cluster_frame(3)),
 }
 t_myr = ts.ustrip("Myr")
+
+
+def dist(x):
+    return jnp.linalg.norm(x, axis=-1)
 
 
 def show(fig):
@@ -150,14 +155,10 @@ def show(fig):
     plt.close(fig)
 
 
-p = path.ustrip("kpc")
-fig, ax = plt.subplots(figsize=(4, 4))
-ax.plot(p[:, 0], p[:, 1], color="C0", label="cluster centre")
-ax.plot(p[0, 0], p[0, 1], "o", color="C0")
-ax.plot(0, 0, "*", color="k", ms=12, label="host")
-ax.set(xlabel="x [kpc]", ylabel="y [kpc]", aspect="equal")
-ax.legend(loc="lower left", fontsize="small")
-show(fig)
+ax = center_orbit.plot(x="x", y="y", subplots_kw={"figsize": (4, 4)})
+ax.plot(0, 0, "*k", ms=12)
+ax.set_aspect("equal")
+show(ax.figure)
 ```
 
 The cluster is a Plummer sphere of $10^5\,M_\odot$ with a scale radius of 5 pc:
@@ -326,36 +327,22 @@ Without the tide the star drifts up to 28 pc from where it should be. With the
 degree-2 tide it stays within about 0.13 pc.
 
 The tide stretches the star's circular orbit around the cluster. Its distance
-from the centre swings by more than 1 pc, and the degree-2 tide follows the full
-calculation:
+from the centre swings by more than 1 pc. The orange line is the degree-2 tide,
+and it follows the grey band of the full calculation:
 
 ```python exec="on" html="on" session="star-cluster-in-a-tide"
 fig, ax = plt.subplots(figsize=(6, 3.5))
-ax.plot(
-    t_myr,
-    jnp.linalg.norm(d_full, axis=-1),
-    color="k",
-    lw=4,
-    alpha=0.25,
-    label="full calculation",
-)
-ax.plot(
-    t_myr,
-    jnp.linalg.norm(d["degree-2 tide"], axis=-1),
-    color="C1",
-    lw=1,
-    label="degree-2 tide",
-)
-ax.plot(
-    t_myr,
-    jnp.linalg.norm(d["cluster alone"], axis=-1),
-    color="C0",
-    lw=1,
-    ls="--",
-    label="cluster alone",
-)
+ax.plot(t_myr, dist(d_full), "k", lw=4, alpha=0.25, label="full calculation")
+ax.plot(t_myr, dist(d["degree-2 tide"]), "C1", label="degree-2 tide")
+ax.plot(t_myr, dist(d["cluster alone"]), "C0--", label="cluster alone")
 ax.set(xlabel="t [Myr]", ylabel="distance from the centre [pc]")
-ax.legend(fontsize="small", loc="lower left")
+ax.legend(
+    fontsize="small",
+    loc="lower center",
+    bbox_to_anchor=(0.5, 1.0),
+    ncols=3,
+    frameon=False,
+)
 show(fig)
 ```
 
@@ -378,9 +365,8 @@ calculation:
 
 ```python exec="on" html="on" session="star-cluster-in-a-tide"
 fig, ax = plt.subplots(figsize=(6, 3.5))
-for (name, offsets), color in zip(d.items(), ["C0", "C1", "C2"]):
-    gap = jnp.linalg.norm(offsets - d_full, axis=-1)
-    ax.semilogy(t_myr[1:], gap[1:], color=color, label=name)
+for name, offsets in d.items():
+    ax.semilogy(t_myr[1:], dist(offsets - d_full)[1:], label=name)
 ax.set(xlabel="t [Myr]", ylabel="distance from the full calculation [pc]")
 ax.legend(fontsize="small")
 show(fig)

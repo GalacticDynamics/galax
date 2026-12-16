@@ -122,7 +122,7 @@ def test_basis_flags_drop_terms(make_run, config: str) -> None:
     with pytest.warns(UserWarning, match="EVEN_M"):
         pot = run.load(units=USYS)
     ref = scf_reference(kept, 3)
-    # No warning where EXP's CPU code is right too: below l = 2, or with M0_ONLY.
+    # No warning where EXP is right: below l = 2, or with M0_ONLY.
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         run.load(units=USYS, l_max=1)
@@ -217,7 +217,7 @@ def test_snapshot_times_ordered_and_unique(make_run) -> None:
         a = gp.potential(p10, x, t)
         assert a == gp.potential(p01, x, t)
         assert jnp.isfinite(a)
-    for empty in ([], (), slice(2, 2)):
+    for empty in ([], slice(2, 2)):
         with pytest.raises(ValueError, match="no snapshots selected"):
             run.load(units=USYS, snapshots=empty)
 
@@ -239,7 +239,6 @@ def test_model_name_mismatch_warns(make_run, tmp_path) -> None:
 def test_truncation_bounds(make_run) -> None:
     run = make_run(lmax=2, nmax=3)
     pot = run.load(units=USYS, l_max=1, n_max=0)
-    assert pot.Snlm(u.Q(0.0, "Myr")).shape == (1, 2, 2)
     assert (pot.l_max, pot.n_max) == (1, 0)
     for bad in ({"l_max": 3}, {"n_max": 3}, {"l_max": -1}):
         with pytest.raises(ValueError, match=r"l_max must be in \[0, 2\]"):

@@ -2,10 +2,13 @@
 
 __all__ = ["evaluate_orbit"]
 
+import os
 import warnings
+from pathlib import Path
 
 from typing import Any, Literal, cast
 
+import plum
 from plum import dispatch
 
 import quaxed.numpy as jnp
@@ -17,6 +20,12 @@ import galax.potential as gp
 from .integrator import Integrator
 from galax.orbits import HamiltonianField, Orbit, OrbitSolver, compute_orbit
 from galax.orbits._src.solver import DEFAULT_SOLVER
+
+# Frames to skip so the warning points at the caller. plum's `__call__` is a Python
+# frame only where plum is not compiled (e.g. its pure-Python wheel on 3.14), so a
+# fixed `stacklevel` lands on it there. Directories, not this file: before 3.14
+# `skip_file_prefixes` never matches a prefix that is a whole filename.
+_SKIP_FRAMES = tuple(f"{Path(f).parent}{os.sep}" for f in (__file__, plum.__file__))
 
 
 @dispatch
@@ -187,8 +196,7 @@ def evaluate_orbit(
 def _warn_if_integrator(integrator: Any, solver: Any, dt0: Any, /) -> None:
     """Reject `integrator` with `solver` or `dt0`, and warn about `integrator`.
 
-    Called from the public `evaluate_orbit` dispatches, so that the warning is
-    attributed to the caller.
+    The warning is attributed to the first frame outside `legacy/` and plum.
     """
     if integrator is None:
         return
@@ -199,7 +207,8 @@ def _warn_if_integrator(integrator: Any, solver: Any, dt0: Any, /) -> None:
         "`evaluate_orbit(..., integrator=...)` is deprecated; use `solver=` "
         "(an `OrbitSolver`) and `dt0=` instead.",
         DeprecationWarning,
-        stacklevel=3,
+        stacklevel=2,
+        skip_file_prefixes=_SKIP_FRAMES,
     )
 
 

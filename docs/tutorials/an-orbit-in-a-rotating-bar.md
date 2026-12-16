@@ -121,18 +121,17 @@ with jax.enable_x64(True):
 ## Make the bar turn
 
 The bar angle `alpha` is a parameter, and a parameter can depend on time. A bar
-with pattern speed $\Omega_b$ has the angle $\alpha(t) = \alpha_0 + \Omega_b t$.
-`gp.params.Integrated` builds that angle from its rate of change, which must be
-an angle per unit time. It refuses a plain frequency such as km/s/kpc, the same
-way `gp.params.Linear` does
+with pattern speed $\Omega_b$ has the angle $\alpha(t) = \alpha_0 + \Omega_b t$,
+a straight line in time, so `gp.params.Linear` builds it. Its slope must be an
+angle per unit time, and it refuses a plain frequency such as km/s/kpc
 ([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)),
 so we multiply $\Omega_b$ by one radian. We take $\Omega_b = 30$ km/s/kpc:
 
 ```pycon
 >>> Omega = u.Q(30.0, "km/(s kpc)").uconvert("1/Myr")
->>> angle = gp.params.Integrated(rate=Omega * u.Q(1.0, "rad"), value=u.Q(25.0, "deg"))
+>>> angle = gp.params.Linear(slope=Omega * u.Q(1.0, "rad"), point_value=u.Q(25.0, "deg"))
 >>> rotating = dataclassish.replace(barred, bar=dataclassish.replace(bar, alpha=angle))
->>> rotating["bar"].alpha(u.Q(20.0, "Myr")).round(1)
+>>> rotating["bar"].alpha(u.Q(20.0, "Myr")).uconvert("deg").round(1)
 Q(60.2, 'deg')
 ```
 
@@ -160,7 +159,9 @@ import jax
 # The doctests run with 64-bit floats; so do the figures.
 with jax.enable_x64(True):
     Omega = u.Q(30.0, "km/(s kpc)").uconvert("1/Myr")
-    angle = gp.params.Integrated(rate=Omega * u.Q(1.0, "rad"), value=u.Q(25.0, "deg"))
+    angle = gp.params.Linear(
+        slope=Omega * u.Q(1.0, "rad"), point_value=u.Q(25.0, "deg")
+    )
     rotating = dataclassish.replace(barred, bar=dataclassish.replace(bar, alpha=angle))
 
     fig, axes = plt.subplots(1, 3, figsize=(12, 4), sharex=True, sharey=True)

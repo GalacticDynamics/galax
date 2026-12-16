@@ -174,6 +174,9 @@ def load_spherical(
         For a file that does not exist.
     IndexError
         For a snapshot selection outside the file's snapshots.
+    KeyError
+        For a file whose `count` is larger than the number of snapshots it
+        holds.
     NotImplementedError
         For snapshots with a non-identity `Rotation` attribute.
 
@@ -214,10 +217,11 @@ def load_spherical(
     coefficients pyEXP computes, and EXP's native header for files it
     converts. So for coefficients made with pyEXP from a basis with these
     flags, those terms are kept. With `EVEN_M` this loader evaluates each
-    kept term with its own coefficients and azimuthal angle, and warns that
-    EXP does not for $m \geq 2$: its CPU code (pyEXP, and N-body runs without
-    a GPU) uses the coefficients of a lower $m$, and its GPU code the angle
-    $(m/2)\phi$ ([EXP#232](https://github.com/EXP-code/EXP/issues/232)).
+    kept term with its own coefficients and azimuthal angle and, when the file
+    records the flag, warns that EXP does not for $m \geq 2$: its CPU code
+    (pyEXP, and N-body runs without a GPU) uses the coefficients of a lower
+    $m$, and its GPU code the angle $(m/2)\phi$
+    ([EXP#232](https://github.com/EXP-code/EXP/issues/232)).
     pyEXP's `N1` and `N2`, which limit the radial orders it evaluates, are not
     read either: pyEXP files do not record them.
 
@@ -278,6 +282,12 @@ def load_spherical(
         raise ValueError(msg)
     l_max = lmax if l_max is None else l_max
     n_max = nmax - 1 if n_max is None else n_max
+    if not (0 <= l_max <= lmax and 0 <= n_max < nmax):
+        msg = (
+            f"l_max must be in [0, {lmax}] and n_max in [0, {nmax - 1}], "
+            f"got {l_max} and {n_max}"
+        )
+        raise ValueError(msg)
     # EXP goes wrong from m = 2, so only for l >= 2.
     if "EVEN_M" in skip and "M0_ONLY" not in skip and l_max >= 2:
         warnings.warn(
@@ -287,12 +297,6 @@ def load_spherical(
             "and its GPU code the angle (m/2) phi; see https://github.com/EXP-code/EXP/issues/232",
             stacklevel=2,
         )
-    if not (0 <= l_max <= lmax and 0 <= n_max < nmax):
-        msg = (
-            f"l_max must be in [0, {lmax}] and n_max in [0, {nmax - 1}], "
-            f"got {l_max} and {n_max}"
-        )
-        raise ValueError(msg)
 
     # (nt, (lmax+1)(lmax+2)/2, nmax), rows l-major then m, to (nt, n, l, m).
     ls, ms = np.tril_indices(lmax + 1)

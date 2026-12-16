@@ -168,12 +168,12 @@ def test_units_must_be_the_runs(make_run) -> None:
     run.load(units="galactic")
     # Only the mass recorded: with the length given, it fixes the time.
     run = make_run(units=[("length", "none", 1), ("mass", "Msun", 1e10)])
-    with pytest.raises(ValueError, match="sets the run's units to 4.71483 Myr"):
+    with pytest.raises(ValueError, match=r"sets the run's units to 4\.71483 Myr"):
         run.load(units="galactic")
     run.load(units=gxe.exp_units(run.coefs, length=u.Q(1, "kpc")))
     # Only a velocity recorded: with the length given, it fixes the time.
     run = make_run(units=[("length", "none", 1), ("velocity", "km/s", 1)])
-    with pytest.raises(ValueError, match="sets the run's units to 977.7"):
+    with pytest.raises(ValueError, match=r"sets the run's units to 977\.7"):
         run.load(units="galactic")
 
 
@@ -240,7 +240,10 @@ def test_truncation_bounds(make_run) -> None:
     run = make_run(lmax=2, nmax=3)
     pot = run.load(units=USYS, l_max=1, n_max=0)
     assert (pot.l_max, pot.n_max) == (1, 0)
-    for bad in ({"l_max": 3}, {"n_max": 3}, {"l_max": -1}):
+    # The kept terms are the (l <= 1, n = 0) ones: the first three rows.
+    ref = scf_reference(run.values[0][:3, :1], 1)
+    assert rel_err(gp.potential(pot, XS, 0.0), gp.potential(ref, XS, 0.0)) < POT_TOL
+    for bad in ({"l_max": 3}, {"n_max": 3}, {"l_max": -1}, {"n_max": -1}):
         with pytest.raises(ValueError, match=r"l_max must be in \[0, 2\]"):
             run.load(units=USYS, **bad)
 

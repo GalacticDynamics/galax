@@ -54,7 +54,7 @@ def test_units_conflict(make_run) -> None:
 def test_units_partly_in_file(make_run) -> None:
     """A file that records the length but not the mass, with G = 0.5."""
     run = make_run(units=[("length", "kpc", 1), ("mass", "none", 1), ("G", "", 0.5)])
-    with pytest.raises(ValueError, match="mass=..."):
+    with pytest.raises(ValueError, match=r"mass=\.\.\."):
         gxe.exp_units(run.coefs)
     usys = gxe.exp_units(run.coefs, mass=u.Q(1e10, "Msun"))
     assert usys["length"] == u.unit("kpc")

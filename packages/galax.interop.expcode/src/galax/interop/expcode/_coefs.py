@@ -28,6 +28,7 @@ from typing import Any
 import astropy.units as apu
 import h5py
 import interpax
+import jax
 import jax.numpy as jnp
 import numpy as np
 from astropy.constants import G
@@ -242,15 +243,17 @@ def _linear_in_time(
 
     A time within a few float32 rounding errors outside the first or last
     snapshot counts as that snapshot, so the end time given in float32 or
-    converted to another unit is not NaN. Times inside pass through, which
-    keeps the full time derivative at the ends (`jnp.clip` would halve it).
+    converted to another unit is not NaN. The snap keeps the time derivative,
+    and times inside pass through, so the derivative at an end is that of its
+    segment (`jnp.clip` would halve it there).
     """
     t = u.ustrip(AllowValue, times.unit, t)
     ts = u.ustrip(times.unit, times)
     # float32's even with x64 on: galax passes a float32 time on as float64.
     tol = 4 * np.finfo(np.float32).eps * jnp.max(jnp.abs(ts))
-    t = jnp.where((t < ts[0]) & (t >= ts[0] - tol), ts[0], t)
-    t = jnp.where((t > ts[-1]) & (t <= ts[-1] + tol), ts[-1], t)
+    dt = t - jax.lax.stop_gradient(t)  # 0, with the time derivative of t
+    t = jnp.where((t < ts[0]) & (t >= ts[0] - tol), ts[0] + dt, t)
+    t = jnp.where((t > ts[-1]) & (t <= ts[-1] + tol), ts[-1] + dt, t)
     v = u.ustrip(values.unit, values)
     return u.Q(interpax.interp1d(t, ts, v, method="linear", extrap=False), values.unit)
 

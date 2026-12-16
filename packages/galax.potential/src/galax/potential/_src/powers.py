@@ -100,9 +100,7 @@ def _value_ranges(
     dims = {k: f.dimensions for k, f in type(pot).param_objs.items()}
     rows = [("r_min", "length", "length", r_min), ("r_max", "length", "length", r_max)]
     for k, v in pot.params(t).items():
-        if k == "G":
-            rows.append((k, "G", "G", v))
-        elif (kind := dimension_kind(pot.units[dims[k]])) is not None:
+        if k != "G" and (kind := dimension_kind(pot.units[dims[k]])) is not None:
             rows.append((k, kind, str(dims[k]), v))
     for name, kind, label, value in rows:
         a = np.abs(np.ravel(np.asarray(value, np.float64)))
@@ -123,8 +121,6 @@ def _largest_logs(
     """
     worst: dict[str, tuple[float, str]] = {}
     for key, kind, _, lo, hi in ranges:
-        if kind == "G":
-            continue
         what, scale = (f"G * {key}", g) if kind == "mass" else (key, 1.0)
         x = max(scale * lo, scale * hi, key=lambda v: abs(math.log10(v)))
         d = abs(math.log10(x))
@@ -152,8 +148,10 @@ def fits_dtype(
     values with a unit, and ``k`` are the note's powers. The radii are bare
     numbers in ``pot.units``, checked like the parameters; a radius of 0 is
     skipped, so with ``r_min = 0`` no radius below ``r_max`` is checked: pass
-    the smallest nonzero radius you evaluate. Only arithmetic: nothing is
-    compiled or evaluated.
+    the smallest nonzero radius you evaluate. A parameter of exactly 0 is
+    skipped too, so build ``pot`` with x64 on: in float32 storage a parameter
+    that underflowed reads as 0. Only arithmetic: nothing is compiled or
+    evaluated.
 
     Raises `TypeError` when ``pot`` has no such module, as composites don't,
     or when no kernel of the module has a note, as for SCF.
@@ -166,7 +164,7 @@ def fits_dtype(
         raise TypeError(msg) from None
     bound, fi = dtype_bound(dtype), np.finfo(dtype)
     ranges = list(_value_ranges(pot, t, r_min, r_max))
-    g = next((hi for key, *_, hi in ranges if key == "G"), 1.0)
+    g = float(pot.params(t).get("G", 1.0))
     problems = [
         f"{key} = {lo if not fi.tiny <= lo else hi:.1e} ({label})"
         f" is not a normal {np.dtype(dtype)} number"
@@ -179,7 +177,7 @@ def fits_dtype(
             f" {G_RANGE[0]:.0e}..{G_RANGE[1]:.0e}"
         )
     problem = problems[0] if problems else None
-    worst = _largest_logs(ranges, g)
+    worst = _largest_logs(ranges, g) if problem is None else {}
     out: dict[str, str | None] = {}
     for fn_name in module.__all__:
         powers = powers_of(getattr(module, fn_name))

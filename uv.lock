@@ -1329,7 +1329,7 @@ requires-dist = [
     { name = "interpax", specifier = ">=0.3.16" },
     { name = "jax", specifier = ">=0.7.2" },
     { name = "numpy", specifier = ">=2.0" },
-    { name = "unxt", specifier = ">=2.0.5,<3" },
+    { name = "unxt", specifier = ">=2.2,<3" },
 ]
 
 [package.metadata.requires-dev]

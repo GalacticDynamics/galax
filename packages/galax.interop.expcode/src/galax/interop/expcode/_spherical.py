@@ -170,6 +170,8 @@ def load_spherical(
         time unit is not the one the file sets, for units left out when the
         file does not record its scales, for an empty snapshot selection, and
         for truncations past the file's `lmax` or `nmax`.
+    FileNotFoundError
+        For a file that does not exist.
     IndexError
         For a snapshot selection outside the file's snapshots.
     NotImplementedError

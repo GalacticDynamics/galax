@@ -44,7 +44,10 @@ def _read_model(path: Path, /) -> tuple[np.ndarray, np.ndarray]:
     each row is `r rho M(r) Phi(r)`.
     """
     lines = pathlib.Path(path).read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if not {"#", "!"} & set(line))
+    start = next((i for i, ln in enumerate(lines) if not {"#", "!"} & set(ln)), None)
+    if start is None:
+        msg = f"{os.fspath(path)!r} holds no model rows"
+        raise ValueError(msg)
     n = int(lines[start].split()[0])
     rows = np.loadtxt(lines[start + 1 : start + 1 + n], ndmin=2)
     return rows[:, 0], rows[:, 3]
@@ -149,7 +152,7 @@ def load_spherical(
         a sequence of ints. Defaults to all.
     l_max, n_max
         Truncate the expansion to these highest degree and radial order
-        (inclusive). Default to the file's.
+        (inclusive). Default to the file's `lmax` and `nmax - 1`.
 
     Returns
     -------
@@ -164,8 +167,9 @@ def load_spherical(
     ------
     ValueError
         For files in EXP's older layouts or its native binary format, for a
-        cache that is not an `SLGridSph` cache, for coefficients that are not
-        spherical or do not match the cache's `lmax` and `nmax`, for a model
+        cache that is not an `SLGridSph` cache, for a model file with no rows,
+        for coefficients that are not spherical, are from EXP's Bessel basis or
+        do not match the cache's `lmax` and `nmax`, for a model
         that does not cover the cache's radii, for `units` whose length or
         time unit is not the one the file sets, for units left out when the
         file does not record its scales, for an empty snapshot selection, and
@@ -242,8 +246,10 @@ def load_spherical(
     cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1
 
     with open_h5(coefs) as f:
-        if text(f.attrs.get("geometry", "")) != "sphere":
-            msg = f"{os.fspath(coefs)!r} does not hold spherical coefficients"
+        # EXP's Bessel basis is spherical too: "BesselForce" (N-body), "bessel".
+        kind = (text(f.attrs.get("geometry", "")), text(f.attrs.get("forceID", "")))
+        if kind[0] != "sphere" or "bessel" in kind[1].lower():
+            msg = f"{os.fspath(coefs)!r} does not hold SLGridSph coefficients: {kind}"
             raise ValueError(msg)
         lmax, nmax = int(f.attrs["lmax"]), int(f.attrs["nmax"])
         scale = float(f.attrs["scale"])

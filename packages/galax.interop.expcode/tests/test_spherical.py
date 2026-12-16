@@ -278,6 +278,20 @@ def test_coefs_must_match_cache(make_run) -> None:
         f.attrs["lmax"] = 4
     with pytest.raises(ValueError, match=r"\(lmax, nmax\)"):
         run.load(units=USYS)
+    run = make_run(lmax=2, nmax=3)
+    for force in ("BesselForce", "bessel"):  # the N-body code's and pyEXP's
+        with h5py.File(run.coefs, "a") as f:
+            f.attrs["forceID"] = force
+        with pytest.raises(ValueError, match="does not hold SLGridSph"):
+            run.load(units=USYS)
+
+
+def test_empty_model_refused(make_run, tmp_path) -> None:
+    empty = tmp_path / "empty" / "model.txt"  # make_run writes tmp_path/model.txt
+    empty.parent.mkdir()
+    empty.write_text("! comments only\n# r rho M Phi\n")
+    with pytest.raises(ValueError, match="no model rows"):
+        make_run()._replace(model=empty).load(units=USYS)
 
 
 def test_rotation_not_implemented(make_run) -> None:

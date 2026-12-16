@@ -37,10 +37,8 @@ def test_units_velocity_and_mixed_G(make_run) -> None:
         ]
     )
     usys = gxe.exp_units(run.coefs)
-    expected = (u.Q(1, "kpc") / u.Q(1, "km/s")).uconvert("Myr")
-    assert u.ustrip("Myr", u.Q(1, usys["time"])) == pytest.approx(
-        float(u.ustrip("Myr", expected)), rel=1e-12
-    )
+    expected = u.unit("kpc s / km").to("Myr")
+    assert usys["time"].to("Myr") == pytest.approx(expected, rel=1e-12)
     # The file's G is the gravitational constant in these units.
     assert _G_in(usys) == pytest.approx(4.30091e-6, rel=1e-5)
 

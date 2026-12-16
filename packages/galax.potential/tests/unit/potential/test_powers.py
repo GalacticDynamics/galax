@@ -124,6 +124,20 @@ def test_fits_dtype_checks_g_against_the_tested_range():
     assert msg.startswith("G = 1.5e-34 is outside the tested range")
 
 
+def test_fits_dtype_flags_g_of_zero():
+    """A ``G`` that underflowed to 0, as float32 storage can make it, doesn't fit."""
+    with jax.enable_x64(new_val=False):
+        pot = gp.PlummerPotential(
+            m_tot=u.Q(1e30, "kg"),
+            r_s=u.Q(1.0, "pc"),
+            units=u.unitsystem("Mpc", "kg", "s", "rad"),
+        )
+        assert float(pot.params(0.0)["G"]) == 0.0
+        msg = gp.fits_dtype(pot, jnp.float32, 1e-3, 1.0)["potential"]
+    assert msg is not None
+    assert msg.startswith("G = 0.0e+00 is outside the tested range")
+
+
 def test_fits_dtype_wants_normal_numbers():
     """A parameter that isn't a normal number of the dtype doesn't fit."""
     pot = gp.HarmonicOscillatorPotential(omega=u.Q(1e-40, "1/Myr"), units="galactic")

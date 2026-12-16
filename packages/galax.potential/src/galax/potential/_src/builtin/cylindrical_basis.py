@@ -52,7 +52,8 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     :math:`v = \operatorname{asinh}(z / a_z)`. When `from_grid` is also given
     the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
     each table is instead the :math:`C^2` biquintic spline through the values
-    and those derivatives that agama's ``CylSpline`` builds. On a
+    and those derivatives, built as agama's ``CylSpline`` builds its own but
+    applied to the raw harmonics. On a
     Miyamoto-Nagai disk at 41 x 81 nodes the biquintic's potential, force and
     median hessian errors are under 1e-6, 2e-4 and 1e-4, against 3e-5, 3e-4
     and 2e-3 for the bicubic from values alone. Its hessian is worse where it
@@ -213,6 +214,9 @@ class CylindricalBasisPotential(AbstractSinglePotential):
         **kwargs: Any,
     ) -> "CylindricalBasisPotential":
         r"""Build from tables at grid nodes, fitting the spline and the exterior.
+
+        Call it outside `jax.jit`: the knots set the shapes of the arrays it
+        builds. `jax.vmap` and `jax.grad` through the tables work.
 
         Parameters
         ----------
@@ -480,8 +484,7 @@ def _fit_knot_derivatives(
         h = jnp.diff(x).reshape(-1, *(1,) * (a.ndim - 1))
         da = a[1:] - a[:-1]
         left = (6 * da / h - 4 * d[:-1] - 2 * d[1:]) / h  # at each cell's left knot
-        end = (-6 * da[-1:] / h[-1:] + 2 * d[-2:-1] + 4 * d[-1:]) / h[-1:]
-        return d, jnp.concat([left, end])
+        return d, jnp.concat([left, jnp.zeros_like(left[:1])])  # natural: 0 at end
 
     def in_u(fit: Any, parity: Array, *arrays: Array) -> Any:
         """Run ``fit`` over the mirrored grid: a value, then maybe its slope."""
@@ -538,8 +541,11 @@ def _fit_exterior(R: Array, z: Array, f: Array, l_ext: int, /) -> Array:
     :math:`\Re Y_l^m` at :math:`\phi - \pi/(2m)`.
     """
     n_R, n_z = f.shape[:2]
-    iR = jnp.concat([jnp.arange(n_R), jnp.arange(n_R), jnp.full(n_z, n_R - 1)])
-    iz = jnp.concat([jnp.zeros(n_R, int), jnp.full(n_R, n_z - 1), jnp.arange(n_z)])
+    # Each corner once, in the R_max column.
+    iR = jnp.concat([jnp.arange(n_R - 1), jnp.arange(n_R - 1), jnp.full(n_z, n_R - 1)])
+    iz = jnp.concat(
+        [jnp.zeros(n_R - 1, int), jnp.full(n_R - 1, n_z - 1), jnp.arange(n_z)]
+    )
     r0 = _r0(R, z)
     q = jnp.stack([R[iR], jnp.zeros_like(R[iR]), z[iz]], axis=-1) / r0
     n_l = l_ext + 1

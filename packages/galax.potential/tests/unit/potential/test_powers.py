@@ -220,7 +220,7 @@ def test_fits_dtype_counts_a_small_axis_ratio_as_a_longer_length():
     assert jnp.all(got == 0)
     msg = gp.precision.fits_dtype(pot, jnp.float32, r_min, r_max)["gradient"]
     assert msg is not None
-    assert "r_max / q" in msg
+    assert "r_max * axis stretch" in msg
 
 
 # At the edge of the budget with G = 1e-13: a small axis ratio also overflows
@@ -263,7 +263,7 @@ def test_fits_dtype_counts_axis_ratios_at_small_lengths(pot, xyz):
     assert jnp.isinf(module.density(p32, x.astype(jnp.float32)))
     msg = gp.precision.fits_dtype(pot, jnp.float32, r_min, r_max)["density"]
     assert msg is not None
-    assert "r_min * q" in msg
+    assert "r_min / axis stretch" in msg
 
 
 def test_fits_dtype_axis_ratios_still_fit_a_galactic_disc():

@@ -790,7 +790,9 @@ def assert_notes_hold(
 
     See `test_float32_at_the_note`. ``names`` limits the kernels. The known
     losses are placed in radii stretched by the axis ratios, since the
-    flattened kernels form ``z / q``. With ``unfit_ok`` a note that ``pot``
+    flattened kernels form ``z / q``: the Gaussians' scale radii are measured
+    in ``(x, y / q1, z / q2)`` along `F32_DIRECTION`. With ``unfit_ok`` a note
+    that ``pot``
     doesn't fit at its own values is skipped.
     """
     g_value = G_VALUES[g] or float(pot.params(T)["G"])
@@ -799,13 +801,15 @@ def assert_notes_hold(
     for name, fn in kernels(pot).items():
         if names is None or name in names:
             groups.setdefault(gp.precision.powers_of(fn), {})[name] = fn
-    stretch = axis_stretch(pot, pot.params(T))
+    p = pot.params(T)
+    x, y, z = np.asarray(F32_DIRECTION)
+    ellipsoidal = np.hypot(x, np.hypot(y / p.get("q1", 1.0), z / p.get("q2", 1.0)))
     checked = False
+    own = {span: moved_values(pot, 0.0, 0.0, log_g, span)[1] for span in spans}
     for span in spans:
         base_r = base_radii(pot, span)
         for powers, fns in groups.items():
-            own = moved_values(pot, 0.0, 0.0, log_g, span)[1]
-            if unfit_ok and not fits(own, powers, log_g):
+            if unfit_ok and not fits(own[span], powers, log_g):
                 continue
             base = traced(pot, fns)(pot.params(T), jnp.asarray(base_r), T)
             for direction in directions:
@@ -830,7 +834,7 @@ def assert_notes_hold(
                         got[name],
                         want[name],
                         base[name],
-                        base_r * stretch,
+                        base_r * float(ellipsoidal),
                         msg,
                     )
 

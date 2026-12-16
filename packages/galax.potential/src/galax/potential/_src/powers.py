@@ -116,8 +116,8 @@ def _value_ranges(
     params = pot.params(t)
     rows = [("r_min", "length", "length", r_min), ("r_max", "length", "length", r_max)]
     if (stretch := axis_stretch(pot, params)) != 1.0:
-        rows.append(("r_min * q", "length", "length", r_min / stretch))
-        rows.append(("r_max / q", "length", "length", r_max * stretch))
+        rows.append(("r_min / axis stretch", "length", "length", r_min / stretch))
+        rows.append(("r_max * axis stretch", "length", "length", r_max * stretch))
     for k, v in params.items():
         if k == "G":
             rows.append((k, "G", "G", v))

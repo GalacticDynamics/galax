@@ -27,6 +27,7 @@ class Run(NamedTuple):
     model: pathlib.Path
     coefs: pathlib.Path
     values: np.ndarray  # (nt, (lmax+1)(lmax+2)/2, nmax), complex
+    knots: np.ndarray  # the cache's radii
 
     def load(self, **kw: Any) -> gp.AbstractPotential:
         return gxe.load_spherical(
@@ -56,8 +57,11 @@ def write_cache(
     rmax: float = 1e3,
     cmap: int = 1,
     attrs: dict[str, Any] | None = None,
-) -> None:
-    """Write an `SLGridSph` cache whose basis is the Hernquist SCF basis."""
+) -> np.ndarray:
+    """Write an `SLGridSph` cache whose basis is the Hernquist SCF basis.
+
+    Returns the knot radii, placed as EXP places them for `cmap`.
+    """
     if cmap == 1:
         xi = np.linspace((rmin - 1) / (rmin + 1), (rmax - 1) / (rmax + 1), numr)
         r = (1 + xi) / (1 - xi)
@@ -89,6 +93,7 @@ def write_cache(
             g = f.create_group(f"Harmonic/{l}")
             g["ev"] = np.ones((nmax, 1))  # the shape EXP writes
             g["ef"] = phi[:, l, :] * -(1 + r)  # phi_nl / Phi_0
+    return r
 
 
 UNITS_DTYPE = np.dtype([("name", "S16"), ("unit", "S16"), ("value", "<f4")])
@@ -161,15 +166,13 @@ def make_run(tmp_path: pathlib.Path) -> Callable[..., Run]:
         cmap: int = 1,
         **coef_kw: Any,
     ) -> Run:
-        run = Run(
-            tmp_path / "cache.h5",
-            tmp_path / "model.txt",
-            tmp_path / "coefs.h5",
-            _random_coefs(lmax, nmax, len(times)) if values is None else values,
+        cache, model, coefs = (
+            tmp_path / n for n in ("cache.h5", "model.txt", "coefs.h5")
         )
-        write_model(run.model)
-        write_cache(run.cache, lmax=lmax, nmax=nmax, cmap=cmap, attrs=cache_attrs)
-        write_coefs(run.coefs, run.values, times, lmax=lmax, **coef_kw)
-        return run
+        values = _random_coefs(lmax, nmax, len(times)) if values is None else values
+        write_model(model)
+        knots = write_cache(cache, lmax=lmax, nmax=nmax, cmap=cmap, attrs=cache_attrs)
+        write_coefs(coefs, values, times, lmax=lmax, **coef_kw)
+        return Run(cache, model, coefs, values, knots)
 
     return make

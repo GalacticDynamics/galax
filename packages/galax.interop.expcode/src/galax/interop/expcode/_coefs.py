@@ -188,9 +188,9 @@ def read_series(
         t = float(np.squeeze(f["snapshots"][name].attrs["Time"]))
         by_time[math.floor(t * 1e8 + 0.5) / 1e8] = name
     times = np.array(sorted(by_time))
-    names = np.array([by_time[t] for t in sorted(by_time)])
-    if snapshots is not None:
-        times, names = np.atleast_1d(times[snapshots]), np.atleast_1d(names[snapshots])
+    if snapshots is not None:  # kept in time order, however they are given
+        times = np.unique(np.atleast_1d(times[snapshots]))
+    names = np.array([by_time[t] for t in times])
     if names.size == 0:
         msg = "no snapshots selected"
         raise ValueError(msg)

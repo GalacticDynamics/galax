@@ -110,7 +110,7 @@ def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray]:
     pot0 = np.interp(r, model_r, model_pot)
     u_nl = ef / np.sqrt(ev)[..., None] * pot0  # (lmax+1, nmax, numr)
     keep = r > 0  # a knot at r = 0 has no log; the class continues as r^l there
-    return r[keep], np.moveaxis(u_nl, -1, 0)[keep].swapaxes(1, 2)
+    return r[keep], u_nl.transpose(2, 1, 0)[keep]
 
 
 def load_spherical(
@@ -138,11 +138,12 @@ def load_spherical(
     units
         The run's unit system. Defaults to `exp_units(coefs)`, which needs the
         file to record its length and mass scales; otherwise pass
-        `exp_units(coefs, length=..., mass=...)`. Units given here must have
-        the run's length and time units.
+        `exp_units(coefs, length=..., mass=...)`. If the file records its
+        length and mass scales, units given here must have the run's length
+        and time units.
     snapshots
-        Which snapshots to load, by position in the file: an int, a slice or a
-        sequence of ints. Defaults to all.
+        Which snapshots to load, by position in time order: an int, a slice or
+        a sequence of ints. Defaults to all.
     l_max, n_max
         Truncate the expansion to these highest degree and radial order
         (inclusive). Default to the file's.
@@ -161,8 +162,8 @@ def load_spherical(
     ValueError
         For files in EXP's older layouts or its native binary format, for a
         model that does not cover the cache's radii, for `units` whose length
-        or time unit is not the run's, and for truncations past the file's
-        `lmax` or `nmax`.
+        or time unit is not the one the file records, and for truncations past
+        the file's `lmax` or `nmax`.
     NotImplementedError
         For snapshots with a non-identity `Rotation` attribute.
 
@@ -195,7 +196,11 @@ def load_spherical(
     terms are dropped here. pyEXP's `config` holds no flags: it is empty for
     coefficients pyEXP computes, and EXP's native header for files it
     converts. So for coefficients made with pyEXP from a basis with these
-    flags, those terms are kept.
+    flags, those terms are kept. With `EVEN_M`, EXP's CPU code (pyEXP and the
+    N-body code without a GPU) evaluates the terms it keeps with the
+    coefficients of the wrong `m`: its `EVEN_M` skip comes before the
+    coefficient offset moves on. EXP's GPU code and this loader use each
+    term's own coefficients, and a warning says so.
 
     EXP interpolates the eigenfunctions and the model's potential linearly in
     its mapped radius between knots. galax fits a cubic spline in $\ln r$
@@ -203,25 +208,12 @@ def load_spherical(
     least accurate where the knots are far apart in $\ln r$: near both ends of
     the table for `cmap = 1` (EXP's default), near the inner end for
     `cmap = 0`. For `cmap = 2` the knots are uniform in $\ln r$.
-    Beyond the outermost knot each term continues as $r^{-(l+1)}$, as in EXP's
-    N-body code (`SphericalBasis::determine_acceleration_and_potential_thread`
-    in `src/SphericalBasis.cc`).
+    Beyond the outermost knot, at $s$ times the cache's `rmax`, each term
+    continues as $r^{-(l+1)}$. EXP's N-body code does the same beyond its
+    `rmax` (`SphericalBasis::determine_acceleration_and_potential_thread` in
+    `src/SphericalBasis.cc`); pyEXP extrapolates the table linearly in its
+    mapped radius.
     """
-    if units is None:
-        units = exp_units(coefs)
-    else:
-        units = u.unitsystem(units)
-        with open_h5(coefs) as f:
-            recorded = {k for k, (unit, _) in read_units(f).items() if unit != "none"}
-        given = {k: u.Q(1.0, units[k]) for k in ("length", "mass") if k not in recorded}
-        run = exp_units(coefs, **given)
-        if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in ("length", "time")):
-            msg = (
-                f"the run is in units of {run['length']} and {run['time']}, but the "
-                f"units given have {units['length']} and {units['time']}. Leave "
-                "units out, or build them with exp_units."
-            )
-            raise ValueError(msg)
     r, u_nl = _radial_basis(cache, model)
     cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1
 
@@ -231,10 +223,33 @@ def load_spherical(
             raise ValueError(msg)
         lmax, nmax = int(f.attrs["lmax"]), int(f.attrs["nmax"])
         scale = float(f.attrs["scale"])
-        g = gravity(read_units(f))
+        table = read_units(f)
         config = text(f.attrs.get("config", ""))
         skip = {m[1] for m in _SKIP_FLAGS.finditer(config)}
         times, centers, coefs_ = read_series(f, snapshots)
+    if units is None:
+        units = exp_units(coefs)
+    else:
+        units = u.unitsystem(units)
+        # Without recorded length and mass scales the units given define them.
+        if {"length", "mass"} <= {
+            k for k, (unit, _) in table.items() if unit != "none"
+        }:
+            run = exp_units(coefs)
+            if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in ("length", "time")):
+                msg = (
+                    f"{os.fspath(coefs)!r} records the run's units as "
+                    f"{run['length']} and {run['time']}, but the units given have "
+                    f"{units['length']} and {units['time']}. Leave units out."
+                )
+                raise ValueError(msg)
+    if "EVEN_M" in skip:
+        warnings.warn(
+            "the basis has EVEN_M: this loader evaluates each kept term with its "
+            "own coefficients, like EXP's GPU code, but EXP's CPU code (pyEXP and "
+            "CPU N-body runs) uses the coefficients of the wrong m for them",
+            stacklevel=2,
+        )
     if (lmax, nmax) != (cache_lmax, cache_nmax):
         msg = (
             f"the coefficients have (lmax, nmax) = {(lmax, nmax)} but the cache "
@@ -270,7 +285,10 @@ def load_spherical(
     times_q = u.Q(times, units["time"])
     pot = gp.SphericalBasisPotential.from_knots(
         u.Q(scale * r, units["length"]),
-        u.Q(g / scale * u_nl[:, : n_max + 1, : l_max + 1], units["specific energy"]),
+        u.Q(
+            gravity(table) / scale * u_nl[:, : n_max + 1, : l_max + 1],
+            units["specific energy"],
+        ),
         interpolate_in_time(times_q, c.real),
         interpolate_in_time(times_q, c.imag),
         units=units,

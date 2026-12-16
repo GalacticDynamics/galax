@@ -57,10 +57,10 @@ snapshots, and a centre that moves along $x$. With your own EXP output, skip to
 >>> xi = np.linspace(-0.998, 0.998, numr)
 >>> rx = (1 + xi) / (1 - xi)
 >>> phi = np.asarray(phi_nl(nmax - 1, lmax, jnp.asarray(rx)))
->>> grid = dict(lmax=lmax, nmax=nmax, numr=numr, cmap=1, rmin=rx[0], rmax=rx[-1])
 >>> with h5py.File(d / "cache.h5", "w") as f:
-...     f.attrs.update(geometry="sphere", forceID="SLGridSph", Version="1.0", **grid)
-...     f.attrs.update(model="model.txt", rmapping=1.0)
+...     f.attrs.update(geometry="sphere", forceID="SLGridSph", Version="1.0")
+...     f.attrs.update(model="model.txt", lmax=lmax, nmax=nmax, numr=numr, cmap=1)
+...     f.attrs.update(rmin=rx[0], rmax=rx[-1], rmapping=1.0)
 ...     for l in range(lmax + 1):  # each basis function over the model potential
 ...         f[f"Harmonic/{l}/ev"] = np.ones((nmax, 1))
 ...         f[f"Harmonic/{l}/ef"] = -phi[:, l] * (1 + rx)
@@ -161,8 +161,8 @@ you call `setUnits`. Use `galax.interop.expcode.exp_units` to see them:
 
 If the file does not record the length and mass scales, as when EXP's N-body
 code wrote it, pass them yourself. Pass the file as well when it records a value
-of $G$ that is not 1. Units with a different length or time unit from the run's
-raise an error:
+of $G$ that is not 1. When the file does record them, units with a different
+length or time unit raise an error:
 
 ```pycon
 >>> usys = exp_units(length=u.Q(1.0, "kpc"), mass=u.Q(1e10, "Msun"))
@@ -232,10 +232,10 @@ lmax, nmax, numr = 2, 4, 400
 xi = np.linspace(-0.998, 0.998, numr)
 rx = (1 + xi) / (1 - xi)
 phi = np.asarray(phi_nl(nmax - 1, lmax, jnp.asarray(rx)))
-grid = dict(lmax=lmax, nmax=nmax, numr=numr, cmap=1, rmin=rx[0], rmax=rx[-1])
 with h5py.File(d / "cache.h5", "w") as f:
-    f.attrs.update(geometry="sphere", forceID="SLGridSph", Version="1.0", **grid)
-    f.attrs.update(model="model.txt", rmapping=1.0)
+    f.attrs.update(geometry="sphere", forceID="SLGridSph", Version="1.0")
+    f.attrs.update(model="model.txt", lmax=lmax, nmax=nmax, numr=numr, cmap=1)
+    f.attrs.update(rmin=rx[0], rmax=rx[-1], rmapping=1.0)
     for l in range(lmax + 1):  # each basis function over the model potential
         f[f"Harmonic/{l}/ev"] = np.ones((nmax, 1))
         f[f"Harmonic/{l}/ef"] = -phi[:, l] * (1 + rx)
@@ -315,4 +315,8 @@ which makes the potential cheaper to evaluate. Radial orders count from 0, so
   their coefficients. Files from EXP's N-body code save the basis configuration,
   and those terms are dropped as in EXP. The coefficient files pyEXP writes do
   not hold the flags, so for them those terms are kept.
+- With `EVEN_M`, EXP's CPU code (pyEXP, and N-body runs without a GPU) evaluates
+  the even-$m$ terms with the coefficients of the wrong $m$. This loader uses
+  each term's own coefficients, as EXP's GPU code does, and warns that the
+  result can differ from pyEXP's.
 - Cylindrical (disk) expansions are not supported yet.

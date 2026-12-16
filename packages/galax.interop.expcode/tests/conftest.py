@@ -2,8 +2,8 @@
 
 The basis is the Hernquist SCF basis (G = M = a = 1), tabulated in EXP's
 ``SLGridSph`` cache layout: with ``ev = 1`` and ``ef = phi_nl / Phi_0`` the
-cache's basis is exactly ``galax.potential.scf.phi_nl``, so a loaded expansion
-can be checked against `galax.potential.SCFPotential`.
+cache's basis at the knots is ``galax.potential.scf.phi_nl``, so a loaded
+expansion can be checked against `galax.potential.SCFPotential`.
 """
 
 import pathlib

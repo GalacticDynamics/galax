@@ -31,11 +31,14 @@ The examples switch on 64-bit floats, which
 ## Build a barred Milky Way
 
 We use the bar model of [Long & Murali (1992)](https://doi.org/10.1086/171764),
-with a mass of $10^{10}\,M_\odot$, a half-length of 4 kpc, and its long axis at
-25° from the $x$ axis. The rest of the model comes from
-`galax.potential.MilkyWayPotential2022`: its dark-matter halo, its nucleus, and
-its disk with the mass lowered to $4.1 \times 10^{10}\,M_\odot$. The bar takes
-the place of the bulge.
+`galax.potential.LongMuraliBarPotential`, with a mass of $10^{10}\,M_\odot$, a
+half-length of 4 kpc, and its long axis at 25° from the $x$ axis. The rest of
+the model comes from `galax.potential.MilkyWayPotential2022`: its dark-matter
+halo, its nucleus, and its disk with the mass lowered to
+$4.1 \times 10^{10}\,M_\odot$. The bar takes the place of the bulge.
+`mw["disk"]` picks out one part of the model by name, `dataclassish.replace`
+copies it with the fields we give changed, and
+`galax.potential.CompositePotential` puts the parts together.
 
 ```pycon
 >>> mw = gp.MilkyWayPotential2022()
@@ -180,9 +183,10 @@ with jax.enable_x64(True):
 ## Find the corotation radius
 
 At the corotation radius, a circular orbit goes around at the bar's pattern
-speed: $v_c(r) / r = \Omega_b$. We find that radius with a root finder from
-`scipy`, using the circular velocity along the $x$ axis of the barred model at
-$t = 0$:
+speed: $v_c(r) / r = \Omega_b$. We find that radius with the root finder
+`scipy.optimize.brentq`, using the circular velocity from
+`galax.potential.local_circular_velocity` along the $x$ axis of the barred model
+at $t = 0$:
 
 === "Arrays"
 
@@ -228,8 +232,9 @@ Each tab defines the same function. The root finder calls it:
 The star starts at the corotation radius on the $x$ axis, moving in the $y$
 direction at the circular velocity there, $\Omega_b\, r_{\rm cr}$. We integrate
 its orbit for 5 Gyr in the `rotating` model and save it every Myr. The Jacobi
-integral below is a strict test of the integration, so we tighten the solver's
-tolerances from their defaults:
+integral below is a strict test of the integration, so we give
+`galax.orbits.OrbitSolver` a `diffrax.PIDController` with tighter tolerances
+than its defaults:
 
 ```pycon
 >>> import diffrax as dfx
@@ -329,8 +334,8 @@ $$
 
 ```pycon
 >>> phi = (Omega * orbit.t).ustrip("")
->>> x_bar = orbit.q.x * jnp.cos(phi) + orbit.q.y * jnp.sin(phi)
->>> y_bar = -orbit.q.x * jnp.sin(phi) + orbit.q.y * jnp.cos(phi)
+>>> x_rot = orbit.q.x * jnp.cos(phi) + orbit.q.y * jnp.sin(phi)
+>>> y_rot = -orbit.q.x * jnp.sin(phi) + orbit.q.y * jnp.cos(phi)
 ```
 
 In this frame the bar stands still, with its long axis at 25° from the $x'$
@@ -338,7 +343,9 @@ axis. The star stays on one side of the center. It moves back and forth along a
 banana-shaped path around a Lagrange point. A Lagrange point is a place where
 the gravity of the model and the centrifugal force of the rotating frame
 balance, so a star there stays still in this frame. Two of them lie near
-corotation at right angles to the bar (Binney & Tremaine 2008, section 3.3.2):
+corotation at right angles to the bar (Binney & Tremaine 2008, section 3.3.2).
+In the figure, the orange path wraps around the one below and to the right of
+the center:
 
 <!-- skip: start -->
 
@@ -348,7 +355,7 @@ corotation at right angles to the bar (Binney & Tremaine 2008, section 3.3.2):
 >>> fig = barred.plot.potential_contours(
 ...     grid=(grid, grid, 0), levels=20, filled=False, ax=ax, cmap="Greys"
 ... )
->>> lines = ax.plot(x_bar.ustrip("kpc"), y_bar.ustrip("kpc"), lw=1, color="C1")
+>>> lines = ax.plot(x_rot.ustrip("kpc"), y_rot.ustrip("kpc"), lw=1, color="C1")
 >>> ax.set_aspect("equal")
 ```
 
@@ -360,15 +367,15 @@ import jax
 # The doctests run with 64-bit floats; so do the figures.
 with jax.enable_x64(True):
     phi = (Omega * orbit.t).ustrip("")
-    x_bar = orbit.q.x * jnp.cos(phi) + orbit.q.y * jnp.sin(phi)
-    y_bar = -orbit.q.x * jnp.sin(phi) + orbit.q.y * jnp.cos(phi)
+    x_rot = orbit.q.x * jnp.cos(phi) + orbit.q.y * jnp.sin(phi)
+    y_rot = -orbit.q.x * jnp.sin(phi) + orbit.q.y * jnp.cos(phi)
 
     fig, ax = plt.subplots(figsize=(5, 5))
     grid = u.Q(jnp.linspace(-10, 10, 128), "kpc")
     barred.plot.potential_contours(
         grid=(grid, grid, 0), levels=20, filled=False, ax=ax, cmap="Greys"
     )
-    ax.plot(x_bar.ustrip("kpc"), y_bar.ustrip("kpc"), lw=1, color="C1")
+    ax.plot(x_rot.ustrip("kpc"), y_rot.ustrip("kpc"), lw=1, color="C1")
     ax.set(xlabel="x' [kpc]", ylabel="y' [kpc]", aspect="equal")
     buffer = io.StringIO()
     fig.savefig(buffer, format="svg", bbox_inches="tight")
@@ -377,17 +384,18 @@ with jax.enable_x64(True):
 
 ## Check the Jacobi integral
 
-The bar does work on the star, so the star's energy $E$ changes along the orbit.
-In a potential that turns at a constant pattern speed about the $z$ axis, the
-Jacobi integral
+The bar does work on the star, so the star's energy per unit mass, $E$, changes
+along the orbit. In a potential that turns at a constant pattern speed about the
+$z$ axis, the Jacobi integral
 
 $$
 E_J = E - \Omega_b L_z
 $$
 
 stays constant instead, where $L_z = x v_y - y v_x$ is the star's angular
-momentum about the $z$ axis (Binney & Tremaine 2008, section 3.3.2). We compute
-both from the orbit:
+momentum per unit mass about the $z$ axis (Binney & Tremaine 2008, section
+3.3.2). We compute both from the orbit with `galax.potential.total_energy` and
+`galax.orbits.specific_angular_momentum`:
 
 ```pycon
 >>> E = gp.total_energy(rotating, orbit)

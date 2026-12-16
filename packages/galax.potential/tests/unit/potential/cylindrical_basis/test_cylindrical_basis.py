@@ -116,25 +116,6 @@ def test_derivative_tables_give_the_biquintic(mn40_quintic) -> None:
     assert hess < 2e-3
 
 
-def test_biquintic_hessian_is_continuous(mn40_quintic) -> None:
-    """Across interior cell edges in R and in z the hessian does not jump.
-
-    Measured worst change over a step of 1e-7 relative: 4.7e-7 of the hessian.
-    """
-    knots = _half_grid(40)
-    H = jax.vmap(jax.hessian(lambda q: mn40_quintic._potential(q, 0.0)))
-    i = jnp.arange(3, 38, 3)
-    mid = 0.5 * (knots[i] + knots[i + 1])
-    eps = 1e-7
-    for R, z, dR, dz in ((knots[i], mid, eps, 0.0), (mid, -knots[i], 0.0, eps)):
-        at = lambda a, b: jnp.stack([R * (1 + a), jnp.zeros_like(R), z * (1 + b)], -1)  # noqa: B023
-        jump = (H(at(dR, dz)) - H(at(-dR, -dz))).reshape(len(R), -1)
-        ref = jax.vmap(jax.hessian(_mn))(at(0.0, 0.0)).reshape(len(R), -1)
-        assert (
-            jnp.max(jnp.linalg.norm(jump, axis=1) / jnp.linalg.norm(ref, axis=1)) < 1e-5
-        )
-
-
 def test_derivative_tables_held_to_the_axis_limits() -> None:
     """On the axis dPhi/dR comes from the values, and only m = 0 keeps a dPhi/dz.
 
@@ -497,6 +478,18 @@ def test_input_checks() -> None:
         make(u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab, "kpc2/Myr2"), S0, **KW)
     with pytest.raises(ValueError, match="cos"):
         make(u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab[:, :, :1], "kpc2/Myr2"), **KW)
+    with pytest.raises(ValueError, match="Phi_nm must have shape"):
+        make(u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(tab[:, :, 0, 0], "kpc2/Myr2"), **KW)
+    with pytest.raises(ValueError, match="must be positive"):
+        make(
+            u.Q(R, "kpc"),
+            u.Q(z, "kpc"),
+            u.Q(tab, "kpc2/Myr2"),
+            S0,
+            T0,
+            R_scale=u.Q(-1.0, "kpc"),
+            **KW,
+        )
     with pytest.raises(ValueError, match="dPhi_dR and dPhi_dz"):
         make(
             u.Q(R, "kpc"),

@@ -20,7 +20,9 @@ $$
 $$
 
 The index $n$ runs over basis functions when the tables come from a basis
-expansion. For a potential's own harmonics we only need $n = 0$.
+expansion. Given without $S_{nm}$ and $T_{nm}$, the tables are read as a
+potential's own harmonics: the cos terms at $n = 0$ and the sin terms at
+$n = 1$.
 
 We start with the imports:
 

@@ -59,19 +59,7 @@ def eval_log_spline(
     at a single query point, and this runs inside a `diffrax` scan body.
     Knots need not be uniform, hence `searchsorted`.
     """
-    idx, ((w00, w10), (w01, w11)) = _hermite_weights(log_r, log_rq, 2)
-    # Broadcast the (*batch,) basis factors against the (*batch, *rest) knots.
-    trailing = (1,) * (values.ndim - 1)
-
-    def rs(a: Array) -> Array:
-        return a.reshape((*a.shape, *trailing))
-
-    return (
-        rs(w00) * values[idx]
-        + rs(w10) * derivs[idx]
-        + rs(w01) * values[idx + 1]
-        + rs(w11) * derivs[idx + 1]
-    )
+    return _hermite_sum(log_r, (values, derivs), log_rq)
 
 
 def eval_log_spline_quintic(
@@ -105,20 +93,7 @@ def eval_log_spline_quintic(
     `eval_log_spline_asympt` clamps the query before calling this and uses the
     fitted power law beyond the grid instead.
     """
-    idx, ((w00, w10, w20), (w01, w11, w21)) = _hermite_weights(log_r, log_rq, 3)
-    trailing = (1,) * (values.ndim - 1)
-
-    def rs(a: Array) -> Array:
-        return a.reshape((*a.shape, *trailing))
-
-    return (
-        rs(w00) * values[idx]
-        + rs(w10) * derivs[idx]
-        + rs(w20) * derivs2[idx]
-        + rs(w01) * values[idx + 1]
-        + rs(w11) * derivs[idx + 1]
-        + rs(w21) * derivs2[idx + 1]
-    )
+    return _hermite_sum(log_r, (values, derivs, derivs2), log_rq)
 
 
 def fit_quintic_d2(
@@ -188,6 +163,23 @@ def _hermite_weights(
             (0.5 * s3 - s4 + 0.5 * s5) * h2,
         )
     return i, (lo, hi)
+
+
+def _hermite_sum(
+    knots: Array, arrays: tuple[Array, ...], q: Array, /
+) -> Float[Array, "..."]:
+    """Evaluate the 1-D Hermite interpolant of knot values and derivatives.
+
+    Batched over the trailing axes of the arrays, which broadcast against
+    ``q``'s batch shape.
+    """
+    i, w = _hermite_weights(knots, q, len(arrays))
+    trailing = (1,) * (arrays[0].ndim - 1)
+    out: Array | float = 0.0
+    for d in (0, 1):
+        for wa, a in zip(w[d], arrays, strict=True):
+            out = out + wa.reshape((*wa.shape, *trailing)) * a[i + d]
+    return out  # type: ignore[return-value]
 
 
 def eval_hermite_2d(

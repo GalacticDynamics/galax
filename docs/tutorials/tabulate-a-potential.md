@@ -274,6 +274,5 @@ print(buffer.getvalue())
   [How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md).
 - `from_grid` also takes tables of $\partial_R \Phi$ and $\partial_z \Phi$, such
   as the force tables of an N-body code, and then builds a biquintic spline as
-  agama does. For this disk on a 41 x 41 grid, that brings the error in the
-  potential from about $3 \times 10^{-5}$ to under $10^{-6}$ and in the force
-  from $3 \times 10^{-4}$ to under $10^{-4}$.
+  agama does. For this disk on a grid of 41 nodes per half-axis, that brings the
+  error in the potential from about $3 \times 10^{-5}$ to under $10^{-6}$.

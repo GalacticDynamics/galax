@@ -52,10 +52,12 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     :math:`v = \operatorname{asinh}(z / a_z)`. When `from_grid` is also given
     the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
     each table is instead the :math:`C^2` biquintic spline through the values
-    and those derivatives, as agama's ``CylSpline`` builds it. On a
-    Miyamoto-Nagai disk at 41 x 41 nodes the biquintic's potential, force and
-    median hessian errors are under 1e-6, 1e-4 and 1e-4, against 3e-5, 3e-4
-    and 2e-3 for the bicubic from values alone. `from_grid` fits the knot
+    and those derivatives that agama's ``CylSpline`` builds. On a
+    Miyamoto-Nagai disk at 41 x 81 nodes the biquintic's potential, force and
+    median hessian errors are under 1e-6, 2e-4 and 1e-4, against 3e-5, 3e-4
+    and 2e-3 for the bicubic from values alone. Its hessian is worse where it
+    is small and set by the mixed derivatives, which agama's construction
+    estimates: close to the axis far from the plane. `from_grid` fits the knot
     derivatives once; evaluation is a Hermite patch per cell. The sum is
     linear in the tables, so time-dependent coefficients need no refit: a
     snapshot series is one potential.
@@ -66,9 +68,10 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     :math:`m = 1` slope there from the values, not from
     :math:`\partial_R \Phi_{nm}`), and fits each
     spline with zero slope there for :math:`m \ne 1` and zero curvature for
-    :math:`m = 1`. On the axis itself the potential is evaluated as its
-    second-order Taylor polynomial in :math:`(x, y)`, so the gradient and
-    hessian from autodiff are finite and accurate there too.
+    :math:`m = 1`. On the axis, and within :math:`\sqrt{\epsilon}\, a_R` of
+    it, the potential is evaluated as its second-order Taylor polynomial in
+    :math:`(x, y)`, so the gradient and hessian from autodiff are finite and
+    accurate there too.
 
     **Outside the grid** (:math:`R > R_\max`, or :math:`z` beyond either end
     of the grid) each table continues as an exterior multipole,
@@ -169,13 +172,10 @@ class CylindricalBasisPotential(AbstractSinglePotential):
                 f"n_R = {R.shape[0]}, n_z = {z.shape[0]}; got {table}."
             )
             raise ValueError(msg)
-        checks = {
-            "Snm": (self.Snm(t0).shape, table[2:]),
-            "Tnm": (self.Tnm(t0).shape, table[2:]),
-        }
-        for name, (got, expected) in checks.items():
-            if got != expected:
-                msg = f"{name} must have shape {expected}, got {got}."
+        for name in ("Snm", "Tnm"):
+            got = getattr(self, name)(t0).shape
+            if got != table[2:]:
+                msg = f"{name} must have shape {table[2:]}, got {got}."
                 raise ValueError(msg)
         d = self.Phi_nm_derivs(t0).shape
         if d not in ((3, *table), (8, *table)):
@@ -311,15 +311,18 @@ def _potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
     Rk, zk = p["R_knots"], p["z_knots"]
     x, y, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
 
-    # R and the direction (cos phi, sin phi), with finite derivatives on the
-    # axis, where the axis polynomial below replaces the grid branch.
+    # R and the direction (cos phi, sin phi), with finite derivatives near the
+    # axis, where the axis polynomial below replaces the grid branch. Autodiff
+    # through R loses digits there as eps a_R / R, and the polynomial is off by
+    # O(R / a_R); the switch at sqrt(eps) a_R balances the two.
     R2 = x * x + y * y
-    axis = R2 == 0
+    near = jnp.sqrt(jnp.finfo(R2.dtype).eps) * p["R_scale"]
+    axis = near * near > R2
     R_safe = jnp.sqrt(jnp.where(axis, 1.0, R2))
     R = jnp.where(axis, 0.0, R_safe)
     c, s = x / R_safe, y / R_safe
 
-    # Inside the grid: the bicubic patches, queried at a point clamped onto the
+    # Inside the grid: the Hermite patches, queried at a point clamped onto the
     # grid so that the unused branch stays finite outside it.
     inside = (Rk[-1] >= R) & (z >= zk[0]) & (z <= zk[-1])
     a_R, a_z = p["R_scale"], p["z_scale"]
@@ -341,8 +344,8 @@ def _potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BBtSz0:
         cos_m, sin_m = c * cos_m - s * sin_m, s * cos_m + c * sin_m
         grid = grid + C_m[..., m] * cos_m + S_m[..., m] * sin_m
 
-    # On the axis the direction is undefined and autodiff through R cannot see
-    # the limits of the m <= 2 terms, so there the potential is its exact
+    # At the axis the direction is undefined and autodiff through R cannot see
+    # the limits of the m <= 2 terms, so near it the potential is its
     # second-order Taylor polynomial in (x, y) instead.
     on_axis = _axis_polynomial(p, u_k[:2], v_k, nodes[:, :, :2, ..., :3], x, y, v)
     grid = jnp.where(axis, on_axis, grid)
@@ -377,7 +380,7 @@ def _axis_polynomial(
     :math:`R = 0`, taken from the first cell's patch. ``nodes`` holds the
     first two ``R`` knots and the ``m <= 2`` harmonics. Higher harmonics vanish
     to this order for a smooth potential; whatever :math:`R^2` part the
-    splines of ``m >= 4`` keep is dropped.
+    splines of ``m >= 3`` keep is dropped.
     """
     a_R = p["R_scale"]
     zero, one = jnp.zeros_like(v), jnp.ones_like(v)
@@ -394,9 +397,8 @@ def _axis_polynomial(
     def contract(a: Array, coeffs: Array) -> Array:
         return _pad_m(jnp.einsum("...nm,nm->...m", a, coeffs[:, :3]), 3)
 
-    S, T = p["Snm"], p["Tnm"]
-    C, dC, d2C = (contract(a, S) for a in (f0, df0 / a_R, d2f0 / a_R**2))
-    dS, d2S = (contract(a, T) for a in (df0 / a_R, d2f0 / a_R**2))
+    C, dC, d2C = (contract(a, p["Snm"]) for a in (f0, df0 / a_R, d2f0 / a_R**2))
+    dS, d2S = (contract(a, p["Tnm"]) for a in (df0 / a_R, d2f0 / a_R**2))
     return (
         C[..., 0]
         + dC[..., 1] * x
@@ -430,18 +432,18 @@ def _fit_knot_derivatives(
     r"""Knot derivatives of ``f``, as `CylindricalBasisPotential.Phi_nm_derivs`.
 
     From values alone, the bicubic spline's
-    :math:`(\partial_v, \partial_u, \partial_{uv})`. With ``fR, fz``, the
-    biquintic of agama's ``QuinticSpline2d``: the mixed derivative is the mean
-    of the cubic-spline slopes of :math:`\partial_u` in :math:`v` and of
-    :math:`\partial_v` in :math:`u`, and the second derivatives along each axis
-    come from `fit_quintic_d2`.
+    :math:`(\partial_v, \partial_u, \partial_{uv})`, with not-a-knot ends
+    and, at :math:`R = 0`, the end condition a harmonic of a smooth potential
+    needs, :math:`\Phi_m = O(R^m)`: zero slope for :math:`m \ne 1` and zero
+    curvature for :math:`m = 1`.
 
-    At :math:`R = 0` the cubic splines in :math:`u` have the end condition a
-    harmonic of a smooth potential needs, :math:`\Phi_m = O(R^m)`: zero slope
-    for :math:`m \ne 1` and zero curvature for :math:`m = 1`. The quintic ones
-    run over the grid mirrored to :math:`R < 0` with parity :math:`(-1)^m`.
-    Other ends are not-a-knot for the cubic, zero fourth derivative for the
-    quintic.
+    With ``fR, fz``, the biquintic of agama's ``CylSpline``
+    (``QuinticSpline2d::setupWoutMixedDeriv``): second derivatives along each
+    axis from quintic splines of the values and the given slopes
+    (`fit_quintic_d2`), the mixed ones from natural cubic splines of those,
+    averaged where agama averages them. Splines in :math:`u` run over the grid
+    mirrored to :math:`R < 0` with each quantity's parity, so the axis is an
+    interior row rather than an end, as it is in agama.
     """
     u_k, v_k = jnp.arcsinh(R / a_R), jnp.arcsinh(z / a_z)
     m = jnp.arange(f.shape[-1])
@@ -467,26 +469,61 @@ def _fit_knot_derivatives(
     fu = fR * jnp.sqrt(R**2 + a_R**2)[:, None, None, None]
     fu = fu.at[0].set(d_du(f)[0])
     fv = (fz * jnp.sqrt(z**2 + a_z**2)[None, :, None, None]).at[0].multiply(m == 0)
-    fuv = 0.5 * (d_dv(fu) + d_du(fv))
 
     n_R = R.shape[0]
     uu = jnp.concat([-u_k[:0:-1], u_k])
-    parity = jnp.where(m % 2 == 0, 1, -1).astype(f.dtype)
+    even = jnp.where(m % 2 == 0, 1, -1).astype(f.dtype)  # parity of f in R
 
-    def d2_du2(a: Array, da: Array) -> Array:
-        # a has the parity of its harmonic in R, its slope da the opposite one
-        a = jnp.concat([parity * a[:0:-1], a])
-        da = jnp.concat([-parity * da[:0:-1], da])
-        return fit_quintic_d2(uu, a, da)[n_R - 1 :]
+    def cubic(x: Array, a: Array) -> tuple[Array, Array]:
+        """Slope and curvature at the knots of the natural cubic spline (axis 0)."""
+        d = interpax.approx_df(x, a, "cubic2", 0, bc_type="natural")
+        h = jnp.diff(x).reshape(-1, *(1,) * (a.ndim - 1))
+        da = a[1:] - a[:-1]
+        left = (6 * da / h - 4 * d[:-1] - 2 * d[1:]) / h  # at each cell's left knot
+        end = (-6 * da[-1:] / h[-1:] + 2 * d[-2:-1] + 4 * d[-1:]) / h[-1:]
+        return d, jnp.concat([left, end])
 
-    def d2_dv2(a: Array, da: Array) -> Array:
-        def move(b: Array) -> Array:
-            return jnp.moveaxis(b, 1, 0)  # type: ignore[no-any-return]
+    def in_u(fit: Any, parity: Array, *arrays: Array) -> Any:
+        """Run ``fit`` over the mirrored grid: a value, then maybe its slope."""
+        signs = (parity, -parity)[: len(arrays)]
+        mirrored = [
+            jnp.concat([sg * a[:0:-1], a]) for sg, a in zip(signs, arrays, strict=True)
+        ]
+        out = fit(uu, *mirrored)
+        return jax.tree.map(lambda o: o[n_R - 1 :], out)
 
-        return move(fit_quintic_d2(v_k, move(a), move(da)))
+    def in_v(fit: Any, *arrays: Array) -> Any:
+        out = fit(v_k, *(jnp.moveaxis(a, 1, 0) for a in arrays))
+        return jax.tree.map(lambda o: jnp.moveaxis(o, 0, 1), out)
 
-    fuu, fuuv = d2_du2(f, fu), d2_du2(fv, fuv)
-    fvv, fuvv, fuuvv = d2_dv2(f, fv), d2_dv2(fu, fuv), d2_dv2(fuu, fuuv)
+    # Step 1, along u: f_uu; and from the cubic of f_v, f_uv and f_uuv.
+    fuu = in_u(fit_quintic_d2, even, f, fu)
+    fuv_1, fuuv_1 = in_u(cubic, even, fv)
+    # Step 2, along v: f_vv; from the cubic of f_u, f_uv and f_uvv; from the
+    # cubic of f_uu, f_uuv and f_uuvv.
+    fvv = in_v(fit_quintic_d2, f, fv)
+    fuv_2, fuvv_2 = in_v(cubic, fu)
+    fuuv_2, fuuvv_2 = in_v(cubic, fuu)
+    # Step 3, along u: from the cubic of f_vv, f_uvv and f_uuvv.
+    fuvv_3, fuuvv_3 = in_u(cubic, even, fvv)
+
+    # agama's choice per node: an estimate is dropped where its spline ends
+    # (the outer R row for splines in u, the z ends for splines in v), and
+    # mixed derivatives vanish where a slope vanishes along a whole line.
+    ub = (jnp.arange(n_R) == n_R - 1)[:, None, None, None]
+    vb = jnp.isin(jnp.arange(z.shape[0]), jnp.array([0, z.shape[0] - 1]))
+    vb = vb[None, :, None, None]
+    u_flat = jnp.all(fu == 0, axis=1, keepdims=True)  # f_u = 0 for all z
+    v_flat = jnp.all(fv == 0, axis=0, keepdims=True)  # f_v = 0 for all R
+    fuv = jnp.where(ub & ~vb, fuv_2, 0.5 * (fuv_1 + fuv_2))
+    fuv = jnp.where(~ub & vb, fuv_1, jnp.where(u_flat | v_flat, 0.0, fuv))
+    fuuv = jnp.where(vb, fuuv_1, jnp.where(v_flat, 0.0, fuuv_2))
+    fuvv = jnp.where(ub, jnp.where(vb, 0.0, fuvv_2), jnp.where(u_flat, 0.0, fuvv_3))
+    fuuvv = jnp.where(
+        ub,
+        jnp.where(vb, 0.0, fuuvv_2),
+        jnp.where(vb, fuuvv_3, 0.5 * (fuuvv_2 + fuuvv_3)),
+    )
     return jnp.stack([fv, fvv, fu, fuv, fuvv, fuu, fuuv, fuuvv])  # type: ignore[no-any-return]
 
 

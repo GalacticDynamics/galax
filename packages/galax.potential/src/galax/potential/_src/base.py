@@ -122,7 +122,7 @@ def _convert_fields(obj: Any, /) -> None:
 class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
     """Abstract Potential Class.
 
-    The symmetry a potential asserts about itself is `Symmetry.NONE` unless a
+    The symmetry a potential asserts about itself is `SpatialSymmetry.NONE` unless a
     subclass declares more (see `galax.potential.AbstractMassModel`).
 
     Examples
@@ -132,13 +132,13 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
 
     >>> pot = gp.MiyamotoNagaiPotential(m_tot=u.Q(1e12, "Msun"),
     ...     a=u.Q(5, "kpc"), b=u.Q(1, "kpc"), units="galactic")
-    >>> pot.symmetry
-    <Symmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
+    >>> pot.spatial_symmetry
+    <SpatialSymmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
 
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"),
     ...                             r_s=u.Q(5, "kpc"), units="galactic")
-    >>> pot.symmetry
-    <Symmetry.SPHERICAL: 'spherical'>
+    >>> pot.spatial_symmetry
+    <SpatialSymmetry.SPHERICAL: 'spherical'>
 
     """
 

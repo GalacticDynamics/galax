@@ -36,7 +36,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float
 
 
@@ -111,8 +111,8 @@ class HenonHeilesPotential(AbstractSinglePotential):
         default=default_constants, converter=ImmutableMap
     )
 
-    symmetry = Symmetry.ZREFLECTION
-    """`Symmetry.ZREFLECTION`: the potential does not depend on $z$."""
+    spatial_symmetry = SpatialSymmetry.ZREFLECTION
+    """`SpatialSymmetry.ZREFLECTION`: the potential does not depend on $z$."""
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:

@@ -216,14 +216,18 @@ _OFF_AXIS = np.array(
 
 @ft.cache
 def _undeclared(cls):
-    """``cls`` without its `Symmetry.SPHERICAL` declaration.
+    """``cls`` without its `SpatialSymmetry.SPHERICAL` declaration.
 
     Delta then goes through eq. 9 instead of the exact-zero shortcut: the tests
     of eq. 9's round-off threshold, and of the spherical built-ins' Hessians,
     use these.
     """
-    assert cls.symmetry is gp.Symmetry.SPHERICAL
-    return type(f"Undeclared{cls.__name__}", (cls,), {"symmetry": gp.Symmetry.NONE})
+    assert cls.spatial_symmetry is gp.SpatialSymmetry.SPHERICAL
+    return type(
+        f"Undeclared{cls.__name__}",
+        (cls,),
+        {"spatial_symmetry": gp.SpatialSymmetry.NONE},
+    )
 
 
 def _sph(kind, units, scale, *, declared=False):
@@ -274,7 +278,7 @@ def test_delta_exactly_zero_for_declared_spherical(make):
     zeros take the broadcast batch shape of ``q`` and ``t``, and eq. 9's dtype.
     """
     pot = make(declared=True)
-    assert pot.symmetry is gp.Symmetry.SPHERICAL
+    assert pot.spatial_symmetry is gp.SpatialSymmetry.SPHERICAL
     q = jnp.asarray(_SPH_PTS)[:, None]
     delta = staeckel_fudge_delta(pot, q, jnp.asarray([0.0, 1.0]))
     assert delta.shape == (len(_SPH_PTS), 2)

@@ -33,7 +33,7 @@ profile, and a `_density` method:
 ...     m: float
 ...     a: float
 ...     units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
-...     symmetry = gp.Symmetry.SPHERICAL
+...     spatial_symmetry = gp.SpatialSymmetry.SPHERICAL
 ...     time_symmetry = gp.TimeSymmetry.STATIC
 ...     def _density(self, xyz, t, /):
 ...         r = jnp.linalg.norm(xyz, axis=-1)
@@ -47,10 +47,11 @@ system. Here the parameters are plain numbers too, so give them in that system:
 with `units="galactic"`, masses are in solar masses and lengths in kiloparsecs.
 
 If the profile has a symmetry, declare it as a class attribute with a member of
-`gp.Symmetry`. The equivalent string, such as `"spherical"`, also works, but the
-enum lets your editor and type checker catch a misspelling. Declare
-`Symmetry.SPHERICAL` only for a profile that depends on $r$ alone. Leave
-`symmetry` out if the profile has none; it then defaults to `Symmetry.NONE`.
+`gp.SpatialSymmetry`. The equivalent string, such as `"spherical"`, also works,
+but the enum lets your editor and type checker catch a misspelling. Declare
+`SpatialSymmetry.SPHERICAL` only for a profile that depends on $r$ alone. Leave
+`spatial_symmetry` out if the profile has none; it then defaults to
+`SpatialSymmetry.NONE`.
 
 If the profile doesn't depend on time, declare
 `time_symmetry = gp.TimeSymmetry.STATIC` too. A static density may be called
@@ -70,8 +71,8 @@ Q(29473137.60961025, 'solMass / kpc3')
 `rho.density(...)` takes the same inputs as a potential's `density` method,
 including bare arrays, coordinax vectors and phase-space coordinates. A
 `coordinax.vecs.RadialPos` works only if the density declares
-`symmetry = gp.Symmetry.SPHERICAL`, and leaving out the time only if it declares
-`time_symmetry = gp.TimeSymmetry.STATIC`.
+`spatial_symmetry = gp.SpatialSymmetry.SPHERICAL`, and leaving out the time only
+if it declares `time_symmetry = gp.TimeSymmetry.STATIC`.
 
 ## Check it against a potential
 
@@ -98,4 +99,4 @@ spherical; if your formula differs from the potential's, loosen `rtol`.
 - [The density of a Milky Way model](../tutorials/density-of-a-potential.md), a
   tutorial on `DensityOf`.
 - The [mass models reference](../reference/api/potential/mass-models.md) for
-  `AbstractDensity`, `DensityOf` and `Symmetry`.
+  `AbstractDensity`, `DensityOf` and `SpatialSymmetry`.

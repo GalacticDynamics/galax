@@ -1,4 +1,4 @@
-"""Tests for `Symmetry`, `TimeSymmetry` and symmetry-aware input parsing."""
+"""Tests for `SpatialSymmetry`, `TimeSymmetry` and symmetry-aware input parsing."""
 
 import inspect
 
@@ -113,9 +113,9 @@ BUILTINS = [
         OTlm=jnp.zeros_like(_LM),
         units=G,
     ),
-    # `symmetry` is per instance here: one of each.
+    # `spatial_symmetry` is per instance here: one of each.
     gp.MultipoleProfilePotential.from_potential(
-        _HERNQUIST, l_max=0, symmetry="spherical", **_PROFILE
+        _HERNQUIST, l_max=0, spatial_symmetry="spherical", **_PROFILE
     ),
     gp.MultipoleProfilePotential.from_potential(
         _BAR,
@@ -147,8 +147,10 @@ BUILTINS = [
     gp.gNFWPotential(m=M, r_s=RS, gamma=0.5, units=G),
 ]
 
-SPHERICAL_POTS = [p for p in BUILTINS if p.symmetry == gp.Symmetry.SPHERICAL]
-OTHER_POTS = [p for p in BUILTINS if p.symmetry != gp.Symmetry.SPHERICAL]
+SPHERICAL_POTS = [
+    p for p in BUILTINS if p.spatial_symmetry == gp.SpatialSymmetry.SPHERICAL
+]
+OTHER_POTS = [p for p in BUILTINS if p.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL]
 
 MIYAMOTO_NAGAI = gp.MiyamotoNagaiPotential(
     m_tot=u.Q(1e12, "Msun"), a=u.Q(5, "kpc"), b=u.Q(1, "kpc"), units="galactic"
@@ -163,15 +165,15 @@ XYZ = cx.CartesianPos3D.from_([8.0, 0.0, 0.0], "kpc")
 # The enum
 
 
-@pytest.mark.parametrize("member", list(gp.Symmetry))
-def test_roundtrip_through_value(member: gp.Symmetry) -> None:
+@pytest.mark.parametrize("member", list(gp.SpatialSymmetry))
+def test_roundtrip_through_value(member: gp.SpatialSymmetry) -> None:
     """Every member round-trips through its string value."""
-    assert gp.Symmetry(member.value) is member
+    assert gp.SpatialSymmetry(member.value) is member
     assert member == member.value
 
 
 def test_none_is_an_alias() -> None:
-    assert gp.Symmetry(None) is gp.Symmetry.NONE
+    assert gp.SpatialSymmetry(None) is gp.SpatialSymmetry.NONE
 
 
 @pytest.mark.parametrize("value", ["axisymmetric", "triaxial", "NONE", ""])
@@ -179,7 +181,7 @@ def test_unknown_value_raises(value: str) -> None:
     # The message names the valid values: "axisymmetric" and "triaxial" are
     # the natural guesses, and neither is this vocabulary's word for anything.
     with pytest.raises(ValueError, match="Unknown symmetry") as excinfo:
-        gp.Symmetry(value)
+        gp.SpatialSymmetry(value)
     assert "spherical" in str(excinfo.value)
 
 
@@ -197,7 +199,7 @@ def test_unknown_value_raises(value: str) -> None:
     ],
 )
 def test_from_invariances(invs: set[str], expected: str) -> None:
-    assert from_invariances(invs) is gp.Symmetry(expected)
+    assert from_invariances(invs) is gp.SpatialSymmetry(expected)
 
 
 @pytest.mark.parametrize(
@@ -211,7 +213,7 @@ def test_from_invariances(invs: set[str], expected: str) -> None:
     ],
 )
 def test_common_symmetry(symmetries: list[str], expected: str) -> None:
-    assert common_symmetry(symmetries) is gp.Symmetry(expected)
+    assert common_symmetry(symmetries) is gp.SpatialSymmetry(expected)
 
 
 # ============================================================================
@@ -294,7 +296,7 @@ def _is_invariant(pot: gp.AbstractPotential, op: jax.Array) -> bool:
 
 @pytest.mark.parametrize(
     ("pot", "inv"),
-    [(p, i) for p in BUILTINS for i in sorted(invariances(p.symmetry))],
+    [(p, i) for p in BUILTINS for i in sorted(invariances(p.spatial_symmetry))],
     ids=lambda x: x if isinstance(x, str) else _ids(x),
 )
 def test_declared_symmetry_holds(pot: gp.AbstractPotential, inv: str) -> None:
@@ -307,13 +309,13 @@ def test_declared_symmetry_holds(pot: gp.AbstractPotential, inv: str) -> None:
     [
         (p, s)
         for p in BUILTINS
-        for s in gp.Symmetry
-        if not invariances(s) <= invariances(p.symmetry)
+        for s in gp.SpatialSymmetry
+        if not invariances(s) <= invariances(p.spatial_symmetry)
     ],
-    ids=lambda x: x.value if isinstance(x, gp.Symmetry) else _ids(x),
+    ids=lambda x: x.value if isinstance(x, gp.SpatialSymmetry) else _ids(x),
 )
 def test_no_stronger_symmetry_than_declared(
-    pot: gp.AbstractPotential, stronger: gp.Symmetry
+    pot: gp.AbstractPotential, stronger: gp.SpatialSymmetry
 ) -> None:
     """A potential must declare the strongest symmetry it has.
 
@@ -365,11 +367,11 @@ def test_no_stronger_symmetry_than_declared(
 )
 def test_derived_symmetry(pot: gp.AbstractPotential, expected: str) -> None:
     """Composites keep what their parts share; wrappers keep what they preserve."""
-    assert pot.symmetry is gp.Symmetry(expected)
+    assert pot.spatial_symmetry is gp.SpatialSymmetry(expected)
 
 
 def test_undeclared_is_none() -> None:
-    assert _SCF.symmetry is gp.Symmetry.NONE
+    assert _SCF.spatial_symmetry is gp.SpatialSymmetry.NONE
 
 
 # ============================================================================
@@ -398,20 +400,20 @@ def test_length_3_quantity_is_still_a_position() -> None:
 
 
 def test_symmetry_may_be_declared_as_a_plain_string() -> None:
-    """Declaring `symmetry = "spherical"` is the natural thing to write.
+    """Declaring `spatial_symmetry = "spherical"` is the natural thing to write.
 
-    The class attribute is converted to the `Symmetry` member when the class is
+    The class attribute is converted to the `SpatialSymmetry` member when the class is
     defined, so it is the member itself, and the `RadialPos` gate accepts it.
     """
 
     class StrDeclared(gp.KeplerPotential):
-        symmetry = "spherical"
+        spatial_symmetry = "spherical"
 
-    assert StrDeclared.symmetry is gp.Symmetry.SPHERICAL
+    assert StrDeclared.spatial_symmetry is gp.SpatialSymmetry.SPHERICAL
     pot = StrDeclared(m_tot=u.Q(1e12, "Msun"), units="galactic")
     radial = cx.vecs.RadialPos(r=u.Q(8.0, "kpc"))
 
-    assert pot.symmetry is gp.Symmetry.SPHERICAL
+    assert pot.spatial_symmetry is gp.SpatialSymmetry.SPHERICAL
     assert jnp.isclose(
         pot.potential(radial, t=0),
         pot.potential(u.Q([8.0, 0.0, 0.0], "kpc"), t=0),
@@ -430,7 +432,7 @@ def test_misspelled_symmetry_fails_when_the_class_is_defined() -> None:
     with pytest.raises(ValueError, match="Unknown symmetry 'sphericl'") as e:
 
         class Misspelled(gp.KeplerPotential):
-            symmetry = "sphericl"
+            spatial_symmetry = "sphericl"
 
     assert "spherical" in str(e.value)  # the message names the valid values
 
@@ -439,9 +441,9 @@ def test_none_declaration_is_normalized_in_the_ambiguity_message() -> None:
     """`None` is a documented alias, so it must report as `none`, not `None`."""
 
     class NoneDeclared(gp.KeplerPotential):
-        symmetry = None
+        spatial_symmetry = None
 
-    assert NoneDeclared.symmetry is gp.Symmetry.NONE
+    assert NoneDeclared.spatial_symmetry is gp.SpatialSymmetry.NONE
     pot = NoneDeclared(m_tot=u.Q(1e12, "Msun"), units="galactic")
 
     with pytest.raises(TypeError, match="declares symmetry 'none'"):

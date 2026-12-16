@@ -132,7 +132,7 @@ def _log_rel(x: Float[Array, "..."], floor: float, /) -> Float[Array, "..."]:
     an axisymmetric density) is round-off that cancels to exactly ``0.0`` at
     some radii and not others, and its tangent -- round-off too -- does not
     cancel with it. ``d log(|x| + floor)`` is then ``dx / floor``, ~1e211 in
-    float64, which made the gradient of a ``Symmetry.NONE`` build ~5e251. The
+    float64, which made the gradient of a ``SpatialSymmetry.NONE`` build ~5e251. The
     tangent is cut on the output, not the input: zeroing ``x``'s tangent first
     leaves ``0 / floor`` in the chain, which XLA compiled to a ``nan``.
     """

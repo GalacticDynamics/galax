@@ -41,7 +41,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import safe_vector_norm, ustrip_float, with_r_derivative
 
 LOG2: Final = math.log(2.0)
@@ -228,8 +228,8 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
         default=default_constants, converter=ImmutableMap
     )
 
-    symmetry = Symmetry.PLANE_REFLECTION
-    """`Symmetry.PLANE_REFLECTION`: the potential is even in $x$, $y$ and $z$."""
+    spatial_symmetry = SpatialSymmetry.PLANE_REFLECTION
+    """`SpatialSymmetry.PLANE_REFLECTION`: the potential is even in $x$, $y$ and $z$."""
 
     def __check_init__(self) -> None:
         t = u.Q(0.0, "Myr")

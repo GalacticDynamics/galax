@@ -22,7 +22,12 @@ from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
 from .base import AbstractPotential, _jax_constant, default_constants, eval_params
-from .symmetry import Symmetry, TimeSymmetry, common_symmetry, common_time_symmetry
+from .symmetry import (
+    SpatialSymmetry,
+    TimeSymmetry,
+    common_symmetry,
+    common_time_symmetry,
+)
 from galax.potential._src.utils import ustrip_float
 
 if TYPE_CHECKING:
@@ -35,7 +40,7 @@ class AbstractCompositePotential(AbstractPotential):
     _data: eqx.AbstractVar[dict[str, AbstractPotential]]
 
     @property
-    def symmetry(self) -> Symmetry:
+    def spatial_symmetry(self) -> SpatialSymmetry:
         """The symmetry every component shares.
 
         Examples
@@ -47,11 +52,11 @@ class AbstractCompositePotential(AbstractPotential):
         ...     halo=gp.NFWPotential(m=1e12, r_s=20, units="galactic"),
         ...     disk=gp.MiyamotoNagaiPotential(m_tot=1e11, a=3, b=0.3,
         ...                                    units="galactic"))
-        >>> pot.symmetry
-        <Symmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
+        >>> pot.spatial_symmetry
+        <SpatialSymmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
 
         """
-        return common_symmetry(p.symmetry for p in self.values())
+        return common_symmetry(p.spatial_symmetry for p in self.values())
 
     @property
     def time_symmetry(self) -> TimeSymmetry:

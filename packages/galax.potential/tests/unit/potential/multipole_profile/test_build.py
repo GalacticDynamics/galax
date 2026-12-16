@@ -978,7 +978,7 @@ def test_float32_third_derivative_through_a_build_whose_pad_overflows() -> None:
 
 
 def test_float64_gradient_of_a_symmetry_none_build_matches_the_reduced_build() -> None:
-    """``Symmetry.NONE`` has the gradient of the symmetry-reduced build.
+    """``SpatialSymmetry.NONE`` has the gradient of the symmetry-reduced build.
 
     REGRESSION: the ``m != 0`` modes of an axisymmetric density are round-off,
     and a round-off mode that cancels to exactly ``0.0`` at some radius has a

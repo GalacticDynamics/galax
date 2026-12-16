@@ -41,7 +41,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import chandrasekhar_integral
 
 
@@ -172,8 +172,8 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     """
     # ==========================================================================
 
-    symmetry = Symmetry.PLANE_REFLECTION
-    """`Symmetry.PLANE_REFLECTION`: the potential is even in $x$, $y$ and $z$."""
+    spatial_symmetry = SpatialSymmetry.PLANE_REFLECTION
+    """`SpatialSymmetry.PLANE_REFLECTION`: the potential is even in $x$, $y$ and $z$."""
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def rho0(

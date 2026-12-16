@@ -28,7 +28,7 @@ from unxt.quantity import AllowValue, Quantity
 import galax.coordinates as gc
 import galax.potential.custom_types as gt
 from .mass_model import AbstractMassModel
-from .symmetry import Symmetry, TimeSymmetry
+from .symmetry import SpatialSymmetry, TimeSymmetry
 
 OptUSys: TypeAlias = u.AbstractUnitSystem | None
 
@@ -1114,7 +1114,8 @@ def parse_pot_to_xyz_t(
     Most inputs mean the same thing for every potential and density and are
     passed straight through. A `coordinax.vecs.RadialPos` is the exception: a
     radius only determines a position if the field is spherically symmetric, so
-    it is resolved here, where `galax.potential.AbstractMassModel.symmetry` is known.
+    it is resolved here, where
+    `galax.potential.AbstractMassModel.spatial_symmetry` is known.
 
     Leaving out the time (``t=None``) is the other exception: it is allowed for
     a bare position only when the field is `galax.potential.TimeSymmetry.STATIC`,
@@ -1162,12 +1163,12 @@ def parse_pot_to_xyz_t(
 
     """
     if isinstance(q, cxv.RadialPos):
-        # `pot.symmetry` is a `Symmetry`: `AbstractMassModel` converts a
+        # `pot.spatial_symmetry` is a `SpatialSymmetry`: `AbstractMassModel` converts a
         # class-level string when the class is defined.
-        if pot.symmetry != Symmetry.SPHERICAL:
+        if pot.spatial_symmetry != SpatialSymmetry.SPHERICAL:
             msg = (
-                f"{type(pot).__name__} declares symmetry '{pot.symmetry}'; a "
-                f"RadialPos needs '{Symmetry.SPHERICAL}'. Pass a 3D position "
+                f"{type(pot).__name__} declares symmetry '{pot.spatial_symmetry}'; a "
+                f"RadialPos needs '{SpatialSymmetry.SPHERICAL}'. Pass a 3D position "
                 "instead, e.g. coordinax.vecs.SphericalPos."
             )
             raise TypeError(msg)

@@ -330,7 +330,7 @@ def test_gradient_through_an_exact_zero_sample_with_a_nonzero_tangent_is_bounded
     ``0.0`` at some radii and not others, and its tangent -- also round-off --
     does not cancel with it. ``log(|x| + floor)`` then has the tangent
     ``dx / floor``: ~1e-95 / 3.6e-307 = ~1e211, and through the tail's
-    ``0 * inf`` the float64 gradient of a ``Symmetry.NONE`` build at
+    ``0 * inf`` the float64 gradient of a ``SpatialSymmetry.NONE`` build at
     ``l_max >= 4`` came back ~5e251.
     """
     r = jnp.geomspace(1e-2, 1e2, 32)

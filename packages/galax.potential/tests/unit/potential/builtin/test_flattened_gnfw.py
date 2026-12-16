@@ -59,7 +59,7 @@ def test_spherical_limit_is_nfw() -> None:
     """Gamma 1, beta 3, q 1 and a far cutoff is NFW at the same ``m``."""
     halo = gp.flattened_gnfw_halo(M, RS, units="galactic", **SPHERICAL)
     nfw = gp.NFWPotential(m=M, r_s=RS, units="galactic")
-    assert halo.symmetry == gp.Symmetry.ZROTATION_ZREFLECTION
+    assert halo.spatial_symmetry == gp.SpatialSymmetry.ZROTATION_ZREFLECTION
     for f, rtol in (("potential", 2e-6), ("gradient", 2e-6), ("density", 1e-5)):
         got, exp = getattr(halo, f)(X, 0), getattr(nfw, f)(X, 0)
         assert jnp.allclose(got, exp, atol=0, rtol=rtol), f

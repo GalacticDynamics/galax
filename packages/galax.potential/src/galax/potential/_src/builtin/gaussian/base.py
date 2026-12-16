@@ -51,7 +51,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
     horner,
     r_spherical,
@@ -133,8 +133,8 @@ class GaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         default=default_constants, converter=ImmutableMap
     )
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     @ft.partial(jax.jit)
     def _potential(  # TODO: inputs w/ units
@@ -236,8 +236,8 @@ class GaussianDensity(AbstractSingleDensity):
         dimensions="length", doc="Scale radius of the density."
     )
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:

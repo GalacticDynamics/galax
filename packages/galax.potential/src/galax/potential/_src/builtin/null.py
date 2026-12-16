@@ -32,7 +32,7 @@ from xmmutablemap import ImmutableMap
 import galax.potential.custom_types as gt
 from galax.potential._src.base import default_constants
 from galax.potential._src.base_single import AbstractSinglePotential
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 
 
 @final
@@ -70,8 +70,8 @@ class NullPotential(AbstractSinglePotential):
         default=default_constants, converter=ImmutableMap
     )
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     # Every method is a constant zero of the shape of the input, written for a
     # batch: the nbody runtime-typecheck test calls the class on a batch of points

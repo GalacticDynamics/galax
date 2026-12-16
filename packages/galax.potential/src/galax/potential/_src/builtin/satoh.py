@@ -34,7 +34,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float
 
 
@@ -117,8 +117,8 @@ class SatohPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     b: AbstractParameter = ParameterField(dimensions="length", doc="Scale height.")  # type: ignore[assignment]
 
-    symmetry = Symmetry.ZROTATION_ZREFLECTION
-    """`Symmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
+    spatial_symmetry = SpatialSymmetry.ZROTATION_ZREFLECTION
+    """`SpatialSymmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:

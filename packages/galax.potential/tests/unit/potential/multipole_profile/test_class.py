@@ -42,7 +42,7 @@ class TestMultipoleProfilePotential(AbstractSinglePotential_Test):
             r_max=u.Q(1e4, "kpc"),
             n_r=256,
             l_max=0,
-            symmetry="spherical",
+            spatial_symmetry="spherical",
         )
         return {
             "r_knots": built.r_knots(u.Q(0.0, "Gyr")),
@@ -56,7 +56,7 @@ class TestMultipoleProfilePotential(AbstractSinglePotential_Test):
             "rho_amplitude": built.rho_amplitude(u.Q(0.0, "Gyr")),
             "rho_alpha": built.rho_alpha(u.Q(0.0, "Gyr")),
             "l_max": built.l_max,
-            "symmetry": built.symmetry,
+            "spatial_symmetry": built.spatial_symmetry,
             "units": field_units,
         }
 

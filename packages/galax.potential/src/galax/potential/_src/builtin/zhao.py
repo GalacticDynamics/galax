@@ -55,7 +55,7 @@ from galax.potential._src.density import AbstractSingleDensity
 from galax.potential._src.kernels import spherical_gradient
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
     incomplete_beta_zw,
     r_spherical,
@@ -198,8 +198,8 @@ class ZhaoPotential(AbstractSinglePotential):
         dimensions="dimensionless", doc="Inner slope (0 <= gamma < 3)."
     )  # type: ignore[assignment]
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
@@ -343,8 +343,8 @@ class ZhaoDensity(AbstractSingleDensity):
         dimensions="dimensionless", doc="Inner slope (0 <= gamma < 3)."
     )  # type: ignore[assignment]
 
-    symmetry = Symmetry.SPHERICAL
-    """`Symmetry.SPHERICAL`: the density depends only on $r$."""
+    spatial_symmetry = SpatialSymmetry.SPHERICAL
+    """`SpatialSymmetry.SPHERICAL`: the density depends only on $r$."""
 
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:

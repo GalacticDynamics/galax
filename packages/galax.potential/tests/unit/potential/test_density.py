@@ -32,7 +32,7 @@ def _ids(pot: gp.AbstractPotential) -> str:
 def test_density_of_matches_the_potential(pot: gp.AbstractPotential) -> None:
     rho = gp.DensityOf(pot)
 
-    assert rho.symmetry is pot.symmetry
+    assert rho.spatial_symmetry is pot.spatial_symmetry
 
     expected = pot.density(XYZ, T)
     assert jnp.all(rho(XYZ, T) == expected)
@@ -55,7 +55,7 @@ class GaussianDensity(gp.AbstractDensity):
 
 def test_direct_density_subclass() -> None:
     rho = GaussianDensity(units=G)
-    assert rho.symmetry is gp.Symmetry.NONE
+    assert rho.spatial_symmetry is gp.SpatialSymmetry.NONE
 
     with pytest.raises(TypeError, match="RadialPos needs 'spherical'"):
         rho.density(cx.vecs.RadialPos(r=u.Q(8.0, "kpc")), u.Q(0.0, "Gyr"))

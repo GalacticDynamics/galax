@@ -49,7 +49,7 @@ def staeckel_fudge_delta(*args: Any, **kwargs: Any) -> Any:
     Notes
     -----
     - Δ is exactly 0 everywhere, without evaluating the Hessian, for a
-      potential declaring `galax.potential.Symmetry.SPHERICAL` (including a
+      potential declaring `galax.potential.SpatialSymmetry.SPHERICAL` (including a
       composite of spherical parts). A spherical potential that does not
       declare it gets 0 up to round-off, and NaN on the plane and the axis.
     - Otherwise Δ is NaN where it is undefined: where Δ² < 0; on the z axis
@@ -63,7 +63,7 @@ def staeckel_fudge_delta(*args: Any, **kwargs: Any) -> Any:
       Δ ≲ 0.02 r is rounded to 0. Δ itself is scale-free, but in float32
       SI units a mass above ~1.7e8 Msun (3.4e38 kg) does not fit, and the
       potential must not overflow on lengths ~1e20 m.
-    - A potential not declaring `~galax.potential.Symmetry.SPHERICAL` whose
+    - A potential not declaring `~galax.potential.SpatialSymmetry.SPHERICAL` whose
       own Hessian is imprecise can give a spurious Δ, 0 or NaN there, and
       which one can change with batch size or jit; no built-in does. A
       potential separable analytically but not in floating point (e.g. an

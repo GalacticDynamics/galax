@@ -34,7 +34,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float, with_r_derivative
 
 
@@ -148,8 +148,8 @@ class LongMuraliBarPotential(LaplacianFromDensityMixin, AbstractSinglePotential)
         dimensions="angle", doc="Position angle of the bar in the x-y plane."
     )
 
-    symmetry = Symmetry.ZREFLECTION
-    """`Symmetry.ZREFLECTION`: the potential is even in $z$. The bar's other
+    spatial_symmetry = SpatialSymmetry.ZREFLECTION
+    """`SpatialSymmetry.ZREFLECTION`: the potential is even in $z$. The bar's other
     symmetry planes, $x' = 0$ and $y' = 0$, turn with ``alpha``."""
 
     @ft.partial(jax.jit)

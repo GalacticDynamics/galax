@@ -69,7 +69,7 @@ def test_multipole_matches_agama(
         r_max=u.Q(R_MAX, "kpc"),
         n_r=N_R,
         l_max=l_max,
-        symmetry=gx_sym,
+        spatial_symmetry=gx_sym,
         units="galactic",
     )
     agama_pot = agama.Potential(

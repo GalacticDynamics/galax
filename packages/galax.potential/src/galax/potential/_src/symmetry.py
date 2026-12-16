@@ -1,6 +1,6 @@
 """Symmetry vocabulary for potentials."""
 
-__all__ = ["Symmetry", "TimeSymmetry"]
+__all__ = ["SpatialSymmetry", "TimeSymmetry"]
 
 import enum
 import functools as ft
@@ -10,13 +10,13 @@ from collections.abc import Iterable
 from typing import Any, Final
 
 
-class Symmetry(enum.StrEnum):
+class SpatialSymmetry(enum.StrEnum):
     """The symmetry a potential or density asserts about itself.
 
     A potential or density declares its symmetry so that callers can tell what
     an input is allowed to leave unspecified. For example, a
     `coordinax.vecs.RadialPos` is only a well-defined position for a
-    `Symmetry.SPHERICAL` mass model: turning a radius into a 3D position
+    `SpatialSymmetry.SPHERICAL` mass model: turning a radius into a 3D position
     otherwise requires choosing a direction.
 
     Being a `enum.StrEnum`, the members compare equal to, and may be passed as,
@@ -28,25 +28,25 @@ class Symmetry(enum.StrEnum):
     --------
     >>> import galax.potential as gp
 
-    >>> gp.Symmetry.SPHERICAL
-    <Symmetry.SPHERICAL: 'spherical'>
+    >>> gp.SpatialSymmetry.SPHERICAL
+    <SpatialSymmetry.SPHERICAL: 'spherical'>
 
-    >>> gp.Symmetry("spherical") is gp.Symmetry.SPHERICAL
+    >>> gp.SpatialSymmetry("spherical") is gp.SpatialSymmetry.SPHERICAL
     True
 
-    >>> gp.Symmetry.SPHERICAL == "spherical"
+    >>> gp.SpatialSymmetry.SPHERICAL == "spherical"
     True
 
-    `None` is an alias for `Symmetry.NONE`:
+    `None` is an alias for `SpatialSymmetry.NONE`:
 
-    >>> gp.Symmetry(None) is gp.Symmetry.NONE
+    >>> gp.SpatialSymmetry(None) is gp.SpatialSymmetry.NONE
     True
 
     An unknown string is an error naming the valid values. Note that
     "axisymmetric" is not one of them (see the notes below):
 
     >>> try:
-    ...     gp.Symmetry("axisymmetric")
+    ...     gp.SpatialSymmetry("axisymmetric")
     ... except ValueError as e:
     ...     print(e)
     Unknown symmetry 'axisymmetric'. Use one of ('none', 'spherical',
@@ -57,7 +57,7 @@ class Symmetry(enum.StrEnum):
     -----
     **Why no "axisymmetric".** Elsewhere, "axisymmetric" often means
     invariance under z-rotation *and* the three plane reflections, which is
-    `Symmetry.PLANE_REFLECTION` here, not `Symmetry.ZROTATION`. To avoid
+    `SpatialSymmetry.PLANE_REFLECTION` here, not `SpatialSymmetry.ZROTATION`. To avoid
     that ambiguity, this vocabulary spells z-rotation and z-reflection out
     as separate members instead of using the word.
 
@@ -90,7 +90,7 @@ class Symmetry(enum.StrEnum):
     reflections."""
 
     @classmethod
-    def _missing_(cls, value: object) -> "Symmetry":
+    def _missing_(cls, value: object) -> "SpatialSymmetry":
         """Accept `None` as an alias for `NONE`, and name the valid values.
 
         The likely guesses -- ``"axisymmetric"``, ``"triaxial"`` -- are not
@@ -115,9 +115,10 @@ class TimeSymmetry(enum.StrEnum):
     A call that passes no time is allowed only for a `TimeSymmetry.STATIC`
     model, which is then evaluated at $t = 0$.
 
-    Spatial symmetry ([`Symmetry`][galax.potential.Symmetry]) is instantaneous,
-    and the two are independent: a rotating bar is symmetric under
-    $z \to -z$ at every moment.
+    Spatial symmetry
+    ([`SpatialSymmetry`][galax.potential.SpatialSymmetry]) is instantaneous, and
+    the two are independent: a rotating bar is symmetric under $z \to -z$ at
+    every moment.
 
     Examples
     --------
@@ -172,24 +173,26 @@ class TimeSymmetry(enum.StrEnum):
 # combined: a sum of potentials keeps only the invariances its terms share. A
 # z-rotation invariant potential is a function of (R, z), so it is also
 # invariant under x -> -x and y -> -y. This is the bookkeeping a flag type
-# (see the note on `Symmetry`) would do for us.
-_INVARIANCES: Final[dict[Symmetry, frozenset[str]]] = {
-    Symmetry.NONE: frozenset(),
-    Symmetry.SPHERICAL: frozenset(
+# (see the note on `SpatialSymmetry`) would do for us.
+_INVARIANCES: Final[dict[SpatialSymmetry, frozenset[str]]] = {
+    SpatialSymmetry.NONE: frozenset(),
+    SpatialSymmetry.SPHERICAL: frozenset(
         {"rotation", "z_rotation", "x_reflection", "y_reflection", "z_reflection"}
     ),
-    Symmetry.ZROTATION: frozenset({"z_rotation", "x_reflection", "y_reflection"}),
-    Symmetry.ZROTATION_ZREFLECTION: frozenset(
+    SpatialSymmetry.ZROTATION: frozenset(
+        {"z_rotation", "x_reflection", "y_reflection"}
+    ),
+    SpatialSymmetry.ZROTATION_ZREFLECTION: frozenset(
         {"z_rotation", "x_reflection", "y_reflection", "z_reflection"}
     ),
-    Symmetry.PLANE_REFLECTION: frozenset(
+    SpatialSymmetry.PLANE_REFLECTION: frozenset(
         {"x_reflection", "y_reflection", "z_reflection"}
     ),
-    Symmetry.ZREFLECTION: frozenset({"z_reflection"}),
+    SpatialSymmetry.ZREFLECTION: frozenset({"z_reflection"}),
 }
 
 
-def invariances(symmetry: Symmetry | str | None, /) -> frozenset[str]:
+def invariances(symmetry: SpatialSymmetry | str | None, /) -> frozenset[str]:
     """Return the invariances a symmetry asserts.
 
     >>> from galax.potential._src.symmetry import invariances
@@ -197,20 +200,20 @@ def invariances(symmetry: Symmetry | str | None, /) -> frozenset[str]:
     ['x_reflection', 'y_reflection', 'z_reflection']
 
     """
-    return _INVARIANCES[Symmetry(symmetry)]  # type: ignore[arg-type]
+    return _INVARIANCES[SpatialSymmetry(symmetry)]  # type: ignore[arg-type]
 
 
-def from_invariances(invs: Iterable[str], /) -> Symmetry:
+def from_invariances(invs: Iterable[str], /) -> SpatialSymmetry:
     """Return the strongest member asserting no more than ``invs``.
 
     >>> from galax.potential._src.symmetry import from_invariances
     >>> from_invariances({"z_rotation", "x_reflection", "y_reflection"})
-    <Symmetry.ZROTATION: 'zrotation'>
+    <SpatialSymmetry.ZROTATION: 'zrotation'>
 
     Invariances no member captures are dropped:
 
     >>> from_invariances({"x_reflection", "y_reflection"})
-    <Symmetry.NONE: 'none'>
+    <SpatialSymmetry.NONE: 'none'>
 
     """
     invs = frozenset(invs)
@@ -220,24 +223,26 @@ def from_invariances(invs: Iterable[str], /) -> Symmetry:
     )
 
 
-def common_symmetry(symmetries: Iterable[Symmetry | str | None], /) -> Symmetry:
+def common_symmetry(
+    symmetries: Iterable[SpatialSymmetry | str | None], /
+) -> SpatialSymmetry:
     """Return the symmetry all of ``symmetries`` share, e.g. their sum's.
 
-    An empty collection is `Symmetry.SPHERICAL`, the symmetry of zero.
+    An empty collection is `SpatialSymmetry.SPHERICAL`, the symmetry of zero.
 
     >>> from galax.potential._src.symmetry import common_symmetry
     >>> common_symmetry(["spherical", "zrotation_zreflection"])
-    <Symmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
+    <SpatialSymmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
 
     >>> common_symmetry(["zrotation", "plane_reflection"])
-    <Symmetry.NONE: 'none'>
+    <SpatialSymmetry.NONE: 'none'>
 
     """
     return from_invariances(
         ft.reduce(
             operator.and_,
             map(invariances, symmetries),
-            _INVARIANCES[Symmetry.SPHERICAL],
+            _INVARIANCES[SpatialSymmetry.SPHERICAL],
         )
     )
 
@@ -270,7 +275,7 @@ def common_time_symmetry(models: Iterable[Any], /) -> TimeSymmetry:
     if n_rotating == 0:
         return TimeSymmetry.STATIC
     if n_rotating == 1 and all(
-        "z_rotation" in invariances(m.symmetry) for _, m in others
+        "z_rotation" in invariances(m.spatial_symmetry) for _, m in others
     ):
         return TimeSymmetry.ZROTATING
     return TimeSymmetry.NONE

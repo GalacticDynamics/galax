@@ -70,7 +70,7 @@ __all__ = [
     # density
     "DensityOf",
     # symmetry
-    "Symmetry",
+    "SpatialSymmetry",
     "TimeSymmetry",
     # composite
     "CompositePotential",
@@ -281,7 +281,7 @@ from ._src.builtin import (
 from ._src.composite import CompositePotential
 from ._src.density import AbstractSingleDensity, DensityOf
 from ._src.mass_model import AbstractMassModel
-from ._src.symmetry import Symmetry, TimeSymmetry
+from ._src.symmetry import SpatialSymmetry, TimeSymmetry
 from ._src.xfm import (
     AbstractTransformedPotential,
     FlattenedInThePotential,

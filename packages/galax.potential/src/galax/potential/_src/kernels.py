@@ -6,18 +6,18 @@ and ``p`` is the dict returned by ``pot.params(t)``. Kernels are single-point:
 ``r`` is a scalar, ``xyz`` has shape ``(3,)``, ``t`` is a scalar, and results are
 scalars, ``(3,)`` or ``(3, 3)``. To batch, call `jax.vmap`.
 
-======================  ============================  =============================
-Potential symmetry      Radial quantities ``(p, r)``  Vector / tensor ``(p, xyz)``
-======================  ============================  =============================
-``Symmetry.SPHERICAL``  ``potential``, ``density``,   ``gradient``, ``hessian``
-                        ``laplacian``,
-                        ``mass_enclosed``,
-                        ``dpotential_dr``,
-                        ``d2potential_dr2``
-anything else           none                          ``potential``, ``density``,
-                                                      ``laplacian``, ``gradient``,
-                                                      ``hessian``
-======================  ============================  =============================
+============================= ============================  ============================
+Potential symmetry            Radial quantities ``(p, r)``  Vector / tensor ``(p, xyz)``
+============================= ============================  ============================
+``SpatialSymmetry.SPHERICAL`` ``potential``, ``density``,   ``gradient``, ``hessian``
+                              ``laplacian``,
+                              ``mass_enclosed``,
+                              ``dpotential_dr``,
+                              ``d2potential_dr2``
+anything else                 none                          ``potential``, ``density``,
+                                                            ``laplacian``, ``gradient``,
+                                                            ``hessian``
+============================= ============================  ============================
 
 The factories here build the quantities that have no closed form from the ones
 that do. Every returned function is `jax.jit`-ed. The five factories of the

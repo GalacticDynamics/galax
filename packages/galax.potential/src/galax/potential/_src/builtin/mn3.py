@@ -24,7 +24,7 @@ from galax.potential._src.base_single import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 
 MN3_K_POS_DENS: Final = np.array(
     [
@@ -99,5 +99,5 @@ class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
         default=default_constants, converter=ImmutableMap
     )
 
-    symmetry = Symmetry.ZROTATION_ZREFLECTION
-    """`Symmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
+    spatial_symmetry = SpatialSymmetry.ZROTATION_ZREFLECTION
+    """`SpatialSymmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""

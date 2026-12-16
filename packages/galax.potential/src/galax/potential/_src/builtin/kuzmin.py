@@ -39,7 +39,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float
 
 
@@ -139,8 +139,8 @@ class KuzminPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         default=default_constants, converter=ImmutableMap
     )
 
-    symmetry = Symmetry.ZROTATION_ZREFLECTION
-    """`Symmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
+    spatial_symmetry = SpatialSymmetry.ZROTATION_ZREFLECTION
+    """`SpatialSymmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
 
     @ft.partial(jax.jit, inline=True)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:

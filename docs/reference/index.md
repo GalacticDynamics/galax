@@ -19,7 +19,7 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   modules next to each potential class.
 - [Potentials from papers](potential/papers.md): `galax.potential.papers`.
 - [Mass models and densities](api/potential/mass-models.md):
-  `AbstractMassModel`, `AbstractDensity`, `DensityOf`, `Symmetry` and
+  `AbstractMassModel`, `AbstractDensity`, `DensityOf`, `SpatialSymmetry` and
   `TimeSymmetry`.
 - Potential kernel modules, one page each:
   [`harmonicoscillator`](api/potential/harmonicoscillator.md),

@@ -26,47 +26,47 @@ import quaxed.numpy as jnp
 
 import galax.potential.custom_types as gt
 from .ylm import iter_Ylm
-from galax.potential._src.symmetry import Symmetry
+from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import gauss_legendre_nodes
 
 SQRT2: Final[float] = math.sqrt(2.0)
 """Real-harmonic normalization for ``m != 0``."""
 
 
-# TODO: revisit as a `plum` dispatched function on `Symmetry` once
+# TODO: revisit as a `plum` dispatched function on `SpatialSymmetry` once
 # https://github.com/beartype/plum/issues/290 lands -- that would replace the
 # `match` below with one implementation per member.
 def lm_keys(
-    l_max: int, symmetry: Symmetry | str | None = None, /
+    l_max: int, symmetry: SpatialSymmetry | str | None = None, /
 ) -> tuple[tuple[int, int], ...]:
     r"""Return the ``(l, m)`` modes retained for a given symmetry.
 
     Modes that vanish identically under the stated symmetry are skipped,
     which reduces build cost and memory without affecting accuracy. See
-    `Symmetry` for the set each member retains and why. ``symmetry`` may be a
-    `Symmetry`, its plain string value, or `None` (an alias for
-    `Symmetry.NONE`).
+    `SpatialSymmetry` for the set each member retains and why.
+    ``symmetry`` may be a `SpatialSymmetry`, its plain string value, or
+    `None` (an alias for `SpatialSymmetry.NONE`).
 
     Symmetry is never inferred from parameter values: that inference is only
     sound for concrete Python scalars and would silently degrade to
-    `Symmetry.NONE` under `jax.jit`, making the build depend on whether the
+    `SpatialSymmetry.NONE` under `jax.jit`, making the build depend on whether the
     caller traced.
     """
     # `_missing_` maps `None` to `NONE`; `EnumMeta.__call__` is typed `str`.
-    match Symmetry(symmetry):  # type: ignore[arg-type]
-        case Symmetry.NONE:
+    match SpatialSymmetry(symmetry):  # type: ignore[arg-type]
+        case SpatialSymmetry.NONE:
             return tuple((l, m) for l in range(l_max + 1) for m in range(-l, l + 1))
-        case Symmetry.SPHERICAL:
+        case SpatialSymmetry.SPHERICAL:
             return ((0, 0),)
-        case Symmetry.ZROTATION:
+        case SpatialSymmetry.ZROTATION:
             return tuple((l, 0) for l in range(l_max + 1))
-        case Symmetry.ZROTATION_ZREFLECTION:
+        case SpatialSymmetry.ZROTATION_ZREFLECTION:
             return tuple((l, 0) for l in range(0, l_max + 1, 2))
-        case Symmetry.PLANE_REFLECTION:
+        case SpatialSymmetry.PLANE_REFLECTION:
             return tuple(
                 (l, m) for l in range(0, l_max + 1, 2) for m in range(0, l + 1, 2)
             )
-        case Symmetry.ZREFLECTION:
+        case SpatialSymmetry.ZREFLECTION:
             # Y_lm(-z) = (-1)^(l+m) Y_lm(z): keep the modes even in z.
             return tuple((l, m) for l in range(l_max + 1) for m in range(-l, l + 1, 2))
         case _ as never:  # pragma: no cover

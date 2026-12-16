@@ -8,7 +8,7 @@ description:
 
 Potentials and densities in `galax.potential` share the base class
 `AbstractMassModel`. This page describes that base, the density classes,
-`Symmetry` and `TimeSymmetry`, which both kinds of model declare.
+`SpatialSymmetry` and `TimeSymmetry`, which both kinds of model declare.
 
 <!-- prettier-ignore-start -->
 ::: galax.potential.AbstractMassModel
@@ -31,7 +31,7 @@ Potentials and densities in `galax.potential` share the base class
         - symmetry
         - time_symmetry
 
-::: galax.potential.Symmetry
+::: galax.potential.SpatialSymmetry
     options:
       show_root_heading: true
 

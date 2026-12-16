@@ -120,7 +120,7 @@ def test_inside_the_grid(pair, which: str) -> None:
     only 6.5e-5 in the potential and 5.5e-3 in the force; with agama's
     derivative tables (the biquintic) 5.2e-6 and 5.6e-3. The force is set by
     the point nearest the axis, (0.1, 0.05, 0.02) kpc, where agama's force is
-    5.5e-3 from the exact Plummer's and galax's 1.4e-5.
+    5.5e-3 from the exact Plummer's and galax's under 1.5e-5.
     """
     _, cyl, values, derivs = pair
     pot, grad = _compare(values if which == "values" else derivs, cyl, POINTS)
@@ -137,7 +137,7 @@ NEAR_AXIS = np.array(
 def test_near_the_axis(pair, which: str, bound: float) -> None:
     """Against agama's closed-form Plummer, in the first cells off the axis.
 
-    Measured worst force: 2.0e-5 from the values, 9.4e-8 with the derivative
+    Measured worst force: 2.0e-5 from the values, 8.5e-8 with the derivative
     tables. agama's exports write dPhi/dR = 0 on the axis for m = 1, where the
     true slope is not zero; used as given, that slope made this 1.0.
     """
@@ -153,7 +153,8 @@ def test_outside_the_grid(pair) -> None:
     Measured worst: 3.6e-5 in the potential and 3.2e-5 in the force. The
     Plummer mass beyond the grid (r > 100 kpc) is a fraction 1.5e-4 of the
     total, which no fit to the boundary can know about. agama's own
-    ``CylSpline`` differs from its Plummer by up to 1.4e-2 at these points.
+    ``CylSpline`` differs from its Plummer by up to 1.1e-2 in the potential and
+    2.2e-2 in the force at these points.
     """
     plummer, _, values, _ = pair
     pot, grad = _compare(values, plummer, FAR)

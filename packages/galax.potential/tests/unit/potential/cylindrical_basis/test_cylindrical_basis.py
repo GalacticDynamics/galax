@@ -167,10 +167,10 @@ def test_derivative_tables_held_to_the_axis_limits() -> None:
     assert jnp.array_equal(junk._potential(x, 0.0), clean._potential(x, 0.0))
 
 
-def test_derivative_tables_are_matched_at_the_nodes() -> None:
+def test_derivative_tables_are_matched_at_the_nodes(mn40_quintic) -> None:
     """With given derivatives the force at a node is exactly the given one."""
-    pot = _mn_pot(24, derivs=True)
-    R, z = _half_grid(24), _half_grid(24)
+    pot = mn40_quintic
+    R, z = _half_grid(40), _half_grid(40)
     iR, iz = jnp.array([3, 10, 20]), jnp.array([5, 12, 1])
     nodes = jnp.stack([R[iR], jnp.zeros(3), z[iz]], axis=-1)
     got = jax.vmap(jax.grad(lambda q: pot._potential(q, 0.0)))(nodes)
@@ -234,7 +234,7 @@ def offset_plummer_derivs() -> gp.CylindricalBasisPotential:
 def test_matches_offset_plummer(offset_plummer) -> None:
     """Every m <= 16, cos and sin.
 
-    Measured worst: potential 8.0e-7, force 6.6e-5, hessian 3.2e-3.
+    Measured worst: potential 8.0e-7, force 6.6e-5, hessian 3.1e-3.
     """
     x = _random_points(300, (-1.5, 2.2), 20.0)
     pot, force, hess, _ = _errors(offset_plummer, _plummer, x)
@@ -264,13 +264,14 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
     At R = 0.005-0.06 kpc and |z| = 10-60 kpc the hessian is small and set by
     the mixed derivatives, which agama's construction takes from cubic splines
     across the coarse z grid there. Measured worst hessian 3.0e-3 for the
-    biquintic against 3.4e-4 from the values alone; the force is 1.3e-7
+    biquintic against 3.5e-4 from the values alone; the force is 1.3e-7
     against 8.7e-6.
     """
     k = jax.random.split(jax.random.key(9), 3)
-    R = 10 ** jax.random.uniform(k[0], (200,), minval=-2.3, maxval=-1.2)
-    z = jnp.sign(jax.random.normal(k[1], (200,)))
-    z = z * 10 ** jax.random.uniform(k[2], (200,), minval=1.0, maxval=1.8)
+    # 300 points, as elsewhere for this fixture, reuse those compiles.
+    R = 10 ** jax.random.uniform(k[0], (300,), minval=-2.3, maxval=-1.2)
+    z = jnp.sign(jax.random.normal(k[1], (300,)))
+    z = z * 10 ** jax.random.uniform(k[2], (300,), minval=1.0, maxval=1.8)
     x = jnp.stack([0.6 * R, 0.8 * R, z], axis=-1)
     _, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
     assert force < 1e-6
@@ -428,7 +429,7 @@ def test_jit_vmap_grad(mn80) -> None:
 
 
 def test_float32() -> None:
-    """Tables and positions in float32: measured worst potential error 3e-6.
+    """Tables and positions in float32: measured worst potential error 1.2e-6.
 
     The hessian is not checked: on a grid this fine, spline second derivatives
     of tables rounded to float32 are off by order one (0.2 on the axis at

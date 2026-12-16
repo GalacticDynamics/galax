@@ -115,8 +115,8 @@ Q(-0.05131901, 'kpc2 / Myr2')
 
 Here is the relative error of the tabulated potential and of its force across
 the meridional plane. Inside the grid the potential is good to about $10^{-6}$
-and the force to about $10^{-4}$. The force comes from automatic differentiation
-of the spline, so it costs nothing extra to build.
+and the force to a few times $10^{-5}$. The force comes from automatic
+differentiation of the spline, so it costs nothing extra to build.
 
 ```python exec="on" html="on" session="tabulate"
 import io

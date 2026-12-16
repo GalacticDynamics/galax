@@ -96,7 +96,7 @@ Gyr.
 === "Quantities"
 
     ```pycon
-    >>> w0 = gc.PhaseSpacePosition(q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 175.0, 0], "km/s"))
+    >>> w0 = (u.Q([10.0, 0, 0], "kpc"), u.Q([0, 175.0, 0], "km/s"))
     >>> t = u.Q(jnp.linspace(0.0, 4_000.0, 2_001), "Myr")
     >>> orbit = go.compute_orbit(pot, w0, t)
     ```
@@ -147,14 +147,13 @@ with jax.enable_x64(True):
     matplotlib.use("agg")
 
     import unxt as u
-    import galax.coordinates as gc
     import galax.orbits as go
     import galax.potential as gp
 
     pot = gp.NFWPotential.from_circular_velocity(
         v_c=u.Q(200.0, "km/s"), r_s=u.Q(10.0, "kpc"), units="galactic"
     )
-    w0 = gc.PhaseSpacePosition(q=u.Q([10.0, 0, 0], "kpc"), p=u.Q([0, 175.0, 0], "km/s"))
+    w0 = (u.Q([10.0, 0, 0], "kpc"), u.Q([0, 175.0, 0], "km/s"))
     t = u.Q(jnp.linspace(0.0, 4_000.0, 2_001), "Myr")
     orbit = go.compute_orbit(pot, w0, t)
 
@@ -214,15 +213,15 @@ three forms as before:
     ```pycon
     >>> q = jnp.array([10.0, 0, 0]) + dq
     >>> p = u.ustrip("kpc/Myr", u.Q(jnp.array([0, 175.0, 0]) + dp, "km/s"))
-    >>> orbits = go.compute_orbit(pot, jnp.concat([q, p], axis=-1), t)
+    >>> orbits = go.compute_orbit(pot, (q, p), t)
     ```
 
 === "Quantities"
 
     ```pycon
-    >>> ws = gc.PhaseSpacePosition(
-    ...     q=u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
-    ...     p=u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
+    >>> ws = (
+    ...     u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
+    ...     u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
     ... )
     >>> orbits = go.compute_orbit(pot, ws, t)
     ```
@@ -277,9 +276,9 @@ with jax.enable_x64(True):
     dq = 0.1 * jr.normal(kq, (n, 3))
     dp = jr.normal(kp, (n, 3))
 
-    ws = gc.PhaseSpacePosition(
-        q=u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
-        p=u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
+    ws = (
+        u.Q([10.0, 0, 0], "kpc") + u.Q(dq, "kpc"),
+        u.Q([0, 175.0, 0], "km/s") + u.Q(dp, "km/s"),
     )
     orbits = go.compute_orbit(pot, ws, t)
 

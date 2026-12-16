@@ -222,14 +222,14 @@ def load_spherical(
     are still in the file. They are read from the basis configuration that
     EXP's N-body code saves in the file's `config` attribute, and the same
     terms are dropped here. pyEXP's `config` holds no flags: it is empty for
-    coefficients pyEXP computes, and EXP's native header for files it
-    converts. So for coefficients made with pyEXP from a basis with these
-    flags, those terms are kept. With `EVEN_M` this loader evaluates each
-    kept term with its own coefficients and azimuthal angle and, when the file
-    records the flag, warns that EXP does not for $m \geq 2$: its CPU code
-    (pyEXP, and N-body runs without a GPU) uses the coefficients of a lower
-    $m$, and its GPU code the angle $(m/2)\phi$
-    ([EXP#232](https://github.com/EXP-code/EXP/issues/232)).
+    coefficients pyEXP computes and for files it reads and writes again, and
+    EXP's native header for files it converts. So for coefficients made with
+    pyEXP from a basis with these flags, those terms are kept. With `EVEN_M`
+    this loader evaluates each kept term with its own coefficients and
+    azimuthal angle and, when the file records the flag, warns that EXP does
+    not for $m \geq 2$: its CPU code (pyEXP, and N-body runs without a GPU)
+    uses the coefficients of a lower $m$, and its GPU code the angle
+    $(m/2)\phi$ ([EXP#232](https://github.com/EXP-code/EXP/issues/232)).
     pyEXP's `N1` and `N2`, which limit the radial orders it evaluates, are not
     read either: pyEXP files do not record them.
 
@@ -244,16 +244,17 @@ def load_spherical(
     continuation at the cache's `rmax` itself, which is the same radius only
     for $s = 1$ (`SphericalBasis::determine_acceleration_and_potential_thread`
     in `src/SphericalBasis.cc`); pyEXP extrapolates the table linearly in its
-    mapped radius. Inside the innermost knot, at $s$ times `rmin`, each term
+    mapped radius. Inside the innermost knot with $r > 0$ (at $s$ times
+    `rmin`, unless `rmin` is 0 and the knot at $r = 0$ is dropped), each term
     continues as $r^l$, and pyEXP again extrapolates linearly
     (`SLGridSph::get_pot`).
 
     The coefficient file does not always say which basis made it. The N-body
     code's Bessel basis writes the forceID `BesselForce` and pyEXP's field
-    bases a `fieldID`, and both are refused. pyEXP writes no forceID, so
-    coefficients pyEXP makes with its Bessel basis look like SLGridSph ones
-    and load without an error: pass only coefficients made with the cache's
-    own basis.
+    bases a `fieldID`, and both are refused. pyEXP writes an empty forceID,
+    so coefficients pyEXP makes with its Bessel basis (`makeFromFunction`)
+    look like SLGridSph ones and load without an error: pass only
+    coefficients made with the cache's own basis.
     """
     r, u_nl = _radial_basis(cache, model)
     cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1

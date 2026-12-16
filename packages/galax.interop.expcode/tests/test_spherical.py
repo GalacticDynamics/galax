@@ -94,10 +94,19 @@ def test_cache_range_rounding_is_allowed(make_run) -> None:
     run.load(units=USYS)
 
 
-@pytest.mark.parametrize(("cmap", "rmapping"), [(0, 1.0), (1, 1.0), (1, 3.0), (2, 1.0)])
-def test_knot_radii(make_run, cmap: int, rmapping: float) -> None:
+@pytest.mark.parametrize(
+    ("cmap", "cache_attrs"),
+    [
+        (0, {}),
+        (1, {}),
+        (1, {"rmapping": 3.0}),
+        (1, {"scale": 3.0, "rmapping": 1.0}),  # EXP reads scale first
+        (2, {}),
+    ],
+)
+def test_knot_radii(make_run, cmap: int, cache_attrs: dict) -> None:
     """The knots are where EXP puts them for each radial map."""
-    run = make_run(lmax=2, nmax=3, cmap=cmap, cache_attrs={"rmapping": rmapping})
+    run = make_run(lmax=2, nmax=3, cmap=cmap, cache_attrs=cache_attrs)
     pot, ref = run.load(units=USYS), scf_reference(run.values[0], 2)
     r = run.knots[(run.knots > 0.1) & (run.knots < 100)]
     x = jnp.asarray(r[:, None] * np.array([0.6, 0.0, 0.8]))
@@ -220,6 +229,13 @@ def test_snapshot_times_ordered_and_unique(make_run) -> None:
     for empty in ([], slice(2, 2)):
         with pytest.raises(ValueError, match="no snapshots selected"):
             run.load(units=USYS, snapshots=empty)
+    # Times are rounded to 8 decimals (`roundTime`) before they are compared.
+    run = make_run(times=[0.0, 10.0, 10.0 + 1e-10])
+    with pytest.raises(IndexError):
+        run.load(units=USYS, snapshots=2)
+    expected = gp.potential(scf_reference(run.values[2], 2), XS, 0.0)
+    pot = run.load(units=USYS, snapshots=1)
+    assert rel_err(gp.potential(pot, XS, 0.0), expected) < POT_TOL
 
 
 def test_missing_file(make_run, tmp_path) -> None:

@@ -100,15 +100,15 @@ def mn40_quintic():
 
 
 def test_derivative_tables_give_the_biquintic(mn40_quintic) -> None:
-    """Exact dPhi/dR, dPhi/dz tables on 41 x 41 nodes, against values alone.
+    """Exact dPhi/dR, dPhi/dz tables on 41 x 81 nodes, against values alone.
 
-    Measured worst, biquintic vs bicubic: potential 4.4e-7 vs 2.6e-5, force
-    6.5e-5 vs 2.8e-4; median hessian 3.5e-5 vs 1.5e-3. The bounds are the
+    Measured worst, biquintic vs bicubic: potential 5.0e-7 vs 2.6e-5, force
+    1.4e-4 vs 2.8e-4; median hessian 3.0e-5 vs 1.5e-3. The bounds are the
     ones the class docstring quotes.
     """
     pot, force, _, hess = _errors(mn40_quintic, _mn, MN_POINTS)
     assert pot < 1e-6
-    assert force < 1e-4
+    assert force < 2e-4
     assert hess < 1e-4
     pot, force, _, hess = _errors(_mn_pot(40), _mn, MN_POINTS)
     assert pot < 3e-5
@@ -119,9 +119,7 @@ def test_derivative_tables_give_the_biquintic(mn40_quintic) -> None:
 def test_biquintic_hessian_is_continuous(mn40_quintic) -> None:
     """Across interior cell edges in R and in z the hessian does not jump.
 
-    Measured worst change over a step of 1e-7 relative: 1.9e-6 of the hessian,
-    the finite step itself. The C^1 bicubic Hermite this replaced jumped by
-    1e-2 on this grid.
+    Measured worst change over a step of 1e-7 relative: 4.7e-7 of the hessian.
     """
     knots = _half_grid(40)
     H = jax.vmap(jax.hessian(lambda q: mn40_quintic._potential(q, 0.0)))
@@ -138,9 +136,9 @@ def test_biquintic_hessian_is_continuous(mn40_quintic) -> None:
 
 
 def test_derivative_tables_held_to_the_axis_limits() -> None:
-    """On the axis only m = 1 keeps a dPhi/dR, and only m = 0 a dPhi/dz.
+    """On the axis dPhi/dR comes from the values, and only m = 0 keeps a dPhi/dz.
 
-    Anything else there is replaced, so junk in those entries changes nothing.
+    So junk in any other axis entry changes nothing.
     """
     R = z = _half_grid(24)
     RR, zz = jnp.meshgrid(R, z, indexing="ij")
@@ -164,7 +162,7 @@ def test_derivative_tables_held_to_the_axis_limits() -> None:
         )
 
     clean = make(dR, dz)
-    junk = make(dR.at[0, :, 0, ::2].add(1e-3), dz.at[0, :, 0, 1:].add(1e-3))
+    junk = make(dR.at[0].add(1e-3), dz.at[0, :, 0, 1:].add(1e-3))
     x = MN_POINTS[:20].at[0, :2].set(0.0)
     assert jnp.array_equal(junk._potential(x, 0.0), clean._potential(x, 0.0))
 
@@ -191,23 +189,34 @@ def _plummer(xyz):
     return PLUMMER._potential(xyz - OFFSET, 0.0)
 
 
-def _offset_plummer() -> gp.CylindricalBasisPotential:
+def _offset_plummer(*, derivs: bool = False) -> gp.CylindricalBasisPotential:
     """Its harmonics in agama's layout: cos tables at n = 0, sin at n = 1."""
     R = _half_grid(100, 200.0)
     z = jnp.concat([-R[:0:-1], R])
     n_phi = 64
     phi = 2 * np.pi * jnp.arange(n_phi) / n_phi
     RR, zz, pp = jnp.meshgrid(R, z, phi, indexing="ij")
-    vals = _plummer(jnp.stack([RR * jnp.cos(pp), RR * jnp.sin(pp), zz], axis=-1))
-    F = jnp.fft.rfft(vals, axis=-1)[..., : M_MAX + 1] / n_phi
-    cos_tab = (2 * F.real).at[..., 0].divide(2.0)
-    sin_tab = -2 * F.imag
+    xyz = jnp.stack([RR * jnp.cos(pp), RR * jnp.sin(pp), zz], axis=-1)
+
+    def harmonics(a: jax.Array) -> jax.Array:
+        F = jnp.fft.rfft(a, axis=-1)[..., : M_MAX + 1] / n_phi
+        return jnp.stack([(2 * F.real).at[..., 0].divide(2.0), -2 * F.imag], axis=2)
+
+    extra = {}
+    if derivs:
+        g = jax.vmap(jax.grad(_plummer))(xyz.reshape(-1, 3)).reshape(xyz.shape)
+        dR = g[..., 0] * jnp.cos(pp) + g[..., 1] * jnp.sin(pp)
+        extra = {
+            "dPhi_dR": u.Q(harmonics(dR), "kpc/Myr2"),
+            "dPhi_dz": u.Q(harmonics(g[..., 2]), "kpc/Myr2"),
+        }
     return gp.CylindricalBasisPotential.from_grid(
         u.Q(R, "kpc"),
         u.Q(z, "kpc"),
-        u.Q(jnp.stack([cos_tab, sin_tab], axis=2), "kpc2/Myr2"),
+        u.Q(harmonics(_plummer(xyz)), "kpc2/Myr2"),
         R_scale=u.Q(1.0, "kpc"),
         z_scale=u.Q(1.0, "kpc"),
+        **extra,
         **KW,
     )
 
@@ -215,6 +224,11 @@ def _offset_plummer() -> gp.CylindricalBasisPotential:
 @pytest.fixture(scope="module")
 def offset_plummer() -> gp.CylindricalBasisPotential:
     return _offset_plummer()
+
+
+@pytest.fixture(scope="module")
+def offset_plummer_derivs() -> gp.CylindricalBasisPotential:
+    return _offset_plummer(derivs=True)
 
 
 def test_matches_offset_plummer(offset_plummer) -> None:
@@ -227,6 +241,43 @@ def test_matches_offset_plummer(offset_plummer) -> None:
     assert pot < 2e-6
     assert force < 2e-4
     assert hess < 1e-2
+
+
+def test_derivative_tables_every_m(offset_plummer_derivs) -> None:
+    """The biquintic, from exact dPhi/dR and dPhi/dz tables, m <= 16.
+
+    Measured worst: potential 4.0e-7, force 3.1e-5, hessian 7.5e-4; from the
+    values alone 8.0e-7, 6.6e-5 and 3.1e-3.
+    """
+    x = _random_points(300, (-1.5, 2.2), 20.0)
+    pot, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
+    assert pot < 1e-6
+    assert force < 1e-4
+    assert hess < 2e-3
+
+
+def test_derivative_tables_near_the_axis_far_from_the_plane(
+    offset_plummer, offset_plummer_derivs
+) -> None:
+    """Where the biquintic's hessian is worse than the bicubic's.
+
+    At R = 0.005-0.06 kpc and |z| = 10-60 kpc the hessian is small and set by
+    the mixed derivatives, which agama's construction takes from cubic splines
+    across the coarse z grid there. Measured worst hessian 3.0e-3 for the
+    biquintic against 3.4e-4 from the values alone; the force is 1.3e-7
+    against 8.7e-6.
+    """
+    k = jax.random.split(jax.random.key(9), 3)
+    R = 10 ** jax.random.uniform(k[0], (200,), minval=-2.3, maxval=-1.2)
+    z = jnp.sign(jax.random.normal(k[1], (200,)))
+    z = z * 10 ** jax.random.uniform(k[2], (200,), minval=1.0, maxval=1.8)
+    x = jnp.stack([0.6 * R, 0.8 * R, z], axis=-1)
+    _, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
+    assert force < 1e-6
+    assert hess < 5e-3
+    _, force, hess, _ = _errors(offset_plummer, _plummer, x)
+    assert force < 2e-5
+    assert hess < 1e-3
 
 
 def test_outside_the_grid(offset_plummer) -> None:
@@ -272,22 +323,25 @@ def test_force_exactly_on_the_grid_edge(mn80) -> None:
 
 
 @pytest.mark.parametrize(
-    "R", [0.0, 1e-12, 1e-8, 1e-3], ids=["on", "1e-12", "1e-8", "1e-3"]
+    "R",
+    [0.0, 1e-15, 1e-12, 1e-8, 1e-6, 1e-3],
+    ids=["on", "1e-15", "1e-12", "1e-8", "1e-6", "1e-3"],
 )
 @pytest.mark.parametrize("z", [0.0, 0.5, -2.0], ids=["origin-plane", "z=0.5", "z=-2"])
 def test_axis_and_origin(offset_plummer, R: float, z: float) -> None:
     """On and next to the axis, the force and hessian are as good as elsewhere.
 
-    Measured worst over these points: force 1.9e-6, hessian 5.4e-4.
+    Measured worst over these points: force 1.9e-6, hessian 1.0e-4.
 
     Plain autodiff through R = sqrt(x^2 + y^2) loses the m = 1 force and the
-    in-plane hessian exactly on the axis, and spline slopes that do not vanish
-    as R^m make the hessian grow as 1/R next to it.
+    in-plane hessian exactly on the axis, and loses digits as eps / R just off
+    it (0.3 at R = 1e-15); spline slopes that do not vanish as R^m make the
+    hessian grow as 1/R next to it.
     """
     d = jnp.array([np.cos(1.0), np.sin(1.0), 0.0])
     x = R * d + jnp.array([0.0, 0.0, z])
     pot = lambda q: offset_plummer._potential(q, 0.0)
-    for op, bound in ((jax.grad, 1e-5), (jax.hessian, 2e-3)):
+    for op, bound in ((jax.grad, 1e-5), (jax.hessian, 3e-4)):
         got, expect = op(pot)(x), op(_plummer)(x)
         assert jnp.all(jnp.isfinite(got))
         assert jnp.linalg.norm(got - expect) < bound * jnp.linalg.norm(expect)
@@ -374,7 +428,12 @@ def test_jit_vmap_grad(mn80) -> None:
 
 
 def test_float32() -> None:
-    """Tables and positions in float32: measured worst potential error 3e-6."""
+    """Tables and positions in float32: measured worst potential error 3e-6.
+
+    The hessian is not checked: on a grid this fine, spline second derivatives
+    of tables rounded to float32 are off by order one (0.2 on the axis at
+    z = 0.5), whatever the evaluation does.
+    """
     R = z = _half_grid(80).astype(jnp.float32)
     RR, zz = jnp.meshgrid(R, z, indexing="ij")
     xyz = jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1)

@@ -1,4 +1,4 @@
-""":mod:`galax.df`: equilibrium models and distribution functions."""
+"""`galax.df`: equilibrium models and distribution functions."""
 
 __all__ = ["radial_velocity_dispersion"]
 

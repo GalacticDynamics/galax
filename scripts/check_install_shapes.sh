@@ -179,10 +179,12 @@ import astropy.units as apyu
 import numpy as np
 
 # The core portions must all import on a bare install; `galax.actionangle`,
-# `galax.coordinates`, `galax.dynamics`, `galax.fields`, `galax.nbody`,
-# `galax.streams` and `galax.orbits` are imported for that alone.
+# `galax.coordinates`, `galax.df`, `galax.dynamics`, `galax.fields`,
+# `galax.nbody`, `galax.streams` and `galax.orbits` are imported for that
+# alone. `galax.df` arrives through `galax.dynamics`, not as a root dependency.
 import galax.actionangle
 import galax.coordinates
+import galax.df
 import galax.dynamics
 import galax.fields
 import galax.nbody
@@ -296,10 +298,10 @@ print("potential-only install OK")
 PY
 
 echo "== shape 5: \`galax.dynamics\` alone =="
-# This portion must install standalone, pulling the six portions below it
-# (coordinates, potential, fields, orbits, nbody and streams) and nothing from the
-# interop layer. This shape (with shapes 8 and 9) exercises the solver stack,
-# so a missing `diffrax`/`diffraxtra`/`optimistix` pin in this portion's
+# This portion must install standalone, pulling the seven portions below it
+# (coordinates, potential, df, fields, orbits, nbody and streams) and nothing
+# from the interop layer. This shape (with shapes 8 and 9) exercises the solver
+# stack, so a missing `diffrax`/`diffraxtra`/`optimistix` pin in this portion's
 # metadata fails here rather than at a user's.
 uv run --isolated --no-project \
   --find-links "$WHEELS" \
@@ -311,6 +313,7 @@ import unxt as u
 
 # The portions below came along, because this portion declares them.
 import galax.coordinates as gc
+import galax.df  # installed by the umbrella, not imported by it
 import galax.dynamics as gd
 import galax.potential as gp
 
@@ -422,8 +425,8 @@ orbit = go.integrate.evaluate_orbit(pot, w0, ts)
 assert orbit.q.shape == (2,), orbit.q.shape
 assert float(go.angular_speed(jnp.array([8.0, 0, 0]), jnp.array([0.0, 8, 0]))) == 1.0
 
-for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
-               "galpy", "matplotlib"):
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
+               "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("orbits-only install OK")
@@ -455,8 +458,8 @@ p = u.Q([[0, -25, 0], [0, 25, 0]], "km/s")
 soln = go.OrbitSolver().solve(field, (q, p), u.Q(0, "yr"), u.Q(1, "yr"))
 assert soln.ys[0].shape[-2:] == (2, 3), soln.ys[0].shape
 
-for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
-               "galpy", "matplotlib"):
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
+               "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("nbody-only install OK")

@@ -75,6 +75,8 @@ def test_every_published_extra_still_exists(extra: str) -> None:
     assert extra in provided
 
 
+# `df` joins this list when the root lists it directly, after its first release
+# (see RELEASING.md).
 @pytest.mark.parametrize(
     "portion",
     [

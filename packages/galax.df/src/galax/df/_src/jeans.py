@@ -56,9 +56,11 @@ def radial_velocity_dispersion(
     dtype of `r` and `t`, so such a float64 result from float32 inputs is
     accurate to float32. In float32 use the default order. Its last node is
     at $r' \approx 2 \times 10^{15} r$, so the density and gradient must stay
-    finite that far out. The density of `IsochronePotential` does not, so it
-    can give NaN in float32. A higher order moves the last node further out
-    and can overflow at any radius.
+    finite that far out. The densities of `IsochronePotential`,
+    `MiyamotoNagaiPotential` and `SatohPotential` do not, so these, and
+    `MilkyWayPotential` through its disks, give NaN in float32 with their own
+    density; pass another `density` or use float64. A higher order moves the
+    last node further out and can overflow at any radius.
 
     Parameters
     ----------

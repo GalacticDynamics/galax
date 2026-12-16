@@ -85,9 +85,10 @@ def test_density_in_other_units() -> None:
     r = u.Q(X * A, "kpc")
     got = gdf.radial_velocity_dispersion(pot, r, T, density=tracer)
     want = gdf.radial_velocity_dispersion(pot, r, T)
-    usys = pot.units
     np.testing.assert_allclose(
-        u.ustrip(usys["velocity"], got), u.ustrip(usys["velocity"], want), rtol=1e-13
+        u.ustrip(pot.units["velocity"], got),
+        u.ustrip(pot.units["velocity"], want),
+        rtol=1e-13,
     )
 
 
@@ -120,7 +121,7 @@ def test_grad_wrt_potential_parameter() -> None:
         return gdf.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0, beta=0.5)
 
     m = jnp.asarray(M)
-    assert jax.grad(sigma)(m) == pytest.approx(sigma(m) / (2 * M), rel=1e-12)
+    np.testing.assert_allclose(jax.grad(sigma)(m), sigma(m) / (2 * M), rtol=1e-12)
 
 
 @pytest.mark.parametrize(

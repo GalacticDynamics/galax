@@ -118,7 +118,7 @@ def test_inside_the_grid(pair, which: str) -> None:
 
     Measured worst over `POINTS` (agama 1.0.161, 40 x 79 nodes, m <= 4): values
     only 6.5e-5 in the potential and 5.5e-3 in the force; with agama's
-    derivative tables (the biquintic) 5.2e-6 and 5.6e-3. The force is set by
+    derivative tables (the biquintic) 5.1e-6 and 5.6e-3. The force is set by
     the point nearest the axis, (0.1, 0.05, 0.02) kpc, where agama's force is
     5.5e-3 from the exact Plummer's and galax's under 1.5e-5.
     """

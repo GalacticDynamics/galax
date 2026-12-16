@@ -480,11 +480,8 @@ def _fit_knot_derivatives(
 
     def cubic(x: Array, a: Array) -> tuple[Array, Array]:
         """Slope and curvature at the knots of the natural cubic spline (axis 0)."""
-        d = interpax.approx_df(x, a, "cubic2", 0, bc_type="natural")
-        h = jnp.diff(x).reshape(-1, *(1,) * (a.ndim - 1))
-        da = a[1:] - a[:-1]
-        left = (6 * da / h - 4 * d[:-1] - 2 * d[1:]) / h  # at each cell's left knot
-        return d, jnp.concat([left, jnp.zeros_like(left[:1])])  # natural: 0 at end
+        s = interpax.CubicSpline(x, a, bc_type="natural", check=False)
+        return s(x, 1), s(x, 2)
 
     def in_u(fit: Any, parity: Array, *arrays: Array) -> Any:
         """Run ``fit`` over the mirrored grid: a value, then maybe its slope."""

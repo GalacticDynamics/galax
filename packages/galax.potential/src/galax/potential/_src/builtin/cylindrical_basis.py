@@ -53,27 +53,19 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
     each table is instead the :math:`C^2` biquintic spline through the values
     and those derivatives, built as agama's ``CylSpline`` builds its own but
-    applied to the raw harmonics, with the axis an interior row of a grid
-    mirrored to :math:`R < 0`. On a
+    applied to the raw harmonics. On a
     Miyamoto-Nagai disk at 41 x 81 nodes the biquintic's potential, force and
     median hessian errors are under 1e-6, 2e-4 and 1e-4, against 3e-5, 3e-4
     and 2e-3 for the bicubic from values alone. Its hessian is worse where it
     is small and set by the mixed derivatives, which agama's construction
-    estimates: close to the axis far from the plane. `from_grid` fits the knot
-    derivatives once; evaluation is a Hermite patch per cell. The sum is
+    estimates: close to the axis far from the plane. The sum is
     linear in the tables, so time-dependent coefficients need no refit: a
     snapshot series is one potential.
 
     **The axis.** A harmonic of a smooth potential goes as :math:`R^m` near
-    :math:`R = 0`. `from_grid` sets the :math:`m \ge 1` tables to zero on the
-    axis, holds given derivative tables to the same limits (taking the
-    :math:`m = 1` slope there from the values, not from
-    :math:`\partial_R \Phi_{nm}`), and fits each
-    spline with zero slope there for :math:`m \ne 1` and zero curvature for
-    :math:`m = 1`. On the axis, and within :math:`\sqrt{\epsilon}\, a_R` of
-    it, the potential is evaluated as its second-order Taylor polynomial in
-    :math:`(x, y)`, so the gradient and hessian from autodiff are finite and
-    accurate there too.
+    :math:`R = 0`. `from_grid` holds the tables, and any given derivative
+    tables, to that, so the potential, gradient and hessian are finite and
+    accurate on the axis and next to it.
 
     **Outside the grid** (:math:`R > R_\max`, or :math:`z` beyond either end
     of the grid) each table continues as an exterior multipole,
@@ -241,7 +233,7 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             Scales of the maps :math:`u = \operatorname{asinh}(R / a_R)` and
             :math:`v = \operatorname{asinh}(z / a_z)` (length). ``R_scale``
             defaults to the middle ``R_knots`` node, ``z_scale`` to
-            ``R_scale``. EXP's vertical map is
+            ``R_scale``. EXP's vertical map (its default ``cmapz = 1``) is
             :math:`v` with :math:`a_z` its ``hcyl``.
         l_ext
             Highest degree of the exterior multipole.
@@ -256,12 +248,18 @@ class CylindricalBasisPotential(AbstractSinglePotential):
         R = ustrip_float(units["length"], R_knots)
         z = ustrip_float(units["length"], z_knots)
         f = ustrip_float(units["specific energy"], Phi_nm)
+        if f.ndim != 4:  # before the fits index it
+            msg = f"Phi_nm must have shape (n_R, n_z, n_max+1, m_max+1), got {f.shape}."
+            raise ValueError(msg)
         a_R = (
             R[R.shape[0] // 2]
             if R_scale is None
             else ustrip_float(units["length"], R_scale)
         )
         a_z = a_R if z_scale is None else ustrip_float(units["length"], z_scale)
+        if not bool(jnp.all(jnp.stack([a_R, a_z]) > 0)):
+            msg = f"R_scale and z_scale must be positive, got {a_R} and {a_z}."
+            raise ValueError(msg)
         if Snm is None and Tnm is None:
             if f.shape[2] != 2:
                 msg = (

@@ -196,10 +196,8 @@ def eval_hermite_2d(
     bicubic patch for ``k = 2``, the biquintic for ``k = 3``. For ``k = 2`` with
     derivatives from `interpax.approx_df` this is
     ``interpax.interp2d(..., method="cubic", fx=, fy=, fxy=)``, written out:
-    for values at 1e5 points that call costs up to about 11 times more on one
-    thread, and its gradients up to about 2 times more (measured for tables of
-    2 to 12 basis functions and 7 to 9 harmonics on a 129 x 129 grid). Outside
-    the knot range the edge patch continues.
+    that call is up to about 11 times slower for values, 2 for gradients.
+    Outside the knot range the edge patch continues.
     """
     k = nodes.shape[0]
     i, wu = _hermite_weights(u, uq, k)

@@ -236,8 +236,9 @@ def test_snapshot_times_ordered_and_unique(make_run) -> None:
     for empty in ([], slice(2, 2)):
         with pytest.raises(ValueError, match="no snapshots selected"):
             run.load(units=USYS, snapshots=empty)
-    # Times are rounded to 8 decimals (`roundTime`) before they are compared.
-    run = make_run(times=[0.0, 10.0, 10.0 + 1e-10])
+    # Times are rounded to 8 decimals (`roundTime`) before they are compared:
+    # both round to 10, where truncation would keep 9.99999999 apart.
+    run = make_run(times=[0.0, 10.0 - 1e-10, 10.0 + 1e-10])
     with pytest.raises(IndexError):
         run.load(units=USYS, snapshots=2)
     expected = gp.potential(scf_reference(run.values[2], 2), XS, 0.0)

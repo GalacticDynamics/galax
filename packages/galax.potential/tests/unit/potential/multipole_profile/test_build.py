@@ -6,6 +6,7 @@ import pytest
 import quaxed.numpy as jnp
 import unxt as u
 
+from galax.potential import SpatialSymmetry
 from galax.potential._src.base import default_constants
 from galax.potential._src.builtin.multipole_profile import expansion_potential
 from galax.potential._src.builtin.multipole_profile.build import (
@@ -121,7 +122,7 @@ def test_build_expansion_reconstructs_a_cuspy_density() -> None:
         r = jnp.linalg.norm(xyz, axis=-1)
         return 1.0 / (r * (1.0 + r) ** 2)
 
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.geomspace(1e-2, 3e2, 128)
     coeffs = build_expansion(
@@ -145,7 +146,7 @@ def test_build_expansion_returns_consistent_shapes() -> None:
         r = jnp.linalg.norm(xyz, axis=-1)
         return jnp.exp(-r)
 
-    keys = lm_keys(4, "plane_reflection")
+    keys = lm_keys(4, SpatialSymmetry.PLANE_REFLECTION)
     n_theta, n_phi = default_angular_resolution(4)
     r = jnp.geomspace(1e-2, 1e2, 32)
     coeffs = build_expansion(
@@ -191,7 +192,7 @@ def test_refining_n_r_actually_improves_the_potential() -> None:
     errs = []
     for n_r in (128, 256, 512):
         r_knots = jnp.geomspace(0.05, 20.0, n_r)
-        keys = lm_keys(0, "spherical")
+        keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
         built = build_expansion(
             _hernquist_density,
             r_knots,
@@ -229,7 +230,7 @@ def test_build_expansion_rejects_an_undersized_grid(n_r) -> None:
     where JAX clamps instead of raising -- so every padded knot would land on
     the original and the failure would surface far from its cause.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     with pytest.raises(ValueError, match="at least 4 entries"):
         build_expansion(
             _hernquist_density,
@@ -263,7 +264,7 @@ def test_the_build_reaches_machine_precision_on_a_closed_form() -> None:
     8.7e-16, so the bound below is loose by an order and pins the regime
     rather than the digits.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     r_knots = jnp.geomspace(0.05, 20.0, 256)
     p = {
         **build_expansion(
@@ -300,7 +301,7 @@ def test_the_solve_returns_the_derivatives_it_claims() -> None:
     ``dPhi/du = G r/(1+r)^2`` and ``d2Phi/du2 = G r (1-r)/(1+r)^3``. The
     stored modes are ``Phi_lm``, which for ``l=0`` is ``Phi * sqrt(4 pi)``.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     r = jnp.geomspace(0.05, 20.0, 256)
     p = build_expansion(
         _hernquist_density,
@@ -344,7 +345,7 @@ def test_gradients_are_finite_in_float32_at_high_l(l_max: int) -> None:
     So this asserts on the *gradient*, not the value, and runs under
     `jax.enable_x64(False)`.
     """
-    keys = lm_keys(l_max, "none")
+    keys = lm_keys(l_max, SpatialSymmetry.NONE)
     n_theta, n_phi = default_angular_resolution(l_max)
 
     def total(mass):
@@ -394,7 +395,7 @@ def test_a_very_wide_bracket_stays_finite_in_float32(r_min, r_max) -> None:
     sees it. That is a real trap but a different one, and pinning it here
     would test the density rather than the padding.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def rho(xyz, t):
@@ -428,7 +429,7 @@ def test_a_very_wide_bracket_stays_finite_in_float32(r_min, r_max) -> None:
 def _steep_cusp_phi_lm(shape):
     """`build_expansion` of ``mass / (r**g (1 + r)**(4 - g))``, shape traced."""
     gamma, outer, mass = shape
-    keys = lm_keys(8, "none")
+    keys = lm_keys(8, SpatialSymmetry.NONE)
     n_theta, n_phi = default_angular_resolution(8)
 
     def rho(xyz, t):
@@ -562,7 +563,7 @@ def test_a_cusp_that_overflows_almost_the_whole_pad_keeps_its_interior() -> None
     almost the whole pad unrepresentable the boundary model carries the
     answer -- not the catastrophic loss of an unseeded recurrence.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def rho(xyz, t):
@@ -611,7 +612,7 @@ def test_a_nonfinite_outer_pad_leaves_the_inner_pad_alone() -> None:
     which is what an unanchored solve gives, since nothing in the inner pad
     is bad and there is nothing to anchor.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def rho(xyz, t):
@@ -642,7 +643,7 @@ def test_a_nonfinite_band_mid_pad_anchors_above_it() -> None:
     Measured in float64 against the Hernquist closed form: 7.5e-11 anchoring
     above the band, 8.1e-08 anchoring at the first good sample.
     """
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def rho(xyz, t):
@@ -678,7 +679,7 @@ def test_a_second_rescue_pins_the_gate_from_below() -> None:
     1.7e-01 unanchored.
     """
     gamma, n_r = 2.9, 6
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def rho(xyz, t):
@@ -722,7 +723,7 @@ def test_anchoring_rescues_a_near_divergent_cusp() -> None:
     does, which is the point of it.
     """
     gamma, n_r = 2.99, 8
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def rho(xyz, t):
@@ -748,7 +749,7 @@ def test_anchoring_rescues_a_near_divergent_cusp() -> None:
 
 def _grad_build(rho_of, n_r: int = 64):
     """``phi_lm.sum()`` as a function of ``(A, s)``, for ``rho_of(A, s)``."""
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
 
     def total(p):
@@ -875,7 +876,7 @@ def test_float32_gradient_at_a_zero_amplitude_closed_over_in_an_array() -> None:
             rho,
             jnp.geomspace(1e-4, 1e4, 32),
             0,
-            lm_keys(0, "spherical"),
+            lm_keys(0, SpatialSymmetry.SPHERICAL),
             *default_angular_resolution(0),
             jnp.asarray(0.0),
             jnp.asarray(1.0),
@@ -958,7 +959,7 @@ def test_float32_third_derivative_through_a_build_whose_pad_overflows() -> None:
             rho,
             jnp.geomspace(1e-4, 1e4, 64),
             0,
-            lm_keys(0, "spherical"),
+            lm_keys(0, SpatialSymmetry.SPHERICAL),
             *default_angular_resolution(0),
             jnp.asarray(0.0),
             jnp.asarray(1.0),
@@ -1009,8 +1010,8 @@ def test_float64_gradient_of_a_symmetry_none_build_matches_the_reduced_build() -
         return out["phi_lm"].sum()
 
     q = jnp.asarray(0.8)
-    got = jax.grad(total)(q, "none")
-    ref = jax.grad(total)(q, "zrotation_zreflection")
+    got = jax.grad(total)(q, SpatialSymmetry.NONE)
+    ref = jax.grad(total)(q, SpatialSymmetry.ZROTATION_ZREFLECTION)
 
     assert got.dtype == jnp.float64, "the reference needs x64; see the pytest env"
     assert jnp.isfinite(got), got
@@ -1030,7 +1031,7 @@ def test_float32_second_derivative_of_a_build_is_finite() -> None:
 
     with jax.enable_x64(False):  # noqa: FBT003
         r_knots = jnp.geomspace(1e-4, 1e4, 12)
-        keys = lm_keys(l_max, "none")
+        keys = lm_keys(l_max, SpatialSymmetry.NONE)
 
         def phi(amplitude):
             def rho(xyz, t):
@@ -1054,13 +1055,13 @@ def test_float32_second_derivative_of_a_build_is_finite() -> None:
 @pytest.mark.parametrize(
     ("dtype", "scale", "l_max", "n_r", "symmetry"),
     [
-        ("float64", 1e-280, 4, 16, "none"),
-        ("float32", 1e-30, 2, 12, "none"),
-        ("float32", 1e-30, 4, 16, "zrotation_zreflection"),
+        ("float64", 1e-280, 4, 16, SpatialSymmetry.NONE),
+        ("float32", 1e-30, 2, 12, SpatialSymmetry.NONE),
+        ("float32", 1e-30, 4, 16, SpatialSymmetry.ZROTATION_ZREFLECTION),
     ],
 )
 def test_second_derivative_of_a_build_at_a_tiny_scale_is_finite(
-    dtype: str, scale: float, l_max: int, n_r: int, symmetry: str
+    dtype: str, scale: float, l_max: int, n_r: int, symmetry: SpatialSymmetry
 ) -> None:
     """``phi_lm`` has a finite second derivative in the amplitude of a tiny density."""
     n_theta, n_phi = default_angular_resolution(l_max)
@@ -1111,7 +1112,9 @@ def test_hessian_vector_product_through_the_cusp_split_is_finite(dtype: str) -> 
     jax.clear_caches()
 
 
-def _log_build(n_r: int = 64, l_max: int = 0, symmetry: str = "spherical"):
+def _log_build(
+    n_r: int = 64, l_max: int = 0, symmetry: SpatialSymmetry = SpatialSymmetry.SPHERICAL
+):
     """``phi_lm.sum()`` of a log-density build, as a function of ``(A, s, g[, q])``.
 
     ``q``, the flattening, is 1 unless given.
@@ -1207,7 +1210,7 @@ def test_a_log_density_has_correct_float32_forward_mode_for_a_flattened_halo(
     1e-3`` and 16 knots it reached the coefficients as `inf`, and the
     `_LOG_MARGIN` of 4 that bounded only the density was too small.
     """
-    total = _log_build(n_r=16, l_max=2, symmetry="zrotation_zreflection")
+    total = _log_build(n_r=16, l_max=2, symmetry=SpatialSymmetry.ZROTATION_ZREFLECTION)
     with jax.enable_x64(False):  # noqa: FBT003
         p = jnp.asarray([amp, 1.0, 2.9, 0.6])
         fwd, rev = jax.jacfwd(total)(p), jax.jacrev(total)(p)

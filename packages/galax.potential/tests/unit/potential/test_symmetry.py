@@ -115,7 +115,7 @@ BUILTINS = [
     ),
     # `spatial_symmetry` is per instance here: one of each.
     gp.MultipoleProfilePotential.from_potential(
-        _HERNQUIST, l_max=0, spatial_symmetry="spherical", **_PROFILE
+        _HERNQUIST, l_max=0, spatial_symmetry=gp.SpatialSymmetry.SPHERICAL, **_PROFILE
     ),
     gp.MultipoleProfilePotential.from_potential(
         _BAR,

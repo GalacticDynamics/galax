@@ -5,6 +5,7 @@ import pytest
 
 import quaxed.numpy as jnp
 
+from galax.potential import SpatialSymmetry
 from galax.potential._src.builtin.multipole_profile.build import build_expansion
 from galax.potential._src.builtin.multipole_profile.expansion import (
     expansion_density,
@@ -20,7 +21,7 @@ def _hernquist_params(n_r: int = 256):
         r = jnp.linalg.norm(xyz, axis=-1)
         return 1.0 / (2.0 * jnp.pi) / (r * (1.0 + r) ** 3)
 
-    keys = lm_keys(0, "spherical")
+    keys = lm_keys(0, SpatialSymmetry.SPHERICAL)
     n_theta, n_phi = default_angular_resolution(0)
     r = jnp.geomspace(1e-3, 1e3, n_r)
     p = build_expansion(
@@ -100,7 +101,7 @@ def test_the_expansion_is_finite_at_the_origin(l_max: int) -> None:
     the gradient especially, since `jax.grad` through an underflowed norm is
     where a `0/0` would surface first.
     """
-    keys = lm_keys(l_max, "none")
+    keys = lm_keys(l_max, SpatialSymmetry.NONE)
 
     def rho(xyz, t):
         r = jnp.linalg.norm(xyz, axis=-1)

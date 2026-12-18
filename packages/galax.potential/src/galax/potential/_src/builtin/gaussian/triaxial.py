@@ -18,7 +18,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import Any, final
+from typing import Annotated, Any, final
 
 import equinox as eqx
 import jax
@@ -41,6 +41,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import chandrasekhar_integral
 
@@ -229,7 +230,7 @@ def rho0_of_m(p: dict[str, Any], /) -> Any:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
+def density(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=4, mass=2)]:
     r"""Density of the triaxial Gaussian model.
 
     .. math::
@@ -255,7 +256,7 @@ def potential(
     *,
     integration_order: int = 50,
     adaptive_nodes: bool = False,
-) -> gt.Sz0:
+) -> Annotated[gt.Sz0, Powers(length=4, mass=2)]:
     r"""Potential of the triaxial Gaussian model.
 
     .. math::
@@ -292,5 +293,5 @@ def potential(
 
 # Derived quantities, built from the kernels above.
 laplacian = poisson_laplacian(density)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+gradient = cartesian_gradient(potential, powers=Powers(length=4, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=5, mass=2))

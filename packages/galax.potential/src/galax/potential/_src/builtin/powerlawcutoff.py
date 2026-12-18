@@ -22,7 +22,7 @@ import functools as ft
 import math
 from dataclasses import KW_ONLY
 
-from typing import Final, final
+from typing import Annotated, Final, final
 
 import equinox as eqx
 import jax
@@ -50,6 +50,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import horner, r_spherical, radial_derivatives
 
@@ -333,7 +334,7 @@ class PowerLawCutoffDensity(AbstractSingleDensity):
 
 
 @ft.partial(jax.jit)
-def mass_enclosed(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def mass_enclosed(p: gt.Params, r: gt.Sz0, /) -> Annotated[gt.FloatSz0, Powers(mass=2)]:
     r"""Enclosed mass, :math:`M(<r) = m_{\rm tot} P((3-\alpha)/2, (r/r_c)^2)`.
 
     :math:`P` is the regularized lower incomplete gamma function.
@@ -369,7 +370,9 @@ def dmass_dr(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 @ft.partial(jax.jit)
 @radial_derivatives(mass_enclosed, dmass_dr)
-def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def potential(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=2, mass=2)]:
     r"""Potential for the power-law cutoff density profile, with $\Phi(\infty) = 0$.
 
     With :math:`s = r / r_c`, :math:`a = (3 - \alpha)/2`, :math:`b = a - 1/2`
@@ -406,7 +409,9 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def density(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=4, mass=2)]:
     r"""Density for the power-law cutoff profile that defines this model.
 
     .. math::
@@ -425,8 +430,12 @@ def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 # Derived quantities, built from the kernels above.
-dpotential_dr = radial_gradient(potential)
-d2potential_dr2 = radial_second_derivative(dpotential_dr)
+dpotential_dr = radial_gradient(potential, powers=Powers(length=2, mass=2))
+d2potential_dr2 = radial_second_derivative(
+    dpotential_dr, powers=Powers(length=3, mass=2)
+)
 laplacian = poisson_laplacian(density)
-gradient = spherical_gradient(dpotential_dr)
-hessian = spherical_hessian(dpotential_dr, d2potential_dr2, laplacian)
+gradient = spherical_gradient(dpotential_dr, powers=Powers(length=3, mass=2))
+hessian = spherical_hessian(
+    dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=3, mass=2)
+)

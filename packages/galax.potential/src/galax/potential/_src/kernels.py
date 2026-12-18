@@ -35,16 +35,10 @@ they differentiate with respect to all of ``xyz``. A module with a hand-written
 radial derivative, such as Zhao, the gnfw `gradient` and Null, also accepts a
 leading batch without runtime typechecking, which is not part of the contract.
 
-`spherical_gradient` and `spherical_hessian` are tested in float32 with SI-scale
-values when the parameters are traced arguments, for example when ``p`` is an
-argument of the jitted function. With float32 and SI-scale values an
-intermediate such as ``r**3`` can overflow. When the parameters are compile-time
-constants closed over by `jax.jit`, XLA can fold the arithmetic into that form,
-so the results are not guaranteed and some come out as 0. Use float64, or a unit
-system in which typical values are of order 1, such as galactic. In float32
-with SI-scale values the Hessian at exactly ``xyz = 0`` can also contain NaN,
-because it is ``laplacian(p, 0) / 3`` and several potentials, NFW and Hernquist
-among them, return NaN for ``laplacian(p, 0)`` there.
+Every factory takes a keyword-only ``powers``, the `Powers` note it puts on
+the function it builds; `poisson_laplacian` defaults to its density's note.
+The kernel contract's Units section says what the note promises and how
+`fits_dtype` uses it.
 """
 
 __all__ = (
@@ -70,6 +64,7 @@ import jax
 import quaxed.numpy as jnp
 
 import galax.potential.custom_types as gt
+from .powers import Powers, noted, powers_of
 from .utils import RadialFn, safe_vector_norm
 
 
@@ -99,34 +94,40 @@ def _signed(source: Callable[..., Any], f: Callable[..., Any], /) -> Callable[..
 # Radial
 
 
-def radial_gradient(potential: RadialFn, /) -> RadialFn:
+def radial_gradient(
+    potential: RadialFn, /, *, powers: Powers | None = None
+) -> RadialFn:
     """`jax.grad` of ``potential(p, r)`` with respect to the scalar ``r``."""
 
     def dpotential_dr(p: gt.Params, r: gt.Sz0) -> gt.Sz0:
         """``dpotential_dr`` as ``jax.grad(potential, argnums=1)``."""
         return jax.grad(potential, argnums=1)(p, r)  # type: ignore[no-any-return]
 
-    return jax.jit(dpotential_dr)
+    return jax.jit(noted(dpotential_dr, powers))
 
 
-def radial_second_derivative(dpotential_dr: RadialFn, /) -> RadialFn:
+def radial_second_derivative(
+    dpotential_dr: RadialFn, /, *, powers: Powers | None = None
+) -> RadialFn:
     """`jax.grad` of ``dpotential_dr(p, r)`` with respect to the scalar ``r``."""
 
     def d2potential_dr2(p: gt.Params, r: gt.Sz0) -> gt.Sz0:
         """``d2potential_dr2`` as ``jax.grad(dpotential_dr, argnums=1)``."""
         return jax.grad(dpotential_dr, argnums=1)(p, r)  # type: ignore[no-any-return]
 
-    return jax.jit(d2potential_dr2)
+    return jax.jit(noted(d2potential_dr2, powers))
 
 
-def mass_from_dpotential(dpotential_dr: RadialFn, /) -> RadialFn:
+def mass_from_dpotential(
+    dpotential_dr: RadialFn, /, *, powers: Powers | None = None
+) -> RadialFn:
     """``mass_enclosed`` from Newton's shell theorem: ``r^2 Phi'(r) / G``."""
 
     def mass_enclosed(p: gt.Params, r: gt.Sz0) -> gt.Sz0:
         """``mass_enclosed = r**2 * dpotential_dr(p, r) / p["G"]``."""
         return r**2 * dpotential_dr(p, r) / p["G"]
 
-    return jax.jit(mass_enclosed)
+    return jax.jit(noted(mass_enclosed, powers))
 
 
 # ==============================================================================
@@ -134,7 +135,7 @@ def mass_from_dpotential(dpotential_dr: RadialFn, /) -> RadialFn:
 
 
 def spherical_gradient(
-    dpotential_dr: RadialFn, /
+    dpotential_dr: RadialFn, /, *, powers: Powers | None = None
 ) -> Callable[[gt.Params, gt.Sz3], gt.Sz3]:
     r"""Cartesian gradient of a spherical potential: $\Phi'(r)\,\vec{x}/r$.
 
@@ -154,11 +155,16 @@ def spherical_gradient(
         out = dpotential_dr(p, r)[..., None] * (xyz / r[..., None])
         return jnp.where(origin[..., None], 0.0, out)  # type: ignore[no-any-return]
 
-    return jax.jit(gradient)
+    return jax.jit(noted(gradient, powers))
 
 
 def spherical_hessian(
-    dpotential_dr: RadialFn, d2potential_dr2: RadialFn, laplacian: RadialFn, /
+    dpotential_dr: RadialFn,
+    d2potential_dr2: RadialFn,
+    laplacian: RadialFn,
+    /,
+    *,
+    powers: Powers | None = None,
 ) -> Callable[[gt.Params, gt.Sz3], gt.Sz33]:
     r"""Cartesian Hessian of a spherical potential.
 
@@ -190,58 +196,71 @@ def spherical_hessian(
         iso_eye = jnp.where(eye, iso[..., None, None], 0.0)
         return iso_eye + coeff[..., None, None] * outer  # type: ignore[no-any-return]
 
-    return jax.jit(hessian)
+    return jax.jit(noted(hessian, powers))
 
 
 # ==============================================================================
 # Poisson
 
 
-def poisson_laplacian(density: Callable[..., Any], /) -> Callable[..., Any]:
-    r"""``laplacian`` from ``density`` by Poisson: $\nabla^2\Phi = 4\pi G\rho$."""
+def poisson_laplacian(
+    density: Callable[..., Any], /, *, powers: Powers | None = None
+) -> Callable[..., Any]:
+    r"""``laplacian`` from ``density`` by Poisson: $\nabla^2\Phi = 4\pi G\rho$.
+
+    It forms the density, so its note defaults to the density's.
+    """
 
     def laplacian(p: gt.Params, x: Any, *rest: Any, **static: Any) -> Any:
         """``laplacian = 4 * pi * p["G"] * density(p, x, *rest, **static)``."""
         return 4 * jnp.pi * p["G"] * density(p, x, *rest, **static)
 
-    return _signed(density, laplacian)
+    return _signed(density, noted(laplacian, powers or powers_of(density)))
 
 
-def poisson_density(laplacian: Callable[..., Any], /) -> Callable[..., Any]:
+def poisson_density(
+    laplacian: Callable[..., Any], /, *, powers: Powers | None = None
+) -> Callable[..., Any]:
     r"""``density`` from ``laplacian`` by Poisson: $\rho = \nabla^2\Phi/(4\pi G)$."""
 
     def density(p: gt.Params, x: Any, *rest: Any, **static: Any) -> Any:
         """``density = laplacian(p, x, *rest, **static) / (4 * pi * p["G"])``."""
         return laplacian(p, x, *rest, **static) / (4 * jnp.pi * p["G"])
 
-    return _signed(laplacian, density)
+    return _signed(laplacian, noted(density, powers))
 
 
 # ==============================================================================
 # Cartesian autodiff
 
 
-def cartesian_gradient(potential: Callable[..., Any], /) -> Callable[..., Any]:
+def cartesian_gradient(
+    potential: Callable[..., Any], /, *, powers: Powers | None = None
+) -> Callable[..., Any]:
     """`jax.grad` of ``potential(p, xyz, *rest)`` with respect to ``xyz``."""
 
     def gradient(p: gt.Params, xyz: Any, *rest: Any, **static: Any) -> Any:
         """``gradient`` as ``jax.grad(potential, argnums=1)``."""
         return jax.grad(potential, argnums=1)(p, xyz, *rest, **static)
 
-    return _signed(potential, gradient)
+    return _signed(potential, noted(gradient, powers))
 
 
-def cartesian_hessian(potential: Callable[..., Any], /) -> Callable[..., Any]:
+def cartesian_hessian(
+    potential: Callable[..., Any], /, *, powers: Powers | None = None
+) -> Callable[..., Any]:
     """`jax.hessian` of ``potential(p, xyz, *rest)`` with respect to ``xyz``."""
 
     def hessian(p: gt.Params, xyz: Any, *rest: Any, **static: Any) -> Any:
         """``hessian`` as ``jax.hessian(potential, argnums=1)``."""
         return jax.hessian(potential, argnums=1)(p, xyz, *rest, **static)
 
-    return _signed(potential, hessian)
+    return _signed(potential, noted(hessian, powers))
 
 
-def cartesian_laplacian(potential: Callable[..., Any], /) -> Callable[..., Any]:
+def cartesian_laplacian(
+    potential: Callable[..., Any], /, *, powers: Powers | None = None
+) -> Callable[..., Any]:
     """Trace of `cartesian_hessian` of ``potential(p, xyz, *rest)``."""
     hess = cartesian_hessian(potential)
 
@@ -249,4 +268,4 @@ def cartesian_laplacian(potential: Callable[..., Any], /) -> Callable[..., Any]:
         """``laplacian`` as the trace of ``jax.hessian(potential, argnums=1)``."""
         return jnp.trace(hess(p, xyz, *rest, **static))
 
-    return _signed(potential, laplacian)
+    return _signed(potential, noted(laplacian, powers))

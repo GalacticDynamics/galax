@@ -19,7 +19,7 @@ import math
 from dataclasses import KW_ONLY
 
 from collections.abc import Callable
-from typing import Any, Final, final
+from typing import Annotated, Any, Final, final
 
 import equinox as eqx
 import jax
@@ -41,6 +41,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import safe_vector_norm, ustrip_float, with_r_derivative
 
@@ -264,7 +265,9 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BtFloatSz0:
+def potential(
+    p: gt.Params, xyz: gt.BBtSz3, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=2, mass=2)]:
     r"""Specific potential energy of the Lee & Suto triaxial NFW halo.
 
     .. math::
@@ -434,7 +437,7 @@ cancels by less than a factor 5.
 
 # Derived quantities. There is no closed-form density: it is Poisson's equation
 # applied to the autodiff Laplacian of `potential`.
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
-laplacian = cartesian_laplacian(potential)
-density = poisson_density(laplacian)
+gradient = cartesian_gradient(potential, powers=Powers(length=5, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=6, mass=2))
+laplacian = cartesian_laplacian(potential, powers=Powers(length=6, mass=2))
+density = poisson_density(laplacian, powers=Powers(length=6, mass=2))

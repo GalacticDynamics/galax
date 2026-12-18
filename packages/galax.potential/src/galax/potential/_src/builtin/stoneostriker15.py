@@ -20,7 +20,7 @@ __all__ = [
 
 import functools as ft
 
-from typing import Final, final
+from typing import Annotated, Final, final
 
 import jax
 
@@ -43,6 +43,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
     r_spherical,
@@ -223,7 +224,9 @@ def rhoc_of_mtot(p: gt.Params, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def density(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=4, mass=2)]:
     r"""Density function for Stone-Ostriker 2015 potential.
 
     S&O15 Eq. 1:
@@ -241,7 +244,9 @@ def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def mass_enclosed(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def mass_enclosed(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=2, mass=2)]:
     r"""Enclosed mass function for Stone-Ostriker 2015 potential.
 
     S&O15 Eq. 4, with the central density written in terms of the total mass:
@@ -316,7 +321,7 @@ def dmass_dr(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 @ft.partial(jax.jit)
 @radial_derivatives(mass_enclosed, dmass_dr)
-def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def potential(p: gt.Params, r: gt.Sz0, /) -> Annotated[gt.FloatSz0, Powers(mass=2)]:
     r"""Potential function for Stone-Ostriker 2015 potential.
 
     S&O15 Eq. 3, with the central density written in terms of the total mass:
@@ -330,7 +335,8 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
     The log term is evaluated as :math:`\ln(1 + (r_h^2 - r_c^2)/(r^2 + r_c^2))`,
     scaled by :math:`r_h^2`: the ratio inside the log is :math:`\approx 1` far
-    out, and :math:`r^2` overflows float32 in SI units.
+    out, and :math:`(r/r_h)^2` stays in range where :math:`r^2` may not. The
+    `Powers` note on this function gives the lengths it accepts.
     """
     r_c, r_h = p["r_c"], p["r_h"]
     A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
@@ -383,8 +389,12 @@ def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 
 
 # Derived quantities, built from the kernels above.
-dpotential_dr = radial_gradient(potential)
-d2potential_dr2 = radial_second_derivative(dpotential_dr)
+dpotential_dr = radial_gradient(potential, powers=Powers(length=2, mass=2))
+d2potential_dr2 = radial_second_derivative(
+    dpotential_dr, powers=Powers(length=3, mass=2)
+)
 laplacian = poisson_laplacian(density)
-gradient = spherical_gradient(dpotential_dr)
-hessian = spherical_hessian(dpotential_dr, d2potential_dr2, laplacian)
+gradient = spherical_gradient(dpotential_dr, powers=Powers(length=2, mass=2))
+hessian = spherical_hessian(
+    dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=3, mass=2)
+)

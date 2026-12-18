@@ -1714,8 +1714,11 @@ def test_axis_inside_foci_central_point_mass():
 
     Kepler and MW2022 plus a 4e6 Msun black hole, at R = 0, 2e-12 and 2e-9,
     against mpmath (Kepler's Phi exact, MW2022's in float64): lam_max and
-    nu_max to 1e-13, lam_min = D2, and lam_max's jacfwd = jacrev. On the
-    third row the z and v_z tangents of lam_max and nu_max match central
+    nu_max to 1e-13, lam_min = D2, and lam_max's jacfwd = jacrev to 1e-9
+    of its largest entry: on two rows lam_max - D2 ~ 1e-6, known to 1 ulp
+    in ~1e9, and the tangent follows that float64 root (split measured
+    3e-13 on macOS, 8e-11 on Linux CI). On the third row the z and v_z
+    tangents of lam_max and nu_max match central
     differences (h = 1e-4) to 1e-5. The fifth row (v_z = 0) is its own nu
     turning point, nu_max = z^2. Kepler with L_z != 0 at R = 3e-8 to 1e-4:
     all three limits to 1e-13.
@@ -1761,7 +1764,7 @@ def test_axis_inside_foci_central_point_mass():
         np.testing.assert_allclose(lim.lam_max, lmax, rtol=1e-13, atol=0)
         np.testing.assert_allclose(lim.nu_max, numax, rtol=1e-13, atol=0)
         w7s = jnp.concat([w6s, jnp.full((len(w6s), 1), 4.0)], axis=1)
-        _jac_both(_limit_row(pot), w7s)
+        _jac_both(_limit_row(pot), w7s, floor=1e-9)
 
         def lmax_numax(w, p=pot):
             lim, _ = _live_limits(p, w[:6], w[6])

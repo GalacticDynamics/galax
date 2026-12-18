@@ -186,6 +186,16 @@ two times, with a vanishing first and second derivative at both ends (Dehnen
 [0.0, 0.5, 1.0]
 ```
 
+`galax.potential.params.LogisticRamp` is a dimensionless step from 0 to 1 that
+is 0.5 at `t_mid` and goes from 0.12 to 0.88 over four widths. A negative width
+gives a step from 1 to 0, which switches a parameter off:
+
+```pycon
+>>> off = gp.params.LogisticRamp(t_mid=u.Q(5.0, "Gyr"), width=u.Q(-0.1, "Gyr"))
+>>> [round(float(u.ustrip("", off(u.Q(t, "Gyr")))), 3) for t in (0.0, 5.0, 10.0)]
+[1.0, 0.5, 0.0]
+```
+
 ## Tabulated values
 
 When the parameter is known at a set of times rather than in closed form --

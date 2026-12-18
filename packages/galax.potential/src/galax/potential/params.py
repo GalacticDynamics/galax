@@ -10,6 +10,8 @@ __all__ = [
     "Linear",
     "Integrated",
     "QuinticRamp",
+    "LogisticRamp",
+    "PiecewiseConstant",
     "Custom",
     "TimeDependentTranslationParameter",
     # Attributes
@@ -33,9 +35,11 @@ from ._src.params import (
     Custom,
     Integrated,
     Linear,
+    LogisticRamp,
     ParameterCallable,
     ParameterField,
     ParamObjsAttribute,
+    PiecewiseConstant,
     QuinticRamp,
 )
 from ._src.xfm.translate import TimeDependentTranslationParameter

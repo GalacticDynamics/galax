@@ -54,6 +54,7 @@ def _within(name: str, packages: tuple[str, ...], /) -> bool:
     [
         "coordinates",
         "potential",
+        "df",
         "fields",
         "orbits",
         "nbody",
@@ -70,12 +71,14 @@ def test_portion_imports_alone(portion: str) -> None:
 
 # `fields` and `coordinates` are at the bottom and import no other galax
 # portion. `potential` sits above `coordinates`, and `orbits` above `fields`,
-# `coordinates` and `potential`. `nbody` is above `orbits`, `streams` above
-# `nbody`, `dynamics` above `streams`, and `actionangle` above `dynamics`. A
-# portion may import the ones below it, never the ones above.
+# `coordinates` and `potential`. `df` is above `coordinates` and `potential`
+# and imports nothing else. `nbody` is above `orbits`, `streams` above `nbody`,
+# `dynamics` above `streams`, and `actionangle` above `dynamics`. A portion may
+# import the ones below it, never the ones above.
 ABOVE = {
     "coordinates": [
         "potential",
+        "df",
         "fields",
         "orbits",
         "nbody",
@@ -83,10 +86,20 @@ ABOVE = {
         "dynamics",
         "actionangle",
     ],
-    "potential": ["fields", "orbits", "nbody", "streams", "dynamics", "actionangle"],
+    "potential": [
+        "df",
+        "fields",
+        "orbits",
+        "nbody",
+        "streams",
+        "dynamics",
+        "actionangle",
+    ],
+    "df": ["fields", "orbits", "nbody", "streams", "dynamics", "actionangle"],
     "fields": [
         "coordinates",
         "potential",
+        "df",
         "orbits",
         "nbody",
         "streams",

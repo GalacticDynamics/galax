@@ -10,6 +10,7 @@
 #   8. `galax.orbits` installs with fields, coordinates and potential, without dynamics
 #   9. `galax.nbody` installs with orbits and the portions below it, without dynamics
 #  10. `galax.streams` installs with orbits and the portions below it, without dynamics
+#  11. `galax.df` installs with coordinates and potential, without orbits or dynamics
 #
 # Both need a clean environment: the dev venv has every extra installed, so it
 # cannot tell a required dependency from an optional one.
@@ -84,8 +85,8 @@ done
 
 echo "== the root wheel ships no Python at all =="
 # Spec acceptance criterion 1: after phase 2 the root is metadata only. The
-# three per-portion assertions below are implied by this one, and kept because
-# each names the specific double-write that portion would cause.
+# per-portion assertions below are implied by this one, and kept because each
+# names the specific double-write that portion would cause.
 if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '\.py$' >/dev/null; then
   echo "the root galax wheel still contains Python files:"
   unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '\.py$'
@@ -156,6 +157,13 @@ if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/streams/' >/dev/null; 
   echo "the root galax wheel contains galax/streams/ files"; exit 1
 fi
 
+echo "== the root wheel ships no galax/df/ =="
+# `galax.df` owns that leaf. A root wheel carrying it would let two
+# distributions write the same files.
+if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/df/' >/dev/null; then
+  echo "the root galax wheel contains galax/df/ files"; exit 1
+fi
+
 echo "== shape 1: bare \`pip install galax\` =="
 # Install the freshly built root wheel *by path*, so a published PyPI version
 # cannot satisfy it; --find-links resolves its inter-distribution pins from the
@@ -171,10 +179,12 @@ import astropy.units as apyu
 import numpy as np
 
 # The core portions must all import on a bare install; `galax.actionangle`,
-# `galax.coordinates`, `galax.dynamics`, `galax.fields`, `galax.nbody`,
-# `galax.streams` and `galax.orbits` are imported for that alone.
+# `galax.coordinates`, `galax.df`, `galax.dynamics`, `galax.fields`,
+# `galax.nbody`, `galax.streams` and `galax.orbits` are imported for that
+# alone. `galax.df` arrives through `galax.dynamics`, not as a root dependency.
 import galax.actionangle
 import galax.coordinates
+import galax.df
 import galax.dynamics
 import galax.fields
 import galax.nbody
@@ -288,10 +298,10 @@ print("potential-only install OK")
 PY
 
 echo "== shape 5: \`galax.dynamics\` alone =="
-# This portion must install standalone, pulling the six portions below it
-# (coordinates, potential, fields, orbits, nbody and streams) and nothing from the
-# interop layer. This shape (with shapes 8 and 9) exercises the solver stack,
-# so a missing `diffrax`/`diffraxtra`/`optimistix` pin in this portion's
+# This portion must install standalone, pulling the seven portions below it
+# (coordinates, potential, df, fields, orbits, nbody and streams) and nothing
+# from the interop layer. This shape (with shapes 8 and 9) exercises the solver
+# stack, so a missing `diffrax`/`diffraxtra`/`optimistix` pin in this portion's
 # metadata fails here rather than at a user's.
 uv run --isolated --no-project \
   --find-links "$WHEELS" \
@@ -303,6 +313,7 @@ import unxt as u
 
 # The portions below came along, because this portion declares them.
 import galax.coordinates as gc
+import galax.df  # installed by the umbrella, not imported by it
 import galax.dynamics as gd
 import galax.potential as gp
 
@@ -414,8 +425,8 @@ orbit = go.integrate.evaluate_orbit(pot, w0, ts)
 assert orbit.q.shape == (2,), orbit.q.shape
 assert float(go.angular_speed(jnp.array([8.0, 0, 0]), jnp.array([0.0, 8, 0]))) == 1.0
 
-for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
-               "galpy", "matplotlib"):
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
+               "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("orbits-only install OK")
@@ -447,8 +458,8 @@ p = u.Q([[0, -25, 0], [0, 25, 0]], "km/s")
 soln = go.OrbitSolver().solve(field, (q, p), u.Q(0, "yr"), u.Q(1, "yr"))
 assert soln.ys[0].shape[-2:] == (2, 3), soln.ys[0].shape
 
-for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
-               "galpy", "matplotlib"):
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
+               "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("nbody-only install OK")
@@ -492,11 +503,37 @@ stream, _ = gen.run(
 )
 assert stream["lead"].q.shape == (2,), stream["lead"].q.shape
 
-for absent in ("galax.dynamics", "galax.actionangle", "galax.interop", "gala",
-               "galpy", "matplotlib"):
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
+               "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("streams-only install OK")
+PY
+
+echo "== shape 11: \`galax.df\` alone =="
+# Pulls coordinates and potential, which it declares, and nothing above them.
+uv run --isolated --no-project \
+  --find-links "$WHEELS" \
+  --with "$(echo "$WHEELS"/galax_df-*.whl)" \
+  python - <<'PY'
+import importlib.util
+
+import unxt as u
+
+import galax.df as gdf
+import galax.potential as gp
+
+pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
+                            units="galactic")
+sigma = gdf.spherical_jeans.radial_velocity_dispersion(pot, u.Q(10, "kpc"), u.Q(0, "Gyr"))
+assert sigma.shape == (), sigma.shape
+
+for absent in ("galax.fields", "galax.orbits", "galax.nbody", "galax.streams",
+               "galax.dynamics", "galax.actionangle", "galax.interop", "gala",
+               "galpy", "matplotlib"):
+    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
+
+print("df-only install OK")
 PY
 
 echo "all install shapes OK"

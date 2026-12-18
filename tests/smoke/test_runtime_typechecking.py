@@ -3,7 +3,7 @@
 `.github/CONTRIBUTING.md` documents wrapping the first galax import in
 `jaxtyping.install_import_hook("galax", "beartype.beartype")`. A hint beartype
 cannot handle makes the import itself fail. Only modules imported inside the
-hook are checked, so the eight portions are imported in a fresh interpreter.
+hook are checked, so all the portions are imported in a fresh interpreter.
 """
 
 import subprocess
@@ -14,6 +14,7 @@ import pytest
 PORTIONS = (
     "coordinates",
     "potential",
+    "df",
     "fields",
     "orbits",
     "nbody",
@@ -25,7 +26,7 @@ PORTIONS = (
 
 @pytest.mark.slow
 def test_every_portion_imports_under_the_hook() -> None:
-    """The documented recipe imports all seven portions without error."""
+    """The documented recipe imports all the portions without error."""
     code = (
         "from jaxtyping import install_import_hook\n"
         "with install_import_hook('galax', 'beartype.beartype'):\n"

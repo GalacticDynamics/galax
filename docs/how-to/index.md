@@ -34,6 +34,12 @@ function or class, look in the [reference](../reference/index.md).
 - [How to compute variational equations and Lyapunov exponents](variational-equations.md):
   the state-transition matrix, deviation vectors, and the Lyapunov spectrum.
 
+## Interoperability
+
+- [How to load an EXP expansion](load-an-exp-expansion.md): a spherical
+  basis-function expansion from EXP as a galax potential, with its units and
+  snapshot times.
+
 ## Not yet written
 
 - How to choose a solver for orbits and fields.

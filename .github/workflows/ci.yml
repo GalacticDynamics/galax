@@ -96,8 +96,10 @@ jobs:
         with:
           python-version-file: ".python-version"
       - name: Install the docs dependencies
-        # The first-orbit figures call `Orbit.plot`.
-        run: uv sync --group docs --extra plot-matplotlib
+        # The first-orbit figures call `Orbit.plot`; the EXP how-to loads files
+        # with galax.interop.expcode.
+        run:
+          uv sync --group docs --extra plot-matplotlib --extra interop-expcode
       - name: Build the docs
         run: uv run zensical build --strict
       - name: Check the figure blocks ran

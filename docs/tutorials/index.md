@@ -13,11 +13,13 @@ function or class, look in the [reference](../reference/index.md).
 
 1. [Your first orbit](first-orbit.md): build a Milky Way potential and integrate
    the orbit of a star near the Sun.
-2. [Integrating fields](integrate-a-field.md): integrate any vector field
+2. [Orbits in an NFW halo](orbits-in-an-nfw-halo.md): build a dark-matter halo,
+   integrate an orbit in it, then a thousand orbits in one call.
+3. [Integrating fields](integrate-a-field.md): integrate any vector field
    $dy/dt = f(t, y)$, from exponential decay to an orbit.
-3. [The density of a Milky Way model](density-of-a-potential.md): take the mass
+4. [The density of a Milky Way model](density-of-a-potential.md): take the mass
    density of a potential and evaluate it near the Sun.
-4. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
+5. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
    a cluster's own frame under its host's tide, and check it against the full
    calculation.
 
@@ -27,8 +29,6 @@ We are porting
 [gala's tutorials](https://gala.adrian.pw/en/latest/tutorials.html) to `galax`,
 one at a time. These are still to come:
 
-- Orbits in an NFW halo, from gala's "Integrating and plotting an orbit in an
-  NFW potential".
 - An orbit in a rotating bar, from gala's "Integrating orbits in a barred galaxy
   potential".
 - The orbit of the Milky Way satellite galaxy Draco from its measurement errors,

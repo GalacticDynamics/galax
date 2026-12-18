@@ -332,9 +332,212 @@ def radial_derivatives(
     return decorator
 
 
-_POLE_BAND: Final = 1e-3
-"""Half-width of the band around ``b + m == 0`` where `incomplete_beta_zw`
-expands; `spexial`'s value, for the same reason (its ``_large_z``)."""
+_POLE_BAND: Final = 0.5
+"""Half-width of the band around ``b + m == 0`` whose one term `_tail_zw` sets
+aside; `spexial`'s ``_NEAR``. At most one ``m`` falls in it."""
+
+_EXPRL_COEFFS: Final = tuple(1.0 / math.factorial(k + 1) for k in reversed(range(18)))
+"""Taylor coefficients of ``expm1(y) / y``, highest first; the first omitted
+term is ``0.5^18 / 19! ~ 3e-23`` at ``|y| < 1/2``. For `horner`."""
+
+
+def _tail_zw(a: gt.Sz0, b: gt.Sz0, w: gt.BBtSz0, w0: gt.Sz0 | float, /) -> gt.BBtSz0:
+    r"""$\int_w^{w_0} u^{b-1}(1-u)^{a-1}\,du$ for $w \leq w_0 \leq 1/2$.
+
+    Expanding $(1-u)^{a-1}$ binomially and integrating term by term,
+
+    .. math::
+
+        \sum_{m \geq 0} \frac{(1-a)_m}{m!} \frac{w_0^{b+m} - w^{b+m}}{b+m},
+
+    whose terms fall off like $((a-1) w_0)^m / m!$. The term with $s = b + m$
+    within `_POLE_BAND` of 0 is
+    $w^s \Delta \operatorname{expm1}(s\Delta)/(s\Delta)$, $\Delta = \ln(w_0/w)$,
+    by its Taylor series where $|s\Delta| < 1/2$: as the plain quotient it loses
+    $\epsilon/|s\Delta|$ of itself, and its $b$-derivative $\epsilon/(s\Delta)^2$
+    (which matters for $b$-derivatives of Zhao's potential).
+    """
+    # w = 0 (z = 1) only by underflow, far outside any physical radius: the tiny
+    # normal float keeps ln(w) finite, and the result ~ -ln(w) (b = 0) or the
+    # complete beta function (b > 0) rather than NaN.
+    tiny = jnp.finfo(jnp.result_type(w, float)).tiny
+    w = jnp.where(w > tiny, w, tiny)
+    # Unrolled in Python rather than a `jax.lax.scan`: a scan step is a
+    # separate pass over the batch, so it is memory-bound and slower than
+    # the one fused loop this compiles to.
+    up = jnp.zeros_like(w)
+    near_c = near_s = jnp.zeros_like(b)  # the set-aside term's c and s
+    w_pow, w0_pow, c = w**b, w0**b, jnp.ones_like(a)  # c = (1-a)_m / m!
+    for m in range(64):
+        s = b + m
+        near = jnp.abs(s) < _POLE_BAND
+        direct = (w0_pow - w_pow) / jnp.where(near, 1.0, s)
+        up = up + c * jnp.where(near, 0.0, direct)
+        near_c = near_c + jnp.where(near, c, 0.0)
+        near_s = near_s + jnp.where(near, s, 0.0)
+        w_pow, w0_pow, c = w_pow * w, w0_pow * w0, c * (m + 1.0 - a) / (m + 1.0)
+
+    # (w0^s - w^s) / s = w^s delta expm1(y) / y with y = s delta: a polynomial
+    # in y near 0, so its b-derivatives are exact at s = 0, and a quotient with
+    # nothing to cancel elsewhere. Not expm1(y) / y throughout: at |y| ~ 10
+    # (w ~ 1e-16) its w-derivative loses about 1e-12.
+    delta = jnp.log(w0) - jnp.log(w)
+    y = near_s * delta
+    small = jnp.abs(y) < 0.5
+    y_small = jnp.where(small, y, 0.0)
+    expm1_over = horner(_EXPRL_COEFFS, y_small)
+    s_far = jnp.where(small, 1.0, near_s)
+    near_term = jnp.where(
+        small, w**near_s * delta * expm1_over, (w0**near_s - w**near_s) / s_far
+    )
+    return up + near_c * near_term  # type: ignore[no-any-return]
+
+
+def _series_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
+    r"""$B(a, b, z)$ from $z$ and $w = 1 - z$ by series, for $a \leq 8$, $b \leq 10$.
+
+    These are spexial's two series: for $z \leq 1/2$ the defining one (its
+    ``_small_z``), and above its reflection about $t = 1/2$ (its ``_large_z``),
+    evaluated from $w$:
+    $B(a, b, z) = B(a, b, 1/2) + \int_w^{1/2} u^{b-1}(1-u)^{a-1}\,du$, the
+    second term by `_tail_zw`. The terms fall off like $2^{-m}$, so 64 reach
+    round-off.
+    """
+    zc = jnp.where(z <= 0.5, z, 0.5)
+    lower = jnp.zeros_like(zc)
+    z_pow, c = jnp.ones_like(zc), jnp.ones_like(b)  # c = (1-b)_m / m!
+    for m in range(64):
+        lower = lower + c / (a + m) * z_pow
+        z_pow, c = z_pow * zc, c * (m + 1.0 - b) / (m + 1.0)
+    # spexial's `scan` needs one dtype for `a`, `b` and the argument.
+    b_half = incomplete_beta(a, b, jnp.asarray(0.5, dtype=jnp.result_type(a, b, zc)))
+    upper = b_half + _tail_zw(a, b, jnp.where(w < 0.5, w, 0.5), 0.5)
+    return jnp.where(z <= 0.5, zc**a * lower, upper)  # type: ignore[no-any-return]
+
+
+_SERIES_A_MAX: Final = 8.0
+_SERIES_B_MAX: Final = 10.0
+r"""The box $a \leq 8$, $b \leq 10$ where the series is good to better than
+$10^{-12}$; spexial's own limits for its series (``_CF_A_FROM``,
+``_CF_FROM``)."""
+
+_SPLIT_B_MAX: Final = 0.1
+r"""Below this $b$ (for $a > 8$), `_split_zw` rather than the reflection:
+spexial's ``_CF_A_B_MIN``. The reflection subtracts from $B(a, b) \sim 1/b$ and
+loses about $\log_{10}(1/b)$ digits, and it does not exist for $b \leq 0$."""
+
+
+_CF_STEPS: Final = 64
+"""Steps of `_fraction`: spexial's ``_CF_STEPS``."""
+
+
+def _fraction(a: gt.BBtSz0, b: gt.BBtSz0, x: gt.BBtSz0, /) -> gt.BBtSz0:
+    r"""Evaluate the DLMF 8.17.22 continued fraction for $B(a, b, x)$, per point.
+
+    $B(a, b, x) = x^a (1-x)^b / a \cdot h$; this returns $h$, by the modified
+    Lentz method in a fixed number of steps, as spexial's
+    ``_continued_fraction``. It converges fast for $x \leq (a+1)/(a+b+2)$, and
+    (for $b < 1 + 2/a$) up to $a/(a+2)$. A copy of spexial's, not an import: it
+    unrolls the scan 16-fold, which is faster per point (spexial leaves it
+    rolled, for compile time).
+    """
+    tiny = float(jnp.finfo(jnp.result_type(x, float)).tiny)
+
+    def guard(v: gt.BBtSz0, /) -> gt.BBtSz0:
+        return jnp.where(jnp.abs(v) < tiny, tiny, v)  # type: ignore[no-any-return]
+
+    def step(
+        carry: tuple[gt.BBtSz0, gt.BBtSz0, gt.BBtSz0], m: gt.Sz0, /
+    ) -> tuple[tuple[gt.BBtSz0, gt.BBtSz0, gt.BBtSz0], None]:
+        c, d, h = carry
+        even = m * (b - m) * x / ((a + 2.0 * m - 1.0) * (a + 2.0 * m))
+        odd = -(a + m) * (a + b + m) * x / ((a + 2.0 * m) * (a + 2.0 * m + 1.0))
+        for coeff in (even, odd):
+            d = 1.0 / guard(1.0 + coeff * d)
+            c = guard(1.0 + coeff / c)
+            h = h * d * c
+        return (c, d, h), None
+
+    d = 1.0 / guard(1.0 - (a + b) * x / (a + 1.0))
+    # A `scan`, unrolled 16-fold: fully unrolled in Python, XLA fused it with
+    # `_tail_zw`'s loop and the gradient was impractically slow to compile.
+    steps = jnp.arange(1, _CF_STEPS + 1, dtype=jnp.result_type(x, float))
+    (_, _, h), _ = jax.lax.scan(
+        jax.checkpoint(step), (jnp.ones_like(d), d, d), steps, unroll=16
+    )
+    return h
+
+
+def _power_t(a: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
+    r"""$t^a$ at the point $t = z$, or $t = 1 - w$ above $1/2$.
+
+    Above $1/2$ from $w$ alone, as $\exp(a \log(1 - w))$: $z$ and $w$
+    are rounded apart, so $z$ is $1 - w$ only to an ulp, and $a$ multiplies it
+    (more so in float32). A power rather than
+    ``exp(a log z)``, whose logarithm's rounding $a$ multiplies as well.
+    """
+    big = z > 0.5
+    wb = jnp.where(big, w, 0.0)
+    # XLA CPU's float64 `log1p` has a relative error near w = 0.4 that $a$
+    # multiplies (`test_large_a_mid_w`); in float64 `log(1 - w)` loses nothing
+    # that matters once w is not small.
+    log_t = jnp.where(wb > 0.1, jnp.log(1.0 - wb), jnp.log1p(-wb))
+    return jnp.where(big, jnp.exp(a * log_t), jnp.where(big, 0.5, z) ** a)  # type: ignore[no-any-return]
+
+
+def _split_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
+    r"""$B(a, b, z)$ for $a > 8$ and $b <$ `_SPLIT_B_MAX`, including $b \leq 0$.
+
+    spexial's ``_large_a`` split, at $s = a/(a+2)$: `_fraction` up to $s$,
+    and above it
+
+    .. math::
+
+        B(a, b, z) = B(a, b, s) + \int_w^{2/(a+2)} u^{b-1}(1-u)^{a-1}\,du,
+
+    the second term by `_tail_zw`, whose terms fall like $2^m/m!$ here
+    (reflected about $1/2$ instead they grow like $(a/2)^m/m!$ and cancel). No
+    complete $B(a, b)$, so nothing cancels as $b \to 0$.
+    """
+    # The value does not depend on where the split sits, so it carries no
+    # a-derivative (as in spexial): the two pieces' derivatives through it
+    # would cancel at the size of the value.
+    s = jax.lax.stop_gradient(a / (a + 2.0))
+    w0 = 1.0 - s  # exactly 1 - s, as the identity needs
+    upper = w < w0
+    # z = 0 (r = 0) is clamped, as w is in `_tail_zw`: the term is then 0 with
+    # finite derivatives, not log(0) times 0.
+    tiny = jnp.finfo(jnp.result_type(z, float)).tiny
+    zc = jnp.where(z > tiny, z, tiny)
+    x = jnp.where(upper, s, zc)
+    x1 = jnp.where(upper, w0, w)
+    front = jnp.where(upper, s**a, _power_t(a, zc, w))
+    lower = front * x1**b * _fraction(a, b, x) / a
+    tail = _tail_zw(a, b, jnp.where(upper, w, w0), w0)
+    return jnp.where(upper, lower + tail, lower)  # type: ignore[no-any-return]
+
+
+def _reflected_zw(a: gt.Sz0, b: gt.Sz0, z: gt.BBtSz0, w: gt.BBtSz0, /) -> gt.BBtSz0:
+    r"""$B(a, b, z)$ for $b > 0$ by `_fraction`, reflected above its switch point.
+
+    Below $x_0 = (a+1)/(a+b+2)$ the fraction converges as it stands; above, the
+    reflection $B(a, b) - B(b, a, w)$, with $a$ and $b$ swapped. One fraction
+    per point, as in spexial's ``_large_b``, but the front factor
+    $z^a w^b$ and the swapped fraction take $w$ itself. For small $b$,
+    $B(a, b) \approx 1/b$ and $B(b, a, w)$ cancel, losing about
+    $\log_{10}(1/b)$ digits; this route only sees $b \geq$ `_SPLIT_B_MAX`
+    (or $b > 10$), where that is about one digit.
+    """
+    # z = 0 or w = 0 only at the ends (r = 0, or far outside any physical
+    # radius): clamped, as in `_split_zw`.
+    tiny = jnp.finfo(jnp.result_type(z, float)).tiny
+    zc, wc = jnp.where(z > tiny, z, tiny), jnp.where(w > tiny, w, tiny)
+    swap = z > (a + 1.0) / (a + b + 2.0)
+    first = jnp.where(swap, b, a)
+    h = _fraction(first, jnp.where(swap, a, b), jnp.where(swap, wc, zc))
+    term = _power_t(a, zc, wc) * wc**b * h / first
+    complete = incomplete_beta(a, b, jnp.ones((), jnp.result_type(z)))
+    return jnp.where(swap, complete - term, term)  # type: ignore[no-any-return]
 
 
 def incomplete_beta_zw(
@@ -342,63 +545,41 @@ def incomplete_beta_zw(
 ) -> gt.BBtSz0:
     r"""$B(a, b, z)$ from both $z$ and $w = 1 - z$, each to full precision.
 
+    Needs $a > 0$ (spexial's domain).
+
     `spexial.incomplete_beta` takes $z$ alone and forms $1 - z$ itself, so for
     $z \to 1$ it gets only the digits of $1 - z$ that $z$ can hold: for NFW's
-    $z = x/(1+x)$ at $x = 10^8$, half of them. These are spexial's two series:
-    for $z \leq 1/2$ the defining one (its ``_small_z``), and above its
-    reflection about $t = 1/2$ (its ``_large_z``), evaluated from $w$:
+    $z = x/(1+x)$ at $x = 10^8$, half of them. Three routes take $w$ as well:
 
-    .. math::
+    - ``_series_zw``, for $a \leq 8$, $b \leq 10$. It is fast, and good to
+      better than $10^{-12}$ in that box, but its alternating series lose digits
+      as $a$ or $b$ grow, and for $b \lesssim -10$ it truncates.
+    - ``_split_zw``, for $a > 8$ and $b <$ `_SPLIT_B_MAX`, including $b \leq 0$
+      (where the complete beta function diverges and a reflection is not
+      possible).
+    - ``_reflected_zw``, for the rest ($b > 10$, or $a > 8$ with
+      $b \geq$ `_SPLIT_B_MAX`).
 
-        B(a, b, z) = B(a, b, 1/2)
-            + \sum_{m \geq 0} \frac{(1-a)_m}{m!}
-              \frac{(1/2)^{b+m} - w^{b+m}}{b+m},
-
-    with the $b + m \to 0$ term $\ln(1/(2w))$, expanded within `_POLE_BAND`
-    of the pole. The terms fall off like $2^{-m}$, so 64 reach $10^{-19}$.
+    The last two run a continued fraction per point and are slower than the
+    series. In float32 `_split_zw` overflows to NaN from about $a = 127$, so
+    use float64 there.
+    Below that, float32 values and the $a$- and $b$-derivatives are good to
+    about $2 \times 10^{-5}$ and $5 \times 10^{-5}$ on the last two routes
+    (pinned by a test), where $B$ is above about $10^{-20}$, and to about
+    $5 \times 10^{-4}$ on the series, whose tail sum cancels near $w = 1/2$,
+    where $B$ is below the float32 maximum (above it the value is NaN).
+    ``a`` and ``b`` are scalars, so the choice is a `jax.lax.switch`: only one
+    route runs, also under `jax.vmap` over ``z`` and ``w``; a batched ``a`` or
+    ``b`` runs every route and selects.
     """
-    zc = jnp.where(z <= 0.5, z, 0.5)
-    # w = 0 (z = 1) only by underflow, at r ~ 1e154 r_s or beyond: the tiny
-    # normal float keeps ln(w) finite, and the result ~ -ln(w) (b = 0) or the
-    # complete beta function (b > 0) rather than NaN.
-    tiny = jnp.finfo(jnp.result_type(w, float)).tiny
-    wc = jnp.where(w < 0.5, jnp.where(w > tiny, w, tiny), 0.5)
-    # (L1^k - L2^k) / k! for L1 = ln(1/2), L2 = ln(w), for the near-pole term;
-    # 8 of them, where spexial stops at 4: its O(s^4 L^5) truncation is ~1e-8
-    # relative at s = 1e-3 for w ~ 1e-16 (L ~ 37), and 8 bring it to ~1e-16.
-    l1, l2 = jnp.log(0.5), jnp.log(wc)
-    d = [(l1**k - l2**k) / math.factorial(k) for k in range(1, 9)]
-
-    # Both series, unrolled in Python rather than a `jax.lax.scan`: a scan
-    # step is a separate pass over the batch, so it is memory-bound and ~7x
-    # slower than the one fused loop this compiles to.
-    lower = up = pole_coeff = pole_s = jnp.zeros_like(zc)
-    z_pow, c_lo = jnp.ones_like(zc), jnp.ones_like(b)  # c_lo = (1-b)_m / m!
-    w_pow, half_pow, c_up = wc**b, 0.5**b, jnp.ones_like(a)  # c_up = (1-a)_m / m!
-    for m in range(64):
-        lower = lower + c_lo / (a + m) * z_pow
-        # At most one m is near the pole b + m = 0: its term is set aside here
-        # and expanded once below, rather than at every m.
-        s = b + m
-        near = jnp.abs(s) < _POLE_BAND
-        direct = (half_pow - w_pow) / jnp.where(near, 1.0, s)
-        up = up + c_up * jnp.where(near, 0.0, direct)
-        pole_coeff = pole_coeff + jnp.where(near, c_up, 0.0)
-        pole_s = pole_s + jnp.where(near, s, 0.0)
-        z_pow, c_lo = z_pow * zc, c_lo * (m + 1.0 - b) / (m + 1.0)
-        w_pow, half_pow, c_up = (
-            w_pow * wc,
-            half_pow * 0.5,
-            c_up * (m + 1.0 - a) / (m + 1.0),
-        )
-
-    expansion = d[-1]
-    for d_k in reversed(d[:-1]):
-        expansion = d_k + pole_s * expansion
-    # spexial's `scan` needs one dtype for `a`, `b` and the argument.
-    b_half = incomplete_beta(a, b, jnp.asarray(0.5, dtype=jnp.result_type(a, b, zc)))
-    upper = b_half + up + pole_coeff * expansion
-    return jnp.where(z <= 0.5, zc**a * lower, upper)  # type: ignore[no-any-return]
+    route = jnp.where(
+        (a <= _SERIES_A_MAX) & (b <= _SERIES_B_MAX),
+        0,
+        jnp.where(b < _SPLIT_B_MAX, 1, 2),
+    )
+    return jax.lax.switch(  # type: ignore[no-any-return]
+        route, [_series_zw, _split_zw, _reflected_zw], a, b, z, w
+    )
 
 
 # ==============================================================================

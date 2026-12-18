@@ -515,7 +515,7 @@ def _cached_jit(key, make):
     return _JIT_CACHE[key]
 
 
-def _jac_both(f, w6s, *args, rows=None, lanes=None, rev_aux=False):
+def _jac_both(f, w6s, *args, rows=None, lanes=None, rev_aux=False, floor=1e-12):
     """(jacfwd, jacrev, aux) of ``f(w6, *args) -> (out, aux)``, jitted, vmapped.
 
     ``args`` are per point (vmapped too); derivatives are w.r.t. ``w6``; the
@@ -526,8 +526,8 @@ def _jac_both(f, w6s, *args, rows=None, lanes=None, rev_aux=False):
     Both Jacobians must be finite everywhere and agree on the outputs
     ``rows`` of the points ``lanes``; returns them for further checks. The
     same linear map: equal to roundoff (1e-10: c4 is a 4-deep nested jvp),
-    floored at 1e-12 of each output's largest derivative over all points
-    (an entry can be ~0 at one point).
+    floored at ``floor`` (1e-12) of each output's largest derivative over all
+    points (an entry can be ~0 at one point).
     """
     Jf, aux = jax.jit(jax.vmap(jax.jacfwd(f, has_aux=True)))(w6s, *args)
     Jf, aux = np.asarray(Jf), jax.tree.map(np.asarray, aux)
@@ -541,7 +541,7 @@ def _jac_both(f, w6s, *args, rows=None, lanes=None, rev_aux=False):
     lanes = slice(None) if lanes is None else lanes
     Jf_, Jr_ = Jf[lanes][:, rows], Jr[lanes][:, rows]
     scale = np.max(np.abs(Jf_), axis=(0, 2))[:, None]
-    tol = 1e-10 * np.abs(Jf_) + 1e-12 * scale + 1e-300
+    tol = 1e-10 * np.abs(Jf_) + floor * scale + 1e-300
     np.testing.assert_array_less(np.abs(Jf_ - Jr_), tol)
     aux = (aux, aux_r) if rev_aux else aux
     return Jf, Jr, jax.tree.map(np.asarray, aux)

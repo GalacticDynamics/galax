@@ -17,8 +17,9 @@ the [reference](../reference/index.md).
   solves it, which anisotropies a tracer can have, when the solution converges,
   and how accurate it is.
 - [How the Milky Way models were fit](how-the-milky-way-models-were-fit.md): the
-  measurements behind `MilkyWayPotential` and `MilkyWayPotential2022`, and the
-  fits that set their parameters.
+  measurements behind `galax.potential.MilkyWayPotential` and
+  `galax.potential.MilkyWayPotential2022`, and the fits that set their
+  parameters.
 
 ## Interoperability
 

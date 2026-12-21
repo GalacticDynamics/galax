@@ -22,7 +22,6 @@ The examples turn on 64-bit floats, which [Precision](precision.md) explains:
 >>> import numpy as np
 >>> import unxt as u
 >>> import coordinax as cx
->>> import galax.coordinates as gc
 >>> import galax.potential as gp
 >>> from scipy.optimize import least_squares
 ```
@@ -31,21 +30,22 @@ The examples turn on 64-bit floats, which [Precision](precision.md) explains:
 
 The file
 [`MW_mass_enclosed.csv`](https://github.com/GalacticDynamics/galax/blob/main/docs/explanation/data/MW_mass_enclosed.csv)
-holds 16 measurements of the enclosed mass, from 10 pc to 200 kpc. They are the
-list compiled by
-[Küpper et al. (2015)](https://doi.org/10.1088/0004-637X/803/2/80), section
-4.1.1. Each row gives a radius in kpc, the mass inside it in $M_\odot$, the
-lower and upper errors of that mass, and the paper it comes from, with its DOI.
-The papers are listed at the [end of this page](#data-sources).
+holds 16 measurements of the enclosed mass, from 10 pc to 200 kpc. Thirteen of
+them are the measurements that
+[Küpper et al. (2015)](https://doi.org/10.1088/0004-637X/803/2/80) collect in
+their section 4.1.1, their own among them. Each row gives a radius in kpc, the
+mass inside it in $M_\odot$, the lower and upper errors of that mass, and the
+paper it comes from, with its DOI. The papers are listed at the
+[end of this page](#data-sources).
 
 The models were fit to an earlier copy of this list. In that copy, nine rows
-have their lower and upper errors swapped, several lower errors are smaller than
-the papers give, and the row of Koposov et al. (2010) holds the circular
-velocity they assumed as a prior instead of the one they measured. The file here
-takes every value from its paper, so the fits on this page come out a little
-different from the original ones. The examples read the file from the
-`docs/explanation/data` folder of the `galax` repository, so they run from the
-root of a clone.
+have their lower and upper errors swapped, and several errors, radii and masses
+differ from what the papers give. The row of Koposov et al. (2010) holds the
+circular velocity they adopted as a prior, 229 km/s, in place of their result,
+224 km/s. The file here takes every value from its paper, so the fits on this
+page come out a little different from the original ones. The examples read the
+file from the `docs/explanation/data` folder of the `galax` repository, so they
+run from the root of a clone.
 
 ```pycon
 >>> r, m_enc, err_lo, err_hi = np.loadtxt(
@@ -58,8 +58,10 @@ root of a clone.
 (np.float64(0.01), np.float64(200.0))
 ```
 
-The errors are not quite symmetric. The fits take the larger of the two for each
-point and treat it as the standard deviation of a Gaussian:
+Some of the errors are far from symmetric. At 50 kpc, Wilkinson & Evans (1999)
+give $5.4 \times 10^{11}\,M_\odot$ with an upper error of 4 percent and a lower
+error of 67 percent. The fits take the larger of the two errors for each point
+and treat it as the standard deviation of a Gaussian:
 
 ```pycon
 >>> err = np.maximum(err_lo, err_hi)
@@ -141,7 +143,7 @@ positive and of similar size. Passing a dict to
 part changed and the rest at their defaults:
 
 ```pycon
->>> def model_2017(log_p):
+>>> def model_mw(log_p):
 ...     m_halo, rs_halo, m_nucleus, rs_nucleus = jnp.exp(log_p)
 ...     return gp.MilkyWayPotential(
 ...         halo={"m": u.Q(m_halo, "Msun"), "r_s": u.Q(rs_halo, "kpc")},
@@ -159,14 +161,12 @@ parameters. The starting guess is a halo of $6 \times 10^{11}\,M_\odot$ with a
 scale radius.
 
 ```pycon
->>> def residuals_2017(log_p):
-...     return (enclosed_mass(model_2017(log_p), r) - m_enc) / err
+>>> def residuals_mw(log_p):
+...     return (enclosed_mass(model_mw(log_p), r) - m_enc) / err
 ...
 >>> x0 = np.log([6e11, 20.0, 2e9, 100.0])
->>> fit_2017 = least_squares(
-...     residuals_2017, x0, jac=jax.jacfwd(residuals_2017), method="lm"
-... )
->>> fit_2017.success
+>>> fit_mw = least_squares(residuals_mw, x0, jac=jax.jacfwd(residuals_mw), method="lm")
+>>> fit_mw.success
 True
 ```
 
@@ -181,7 +181,7 @@ uses:
 ...     mw["nucleus"].m_tot.value.ustrip("Msun"),
 ...     mw["nucleus"].r_s.value.ustrip("pc"),
 ... ]
->>> for name, fitted, value in zip(names, np.exp(fit_2017.x), used):
+>>> for name, fitted, value in zip(names, np.exp(fit_mw.x), used):
 ...     print(f"{name:17} fit {fitted:.3g}   model {value:.3g}")
 ...
 halo m [Msun]     fit 5.49e+11   model 5.4e+11
@@ -200,7 +200,7 @@ scale radius, 70 pc, is 7 percent larger than the fit's.
 >>> fig, ax = plt.subplots()
 >>> _ = ax.errorbar(r, m_enc, yerr=(err_lo, err_hi), fmt="o", color="k")
 >>> r_grid = np.logspace(-3, 3, 256)
->>> _ = ax.loglog(r_grid, enclosed_mass(model_2017(fit_2017.x), r_grid), label="fit")
+>>> _ = ax.loglog(r_grid, enclosed_mass(model_mw(fit_mw.x), r_grid), label="fit")
 >>> _ = ax.loglog(r_grid, enclosed_mass(mw, r_grid), ls="--", label="MilkyWayPotential")
 ```
 
@@ -234,20 +234,20 @@ with jax.enable_x64(True):
         xyz = jnp.zeros((len(r), 3)).at[:, 0].set(r)
         return gp.spherical_mass_enclosed(pot, xyz, 0.0)
 
-    def model_2017(log_p):
+    def model_mw(log_p):
         m_halo, rs_halo, m_nucleus, rs_nucleus = jnp.exp(log_p)
         return gp.MilkyWayPotential(
             halo={"m": u.Q(m_halo, "Msun"), "r_s": u.Q(rs_halo, "kpc")},
             nucleus={"m_tot": u.Q(m_nucleus, "Msun"), "r_s": u.Q(rs_nucleus, "pc")},
         )
 
-    def residuals_2017(log_p):
-        return (enclosed_mass(model_2017(log_p), r) - m_enc) / err
+    def residuals_mw(log_p):
+        return (enclosed_mass(model_mw(log_p), r) - m_enc) / err
 
-    fit_2017 = least_squares(
-        residuals_2017,
+    fit_mw = least_squares(
+        residuals_mw,
         np.log([6e11, 20.0, 2e9, 100.0]),
-        jac=jax.jacfwd(residuals_2017),
+        jac=jax.jacfwd(residuals_mw),
         method="lm",
     )
 
@@ -256,7 +256,7 @@ with jax.enable_x64(True):
     ax.errorbar(
         r, m_enc, yerr=(err_lo, err_hi), fmt="o", ms=3, color="k", label="measured"
     )
-    ax.loglog(r_grid, enclosed_mass(model_2017(fit_2017.x), r_grid), label="fit")
+    ax.loglog(r_grid, enclosed_mass(model_mw(fit_mw.x), r_grid), label="fit")
     ax.loglog(
         r_grid,
         enclosed_mass(gp.MilkyWayPotential(), r_grid),
@@ -301,54 +301,45 @@ $M = v_c^2 R / G$, with an error of 5 percent:
 >>> G = mw.constants["G"]
 >>> m_e = (u.Q(vc_e[inner], "km/s") ** 2 * u.Q(R_e[inner], "kpc") / G).ustrip("Msun")
 >>> keep = (r < 8) | (r > 9)
->>> r_22 = np.concat([r[keep], R_e[inner]])
->>> m_22 = np.concat([m_enc[keep], m_e])
->>> err_22 = np.concat([err[keep], 0.05 * m_e])
->>> len(r_22)
+>>> r_mw22 = np.concat([r[keep], R_e[inner]])
+>>> m_mw22 = np.concat([m_enc[keep], m_e])
+>>> err_mw22 = np.concat([err[keep], 0.05 * m_e])
+>>> len(r_mw22)
 33
 ```
 
-The bulge is the same as before. The disk is now a sum of three Miyamoto-Nagai
-disks that together approximate a disk whose density falls exponentially in
-radius and height ([Smith et al. 2015](https://doi.org/10.1093/mnras/stv228)),
-`galax.potential.MN3ExponentialPotential`. Its scale length, 2.6 kpc, and scale
-height, 300 pc, are fixed to the values in the review of
+The bulge is the same as in `galax.potential.MilkyWayPotential`. The disk is now
+`galax.potential.MN3Sech2Potential`, a sum of three Miyamoto-Nagai disks that
+together approximate a disk whose density falls exponentially in radius and as
+$\operatorname{sech}^2$ in height
+([Smith et al. 2015](https://doi.org/10.1093/mnras/stv228)). Its scale length,
+2.6 kpc, and scale height, 300 pc, are fixed to the values in the review of
 [Bland-Hawthorn & Gerhard (2016)](https://doi.org/10.1146/annurev-astro-081915-023441).
 The fit varies the disk mass as well as the halo and the nucleus:
 
 ```pycon
 >>> mw22 = gp.MilkyWayPotential2022()
->>> def model_2022(log_p):
+>>> def model_mw22(log_p):
 ...     m_halo, rs_halo, m_nucleus, rs_nucleus, m_disk = jnp.exp(log_p)
-...     return gp.CompositePotential(
-...         disk=gp.MN3ExponentialPotential(
-...             m_tot=u.Q(m_disk, "Msun"),
-...             h_R=u.Q(2.6, "kpc"),
-...             h_z=u.Q(0.3, "kpc"),
-...             positive_density=True,
-...             units="galactic",
-...         ),
-...         halo=gp.NFWPotential(
-...             m=u.Q(m_halo, "Msun"), r_s=u.Q(rs_halo, "kpc"), units="galactic"
-...         ),
-...         bulge=mw22["bulge"],
-...         nucleus=gp.HernquistPotential(
-...             m_tot=u.Q(m_nucleus, "Msun"), r_s=u.Q(rs_nucleus, "pc"), units="galactic"
-...         ),
+...     return gp.MilkyWayPotential2022(
+...         disk={"m_tot": u.Q(m_disk, "Msun")},
+...         halo={"m": u.Q(m_halo, "Msun"), "r_s": u.Q(rs_halo, "kpc")},
+...         nucleus={"m_tot": u.Q(m_nucleus, "Msun"), "r_s": u.Q(rs_nucleus, "pc")},
 ...     )
 ...
->>> def residuals_2022(log_p):
-...     return (enclosed_mass(model_2022(log_p), r_22) - m_22) / err_22
+>>> def residuals_mw22(log_p):
+...     return (enclosed_mass(model_mw22(log_p), r_mw22) - m_mw22) / err_mw22
 ...
 >>> x0 = np.log([6e11, 20.0, 2e9, 100.0, 4e10])
->>> fit_2022 = least_squares(
-...     residuals_2022, x0, jac=jax.jacfwd(residuals_2022), method="lm"
+>>> fit_mw22 = least_squares(
+...     residuals_mw22, x0, jac=jax.jacfwd(residuals_mw22), method="lm"
 ... )
->>> fit_2022.success
+>>> fit_mw22.success
 True
 ```
 
-This time the fitted values differ from the model's by up to 6 percent:
+Every fitted value is within 1 percent of the one
+`galax.potential.MilkyWayPotential2022` uses:
 
 ```pycon
 >>> names.append("disk m [Msun]")
@@ -359,37 +350,24 @@ This time the fitted values differ from the model's by up to 6 percent:
 ...     mw22["nucleus"].r_s.value.ustrip("pc"),
 ...     mw22["disk"].m_tot.value.ustrip("Msun"),
 ... ]
->>> for name, fitted, value in zip(names, np.exp(fit_2022.x), used):
+>>> for name, fitted, value in zip(names, np.exp(fit_mw22.x), used):
 ...     print(f"{name:17} fit {fitted:.3g}   model {value:.3g}")
 ...
-halo m [Msun]     fit 5.69e+11   model 5.54e+11
-halo r_s [kpc]    fit 16.3   model 15.6
-nucleus m [Msun]  fit 1.84e+09   model 1.81e+09
-nucleus r_s [pc]  fit 69.8   model 68.9
-disk m [Msun]     fit 5.05e+10   model 4.77e+10
+halo m [Msun]     fit 5.56e+11   model 5.54e+11
+halo r_s [kpc]    fit 15.7   model 15.6
+nucleus m [Msun]  fit 1.82e+09   model 1.81e+09
+nucleus r_s [pc]  fit 69.3   model 68.9
+disk m [Msun]     fit 4.79e+10   model 4.77e+10
 ```
-
-The parameters of `galax.potential.MilkyWayPotential2022` do not come from this
-fit. They belong to the Milky Way model used by
-[Hunt et al. (2022)](https://doi.org/10.1093/mnrasl/slac082),
-[Darragh-Ford et al. (2023)](https://doi.org/10.3847/1538-4357/acf1fc) and
-[Rix et al. (2022)](https://doi.org/10.3847/1538-4357/ac9e01), and none of those
-papers lists them. Hunt et al. describe their fit in section 2. It used the same
-disk scale length and height and the same compilation of enclosed masses as the
-fit here. In place of the circular velocity curve, it fixed the circular
-velocity at the Sun to 229 km/s from Eilers et al., and it varied the bulge as
-well. The disk of `galax.potential.MilkyWayPotential2022` also differs from the
-one fit here: it is `galax.potential.MN3Sech2Potential`, with a
-$\operatorname{sech}^2$ vertical profile in place of an exponential one.
 
 ## The circular velocity
 
-The circular velocity in the plane of the disk compares the two models with the
-whole curve of Eilers et al. Inside 15 kpc, the circular velocity of
-`galax.potential.MilkyWayPotential2022` is within 3 km/s of every measurement.
-That of `galax.potential.MilkyWayPotential` is higher than every measurement
-there, by up to 8 km/s. Beyond 18 kpc, where the fits use no points of the
-curve, both models lie above it.
+The figure below compares the circular velocity of the two models in the plane
+of the disk with the whole curve of Eilers et al. Inside 15 kpc, the circular
+velocity of `galax.potential.MilkyWayPotential2022` is within 3 km/s of every
+measurement. That of `galax.potential.MilkyWayPotential` is higher than every
+measurement there, by up to 8 km/s. The fits use no point of the curve beyond 15
+kpc, and beyond 18 kpc both models lie above all but one of its points.
 
 <!-- skip: start -->
 
@@ -452,8 +430,9 @@ models:
 - Some measurements are not enclosed masses with Gaussian errors. The two
   innermost are the mass of the stars alone, the one at 150 kpc is a range, and
   the one at 200 kpc is a lower limit. The fits treat them like the others.
-- Only the halo and nucleus, and in 2022 the disk mass, are free. The bulge, the
-  disk shape and, for 2017, the disk mass are fixed.
+- Only the halo and the nucleus are free, and the disk mass in the fit for
+  `galax.potential.MilkyWayPotential2022`. The bulge and the shape of the disk
+  are fixed, and so is the disk mass of `galax.potential.MilkyWayPotential`.
 
 ## Data sources
 

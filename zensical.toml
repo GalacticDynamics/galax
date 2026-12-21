@@ -44,6 +44,7 @@ nav = [
     "explanation/precision.md",
     "explanation/what-an-orbit-holds.md",
     "explanation/spherical-jeans-equation.md",
+    "explanation/how-the-milky-way-models-were-fit.md",
     { "Interoperability" = [
       "explanation/exp-conventions.md",
     ] },

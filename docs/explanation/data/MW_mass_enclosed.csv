@@ -1,0 +1,31 @@
+# Milky Way enclosed mass M(<r): the compilation of Kuepper et al. 2015 (ApJ 803, 80,
+# section 4.1.1; doi:10.1088/0004-637X/803/2/80), with each value and error taken
+# from the source paper named in the row.
+# Columns: r [kpc]; M_enc = M(<r) [Msun]; err_lo, err_hi = lower and upper 1-sigma
+# errors [Msun]; ref = source paper; doi = its DOI.
+# Bovy et al. 2012, McMillan 2011 and Koposov et al. 2010 give a circular velocity
+# v_c at the Sun (218 +- 6, 239.2 +- 4.8 and 224 +- 13 km/s at 8.1, 8.29 and 8.4 kpc);
+# their rows are M = v_c^2 r / G, with the errors from v_c -+ sigma.
+# Feldmeier et al. 2014 and Launhardt et al. 2002 are stellar masses only.
+# Watkins et al. 2010 is the beta_data value of their table 3; they prefer the
+# isotropic value, (3.3 +- 1.1)e11 Msun. Battaglia et al. 2005 comes from a fit that
+# their erratum (MNRAS 370, 1055) corrects; the erratum does not restate M(<120 kpc).
+# Deason et al. 2012b gives the range (5-10)e11 Msun, entered as its midpoint and
+# half-width. Bhattacharjee et al. 2014 is a lower limit.
+# r,M_enc,err_lo,err_hi,ref,doi
+0.01,3e+07,1.4e+07,1.2e+07,Feldmeier et al. (2014),10.1051/0004-6361/201423777
+0.12,8e+08,2e+08,2e+08,Launhardt et al. (2002),10.1051/0004-6361:20020017
+8.1,8.95e+10,4.859e+09,4.995e+09,Bovy et al. (2012),10.1088/0004-637X/759/2/131
+8.29,1.103e+11,4.382e+09,4.471e+09,McMillan (2011),10.1111/j.1365-2966.2011.18564.x
+8.4,9.8e+10,1.104e+10,1.17e+10,Koposov et al. (2010),10.1088/0004-637X/712/1/260
+18.8,2.06e+11,3.7e+10,4.4e+10,Kuepper et al. (2015),10.1088/0004-637X/803/2/80
+50,5.4e+11,3.6e+11,2e+10,Wilkinson & Evans (1999),10.1046/j.1365-8711.1999.02964.x
+50,5.3e+11,4e+10,1e+10,Sakamoto et al. (2003),10.1051/0004-6361:20021499
+50,4.04e+11,7.6e+10,1.1e+11,Smith et al. (2007),10.1111/j.1365-2966.2007.11964.x
+50,4.2e+11,4e+10,4e+10,Deason et al. (2012a),10.1111/j.1745-3933.2012.01283.x
+60,4e+11,7e+10,7e+10,Xue et al. (2008),10.1086/589500
+80,6.9e+11,1.2e+11,3e+11,Gnedin et al. (2010),10.1088/2041-8205/720/1/L108
+100,1.39e+12,4.9e+11,4.9e+11,Watkins et al. (2010),10.1111/j.1365-2966.2010.16708.x
+120,5.4e+11,1.4e+11,2e+11,Battaglia et al. (2005),10.1111/j.1365-2966.2005.09367.x
+150,7.5e+11,2.5e+11,2.5e+11,Deason et al. (2012b),10.1111/j.1365-2966.2012.21639.x
+200,6.8e+11,4.1e+11,4.1e+11,Bhattacharjee et al. (2014),10.1088/0004-637X/785/1/63

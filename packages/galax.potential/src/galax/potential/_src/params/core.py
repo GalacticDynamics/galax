@@ -4,6 +4,8 @@ __all__ = [
     "Linear",
     "Integrated",
     "QuinticRamp",
+    "LogisticRamp",
+    "PiecewiseConstant",
     "Custom",
 ]
 
@@ -307,6 +309,159 @@ class QuinticRamp(AbstractParameter):
         xi = jnp.clip(2 * u.ustrip(AllowValue, "", x) - 1, -1, 1)
         eps = (3 / 16) * xi**5 - (5 / 8) * xi**3 + (15 / 16) * xi + 0.5
         out = u.Q(eps, "")
+        return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
+
+
+#####################################################################
+# Logistic ramp
+
+
+@final
+class LogisticRamp(AbstractParameter):
+    r"""A dimensionless logistic step from 0 to 1.
+
+    .. math::
+
+        \sigma(t) = \frac{1}{1 + e^{-(t - t_{mid}) / w}}
+
+    It is 0.5 at ``t_mid`` with slope :math:`1 / (4 w)` there, and it tends to 0
+    before ``t_mid`` and to 1 after it. A negative ``width`` gives a falling step
+    from 1 to 0.
+
+    Parameters
+    ----------
+    t_mid : Quantity[float, (), "time"]
+        The time at which the step is 0.5.
+    width : Quantity[float, (), "time"]
+        The width :math:`w` of the step: it goes from 0.12 to 0.88 over
+        :math:`4 w`. It must not be zero, and a negative value gives a falling
+        step. The check runs when the ramp is called.
+
+    Examples
+    --------
+    >>> import galax.potential as gp
+    >>> import unxt as u
+
+    >>> s = gp.params.LogisticRamp(t_mid=u.Q(2, "Gyr"), width=u.Q(0.1, "Gyr"))
+    >>> s(u.Q(2, "Gyr"))
+    Q(0.5, '')
+
+    Multiplying a mass by the step switches the mass on, as in a potential
+    whose mass starts at 2 Gyr:
+
+    >>> m_of_t = gp.params.Custom(
+    ...     func=lambda t, m, s: m * s(t), args=(u.Q(1e12, "Msun"), s))
+    >>> pot = gp.KeplerPotential(m_tot=m_of_t, units="galactic")
+    >>> q = u.Q([8.0, 0.0, 0.0], "kpc")
+    >>> pot.potential(q, u.Q(2.0, "Gyr")) / pot.potential(q, u.Q(5.0, "Gyr"))
+    Q(0.5, '')
+
+    """
+
+    t_mid: gt.BBtQuSz0 = eqx.field(converter=u.Q["time"].from_)
+    width: gt.BBtQuSz0 = eqx.field(converter=u.Q["time"].from_)
+
+    def _width(self) -> u.AbstractQuantity:
+        """Return ``width``, an error if it is zero or NaN.
+
+        The check is in `__call__`, not at construction, so that it also runs under
+        `jax.jit` and a construction costs no device sync.
+        """
+        return eqx.error_if(
+            self.width,
+            ~(jnp.abs(u.ustrip(AllowValue, self.width.unit, self.width)) > 0),
+            "LogisticRamp needs a non-zero width.",
+        )
+
+    @ft.partial(jax.jit, static_argnames=("ustrip",))
+    def __call__(
+        self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
+    ) -> gt.QuSzAny | gt.SzAny:
+        """Return the step value at time ``t``."""
+        x = (t - self.t_mid) / self._width()
+        out = u.Q(jax.nn.sigmoid(u.ustrip(AllowValue, "", x)), "")
+        return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
+
+
+#####################################################################
+# Piecewise-constant function of time
+
+
+@final
+class PiecewiseConstant(AbstractParameter):
+    r"""A function of time that is constant on each of a set of bins.
+
+    The value at :math:`t` is ``values[k]`` where ``edges[k] <= t < edges[k+1]``.
+    Before the first edge and after the last, the value holds the first and last
+    ``values``, so the function is defined for all times.
+
+    Gradients flow to ``values``. The ``edges`` are data, with zero gradient almost
+    everywhere.
+
+    Parameters
+    ----------
+    edges : Quantity[float, (n + 1,), "time"]
+        The bin edges, increasing. The order is checked when the parameter is called.
+    values : Quantity[float, (n,)]
+        The value on each bin, in any unit.
+
+    Examples
+    --------
+    >>> import jax.numpy as jnp
+    >>> import galax.potential as gp
+    >>> import unxt as u
+
+    >>> m = gp.params.PiecewiseConstant(
+    ...     edges=u.Q(jnp.asarray([0.0, 1.0, 3.0, 4.0]), "Gyr"),
+    ...     values=u.Q(jnp.asarray([1e11, 3e11, 2e11]), "Msun"))
+    >>> m(u.Q(0.5, "Gyr"))
+    Q(1.e+11, 'solMass')
+    >>> m(u.Q(2.0, "Gyr"))
+    Q(3.e+11, 'solMass')
+    >>> m(u.Q(9.0, "Gyr"))
+    Q(2.e+11, 'solMass')
+
+    A potential whose mass steps from bin to bin:
+
+    >>> pot = gp.KeplerPotential(m_tot=m, units="galactic")
+    >>> q = u.Q([8.0, 0.0, 0.0], "kpc")
+    >>> pot.potential(q, u.Q(2.0, "Gyr")) / pot.potential(q, u.Q(0.5, "Gyr"))
+    Q(3., '')
+
+    """
+
+    edges: gt.QuSzAny = eqx.field(converter=u.Q["time"].from_)
+    values: gt.QuSzAny = eqx.field(converter=u.Q.from_)
+
+    def __check_init__(self) -> None:
+        """Check the shapes (one more edge than values); `__call__` checks the order."""
+        n_edges, n_values = self.edges.shape, self.values.shape
+        if len(n_values) != 1 or n_values[0] < 1 or n_edges != (n_values[0] + 1,):
+            msg = (
+                "PiecewiseConstant needs one more edge than values, in 1-D "
+                f"arrays with at least one value, not edges of shape {n_edges} "
+                f"and values of shape {n_values}."
+            )
+            raise ValueError(msg)
+
+    @ft.partial(jax.jit, static_argnames=("ustrip",))
+    def __call__(
+        self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
+    ) -> gt.QuSzAny | gt.SzAny:
+        """Return the value of the bin that contains time ``t``.
+
+        The order of the edges is checked on the edges and values that pick the
+        bin, so the check also runs under `jax.jit` when fitting ``values``, and
+        ``EQX_ON_ERROR=nan`` gives NaN for floating-point values.
+        """
+        e = u.ustrip(AllowValue, self.edges.unit, self.edges)
+        e, values = eqx.error_if(
+            (e, self.values),
+            ~jnp.all(e[1:] > e[:-1]),
+            "PiecewiseConstant needs increasing edges.",
+        )
+        k = jnp.searchsorted(e, u.ustrip(self.edges.unit, t), side="right") - 1
+        out = values[jnp.clip(k, 0, values.shape[0] - 1)]
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 
 

@@ -179,7 +179,7 @@ $5 \times 10^{11}\,M_\odot$ to compare against:
 ```
 
 The halo now asks the parameter for its mass each time the halo is evaluated.
-`halo.params(t)` gives every parameter at time `t` as a plain number in the
+`halo.params(t)` gives every parameter at time `t` as a plain array in the
 halo's units. The `"galactic"` unit system measures lengths in kpc, times in Myr
 and masses in solar masses:
 
@@ -309,9 +309,9 @@ parameter with the time as a quantity, and with `ustrip` set to the unit the
 halo wants the value in, such as `Msun` for a mass in the `"galactic"` unit
 system. When `ustrip` is a unit, the method returns a plain array in that unit,
 and when it is `None`, a quantity. `u.ustrip(AllowValue, ...)` is the line
-galax's own parameters use, and `AllowValue` lets it work when the law returns a
-plain array instead of a quantity. The trailing `**_` accepts any other keyword
-a caller passes.
+`galax`'s own parameters use, and `AllowValue` lets it work when the law returns
+a plain array instead of a quantity. The trailing `**_` accepts any other
+keyword a caller passes.
 
 The class gives the same values as the `Custom` parameter:
 
@@ -406,12 +406,12 @@ show(fig)
 ## Which route to take
 
 Both routes give a parameter that works in any potential and inside
-[`jax.jit`][jax.jit]. In both, the data is part of the parameter's pytree, so
-you can change it without recompiling and differentiate with respect to it. Pass
-a function to `Custom` for a rule you need once: it is a few lines and needs no
-class. Write a subclass when the parameter will be reused, by you or by others,
-and its data deserves names. A class also gives you a type to check for with
-`isinstance`.
+[`jax.jit`][jax.jit]. In both, JAX sees the numbers as data, like the contents
+of `args` above, so you can change them without recompiling and differentiate
+with respect to them. Pass a function to `Custom` for a rule you need once: it
+is a few lines and needs no class. Write a subclass when the parameter will be
+reused, by you or by others, and its data deserves names. A class also gives you
+a type to check for with `isinstance`.
 
 ## Where to go from here
 

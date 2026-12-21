@@ -444,22 +444,22 @@ class PiecewiseConstant(AbstractParameter):
             )
             raise ValueError(msg)
 
-    def _edges(self) -> Any:
-        """Return the bare edges, an error if they do not increase."""
-        e = u.ustrip(AllowValue, self.edges.unit, self.edges)
-        return eqx.error_if(
-            e, ~jnp.all(jnp.diff(e) > 0), "PiecewiseConstant needs increasing edges."
-        )
-
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(
         self, t: gt.BBtQuSz0, *, ustrip: u.AbstractUnit | None = None, **_: Any
     ) -> gt.QuSzAny | gt.SzAny:
-        """Return the value of the bin that contains time ``t``."""
-        t_ = u.ustrip(AllowValue, self.edges.unit, t)
-        k = jnp.searchsorted(self._edges(), t_, side="right") - 1
-        k = jnp.clip(k, 0, self.values.shape[0] - 1)
-        out = self.values[k]
+        """Return the value of the bin that contains time ``t``.
+
+        The order of the edges is checked on the returned value, so that the check
+        also runs under `jax.jit`, and ``EQX_ON_ERROR=nan`` gives NaN.
+        """
+        e = u.ustrip(AllowValue, self.edges.unit, self.edges)
+        k = jnp.searchsorted(e, u.ustrip(self.edges.unit, t), side="right") - 1
+        out = eqx.error_if(
+            self.values[jnp.clip(k, 0, self.values.shape[0] - 1)],
+            ~jnp.all(e[1:] > e[:-1]),
+            "PiecewiseConstant needs increasing edges.",
+        )
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 
 

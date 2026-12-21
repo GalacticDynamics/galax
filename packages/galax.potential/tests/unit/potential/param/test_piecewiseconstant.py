@@ -1,5 +1,9 @@
 """Tests for `galax.potential.params.PiecewiseConstant`."""
 
+import os
+import subprocess
+import sys
+
 import jax
 import jax.numpy as jnp
 import pytest
@@ -123,3 +127,39 @@ def test_nan_edges_are_an_error_when_called() -> None:
     edges = u.Q(jnp.asarray([0.0, jnp.nan, 3.0, 4.0]), "Gyr")
     with pytest.raises(Exception, match="needs increasing edges"):
         mk(edges=edges)(u.Q(2.0, "Gyr"))
+
+
+@pytest.mark.parametrize("t", [2.0, jnp.asarray(2.0)])
+def test_bare_time_is_an_error(t) -> None:
+    """A time without a unit is not read as being in the edges' unit."""
+    with pytest.raises(Exception):  # noqa: B017, PT011
+        mk()(t)
+
+
+def test_decreasing_unsigned_integer_edges_are_an_error() -> None:
+    """The order check does not wrap around for unsigned integers."""
+    edges = u.Q(jnp.asarray([3, 1, 2], dtype=jnp.uint32), "Gyr")
+    values = u.Q(jnp.asarray([1.0, 2.0]), "Msun")
+    with pytest.raises(Exception, match="needs increasing edges"):
+        mk(edges=edges, values=values)(u.Q(1.5, "Gyr"))
+
+
+def test_bad_edges_give_nan_when_equinox_is_set_to_nan() -> None:
+    """With ``EQX_ON_ERROR=nan`` (read when equinox is imported) the error is a NaN."""
+    code = (
+        "import jax.numpy as jnp, unxt as u\n"
+        "import galax.potential.params as gpp\n"
+        "p = gpp.PiecewiseConstant(\n"
+        "    edges=u.Q(jnp.asarray([0.0, 3.0, 1.0, 4.0]), 'Gyr'),\n"
+        "    values=u.Q(jnp.asarray([10.0, 20.0, 30.0]), 'Msun'))\n"
+        "print(p(u.Q(2.0, 'Gyr'), ustrip=u.unit('Msun')))\n"
+    )
+    env = {**os.environ, "EQX_ON_ERROR": "nan"}
+    out = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout.strip().endswith("nan")

@@ -182,13 +182,14 @@ $5 \times 10^{11}\,M_\odot$ to compare against:
 ... )
 ```
 
-The `"galactic"` unit system measures lengths in kpc, times in Myr and masses in
-solar masses. The halo now asks the parameter for its mass each time it is
-evaluated:
+The halo now asks the parameter for its mass each time the halo is evaluated.
+`halo.params(t)` gives every parameter at time `t` as a plain number in the
+halo's units. The `"galactic"` unit system measures lengths in kpc, times in Myr
+and masses in solar masses:
 
 ```pycon
->>> halo.params(u.Q(2.0, "Gyr"), ustrip=False)["m_tot"]
-Q(8.16060279e+11, 'solMass')
+>>> halo.params(u.Q(2.0, "Gyr"))["m_tot"]
+Array(8.16060279e+11, dtype=float64, weak_type=True)
 ```
 
 ## Integrate an orbit
@@ -307,11 +308,11 @@ The second route is to write the parameter as a class. A parameter is an
 ```
 
 The body is the same law as `growing`. The rest is what the halo expects of its
-mass. The halo gets its mass through `pot.params(t)`, which calls each parameter
-with the time as a quantity, and with `ustrip` set to the unit it wants the
-value in, such as `Msun` for a mass in the `"galactic"` unit system. When
-`ustrip` is a unit, the method returns a plain array in that unit, and when it
-is `None`, a quantity. `u.ustrip(AllowValue, ...)` is the line galax's own
+mass. The halo gets its mass through `halo.params(t)`, which calls each
+parameter with the time as a quantity, and with `ustrip` set to the unit it
+wants the value in, such as `Msun` for a mass in the `"galactic"` unit system.
+When `ustrip` is a unit, the method returns a plain array in that unit, and when
+it is `None`, a quantity. `u.ustrip(AllowValue, ...)` is the line galax's own
 parameters use, and `AllowValue` lets it work when the law returns a plain array
 instead of a quantity. The trailing `**_` accepts any other keyword a caller
 passes.

@@ -1,14 +1,15 @@
 ---
 description:
-  How some parameters of galax's two Milky Way models were fit to measurements
-  of the mass the Galaxy encloses within a radius and of its circular velocity.
+  How some parameters of two of galax's Milky Way models were fit to
+  measurements of the mass the Galaxy encloses within a radius and of its
+  circular velocity.
 ---
 
 # How the Milky Way models were fit
 
-`galax` has two models of the Milky Way, `galax.potential.MilkyWayPotential` and
-`galax.potential.MilkyWayPotential2022`. Each is the sum of four components: a
-nucleus, a bulge, a disk and a dark-matter halo. Some of their parameters were
+`galax.potential.MilkyWayPotential` and `galax.potential.MilkyWayPotential2022`
+are two of the Milky Way models in `galax`. Each is the sum of four components:
+a nucleus, a bulge, a disk and a dark-matter halo. Some of their parameters were
 fixed from earlier work, and the rest were fit to published measurements of the
 mass the Galaxy encloses within a radius and, for
 `galax.potential.MilkyWayPotential2022`, of the circular velocity of its disk.
@@ -330,8 +331,9 @@ $\operatorname{sech}^2$ in height
 Its scale height is their 300 pc as well, but they give that number for an
 exponential vertical profile, and the model uses it as the scale height of its
 $\operatorname{sech}^2$ profile. That makes the model's disk thinner than the
-one they describe. The fit varies the disk mass as well as the halo and the
-nucleus:
+one they describe. The fit varies the disk's `m_tot`, the mass of the
+exponential disk that the three Miyamoto-Nagai disks approximate, as well as the
+halo and the nucleus:
 
 ```pycon
 >>> mw22 = gp.MilkyWayPotential2022()
@@ -384,7 +386,7 @@ velocity of `galax.potential.MilkyWayPotential2022` is within 3 km/s of every
 measurement. That of `galax.potential.MilkyWayPotential` is higher than every
 measurement there, by up to 8 km/s. Only the fit for
 `galax.potential.MilkyWayPotential2022` uses the curve, and only inside 15 kpc.
-Beyond 18 kpc both models lie above all but one of its points.
+Beyond 18 kpc both models lie above all but one of the curve's points.
 
 <!-- skip: start -->
 
@@ -425,7 +427,7 @@ with jax.enable_x64(True):
         color="k",
         label="Eilers et al. (2019)",
     )
-    ax.set(xlabel="$R$ [kpc]", ylabel="$v_c$ [km/s]")
+    ax.set(xlabel="$r$ [kpc]", ylabel="$v_c$ [km/s]")
     ax.legend(loc=(0.3, 0.03))
 
     buffer = StringIO()
@@ -444,14 +446,16 @@ models:
 - Each measurement has a Gaussian error equal to the larger of its two errors,
   or 5 percent for the points of Eilers et al., and the measurements are treated
   as independent.
-- Some measurements are not enclosed masses with Gaussian errors. The innermost
-  counts only stars, the one at 120 pc only the stars of the nuclear stellar
-  disk, the one at 150 kpc is a range, and the one at 200 kpc is a lower limit.
-  The fits treat them like the others.
+- Some measurements are not enclosed masses with Gaussian errors. Four errors
+  are not standard deviations: two span a range of models, one is a 90 percent
+  interval and one is dominated by systematic errors. The innermost counts only
+  stars, the one at 120 pc only the stars of the nuclear stellar disk, the one
+  at 150 kpc is a range, and the one at 200 kpc is a lower limit. The fits treat
+  them like the others.
 - The fit for `galax.potential.MilkyWayPotential` varies the halo and the
   nucleus, and the fit for `galax.potential.MilkyWayPotential2022` varies the
-  disk mass as well. The bulge and the shape of the disk are fixed, and so is
-  the disk mass of `galax.potential.MilkyWayPotential`.
+  disk's `m_tot` as well. The bulge and the shape of the disk are fixed, and so
+  is the disk mass of `galax.potential.MilkyWayPotential`.
 
 ## Data sources
 

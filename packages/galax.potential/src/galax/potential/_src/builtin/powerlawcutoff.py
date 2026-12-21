@@ -27,7 +27,6 @@ from typing import Final, final
 import equinox as eqx
 import jax
 import numpy as np
-from scipy.special import zeta
 
 import quaxed.numpy as jnp
 import quaxed.scipy.special as jsp
@@ -62,7 +61,35 @@ SERIES_TERMS: Final = 25
 B_SMALL: Final = 0.2
 """$|b|$ below which `lgamma1p_over_b` uses its Taylor series."""
 LGAMMA1P_COEFFS: Final = np.array(
-    [(-1.0) ** k * zeta(k) / k for k in range(25, 1, -1)] + [-np.euler_gamma]
+    [
+        # (-1)^k zeta(k) / k for k = 25, ..., 2, in float64
+        # (tests check them against `jax.scipy.special.zeta`), then -gamma_E.
+        -0.04000000119214014,
+        0.04166666915034121,
+        -0.04347826605304026,
+        0.04545455629320467,
+        -0.04761907033014223,
+        0.05000004769810169,
+        -0.05263167937961666,
+        0.055555767627403614,
+        -0.05882397865868458,
+        0.06250095514121304,
+        -0.06666870588242046,
+        0.07143294629536134,
+        -0.0769325164113522,
+        0.083353840546109,
+        -0.09095401714582904,
+        0.10009945751278179,
+        -0.11133426586956469,
+        0.12550966952474304,
+        -0.14404989676884614,
+        0.16955717699740822,
+        -0.207385551028674,
+        0.27058080842778454,
+        -0.40068563438653143,
+        0.8224670334241132,
+        -np.euler_gamma,
+    ]
 )
 r"""Taylor coefficients, highest power first, of $\ln\Gamma(1+b)/b$.
 

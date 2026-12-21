@@ -79,11 +79,10 @@ Q(8.16060279e+11, 'solMass')
 
 We could have written the three numbers into the body of `growing` and left
 `args` empty, and the parameter would give the same values. We pass them in
-`args` because `Custom` keeps the function as a static field and the contents of
-`args` as data. Everything in `args` is a leaf of the parameter's pytree, so you
-can rebuild the parameter with new numbers without recompiling, save it with the
-potential, and differentiate with respect to those numbers. The how-to guide
-explains this in
+`args` because `Custom` hands the contents of `args` to JAX as data, while it
+keeps the function itself fixed. With the numbers in `args` you can rebuild the
+parameter with new numbers without recompiling, save it with the potential, and
+differentiate with respect to those numbers. The how-to guide explains this in
 [Why the data goes in `args`](../how-to/time-dependent-parameters.md#why-the-data-goes-in-args).
 
 Here is the mass over the first 6 Gyr:
@@ -108,7 +107,6 @@ import matplotlib
 
 matplotlib.use("agg")
 import matplotlib.pyplot as plt
-import numpy as np
 
 # The doctests run with 64-bit floats; so do the figures.
 with jax.enable_x64(True):
@@ -144,16 +142,13 @@ with jax.enable_x64(True):
     orbit = go.compute_orbit(hernquist(mass), w0, t)
     orbit_fast = go.compute_orbit(hernquist(fast), w0, t)
 
-    t_gyr = np.asarray(t.ustrip("Gyr"))
-    m_slow = np.asarray(mass(t).ustrip("Msun"))
-    m_fast = np.asarray(fast(t).ustrip("Msun"))
-    xy_static = [
-        np.asarray(orbit_static.q.x.ustrip("kpc")),
-        np.asarray(orbit_static.q.y.ustrip("kpc")),
-    ]
-    xy = [np.asarray(orbit.q.x.ustrip("kpc")), np.asarray(orbit.q.y.ustrip("kpc"))]
-    r_slow = np.asarray(orbit.q.norm().ustrip("kpc"))
-    r_fast = np.asarray(orbit_fast.q.norm().ustrip("kpc"))
+    t_gyr = t.ustrip("Gyr")
+    m_slow = mass(t).ustrip("Msun")
+    m_fast = fast(t).ustrip("Msun")
+    xy_static = orbit_static.q.x.ustrip("kpc"), orbit_static.q.y.ustrip("kpc")
+    xy = orbit.q.x.ustrip("kpc"), orbit.q.y.ustrip("kpc")
+    r_slow = orbit.q.norm().ustrip("kpc")
+    r_fast = orbit_fast.q.norm().ustrip("kpc")
 
 
 def show(fig):
@@ -309,13 +304,13 @@ The second route is to write the parameter as a class. A parameter is an
 
 The body is the same law as `growing`. The rest is what the halo expects of its
 mass. The halo gets its mass through `halo.params(t)`, which calls each
-parameter with the time as a quantity, and with `ustrip` set to the unit it
-wants the value in, such as `Msun` for a mass in the `"galactic"` unit system.
-When `ustrip` is a unit, the method returns a plain array in that unit, and when
-it is `None`, a quantity. `u.ustrip(AllowValue, ...)` is the line galax's own
-parameters use, and `AllowValue` lets it work when the law returns a plain array
-instead of a quantity. The trailing `**_` accepts any other keyword a caller
-passes.
+parameter with the time as a quantity, and with `ustrip` set to the unit the
+halo wants the value in, such as `Msun` for a mass in the `"galactic"` unit
+system. When `ustrip` is a unit, the method returns a plain array in that unit,
+and when it is `None`, a quantity. `u.ustrip(AllowValue, ...)` is the line
+galax's own parameters use, and `AllowValue` lets it work when the law returns a
+plain array instead of a quantity. The trailing `**_` accepts any other keyword
+a caller passes.
 
 The class gives the same values as the `Custom` parameter:
 

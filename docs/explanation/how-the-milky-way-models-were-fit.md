@@ -31,11 +31,11 @@ The examples turn on 64-bit floats, which [Precision](precision.md) explains:
 The file
 [`MW_mass_enclosed.csv`](https://github.com/GalacticDynamics/galax/blob/main/docs/explanation/data/MW_mass_enclosed.csv)
 holds 16 measurements of the enclosed mass, from 10 pc to 200 kpc. Thirteen of
-them are the measurements that
+them come from the list that
 [Küpper et al. (2015)](https://doi.org/10.1088/0004-637X/803/2/80) collect in
-their section 4.1.1, their own among them. Each row gives a radius in kpc, the
-mass inside it in $M_\odot$, the lower and upper errors of that mass, and the
-paper it comes from, with its DOI. The papers are listed at the
+their section 4.1.1, their own measurement among them. Each row gives a radius
+in kpc, the mass inside it in $M_\odot$, the lower and upper errors of that
+mass, and the paper it comes from, with its DOI. The papers are listed at the
 [end of this page](#data-sources).
 
 The models were fit to an earlier copy of this list. In that copy, nine rows
@@ -78,8 +78,8 @@ $$
 
 and `galax.potential.spherical_mass_enclosed` evaluates this at a position. The
 disk is not spherical, so for it the formula gives an estimate. The fits
-evaluate it in the plane of the disk, along the $x$ axis. Here is the mass
-inside 8 kpc in `galax.potential.MilkyWayPotential`:
+evaluate the formula in the plane of the disk, along the $x$ axis. Here is the
+mass inside 8 kpc in `galax.potential.MilkyWayPotential`:
 
 === "Arrays"
 
@@ -190,8 +190,10 @@ nucleus m [Msun]  fit 1.7e+09   model 1.71e+09
 nucleus r_s [pc]  fit 65.5   model 70
 ```
 
-The halo and the nucleus mass agree to within 2 percent. The model's nucleus
-scale radius, 70 pc, is 7 percent larger than the fit's.
+The halo's mass and scale radius and the nucleus mass agree to within 2 percent.
+The model's nucleus scale radius, 70 pc, is 7 percent larger than the fit's. The
+gap is not due to the corrected data: with the earlier copy, the fit gives a
+nucleus scale radius of 66 pc.
 
 <!-- skip: start -->
 
@@ -277,7 +279,8 @@ with jax.enable_x64(True):
     print(buffer.getvalue())
 ```
 
-The fit and the model are close at every radius.
+The enclosed masses of the fit and the model differ by less than 14 percent at
+every radius in the figure, and by less than 2 percent beyond 1 kpc.
 
 ## Fitting `MilkyWayPotential2022`
 
@@ -291,7 +294,7 @@ upper errors.
 The fit for `galax.potential.MilkyWayPotential2022` replaces the three older
 measurements between 8.1 and 8.4 kpc with the points of this curve inside 15
 kpc. Each circular velocity $v_c$ at a radius $R$ becomes an enclosed mass
-$M = v_c^2 R / G$, with an error of 5 percent:
+$M(<R) = v_c^2 R / G$, with an error of 5 percent:
 
 ```pycon
 >>> R_e, vc_e, vc_lo, vc_hi = np.loadtxt(
@@ -313,9 +316,13 @@ The bulge is the same as in `galax.potential.MilkyWayPotential`. The disk is now
 together approximate a disk whose density falls exponentially in radius and as
 $\operatorname{sech}^2$ in height
 ([Smith et al. 2015](https://doi.org/10.1093/mnras/stv228)). Its scale length,
-2.6 kpc, and scale height, 300 pc, are fixed to the values in the review of
+2.6 kpc, is fixed to the value in the review of
 [Bland-Hawthorn & Gerhard (2016)](https://doi.org/10.1146/annurev-astro-081915-023441).
-The fit varies the disk mass as well as the halo and the nucleus:
+Its scale height is their 300 pc as well, but they give that number for an
+exponential vertical profile, and the model uses it as the scale height of its
+$\operatorname{sech}^2$ profile. That makes the model's disk thinner than the
+one they describe. The fit varies the disk mass as well as the halo and the
+nucleus:
 
 ```pycon
 >>> mw22 = gp.MilkyWayPotential2022()
@@ -425,11 +432,11 @@ models:
 - The enclosed mass of the disk comes from the spherical formula, evaluated in
   the plane of the disk.
 - Each measurement has a Gaussian error equal to the larger of its two errors,
-  and the measurements are treated as independent, although four of them are at
-  50 kpc.
-- Some measurements are not enclosed masses with Gaussian errors. The two
-  innermost are the mass of the stars alone, the one at 150 kpc is a range, and
-  the one at 200 kpc is a lower limit. The fits treat them like the others.
+  and the measurements are treated as independent.
+- Some measurements are not enclosed masses with Gaussian errors. The innermost
+  counts only stars, the one at 120 pc only the stars of the nuclear stellar
+  disk, the one at 150 kpc is a range, and the one at 200 kpc is a lower limit.
+  The fits treat them like the others.
 - Only the halo and the nucleus are free, and the disk mass in the fit for
   `galax.potential.MilkyWayPotential2022`. The bulge and the shape of the disk
   are fixed, and so is the disk mass of `galax.potential.MilkyWayPotential`.

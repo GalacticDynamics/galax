@@ -10,11 +10,10 @@ description:
 `galax.potential.MilkyWayPotential` and `galax.potential.MilkyWayPotential2022`
 are two of the Milky Way models in `galax`. Each is the sum of four components:
 a nucleus, a bulge, a disk and a dark-matter halo. Some of their parameters were
-fixed from earlier work, and the rest were fit to published measurements of the
-mass the Galaxy encloses within a radius and, for
-`galax.potential.MilkyWayPotential2022`, of the circular velocity of its disk.
-This page redoes both fits and compares the results with the parameters the
-models use.
+fixed, and the rest were fit to published measurements of the mass the Galaxy
+encloses within a radius and, for `galax.potential.MilkyWayPotential2022`, of
+the circular velocity of its disk. This page redoes both fits and compares the
+results with the parameters the models use.
 
 The examples turn on 64-bit floats, which [Precision](precision.md) explains:
 
@@ -133,7 +132,7 @@ array of shape `(16, 3)`:
 `galax.potential.MilkyWayPotential` has a Hernquist
 ([1990](https://doi.org/10.1086/168845)) bulge and nucleus, a Miyamoto-Nagai
 ([1975](https://doi.org/10.1093/pasj/27.4.533)) disk, and a Navarro-Frenk-White
-([1997](https://doi.org/10.1086/304888)) halo. The bulge and disk are fixed: the
+([1996](https://doi.org/10.1086/177173)) halo. The bulge and disk are fixed: the
 bulge has a mass of $5 \times 10^9\,M_\odot$ and a scale radius of 1 kpc, and
 the disk has a mass of $6.8 \times 10^{10}\,M_\odot$ and the Miyamoto-Nagai
 parameters $a = 3$ kpc and $b = 280$ pc. The disk follows the model of
@@ -453,9 +452,10 @@ models:
   disk. The one at 18.8 kpc is the mass of a sphere that would give the
   acceleration measured at the globular cluster Palomar 5, which lies well above
   the disk. The one at 150 kpc is a range, and the one at 200 kpc is a lower
-  limit. Four other errors are not standard deviations either: two span a range
-  of models, one is a 90 percent interval and one is dominated by systematic
-  errors. The fits treat all of them like the others.
+  limit. Four other errors are not standard deviations either: two come from the
+  largest and smallest total mass the authors allow, one is a 90 percent
+  interval and one is dominated by systematic errors. The fits treat all of them
+  like the others.
 - The fit for `galax.potential.MilkyWayPotential` varies the halo and the
   nucleus, and the fit for `galax.potential.MilkyWayPotential2022` varies the
   disk's `m_tot` as well. The bulge and the shape of the disk are fixed, and so

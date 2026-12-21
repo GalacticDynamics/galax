@@ -5,7 +5,7 @@
 # Columns: r [kpc]; M_enc = M(<r) [Msun]; err_lo, err_hi = lower and upper errors
 # [Msun] as the source paper gives them; ref = source paper; doi = its DOI.
 # Most errors are 1-sigma. Wilkinson & Evans 1999 and Sakamoto et al. 2003 take theirs
-# from the largest and smallest masses of their models; Smith et al. 2007 give a
+# from the largest and smallest total mass they allow; Smith et al. 2007 give a
 # 90 percent interval; Gnedin et al. 2010 give a range set by systematic errors;
 # Deason et al. 2012b give a range (see below); Launhardt et al. 2002 do not say
 # what confidence their error is.

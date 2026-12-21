@@ -6,6 +6,12 @@ its argument; anything that varies is the same thing with a different rule
 inside. That one idea covers all the cases below, and it is why a potential
 whose mass grows needs no special potential class.
 
+`galax` builds in a few common shapes. Anything else you write yourself, either
+as a function passed to `galax.potential.params.Custom` or as a class of your
+own. The tutorial
+[Build your own parameter](../tutorials/build-your-own-parameter.md) does both
+for a growing halo and integrates an orbit in it.
+
 For these examples:
 
 ```pycon
@@ -307,9 +313,11 @@ a callable of time with typed fields.
 Q(2.71828183e+12, 'solMass')
 ```
 
-`ustrip` is part of the contract every parameter honours -- a caller can ask for
-a bare number in a unit of their choosing, and the `AllowValue` overload is what
-lets the same line work whether `out` carries units or is already a plain array:
+A potential calls each parameter with the time as a quantity in the potential's
+time unit, and with `ustrip` set to the unit it wants the value in. `ustrip` is
+part of the contract every parameter honours -- a caller can ask for a bare
+number in a unit of their choosing, and the `AllowValue` overload is what lets
+the same line work whether `out` carries units or is already a plain array:
 
 ```pycon
 >>> round(float(m_of_t(u.Q(5.0, "Gyr"), ustrip=u.unit("Msun"))) / 1e12, 6)

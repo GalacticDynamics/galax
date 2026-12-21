@@ -1,5 +1,6 @@
 """Tests for the `Powers` note on a kernel's return annotation."""
 
+import functools as ft
 import inspect
 import sys
 import textwrap
@@ -16,12 +17,37 @@ import unxt as u
 
 import galax.potential as gp
 import galax.potential.custom_types as gt
+from galax.potential._src.powers import noted
 
 
 def test_dtype_bound():
     """The bound leaves two decades under the normal range of the dtype."""
     assert gp.precision.dtype_bound(jnp.float32) == 35
     assert gp.precision.dtype_bound(jnp.float64) == 305
+
+
+def test_noted_keeps_custom_jvp_notes_apart():
+    """`noted` puts the note on the one `jax.custom_jvp` it is given.
+
+    On Python 3.14 a `jax.custom_jvp` has no annotations of its own, so writing
+    to its ``__annotations__`` changed the class's, which every one shares.
+    """
+    a = noted(jax.custom_jvp(lambda x: x), gp.precision.Powers(length=1))
+    b = noted(jax.custom_jvp(lambda x: x), gp.precision.Powers(length=2))
+    assert gp.precision.powers_of(a) == gp.precision.Powers(length=1)
+    assert gp.precision.powers_of(b) == gp.precision.Powers(length=2)
+    assert "return" not in jax.custom_jvp.__annotations__
+
+
+def test_powers_of_reads_through_custom_jvp_and_jit():
+    """`powers_of` finds the note of a function wrapped in a jitted custom_jvp."""
+
+    def f(x: float) -> Annotated[float, gp.precision.Powers(mass=2)]:
+        return x
+
+    assert gp.precision.powers_of(
+        jax.jit(ft.wraps(f)(jax.custom_jvp(f)))
+    ) == gp.precision.Powers(mass=2)
 
 
 def test_powers_of_reads_jitted_annotation():

@@ -3,6 +3,7 @@
 __all__ = ("Powers", "dtype_bound", "fits_dtype", "powers_of")
 
 import importlib
+import inspect
 import math
 from dataclasses import dataclass
 
@@ -41,12 +42,23 @@ class Powers:
 def noted(f: Callable[..., Any], powers: Powers | None, /) -> Callable[..., Any]:
     """Put ``powers`` on ``f``'s return annotation and return ``f``.
 
-    A `jax.custom_jvp` takes it too.
+    A `jax.custom_jvp` takes it too, in annotations of its own: on Python 3.14
+    it has none, and its ``__annotations__`` are its class's.
     """
     if powers is not None:
-        ret = f.__annotations__.get("return", Any)
-        f.__annotations__["return"] = typing.Annotated[ret, powers]
+        ann = _own_annotations(f)
+        f.__annotations__ = {
+            **ann,
+            "return": typing.Annotated[ann.get("return", Any), powers],
+        }
     return f
+
+
+def _own_annotations(f: Any, /) -> dict[str, Any]:
+    """Return the annotations set on ``f`` itself, not on its class."""
+    if inspect.isfunction(f):
+        return typing.get_type_hints(f, include_extras=True)
+    return dict(getattr(f, "__dict__", {}).get("__annotations__", {}))
 
 
 def dtype_bound(dtype: Any, /) -> int:
@@ -60,14 +72,24 @@ def dtype_bound(dtype: Any, /) -> int:
 
 
 def powers_of(fn: Callable[..., Any], /) -> Powers | None:
-    """Return the `Powers` note of ``fn``'s return annotation, or `None`."""
-    try:
-        ret = typing.get_type_hints(fn, include_extras=True).get("return")
-    except (NameError, TypeError):
-        return None
-    return next(
-        (m for m in getattr(ret, "__metadata__", ()) if isinstance(m, Powers)), None
-    )
+    """Return the `Powers` note of ``fn``'s return annotation, or `None`.
+
+    The note is read from the outermost of ``fn`` and the functions it wraps
+    (``__wrapped__``) that has a return annotation of its own.
+    """
+    f: Any = fn
+    while f is not None:
+        try:
+            ret = _own_annotations(f).get("return")
+        except (NameError, TypeError):
+            return None
+        if ret is not None:
+            return next(
+                (m for m in getattr(ret, "__metadata__", ()) if isinstance(m, Powers)),
+                None,
+            )
+        f = getattr(f, "__wrapped__", None)
+    return None
 
 
 def dimension_kind(unit: Any, /) -> str | None:

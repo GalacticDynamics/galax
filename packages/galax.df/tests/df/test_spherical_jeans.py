@@ -103,6 +103,20 @@ def test_quantity_in_and_out() -> None:
     np.testing.assert_allclose(u.ustrip(pot.units["velocity"], got), want, rtol=1e-14)
 
 
+def test_unit_system_with_its_own_velocity_unit() -> None:
+    """A velocity unit that is not length / time converts the result."""
+    usys = u.unitsystem("kpc", "Myr", "Msun", "rad", "km/s")
+    pot_kms = gp.HernquistPotential(m_tot=M, r_s=A, units=usys)
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    r = u.Q(X * A, "kpc")
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot_kms, r, T, beta=0.5)
+    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, T, beta=0.5)
+    assert got.unit == u.unit("km/s")
+    np.testing.assert_allclose(
+        u.ustrip("km/s", got), u.ustrip("km/s", want), rtol=1e-13
+    )
+
+
 def test_jit_and_vmap() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
     r = jnp.asarray(X * A)

@@ -153,12 +153,12 @@ part changed and the rest at their defaults:
 ```
 
 The fit minimizes the sum of the squared residuals, each the difference between
-the model and a measurement divided by its error. We use
-`scipy.optimize.least_squares` for this. JAX differentiates the residuals, so
-`jax.jacfwd` gives the optimizer their exact derivatives with respect to the
-parameters. The starting guess is a halo of $6 \times 10^{11}\,M_\odot$ with a
-20 kpc scale radius and a nucleus of $2 \times 10^9\,M_\odot$ with a 100 pc
-scale radius.
+the trial model's enclosed mass and a measurement, divided by the measurement's
+error. We use `scipy.optimize.least_squares` for this. JAX differentiates the
+residuals, so `jax.jacfwd` gives the optimizer their exact derivatives with
+respect to the parameters. The starting guess is a halo of
+$6 \times 10^{11}\,M_\odot$ with a 20 kpc scale radius and a nucleus of
+$2 \times 10^9\,M_\odot$ with a 100 pc scale radius.
 
 ```pycon
 >>> def residuals_mw(log_p):
@@ -293,8 +293,8 @@ upper errors.
 
 The fit for `galax.potential.MilkyWayPotential2022` replaces the three older
 measurements between 8.1 and 8.4 kpc with the points of this curve inside 15
-kpc. Each circular velocity $v_c$ at a radius $R$ becomes an enclosed mass
-$M(<R) = v_c^2 R / G$, with an error of 5 percent:
+kpc. Each circular velocity $v_c$ at a radius $r$ becomes an enclosed mass
+$M(<r) = v_c^2 r / G$, with an error of 5 percent:
 
 ```pycon
 >>> R_e, vc_e, vc_lo, vc_hi = np.loadtxt(
@@ -373,8 +373,9 @@ The figure below compares the circular velocity of the two models in the plane
 of the disk with the whole curve of Eilers et al. Inside 15 kpc, the circular
 velocity of `galax.potential.MilkyWayPotential2022` is within 3 km/s of every
 measurement. That of `galax.potential.MilkyWayPotential` is higher than every
-measurement there, by up to 8 km/s. The fits use no point of the curve beyond 15
-kpc, and beyond 18 kpc both models lie above all but one of its points.
+measurement there, by up to 8 km/s. Only the fit for
+`galax.potential.MilkyWayPotential2022` uses the curve, and only inside 15 kpc.
+Beyond 18 kpc both models lie above all but one of its points.
 
 <!-- skip: start -->
 
@@ -437,9 +438,10 @@ models:
   counts only stars, the one at 120 pc only the stars of the nuclear stellar
   disk, the one at 150 kpc is a range, and the one at 200 kpc is a lower limit.
   The fits treat them like the others.
-- Only the halo and the nucleus are free, and the disk mass in the fit for
-  `galax.potential.MilkyWayPotential2022`. The bulge and the shape of the disk
-  are fixed, and so is the disk mass of `galax.potential.MilkyWayPotential`.
+- The fits vary only the halo and the nucleus, and the fit for
+  `galax.potential.MilkyWayPotential2022` also varies the disk mass. The bulge
+  and the shape of the disk are fixed, and so is the disk mass of
+  `galax.potential.MilkyWayPotential`.
 
 ## Data sources
 

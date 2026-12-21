@@ -41,9 +41,11 @@ _Galactic Dynamics_ (2nd ed., Princeton University Press, 2008) are available as
 classes in the `galax.potential` module. The standard Milky Way model
 recommended for use in `galax` is the `galax.potential.MilkyWayPotential`, which
 is a pre-defined, multi-component mass model with parameters fitted to a
-compilation of Milky Way mass measurements from 10 pc to about 150 kpc. We can
-create an instance of this model with the fiducial parameters by instantiating
-the `galax.potential.MilkyWayPotential` class without any input:
+compilation of Milky Way mass measurements from 10 pc to 200 kpc, as
+[How the Milky Way models were fit](../explanation/how-the-milky-way-models-were-fit.md)
+explains. We can create an instance of this model with the fiducial parameters
+by instantiating the `galax.potential.MilkyWayPotential` class without any
+input:
 
 ```pycon
 >>> import galax.potential as gp

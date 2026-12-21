@@ -1,6 +1,7 @@
 """Tests for the radial Poisson solve."""
 
 import jax
+import numpy as np
 import pytest
 
 import quaxed.numpy as jnp
@@ -506,6 +507,17 @@ def test_gl_log_nodes_integrates_a_known_function_exactly() -> None:
     got = jnp.sum(weights * nodes**7)
     want = (b**8 - a**8) / 8.0
     assert jnp.allclose(got, want, rtol=1e-13), (got, want)
+
+
+@pytest.mark.parametrize("dtype", [jnp.float64, jnp.float32])
+def test_gl_log_nodes_are_bit_identical_to_leggauss(dtype) -> None:
+    """On the interval (-1, 1) the nodes are exactly `leggauss`, in the input dtype."""
+    nodes, weights = gl_log_nodes(jnp.array([-1.0, 1.0], dtype), 4)
+
+    x, w = (jnp.asarray(a, dtype=dtype) for a in np.polynomial.legendre.leggauss(4))
+    assert nodes.dtype == weights.dtype == dtype
+    assert jnp.array_equal(nodes[0], x)
+    assert jnp.array_equal(weights[0], w)
 
 
 @pytest.mark.parametrize(

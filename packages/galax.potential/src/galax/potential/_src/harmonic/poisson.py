@@ -94,6 +94,7 @@ import quaxed.numpy as jnp
 
 import galax.potential.custom_types as gt
 from .spline import fit_log_spline
+from galax.potential._src.utils import _nodes_for_dtype
 
 _ANCHOR_MARGIN: Final[int] = 8
 r"""Knots between the last untrustworthy density sample and the tail's anchor.
@@ -269,12 +270,8 @@ def gl_log_nodes(
     recompute them internally and still agree with a caller that used this
     helper to place its density samples.
     """
-    # Cast to the caller's dtype: `leggauss` returns float64, and under
-    # x64 that silently promotes a float32 `log_r` all the way through the
-    # solve -- a dtype the caller did not ask for, at twice the cost.
-    nodes, weights = (
-        jnp.asarray(a, dtype=log_r.dtype) for a in np.polynomial.legendre.leggauss(k)
-    )
+    # Nodes in the caller's dtype, so a float32 `log_r` is not promoted under x64.
+    nodes, weights = _nodes_for_dtype(k, (-1.0, 1.0), log_r.dtype)
     lo, hi = log_r[:-1, None], log_r[1:, None]
     half = 0.5 * (hi - lo)
     return 0.5 * (lo + hi) + half * nodes, half * weights

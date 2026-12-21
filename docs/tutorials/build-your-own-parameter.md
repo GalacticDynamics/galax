@@ -344,8 +344,7 @@ and the same orbit:
 Q(0., 'kpc')
 ```
 
-What the class adds is names. The data is in fields you can read by name, where
-`Custom` keeps it in a tuple:
+The class keeps the data in named fields, where `Custom` keeps it in a tuple:
 
 ```pycon
 >>> mass_cls.t_grow
@@ -356,9 +355,9 @@ Q(2., 'Gyr')
 
 ## Grow the halo quickly
 
-The names make variants easy to build and to read. The halo above grows on a
-time scale of 2 Gyr, about seven and a half turns of the star's orbit. Here is
-the same halo growing over 50 Myr, a fifth of a turn:
+Now we use the class for a second halo. The halo above grows on a time scale of
+2 Gyr, about seven and a half turns of the star's orbit. This one grows over 50
+Myr, a fifth of a turn:
 
 ```pycon
 >>> fast = GrowingMass(
@@ -393,10 +392,12 @@ center:
 
 ```pycon
 >>> fig, (ax0, ax1) = plt.subplots(2, 1, figsize=(6, 5), sharex=True)
->>> ax0.plot(t.ustrip("Gyr"), mass_cls(t).ustrip("Msun"), label="t_grow = 2 Gyr")
->>> ax0.plot(t.ustrip("Gyr"), fast(t).ustrip("Msun"), label="t_grow = 50 Myr")
->>> ax1.plot(t.ustrip("Gyr"), orbit.q.norm().ustrip("kpc"))
->>> ax1.plot(t.ustrip("Gyr"), orbit_fast.q.norm().ustrip("kpc"))
+>>> ax0.plot(
+...     orbit.t.ustrip("Gyr"), mass_cls(orbit.t).ustrip("Msun"), label="t_grow = 2 Gyr"
+... )
+>>> ax0.plot(orbit.t.ustrip("Gyr"), fast(orbit.t).ustrip("Msun"), label="t_grow = 50 Myr")
+>>> ax1.plot(orbit.t.ustrip("Gyr"), orbit.q.norm().ustrip("kpc"))
+>>> ax1.plot(orbit.t.ustrip("Gyr"), orbit_fast.q.norm().ustrip("kpc"))
 ```
 
 <!-- skip: end -->

@@ -103,9 +103,9 @@ def test_non_1d_is_an_error() -> None:
 
 
 @pytest.mark.parametrize("edges", [[0.0, 3.0, 1.0, 4.0], [0.0, 1.0, 1.0, 4.0]])
-def test_non_increasing_edges_are_an_error(edges: list) -> None:
+def test_non_increasing_edges_are_an_error_when_called(edges: list) -> None:
     with pytest.raises(Exception, match="needs increasing edges"):
-        mk(edges=u.Q(jnp.asarray(edges), "Gyr"))
+        mk(edges=u.Q(jnp.asarray(edges), "Gyr"))(u.Q(2.0, "Gyr"))
 
 
 def test_non_increasing_edges_are_an_error_under_jit() -> None:
@@ -119,6 +119,7 @@ def test_non_increasing_edges_are_an_error_under_jit() -> None:
         jax.jit(g)(5.0)
 
 
-def test_nan_edges_are_an_error() -> None:
+def test_nan_edges_are_an_error_when_called() -> None:
+    edges = u.Q(jnp.asarray([0.0, jnp.nan, 3.0, 4.0]), "Gyr")
     with pytest.raises(Exception, match="needs increasing edges"):
-        mk(edges=u.Q(jnp.asarray([0.0, jnp.nan, 3.0, 4.0]), "Gyr"))
+        mk(edges=edges)(u.Q(2.0, "Gyr"))

@@ -335,7 +335,7 @@ class LogisticRamp(AbstractParameter):
     width : Quantity[float, (), "time"]
         The width :math:`w` of the step: it goes from 0.12 to 0.88 over
         :math:`4 w`. It must not be zero, and a negative value gives a falling
-        step.
+        step. The check runs when the ramp is called.
 
     Examples
     --------
@@ -362,16 +362,16 @@ class LogisticRamp(AbstractParameter):
     width: gt.BBtQuSz0 = eqx.field(converter=u.Q["time"].from_)
 
     def _width(self) -> u.AbstractQuantity:
-        """Return ``width``, an error if it is zero (see `QuinticRamp._duration`)."""
+        """Return ``width``, an error if it is zero or NaN.
+
+        The check is in `__call__`, not at construction, so that it also runs under
+        `jax.jit` and a construction costs no device sync.
+        """
         return eqx.error_if(
             self.width,
             ~(jnp.abs(u.ustrip(AllowValue, self.width.unit, self.width)) > 0),
             "LogisticRamp needs a non-zero width.",
         )
-
-    def __check_init__(self) -> None:
-        """Check that the width is not zero, for concrete times."""
-        self._width()
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(
@@ -401,7 +401,7 @@ class PiecewiseConstant(AbstractParameter):
     Parameters
     ----------
     edges : Quantity[float, (n + 1,), "time"]
-        The bin edges, increasing.
+        The bin edges, increasing. The order is checked when the parameter is called.
     values : Quantity[float, (n,)]
         The value on each bin, in any unit.
 
@@ -434,7 +434,7 @@ class PiecewiseConstant(AbstractParameter):
     values: gt.QuSzAny = eqx.field(converter=u.Q.from_)
 
     def __check_init__(self) -> None:
-        """Check that there is one more edge than there are values."""
+        """Check the shapes (one more edge than values); `__call__` checks the order."""
         n_edges, n_values = self.edges.shape, self.values.shape
         if len(n_values) != 1 or n_values[0] < 1 or n_edges != (n_values[0] + 1,):
             msg = (
@@ -443,7 +443,6 @@ class PiecewiseConstant(AbstractParameter):
                 f"and values of shape {n_values}."
             )
             raise ValueError(msg)
-        self._edges()
 
     def _edges(self) -> Any:
         """Return the bare edges, an error if they do not increase."""

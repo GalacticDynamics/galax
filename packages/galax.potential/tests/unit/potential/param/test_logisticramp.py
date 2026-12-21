@@ -54,9 +54,10 @@ def test_batch_and_jit() -> None:
     assert out[0] < out[1] < out[2]
 
 
-def test_zero_width_is_an_error() -> None:
+@pytest.mark.parametrize("width", [0.0, float("nan")])
+def test_zero_or_nan_width_is_an_error_when_called(width: float) -> None:
     with pytest.raises(Exception, match="needs a non-zero width"):
-        ramp(width=0.0)
+        ramp(width=width)(u.Q(2.0, "Gyr"))
 
 
 def test_zero_width_is_an_error_under_jit() -> None:
@@ -65,8 +66,3 @@ def test_zero_width_is_an_error_under_jit() -> None:
 
     with pytest.raises(Exception, match="needs a non-zero width"):
         jax.jit(mk)(0.0)
-
-
-def test_nan_width_is_an_error() -> None:
-    with pytest.raises(Exception, match="needs a non-zero width"):
-        ramp(width=float("nan"))

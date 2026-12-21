@@ -15,6 +15,7 @@ import jax
 import wadler_lindig as wl
 from plum import dispatch
 
+import dataclassish
 import quaxed.numpy as jnp
 from dataclassish import field_items
 from dataclassish.flags import FilterRepr
@@ -520,3 +521,36 @@ def eval_params(
 
     """
     return {k: eval_params(p, t, ustrip=ustrip) for k, p in pot.items()}
+
+
+@dispatch
+def replace(
+    obj: AbstractPreCompositedPotential,
+    replacements: Mapping[str, Mapping[str, Any]],
+    /,
+) -> AbstractPreCompositedPotential:
+    """Replace the parameters of a pre-composited potential.
+
+    The components are fields, not a Mapping, so dataclassish's recursive
+    replace runs on a plain dict of them.
+
+    Examples
+    --------
+    >>> from dataclassish import replace
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> pot = gp.MilkyWayPotential2022()
+    >>> new_pot = replace(pot, {"disk": {"m_tot": u.Q(4.1e10, "Msun")}})
+    >>> new_pot["disk"].m_tot.value
+    Q(4.1e+10, 'solMass')
+
+    """
+    return type(obj)(
+        cast(
+            "dict[str, AbstractPotential]",
+            dataclassish.replace(dict(obj), replacements),
+        ),
+        units=obj.units,
+        constants=obj.constants,
+    )

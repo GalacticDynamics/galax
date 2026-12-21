@@ -7,6 +7,7 @@ from typing import Any, override
 
 import pytest
 
+import dataclassish
 import quaxed.numpy as jnp
 import unxt as u
 from zeroth import zeroth
@@ -325,3 +326,32 @@ class TestCompositePotential(AbstractCompositePotential_Test):
         assert jnp.allclose(
             pot.tidal_tensor(x, t=0), expect, atol=u.Q(1e-8, expect.unit)
         )
+
+
+def test_nested_replace_of_nested_composite() -> None:
+    """Nested `dataclassish.replace` on a `CompositePotential`.
+
+    Pins four behaviours of the generic `Mapping` implementation, which the
+    pre-composited dispatch must not disturb: recursing into a nested composite,
+    unwrapping `F`, a mapping mixing a dict and a potential, and (below) changing
+    the unit system of a single slot.
+    """
+    kepler = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    pot = gp.CompositePotential(
+        inner=gp.CompositePotential(a=kepler, b=kepler), c=kepler
+    )
+    m_tot = u.Q(3e10, "Msun")
+    other = gp.KeplerPotential(m_tot=u.Q(2e11, "Msun"), units="galactic")
+
+    new = dataclassish.replace(
+        pot, {"inner": {"a": {"m_tot": dataclassish.F(m_tot)}}, "c": other}
+    )
+
+    assert new["inner"]["a"].m_tot(0) == m_tot
+    assert new["inner"]["b"] == pot["inner"]["b"]
+    assert new["c"] == other
+
+    single = gp.CompositePotential(a=kepler)
+    assert dataclassish.replace(single, {"a": {"units": "si"}}).units == u.unitsystem(
+        "si"
+    )

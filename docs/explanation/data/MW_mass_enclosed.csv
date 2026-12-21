@@ -4,9 +4,13 @@
 # Deason et al. 2012b are added. Each value and error is taken from the source paper named in the row.
 # Columns: r [kpc]; M_enc = M(<r) [Msun]; err_lo, err_hi = lower and upper errors
 # [Msun] as the source paper gives them; ref = source paper; doi = its DOI.
-# The errors are 1-sigma except these: Wilkinson & Evans 1999 and Sakamoto et al. 2003
-# take them from the largest and smallest masses of their models; Smith et al. 2007
-# give a 90 percent interval; Gnedin et al. 2010 give a range set by systematic errors.
+# Most errors are 1-sigma. Wilkinson & Evans 1999 and Sakamoto et al. 2003 take theirs
+# from the largest and smallest masses of their models; Smith et al. 2007 give a
+# 90 percent interval; Gnedin et al. 2010 give a range set by systematic errors;
+# Deason et al. 2012b give a range (see below); Launhardt et al. 2002 do not say
+# what confidence their error is.
+# Kuepper et al. 2015 is a_Pal5 r^2 / G, the mass of a sphere that would give the
+# acceleration at Palomar 5, which lies well above the disk.
 # Bovy et al. 2012, McMillan 2011 and Koposov et al. 2010 give a circular velocity
 # v_c at the Sun (218 +- 6, 239.2 +- 4.8 and 224 +- 13 km/s at 8.1, 8.29 and 8.4 kpc);
 # their rows are M = v_c^2 r / G, with the errors from v_c -+ sigma.

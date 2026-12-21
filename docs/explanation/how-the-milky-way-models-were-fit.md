@@ -211,9 +211,10 @@ nucleus scale radius of 66 pc.
 >>> import matplotlib.pyplot as plt
 >>> fig, ax = plt.subplots()
 >>> _ = ax.errorbar(r, m_enc, yerr=(err_lo, err_hi), fmt="o", color="k")
->>> r_grid = np.logspace(-3, 3, 256)
+>>> r_grid = np.logspace(-3, 2.6, 256)
 >>> _ = ax.loglog(r_grid, enclosed_mass(model_mw(fit_mw.x), r_grid), label="fit")
 >>> _ = ax.loglog(r_grid, enclosed_mass(mw, r_grid), ls="--", label="MilkyWayPotential")
+>>> _ = ax.legend()
 ```
 
 <!-- skip: end -->
@@ -263,7 +264,7 @@ with jax.enable_x64(True):
         method="lm",
     )
 
-    r_grid = np.logspace(-3, 3, 256)
+    r_grid = np.logspace(-3, 2.6, 256)
     fig, ax = plt.subplots(figsize=(6, 4), layout="constrained")
     ax.errorbar(
         r, m_enc, yerr=(err_lo, err_hi), fmt="o", ms=3, color="k", label="measured"
@@ -399,6 +400,7 @@ Beyond 18 kpc both models lie above all but one of the curve's points.
 ...     _ = ax.plot(R_grid, vc.ustrip("km/s"), label=label)
 ...
 >>> _ = ax.errorbar(R_e, vc_e, yerr=(vc_lo, vc_hi), fmt="o", color="k")
+>>> _ = ax.legend()
 ```
 
 <!-- skip: end -->
@@ -446,12 +448,14 @@ models:
 - Each measurement has a Gaussian error equal to the larger of its two errors,
   or 5 percent for the points of Eilers et al., and the measurements are treated
   as independent.
-- Some measurements are not enclosed masses with Gaussian errors. Four errors
-  are not standard deviations: two span a range of models, one is a 90 percent
-  interval and one is dominated by systematic errors. The innermost counts only
-  stars, the one at 120 pc only the stars of the nuclear stellar disk, the one
-  at 150 kpc is a range, and the one at 200 kpc is a lower limit. The fits treat
-  them like the others.
+- Some measurements are not enclosed masses with Gaussian errors. The innermost
+  counts only stars, and the one at 120 pc only the stars of the nuclear stellar
+  disk. The one at 18.8 kpc is the mass of a sphere that would give the
+  acceleration measured at the globular cluster Palomar 5, which lies well above
+  the disk. The one at 150 kpc is a range, and the one at 200 kpc is a lower
+  limit. Four other errors are not standard deviations either: two span a range
+  of models, one is a 90 percent interval and one is dominated by systematic
+  errors. The fits treat all of them like the others.
 - The fit for `galax.potential.MilkyWayPotential` varies the halo and the
   nucleus, and the fit for `galax.potential.MilkyWayPotential2022` varies the
   disk's `m_tot` as well. The bulge and the shape of the disk are fixed, and so

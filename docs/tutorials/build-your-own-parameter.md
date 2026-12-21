@@ -80,9 +80,10 @@ Q(8.16060279e+11, 'solMass')
 We could have written the three numbers into the body of `growing` and left
 `args` empty, and the parameter would give the same values. We pass them in
 `args` because `Custom` keeps the function as a static field and the contents of
-`args` as data. JAX traces data, so you can rebuild the parameter with new
-numbers without recompiling, save it with the potential, and differentiate with
-respect to it. The how-to guide explains this in
+`args` as data. Everything in `args` is a leaf of the parameter's pytree, so you
+can rebuild the parameter with new numbers without recompiling, save it with the
+potential, and differentiate with respect to those numbers. The how-to guide
+explains this in
 [Why the data goes in `args`](../how-to/time-dependent-parameters.md#why-the-data-goes-in-args).
 
 Here is the mass over the first 6 Gyr:
@@ -111,33 +112,22 @@ import numpy as np
 
 # The doctests run with 64-bit floats; so do the figures.
 with jax.enable_x64(True):
-    import equinox as eqx
     import quaxed.numpy as jnp
     import unxt as u
-    from unxt.quantity import AllowValue
 
     import galax.orbits as go
     import galax.potential as gp
-    from galax.potential.params import AbstractParameter
 
     def growing(t, m_start, m_end, t_grow):
         return m_end - (m_end - m_start) * jnp.exp(-t / t_grow)
-
-    class GrowingMass(AbstractParameter):
-        m_start: u.AbstractQuantity = eqx.field(converter=u.Q.from_)
-        m_end: u.AbstractQuantity = eqx.field(converter=u.Q.from_)
-        t_grow: u.AbstractQuantity = eqx.field(converter=u.Q.from_)
-
-        def __call__(self, t, *, ustrip=None, **_):
-            out = self.m_end - (self.m_end - self.m_start) * jnp.exp(-t / self.t_grow)
-            return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 
     mass = gp.params.Custom(
         func=growing,
         args=(u.Q(5e11, "Msun"), u.Q(1e12, "Msun"), u.Q(2.0, "Gyr")),
     )
-    fast = GrowingMass(
-        m_start=u.Q(5e11, "Msun"), m_end=u.Q(1e12, "Msun"), t_grow=u.Q(50.0, "Myr")
+    fast = gp.params.Custom(
+        func=growing,
+        args=(u.Q(5e11, "Msun"), u.Q(1e12, "Msun"), u.Q(50.0, "Myr")),
     )
 
     def hernquist(m_tot):
@@ -317,13 +307,14 @@ The second route is to write the parameter as a class. A parameter is an
 ```
 
 The body is the same law as `growing`. The rest is what a potential expects of
-any parameter. It calls the parameter with the time as a quantity, and with
-`ustrip` set to the unit it wants the value in, such as `Msun` for a mass in the
-`"galactic"` unit system. When `ustrip` is a unit, the method returns a plain
-number in that unit, and when it is `None`, a quantity. With `AllowValue`,
-`u.ustrip` accepts a plain number as well as a quantity, so the same line works
-whatever `out` turns out to be. The trailing `**_` accepts any other keyword a
-caller passes.
+any parameter. A potential calls the parameter with the time as a quantity, and
+with `ustrip` set to the unit it wants the value in, such as `Msun` for a mass
+in the `"galactic"` unit system. When `ustrip` is a unit, the method returns a
+plain number in that unit, and when it is `None`, a quantity. With `AllowValue`,
+`u.ustrip` accepts a plain number as well as a quantity. Here `out` is always a
+quantity, but galax's built-in parameters use the same line so that it still
+works for a law that returns a plain number. The trailing `**_` accepts any
+other keyword a caller passes.
 
 The class gives the same values as the `Custom` parameter:
 

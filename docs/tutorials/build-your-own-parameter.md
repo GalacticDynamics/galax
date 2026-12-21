@@ -192,9 +192,9 @@ Array(8.16060279e+11, dtype=float64, weak_type=True)
 
 We start a star at 10 kpc from the center, moving at the circular velocity of
 the halo there at $t = 0$, and save its position every 2 Myr for 6 Gyr. We
-integrate it in the static halo and in the growing one. As in the other
-tutorials, the inputs can be plain arrays in the potential's units, quantities,
-or `coordinax` objects:
+integrate it in the static halo and in the growing one. As in
+[Orbits in an NFW halo](orbits-in-an-nfw-halo.md), the inputs can be plain
+arrays in the potential's units, quantities, or `coordinax` objects:
 
 === "Arrays"
 

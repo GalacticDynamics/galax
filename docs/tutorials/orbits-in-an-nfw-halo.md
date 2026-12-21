@@ -304,7 +304,7 @@ the first orbit fills.
 ## Where to go from here
 
 - [An orbit in a rotating bar](an-orbit-in-a-rotating-bar.md) makes a potential
-  depend on time and checks a conserved quantity along the orbit.
+  depend on time and checks a conserved quantity along an orbit.
 - [Integrating fields](integrate-a-field.md) integrates any vector field, from
   exponential decay to an orbit.
 - [What an orbit holds](../explanation/what-an-orbit-holds.md) explains the

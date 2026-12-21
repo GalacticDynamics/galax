@@ -36,10 +36,10 @@ half-length of 4 kpc, and its long axis at 25° from the $x$ axis. The rest of
 the model comes from `galax.potential.MilkyWayPotential2022`: its dark-matter
 halo, its nucleus, and its disk with the mass lowered to
 $4.1 \times 10^{10}\,M_\odot$. The bar takes the place of the bulge. Passing
-`disk={"m_tot": ...}` to `galax.potential.MilkyWayPotential2022` builds the
-model with that disk parameter changed. `lighter["disk"]` picks out one part of
-the model by name, and `galax.potential.CompositePotential` puts the parts
-together.
+`disk={"m_tot": ...}` to `galax.potential.MilkyWayPotential2022` builds a Milky
+Way model with that disk parameter changed, which we call `lighter`.
+`lighter["disk"]` picks out one part of it by name, and
+`galax.potential.CompositePotential` puts the parts together.
 
 ```pycon
 >>> mw = gp.MilkyWayPotential2022()
@@ -159,13 +159,12 @@ frequency such as km/s/kpc
 ([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)).
 So we multiply $\Omega_b$ by one radian. The `point_value` is the angle at
 $t = 0$, $\alpha_0 = 25°$. We take $\Omega_b = 30$ km/s/kpc.
-`dataclassish.replace` copies an object with the fields we give changed, so it
-gives the bar this angle:
+`dataclassish.replace` copies `barred` with the bar's `alpha` changed:
 
 ```pycon
 >>> Omega = u.Q(30.0, "km/(s kpc)").uconvert("1/Myr")
 >>> angle = gp.params.Linear(slope=Omega * u.Q(1.0, "rad"), point_value=u.Q(25.0, "deg"))
->>> rotating = dataclassish.replace(barred, bar=dataclassish.replace(bar, alpha=angle))
+>>> rotating = dataclassish.replace(barred, {"bar": {"alpha": angle}})
 >>> rotating["bar"].alpha(u.Q(20.0, "Myr")).uconvert("deg").round(1)
 Q(60.2, 'deg')
 ```
@@ -197,7 +196,7 @@ with jax.enable_x64(True):
     angle = gp.params.Linear(
         slope=Omega * u.Q(1.0, "rad"), point_value=u.Q(25.0, "deg")
     )
-    rotating = dataclassish.replace(barred, bar=dataclassish.replace(bar, alpha=angle))
+    rotating = dataclassish.replace(barred, {"bar": {"alpha": angle}})
 
     fig, axes = plt.subplots(1, 3, figsize=(12, 4), sharex=True, sharey=True)
     for ax, time in zip(axes, [0.0, 10.0, 20.0]):

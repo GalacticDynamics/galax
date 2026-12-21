@@ -183,8 +183,8 @@ $5 \times 10^{11}\,M_\odot$ to compare against:
 ```
 
 The `"galactic"` unit system measures lengths in kpc, times in Myr and masses in
-solar masses. The halo now asks the parameter for its mass at whatever time it
-is evaluated at:
+solar masses. The halo now asks the parameter for its mass each time it is
+evaluated:
 
 ```pycon
 >>> halo.params(u.Q(2.0, "Gyr"), ustrip=False)["m_tot"]
@@ -306,14 +306,14 @@ The second route is to write the parameter as a class. A parameter is an
 ...
 ```
 
-The body is the same law as `growing`. The rest is what a potential expects of
-any parameter. A potential evaluates a parameter such as its mass with the time
-as a quantity, and with `ustrip` set to the unit it wants the value in, such as
-`Msun` for a mass in the `"galactic"` unit system. When `ustrip` is a unit, the
-method returns a plain number in that unit, and when it is `None`, a quantity.
-The `u.ustrip(AllowValue, ...)` line is the one galax's own parameters use; it
-also accepts a law that returns a plain number. The trailing `**_` accepts any
-other keyword a caller passes.
+The body is the same law as `growing`. The rest is what the halo expects of its
+mass. When a potential evaluates its parameters, as `pot.params(t)` does, it
+passes the time as a quantity, and `ustrip` set to the unit it wants the value
+in, such as `Msun` for a mass in the `"galactic"` unit system. When `ustrip` is
+a unit, the method returns a plain array in that unit, and when it is `None`, a
+quantity. `u.ustrip(AllowValue, ...)` is the line galax's own parameters use,
+and `AllowValue` lets it work when the law returns a plain array instead of a
+quantity. The trailing `**_` accepts any other keyword a caller passes.
 
 The class gives the same values as the `Custom` parameter:
 
@@ -388,6 +388,7 @@ center:
 >>> ax0.plot(orbit.t.ustrip("Gyr"), fast(orbit.t).ustrip("Msun"), label="t_grow = 50 Myr")
 >>> ax1.plot(orbit.t.ustrip("Gyr"), orbit.q.norm().ustrip("kpc"))
 >>> ax1.plot(orbit.t.ustrip("Gyr"), orbit_fast.q.norm().ustrip("kpc"))
+>>> ax0.legend()
 ```
 
 <!-- skip: end -->

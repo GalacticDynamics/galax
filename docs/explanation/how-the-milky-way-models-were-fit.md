@@ -41,11 +41,11 @@ mass, and the paper it comes from, with its DOI. The papers are listed at the
 The models were fit to an earlier copy of this list. In that copy, nine rows
 have their lower and upper errors swapped, and several errors, radii and masses
 differ from what the papers give. The row of Koposov et al. (2010) holds the
-circular velocity they adopted as a prior, 229 km/s, in place of their result,
-224 km/s. The file here takes every value from its paper, so the fits on this
-page come out a little different from the original ones. The examples read the
-file from the `docs/explanation/data` folder of the `galax` repository, so they
-run from the root of a clone.
+mass for the circular velocity they adopted as a prior, 229 km/s, in place of
+their result, 224 km/s. The file here takes every value from its paper, so the
+fits on this page come out a little different from the original ones. The
+examples read the file from the `docs/explanation/data` folder of the `galax`
+repository, so they run from the root of a clone.
 
 ```pycon
 >>> r, m_enc, err_lo, err_hi = np.loadtxt(
@@ -136,7 +136,8 @@ the disk has a mass of $6.8 \times 10^{10}\,M_\odot$ and the Miyamoto-Nagai
 parameters $a = 3$ kpc and $b = 280$ pc. The disk follows the model of
 [Bovy (2015)](https://doi.org/10.1088/0067-0049/216/2/29). The fit varies the
 halo's mass scale $m$ and scale radius, and the nucleus's mass and scale radius.
-For an NFW halo, $m$ is not the total mass, which is infinite.
+[Orbits in an NFW halo](../tutorials/orbits-in-an-nfw-halo.md) explains why an
+NFW halo has a mass scale in place of a total mass.
 
 The fit works with the logarithms of these four parameters, so that they stay
 positive and of similar size. Passing a dict to
@@ -175,7 +176,12 @@ The fitted values are close to the ones `galax.potential.MilkyWayPotential`
 uses:
 
 ```pycon
->>> names = ["halo m [Msun]", "halo r_s [kpc]", "nucleus m [Msun]", "nucleus r_s [pc]"]
+>>> names = [
+...     "halo m [Msun]",
+...     "halo r_s [kpc]",
+...     "nucleus m_tot [Msun]",
+...     "nucleus r_s [pc]",
+... ]
 >>> used = [
 ...     mw["halo"].m.value.ustrip("Msun"),
 ...     mw["halo"].r_s.value.ustrip("kpc"),
@@ -183,12 +189,12 @@ uses:
 ...     mw["nucleus"].r_s.value.ustrip("pc"),
 ... ]
 >>> for name, fitted, value in zip(names, np.exp(fit_mw.x), used):
-...     print(f"{name:17} fit {fitted:.3g}   model {value:.3g}")
+...     print(f"{name:20} fit {fitted:.3g}   model {value:.3g}")
 ...
-halo m [Msun]     fit 5.49e+11   model 5.4e+11
-halo r_s [kpc]    fit 15.9   model 15.6
-nucleus m [Msun]  fit 1.7e+09   model 1.71e+09
-nucleus r_s [pc]  fit 65.5   model 70
+halo m [Msun]        fit 5.49e+11   model 5.4e+11
+halo r_s [kpc]       fit 15.9   model 15.6
+nucleus m_tot [Msun] fit 1.7e+09   model 1.71e+09
+nucleus r_s [pc]     fit 65.5   model 70
 ```
 
 The halo's $m$ and scale radius and the nucleus mass agree to within 2 percent.
@@ -268,7 +274,7 @@ with jax.enable_x64(True):
     )
     ax.set(
         xlim=(1e-3, 10**2.6),
-        ylim=(7e6, 10**12.25),
+        ylim=(7e6, 10**12.5),
         xlabel="$r$ [kpc]",
         ylabel=r"$M(<r)$ [$M_\odot$]",
     )
@@ -350,7 +356,7 @@ Every fitted value is within 1 percent of the one
 `galax.potential.MilkyWayPotential2022` uses:
 
 ```pycon
->>> names.append("disk m [Msun]")
+>>> names.append("disk m_tot [Msun]")
 >>> used = [
 ...     mw22["halo"].m.value.ustrip("Msun"),
 ...     mw22["halo"].r_s.value.ustrip("kpc"),
@@ -359,13 +365,13 @@ Every fitted value is within 1 percent of the one
 ...     mw22["disk"].m_tot.value.ustrip("Msun"),
 ... ]
 >>> for name, fitted, value in zip(names, np.exp(fit_mw22.x), used):
-...     print(f"{name:17} fit {fitted:.3g}   model {value:.3g}")
+...     print(f"{name:20} fit {fitted:.3g}   model {value:.3g}")
 ...
-halo m [Msun]     fit 5.56e+11   model 5.54e+11
-halo r_s [kpc]    fit 15.7   model 15.6
-nucleus m [Msun]  fit 1.82e+09   model 1.81e+09
-nucleus r_s [pc]  fit 69.3   model 68.9
-disk m [Msun]     fit 4.79e+10   model 4.77e+10
+halo m [Msun]        fit 5.56e+11   model 5.54e+11
+halo r_s [kpc]       fit 15.7   model 15.6
+nucleus m_tot [Msun] fit 1.82e+09   model 1.81e+09
+nucleus r_s [pc]     fit 69.3   model 68.9
+disk m_tot [Msun]    fit 4.79e+10   model 4.77e+10
 ```
 
 ## The circular velocity
@@ -440,10 +446,10 @@ models:
   counts only stars, the one at 120 pc only the stars of the nuclear stellar
   disk, the one at 150 kpc is a range, and the one at 200 kpc is a lower limit.
   The fits treat them like the others.
-- The fits vary only the halo and the nucleus, and the fit for
-  `galax.potential.MilkyWayPotential2022` also varies the disk mass. The bulge
-  and the shape of the disk are fixed, and so is the disk mass of
-  `galax.potential.MilkyWayPotential`.
+- The fit for `galax.potential.MilkyWayPotential` varies the halo and the
+  nucleus, and the fit for `galax.potential.MilkyWayPotential2022` varies the
+  disk mass as well. The bulge and the shape of the disk are fixed, and so is
+  the disk mass of `galax.potential.MilkyWayPotential`.
 
 ## Data sources
 

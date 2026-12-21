@@ -450,16 +450,18 @@ class PiecewiseConstant(AbstractParameter):
     ) -> gt.QuSzAny | gt.SzAny:
         """Return the value of the bin that contains time ``t``.
 
-        The order of the edges is checked on the returned value, so that the check
-        also runs under `jax.jit`, and ``EQX_ON_ERROR=nan`` gives NaN.
+        The order of the edges is checked on the edges and values that pick the
+        bin, so the check also runs under `jax.jit` when fitting ``values``, and
+        ``EQX_ON_ERROR=nan`` gives NaN for floating-point values.
         """
         e = u.ustrip(AllowValue, self.edges.unit, self.edges)
-        k = jnp.searchsorted(e, u.ustrip(self.edges.unit, t), side="right") - 1
-        out = eqx.error_if(
-            self.values[jnp.clip(k, 0, self.values.shape[0] - 1)],
+        e, values = eqx.error_if(
+            (e, self.values),
             ~jnp.all(e[1:] > e[:-1]),
             "PiecewiseConstant needs increasing edges.",
         )
+        k = jnp.searchsorted(e, u.ustrip(self.edges.unit, t), side="right") - 1
+        out = values[jnp.clip(k, 0, values.shape[0] - 1)]
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
 
 

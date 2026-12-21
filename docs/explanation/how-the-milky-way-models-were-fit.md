@@ -42,7 +42,7 @@ mass, and the paper it comes from, with its DOI. The papers are listed at the
 
 The models were fit to an earlier copy of this list. In that copy, nine rows
 have their lower and upper errors swapped, and several errors, radii and masses
-differ from what the papers give. The row of Koposov et al. (2010) holds the
+differ from what the papers give. Its row of Koposov et al. (2010) holds the
 mass for the circular velocity they adopted as a prior, 229 km/s, in place of
 their result, 224 km/s. The file here takes every value from its paper, so the
 fits on this page come out a little different from the original ones. The
@@ -322,9 +322,9 @@ $M(<r) = v_c^2 r / G$, with an error of 5 percent:
 ```
 
 The bulge is the same as in `galax.potential.MilkyWayPotential`. The disk is now
-`galax.potential.MN3Sech2Potential`, a sum of three Miyamoto-Nagai disks that
-together approximate a disk whose density falls exponentially in radius and as
-$\operatorname{sech}^2$ in height
+[`galax.potential.MN3Sech2Potential`](../reference/api/potential/mn3sech2.md), a
+sum of three Miyamoto-Nagai disks that together approximate a disk whose density
+falls exponentially in radius and as $\operatorname{sech}^2$ in height
 ([Smith et al. 2015](https://doi.org/10.1093/mnras/stv228)). Its scale length,
 2.6 kpc, is fixed to the value in the review of
 [Bland-Hawthorn & Gerhard (2016)](https://doi.org/10.1146/annurev-astro-081915-023441).

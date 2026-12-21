@@ -313,12 +313,11 @@ a callable of time with typed fields.
 Q(2.71828183e+12, 'solMass')
 ```
 
-When a potential evaluates its parameters, as `pot.params(t)` does, it calls
-each one with the time as a quantity in the potential's time unit, and with
-`ustrip` set to the unit it wants the value in. `ustrip` is part of the contract
-every parameter honours -- a caller can ask for a bare number in a unit of their
-choosing, and the `AllowValue` overload is what lets the same line work whether
-`out` carries units or is already a plain array:
+`pot.params(t)` calls each parameter with the time as a quantity in the
+potential's time unit, and with `ustrip` set to the unit it wants the value in.
+`ustrip` is part of the contract every parameter honours -- a caller can ask for
+a bare number in a unit of their choosing, and the `AllowValue` overload is what
+lets the same line work whether `out` carries units or is already a plain array:
 
 ```pycon
 >>> round(float(m_of_t(u.Q(5.0, "Gyr"), ustrip=u.unit("Msun"))) / 1e12, 6)

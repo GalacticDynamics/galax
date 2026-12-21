@@ -9,6 +9,8 @@
 # their rows are M = v_c^2 r / G, with the errors from v_c -+ sigma.
 # Feldmeier et al. 2014 is a stellar mass; Launhardt et al. 2002 is the stellar mass
 # of the nuclear stellar disk alone.
+# Sakamoto et al. 2003 is the value of their section 5, which Kuepper et al. quote;
+# their abstract gives 5.4 (+0.1/-0.4)e11 Msun for the same case (Leo I excluded).
 # Watkins et al. 2010 is the beta_data value of their table 3; the isotropic value
 # there is (3.3 +- 1.1)e11 Msun. Battaglia et al. 2005 comes from a fit that
 # their erratum (MNRAS 370, 1055) corrects; the erratum does not restate M(<120 kpc).

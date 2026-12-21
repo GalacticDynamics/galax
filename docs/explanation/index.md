@@ -18,7 +18,7 @@ the [reference](../reference/index.md).
   and how accurate it is.
 - [How the Milky Way models were fit](how-the-milky-way-models-were-fit.md): the
   measurements behind `galax.potential.MilkyWayPotential` and
-  `galax.potential.MilkyWayPotential2022`, and the fits that set their
+  `galax.potential.MilkyWayPotential2022`, and the fits that set some of their
   parameters.
 
 ## Interoperability

@@ -1,13 +1,13 @@
 ---
 description:
-  How the parameters of galax's two Milky Way models were fit to measurements of
-  the mass the Galaxy encloses within a radius.
+  How some parameters of galax's two Milky Way models were fit to measurements
+  of the mass the Galaxy encloses within a radius.
 ---
 
 # How the Milky Way models were fit
 
 `galax` has two models of the Milky Way, `galax.potential.MilkyWayPotential` and
-`galax.potential.MilkyWayPotential2022`. Each is the sum of four parts: a
+`galax.potential.MilkyWayPotential2022`. Each is the sum of four components: a
 nucleus, a bulge, a disk and a dark-matter halo. Some of their parameters were
 fixed from earlier work, and the rest were fit to published measurements of the
 mass the Galaxy encloses within a radius. This page redoes both fits and
@@ -132,15 +132,16 @@ array of shape `(16, 3)`:
 ([1975](https://doi.org/10.1093/pasj/27.4.533)) disk, and a Navarro-Frenk-White
 ([1997](https://doi.org/10.1086/304888)) halo. The bulge and disk are fixed: the
 bulge has a mass of $5 \times 10^9\,M_\odot$ and a scale radius of 1 kpc, and
-the disk has a mass of $6.8 \times 10^{10}\,M_\odot$, a scale length of 3 kpc
-and a scale height of 280 pc. The disk follows the model of
+the disk has a mass of $6.8 \times 10^{10}\,M_\odot$ and the Miyamoto-Nagai
+parameters $a = 3$ kpc and $b = 280$ pc. The disk follows the model of
 [Bovy (2015)](https://doi.org/10.1088/0067-0049/216/2/29). The fit varies the
-mass and scale radius of the halo and of the nucleus.
+halo's mass scale $m$ and scale radius, and the nucleus's mass and scale radius.
+For an NFW halo, $m$ is not the total mass, which is infinite.
 
 The fit works with the logarithms of these four parameters, so that they stay
 positive and of similar size. Passing a dict to
 `galax.potential.MilkyWayPotential` builds the model with those parameters of a
-part changed and the rest at their defaults:
+component changed and the rest at their defaults:
 
 ```pycon
 >>> def model_mw(log_p):
@@ -156,8 +157,8 @@ The fit minimizes the sum of the squared residuals, each the difference between
 the trial model's enclosed mass and a measurement, divided by the measurement's
 error. We use `scipy.optimize.least_squares` for this. JAX differentiates the
 residuals, so `jax.jacfwd` gives the optimizer their exact derivatives with
-respect to the parameters. The starting guess is a halo of
-$6 \times 10^{11}\,M_\odot$ with a 20 kpc scale radius and a nucleus of
+respect to the parameters. The starting guess is a halo with
+$m = 6 \times 10^{11}\,M_\odot$ and a 20 kpc scale radius and a nucleus of
 $2 \times 10^9\,M_\odot$ with a 100 pc scale radius.
 
 ```pycon
@@ -190,7 +191,7 @@ nucleus m [Msun]  fit 1.7e+09   model 1.71e+09
 nucleus r_s [pc]  fit 65.5   model 70
 ```
 
-The halo's mass and scale radius and the nucleus mass agree to within 2 percent.
+The halo's $m$ and scale radius and the nucleus mass agree to within 2 percent.
 The model's nucleus scale radius, 70 pc, is 7 percent larger than the fit's. The
 gap is not due to the corrected data: with the earlier copy, the fit gives a
 nucleus scale radius of 66 pc.
@@ -417,7 +418,7 @@ with jax.enable_x64(True):
         label="Eilers et al. (2019)",
     )
     ax.set(xlabel="$R$ [kpc]", ylabel="$v_c$ [km/s]")
-    ax.legend()
+    ax.legend(loc=(0.3, 0.03))
 
     buffer = StringIO()
     fig.savefig(buffer, format="svg")
@@ -433,7 +434,8 @@ models:
 - The enclosed mass of the disk comes from the spherical formula, evaluated in
   the plane of the disk.
 - Each measurement has a Gaussian error equal to the larger of its two errors,
-  and the measurements are treated as independent.
+  or 5 percent for the points of Eilers et al., and the measurements are treated
+  as independent.
 - Some measurements are not enclosed masses with Gaussian errors. The innermost
   counts only stars, the one at 120 pc only the stars of the nuclear stellar
   disk, the one at 150 kpc is a range, and the one at 200 kpc is a lower limit.

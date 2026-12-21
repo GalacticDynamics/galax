@@ -1,7 +1,7 @@
 ---
 description:
   How some parameters of galax's two Milky Way models were fit to measurements
-  of the mass the Galaxy encloses within a radius.
+  of the mass the Galaxy encloses within a radius and of its circular velocity.
 ---
 
 # How the Milky Way models were fit
@@ -10,8 +10,10 @@ description:
 `galax.potential.MilkyWayPotential2022`. Each is the sum of four components: a
 nucleus, a bulge, a disk and a dark-matter halo. Some of their parameters were
 fixed from earlier work, and the rest were fit to published measurements of the
-mass the Galaxy encloses within a radius. This page redoes both fits and
-compares the results with the parameters the models use.
+mass the Galaxy encloses within a radius and, for
+`galax.potential.MilkyWayPotential2022`, of the circular velocity of its disk.
+This page redoes both fits and compares the results with the parameters the
+models use.
 
 The examples turn on 64-bit floats, which [Precision](precision.md) explains:
 
@@ -287,7 +289,7 @@ with jax.enable_x64(True):
 ```
 
 The enclosed masses of the fit and the model differ by less than 14 percent at
-every radius in the figure, and by less than 2 percent beyond 1 kpc.
+every radius in the figure, and by less than 1 percent beyond 1 kpc.
 
 ## Fitting `MilkyWayPotential2022`
 

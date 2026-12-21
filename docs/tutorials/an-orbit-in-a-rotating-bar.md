@@ -35,13 +35,15 @@ We use the bar model of [Long & Murali (1992)](https://doi.org/10.1086/171764),
 half-length of 4 kpc, and its long axis at 25° from the $x$ axis. The rest of
 the model comes from `galax.potential.MilkyWayPotential2022`: its dark-matter
 halo, its nucleus, and its disk with the mass lowered to
-$4.1 \times 10^{10}\,M_\odot$. The bar takes the place of the bulge.
-`mw["disk"]` picks out one part of the model by name, `dataclassish.replace`
-copies it with the fields we give changed, and
-`galax.potential.CompositePotential` puts the parts together.
+$4.1 \times 10^{10}\,M_\odot$. The bar takes the place of the bulge. Passing
+`disk={"m_tot": ...}` to `galax.potential.MilkyWayPotential2022` builds the
+model with that disk parameter changed. `lighter["disk"]` picks out one part of
+the model by name, and `galax.potential.CompositePotential` puts the parts
+together.
 
 ```pycon
 >>> mw = gp.MilkyWayPotential2022()
+>>> lighter = gp.MilkyWayPotential2022(disk={"m_tot": u.Q(4.1e10, "Msun")})
 >>> bar = gp.LongMuraliBarPotential(
 ...     m_tot=u.Q(1e10, "Msun"),
 ...     a=u.Q(4.0, "kpc"),
@@ -50,9 +52,11 @@ copies it with the fields we give changed, and
 ...     alpha=u.Q(25.0, "deg"),
 ...     units="galactic",
 ... )
->>> disk = dataclassish.replace(mw["disk"], m_tot=u.Q(4.1e10, "Msun"))
 >>> barred = gp.CompositePotential(
-...     bar=bar, disk=disk, halo=mw["halo"], nucleus=mw["nucleus"]
+...     bar=bar,
+...     disk=lighter["disk"],
+...     halo=lighter["halo"],
+...     nucleus=lighter["nucleus"],
 ... )
 ```
 
@@ -120,7 +124,7 @@ with jax.enable_x64(True):
     import galax.orbits as go
     import galax.potential as gp
 
-    mw = gp.MilkyWayPotential2022()
+    lighter = gp.MilkyWayPotential2022(disk={"m_tot": u.Q(4.1e10, "Msun")})
     bar = gp.LongMuraliBarPotential(
         m_tot=u.Q(1e10, "Msun"),
         a=u.Q(4.0, "kpc"),
@@ -129,9 +133,11 @@ with jax.enable_x64(True):
         alpha=u.Q(25.0, "deg"),
         units="galactic",
     )
-    disk = dataclassish.replace(mw["disk"], m_tot=u.Q(4.1e10, "Msun"))
     barred = gp.CompositePotential(
-        bar=bar, disk=disk, halo=mw["halo"], nucleus=mw["nucleus"]
+        bar=bar,
+        disk=lighter["disk"],
+        halo=lighter["halo"],
+        nucleus=lighter["nucleus"],
     )
 
     grid = u.Q(jnp.linspace(-5, 5, 128), "kpc")
@@ -152,7 +158,9 @@ must be an angle per unit time. `galax.potential.params.Linear` refuses a plain
 frequency such as km/s/kpc
 ([How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)).
 So we multiply $\Omega_b$ by one radian. The `point_value` is the angle at
-$t = 0$, $\alpha_0 = 25°$. We take $\Omega_b = 30$ km/s/kpc:
+$t = 0$, $\alpha_0 = 25°$. We take $\Omega_b = 30$ km/s/kpc.
+`dataclassish.replace` copies an object with the fields we give changed, so it
+gives the bar this angle:
 
 ```pycon
 >>> Omega = u.Q(30.0, "km/(s kpc)").uconvert("1/Myr")

@@ -113,11 +113,10 @@ class TranslatedPotential(AbstractTransformedPotential):
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         xyz = ustrip_float(self.units["length"], xyz)
 
-        # Translate the position.
-        delta = self.translation(t)
-        # Not `ustrip_float`: an integer translation must not promote a float32 `xyz`.
-        delta = u.ustrip(AllowValue, self.units["length"], delta)
-        xyz = xyz - delta
+        # Translate the position. `params` calls the parameter as the contract says,
+        # and strips with `AllowValue`, not `ustrip_float`: an integer translation
+        # must not promote a float32 `xyz`.
+        xyz = xyz - self.params(t)["translation"]
 
         # Evaluate the potential energy at the transformed position, time.
         return self.base_potential._potential(xyz, t)  # noqa: SLF001

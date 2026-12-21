@@ -206,8 +206,8 @@ class TidalExpansion(AbstractPotential):
     @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         xyz = u.ustrip(AllowValue, self.units["length"], xyz)
+        c = self.params(t)["center"]
         t = u.ustrip(AllowValue, self.units["time"], t)
-        c = self.center(t, ustrip=self.units["length"])
         terms = taylor_terms(
             lambda y: self.source._potential(y, t),  # noqa: SLF001
             c,

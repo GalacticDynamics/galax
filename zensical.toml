@@ -18,6 +18,7 @@ nav = [
     "tutorials/index.md",
     "tutorials/first-orbit.md",
     "tutorials/orbits-in-an-nfw-halo.md",
+    "tutorials/an-orbit-in-a-rotating-bar.md",
     "tutorials/integrate-a-field.md",
     "tutorials/density-of-a-potential.md",
     "tutorials/star-cluster-in-a-tide.md",

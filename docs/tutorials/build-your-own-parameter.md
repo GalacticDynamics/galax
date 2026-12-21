@@ -81,8 +81,9 @@ We could have written the three numbers into the body of `growing` and left
 `args` empty, and the parameter would give the same values. We pass them in
 `args` because `Custom` hands the contents of `args` to JAX as data, while it
 keeps the function itself fixed. With the numbers in `args` you can rebuild the
-parameter with new numbers without recompiling, save it with the potential, and
-differentiate with respect to those numbers. The how-to guide explains this in
+parameter with new numbers without recompiling, keep the numbers when you save
+the potential, and differentiate with respect to them. The how-to guide explains
+this in
 [Why the data goes in `args`](../how-to/time-dependent-parameters.md#why-the-data-goes-in-args).
 
 Here is the mass over the first 6 Gyr:
@@ -192,8 +193,8 @@ Array(8.16060279e+11, dtype=float64, weak_type=True)
 We start a star at 10 kpc from the center, moving at the circular velocity of
 the halo there at $t = 0$, and save its position every 2 Myr for 6 Gyr. We
 integrate it in the static halo and in the growing one. As in the other
-tutorials, a position can be a plain array in the potential's units, a quantity,
-or a `coordinax` vector:
+tutorials, the inputs can be plain arrays in the potential's units, quantities,
+or `coordinax` objects:
 
 === "Arrays"
 

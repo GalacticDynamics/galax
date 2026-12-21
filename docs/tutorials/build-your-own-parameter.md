@@ -45,8 +45,8 @@ $$
 
 This is a simple shape for the lesson, not a fit to simulated halos. We take
 $M_\mathrm{start} = 5 \times 10^{11}\,M_\odot$,
-$M_\mathrm{end} = 10^{12}\,M_\odot$ and $t_\mathrm{grow} = 2$ Gyr, so the halo
-doubles its mass over several Gyr.
+$M_\mathrm{end} = 10^{12}\,M_\odot$ and $t_\mathrm{grow} = 2$ Gyr, so by 6 Gyr
+the halo has nearly doubled its mass.
 
 ## A function in `Custom`
 
@@ -307,13 +307,12 @@ The second route is to write the parameter as a class. A parameter is an
 ```
 
 The body is the same law as `growing`. The rest is what a potential expects of
-any parameter. A potential calls the parameter with the time as a quantity, and
-with `ustrip` set to the unit it wants the value in, such as `Msun` for a mass
-in the `"galactic"` unit system. When `ustrip` is a unit, the method returns a
-plain number in that unit, and when it is `None`, a quantity. With `AllowValue`,
-`u.ustrip` accepts a plain number as well as a quantity. Here `out` is always a
-quantity, but galax's built-in parameters use the same line so that it still
-works for a law that returns a plain number. The trailing `**_` accepts any
+any parameter. A potential evaluates a parameter such as its mass with the time
+as a quantity, and with `ustrip` set to the unit it wants the value in, such as
+`Msun` for a mass in the `"galactic"` unit system. When `ustrip` is a unit, the
+method returns a plain number in that unit, and when it is `None`, a quantity.
+The `u.ustrip(AllowValue, ...)` line is the one galax's own parameters use; it
+also accepts a law that returns a plain number. The trailing `**_` accepts any
 other keyword a caller passes.
 
 The class gives the same values as the `Custom` parameter:
@@ -347,8 +346,8 @@ Q(2., 'Gyr')
 ## Grow the halo quickly
 
 Now we use the class for a second halo. The halo above grows on a time scale of
-2 Gyr, about seven and a half turns of the star's orbit. This one grows over 50
-Myr, a fifth of a turn:
+2 Gyr, about seven and a half turns of the star's orbit. This one grows on a
+time scale of 50 Myr, a fifth of a turn:
 
 ```pycon
 >>> fast = GrowingMass(
@@ -407,12 +406,13 @@ show(fig)
 
 ## Which route to take
 
-Both routes give a parameter that works in any potential, inside
-[`jax.jit`][jax.jit], and under differentiation, because in both the data is
-part of the parameter's pytree. Pass a function to `Custom` for a rule you need
-once: it is a few lines and needs no class. Write a subclass when the parameter
-will be reused, by you or by others, and its data deserves names. A class also
-gives you a type to check for with `isinstance`.
+Both routes give a parameter that works in any potential and inside
+[`jax.jit`][jax.jit]. In both, the data is part of the parameter's pytree, so
+you can change it without recompiling and differentiate with respect to it. Pass
+a function to `Custom` for a rule you need once: it is a few lines and needs no
+class. Write a subclass when the parameter will be reused, by you or by others,
+and its data deserves names. A class also gives you a type to check for with
+`isinstance`.
 
 ## Where to go from here
 

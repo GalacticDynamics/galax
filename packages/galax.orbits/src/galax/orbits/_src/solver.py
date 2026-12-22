@@ -105,7 +105,7 @@ class OrbitSolver(AbstractSolver):
         solver=Dopri8(),
         stepsize_controller=PIDController(rtol=1e-05, atol=1e-05),
         adjoint=RecursiveCheckpointAdjoint(),
-        max_steps=4096
+        max_steps='auto'
     )
 
     2. A `dict` of keyword arguments:
@@ -124,7 +124,7 @@ class OrbitSolver(AbstractSolver):
       solver=Dopri5(),
       stepsize_controller=ConstantStepSize(),
       adjoint=RecursiveCheckpointAdjoint(),
-      max_steps=4096
+      max_steps='auto'
     )
 
     """

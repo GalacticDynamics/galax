@@ -6,9 +6,6 @@ is what the function promises (the digits of $1 - z$ that $z$ cannot hold).
 """
 
 import functools as ft
-import gc
-
-from collections.abc import Iterator
 
 import jax
 import mpmath as mp
@@ -18,18 +15,6 @@ import pytest
 import quaxed.numpy as jnp
 
 from galax.potential._src.utils import incomplete_beta_zw
-
-
-@pytest.fixture(autouse=True)
-def _collect_garbage() -> Iterator[None]:
-    """Collect garbage after each test.
-
-    A test can leave objects in reference cycles that Python's collector
-    rarely reaches, and without this the memory grows with every test.
-    """
-    yield
-    gc.collect()
-
 
 # z <= 1/2 for the first four; the rest are given by w, down to 1 - z = 1e-12.
 Z_LOW = [1e-6, 0.1, 0.3, 0.5]

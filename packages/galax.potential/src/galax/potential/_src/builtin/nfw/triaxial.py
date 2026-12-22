@@ -86,8 +86,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
                                  + \frac{z^2}{1 + (q_2^2 - 1) s^2}\right],
 
     where :math:`G` is the gravitational constant. It is evaluated by a graded
-    Gauss-Legendre rule with ``integration_order`` nodes on each of its 13
-    panels; see the notes.
+    Gauss-Legendre rule; see the notes.
 
     Notes
     -----

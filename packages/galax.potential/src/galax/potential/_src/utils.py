@@ -596,12 +596,11 @@ def chandrasekhar_integral(
     dtype = jnp.result_type(xyz.dtype, float)
 
     if support is None:
-        s2, one_minus_s2, w = _graded_nodes(order, canonicalize_dtype(dtype))
-        shape = s2.shape + batch
-        y = kernel(s2.reshape(shape), one_minus_s2.reshape(shape))
+        nodes = _graded_nodes(order, canonicalize_dtype(dtype))
+        s2, one_minus_s2, w = (v.reshape(v.shape + batch) for v in nodes)
         # A product and a sum, not a dot: a dot runs at reduced precision on
         # some accelerators.
-        return jnp.sum(w.reshape(shape) * y, axis=0)  # type: ignore[no-any-return]
+        return jnp.sum(w * kernel(s2, one_minus_s2), axis=0)  # type: ignore[no-any-return]
 
     qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
     smax = jax.lax.stop_gradient(

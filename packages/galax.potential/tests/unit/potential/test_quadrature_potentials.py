@@ -131,7 +131,8 @@ def test_potential_matches_mpmath(name, r_in_rs):
     xyz = jnp.asarray(DIRECTION) * r_in_rs * 5.0  # kpc
     got = float(module.potential(p, xyz))
     want = mp_integral(name, p, xyz)
-    # Measured: <= 3e-14 at these radii, see the class docstrings.
+    # Measured: <= 3e-14 at these radii for the Gaussians (see their class
+    # docstrings) and <= 1e-15 for the NFW.
     np.testing.assert_allclose(got, want, rtol=1e-12)
 
 
@@ -239,7 +240,7 @@ def test_gaussian_density_integrates_to_the_mass(name):
 # 1 r_s). The float32 values stored further down catch part of that, at a few
 # points. The flattened bounds of the Gaussians are large (1e-7 at the centre of
 # a q = 0.1 model): that is the order-50 quadrature of an integrand that
-# narrows, as in the docstrings, and the old code had it too. The graded rule of
+# narrows at small q, and the old code had it too. The graded rule of
 # the triaxial NFW resolves it, so the flattened float64 bounds of the NFW are
 # its own errors plus two to four units of round-off.
 # Each bound is the largest error of the Gaussians, or of the NFW, over the

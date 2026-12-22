@@ -30,12 +30,6 @@ _R_MIN = 1e-6
 """The inner end of the radial quadrature, as a fraction of ``r_max``."""
 
 
-def _center(center: Any, usys: u.AbstractUnitSystem, /) -> Array:
-    """Return the centre as a bare array, the origin if `None`."""
-    c = jnp.zeros(3) if center is None else center
-    return cast("Array", ustrip_float(usys["length"], c))
-
-
 def _outer_expansion(
     d: Array,
     w: Array,
@@ -198,7 +192,7 @@ class FarField(AbstractPotential):
         s, w_s = gauss_legendre_nodes(n_r, (math.log(_R_MIN), 0.0))
         r = r_max * jnp.exp(s)
         d = r[:, None, None, None] * uvec  # (n_r, n_theta, n_phi, 3)
-        c = _center(center, usys)
+        c = jnp.zeros(3) if center is None else ustrip_float(usys["length"], center)
         t = u.ustrip(AllowValue, usys["time"], t)
         rho = source._density(d + c, t)  # noqa: SLF001
         mass = rho * (w_s * r**3)[:, None, None] * w_ang  # dr = r d(ln r)
@@ -265,7 +259,11 @@ class FarField(AbstractPotential):
         """
         usys = u.unitsystem(units)
         xyz = ustrip_float(usys["length"], xyz)
-        c = _center(jnp.zeros_like(xyz[0]) if center is None else center, usys)
+        c = (
+            jnp.zeros_like(xyz[0])
+            if center is None
+            else ustrip_float(usys["length"], center)
+        )
         m = ustrip_float(usys["mass"], m)
         return _outer_expansion(xyz - c, m, l_max, c, usys, constants)
 

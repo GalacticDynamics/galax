@@ -108,7 +108,7 @@ at the end with respect to the six initial coordinates:
 ```pycon
 >>> def r2_end(w):
 ...     orbit = go.compute_orbit(pot, w, span, solver=solver, saveat=saveat)
-...     return jnp.sum(u.ustrip("kpc", orbit.q.x[-1]) ** 2)
+...     return u.ustrip("kpc", orbit.q.norm()[-1]) ** 2
 ...
 >>> w0 = jnp.array([15.0, 0, 10, 0, 0.17, -0.05])
 >>> hess = jax.jit(jax.hessian(r2_end))(w0)

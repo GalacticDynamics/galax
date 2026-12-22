@@ -1039,21 +1039,21 @@ _MOSAIC_ONLY = pytest.mark.skipif(
 def test_mosaic_kernel_matches_pallas_call(dtype, fn_kind) -> None:
     """The Mosaic GPU kernel, in its interpreter, against `pallas_call`'s.
 
-    Padding on both sides, a batch of 2 with shared sources, 3 source slices,
+    Padding on both sides, a batch of 3 with shared sources, 3 source slices,
     Kahan sums, self pairs off the diagonal tiles and an ``ok = 0`` target.
     """
     import galax.nbody._src.pallas_direct as pd
 
-    na, nb = 70, 100  # two padded target blocks either way round
+    na, nb, L = 70, 100, 3  # two padded target blocks either way round; L != 2
     rng = np.random.default_rng(7)
     s, _ = massive(nb)
-    q = jnp.asarray(rng.normal(size=(2, na, 3)), dtype)
+    q = jnp.asarray(rng.normal(size=(L, na, 3)), dtype)
     si = jnp.asarray(
-        np.where(rng.uniform(size=(2, na)) < 0.5, -1, rng.integers(0, nb, (2, na))),
+        np.where(rng.uniform(size=(L, na)) < 0.5, -1, rng.integers(0, nb, (L, na))),
         jnp.int32,
     )
-    ok = jnp.ones((2, na), jnp.int32).at[1, 5].set(0)
-    a = (*jnp.moveaxis(q, -1, 0), jnp.full((2, na), 0.05, dtype), si, ok)
+    ok = jnp.ones((L, na), jnp.int32).at[1, 5].set(0)
+    a = (*jnp.moveaxis(q, -1, 0), jnp.full((L, na), 0.05, dtype), si, ok)
     b = tuple(x.astype(dtype)[None] for x in (*s.q.T, s.m, s.h))  # shared: L = 1
     f = pd._Base(SplineKernel(), potential=fn_kind == "pot")
     if fn_kind == "jvp":
@@ -1063,7 +1063,7 @@ def test_mosaic_kernel_matches_pallas_call(dtype, fn_kind) -> None:
     elif fn_kind.startswith("vjp"):
         da, db = tuple(x.dtype for x in a), tuple(x.dtype for x in b)
         vjp = pd._Vjp(f, (0, 1, 2), (0, 1, 2, 3), 3, da, db)
-        ct = tuple(jnp.asarray(rng.normal(size=(2, na)), dtype) for _ in range(3))
+        ct = tuple(jnp.asarray(rng.normal(size=(L, na)), dtype) for _ in range(3))
         vjp_a, vjp_b = vjp.sides()
         f, a, b = (vjp_a, (*a, *ct), b) if fn_kind == "vjp-a" else (vjp_b, b, (*a, *ct))
     lc = pd._Launch(

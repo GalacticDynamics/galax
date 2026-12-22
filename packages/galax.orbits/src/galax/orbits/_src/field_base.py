@@ -27,13 +27,11 @@ class AbstractOrbitField(AbstractField):
 
     @override  # specify the signature of the `__call__` method.
     @dispatch.abstract
-    def __call__(  # type: ignore[override]
-        self, *_: Any, **kw: Any
-    ) -> tuple[Any, Any]:
+    def __call__(self, *_: Any, **kw: Any) -> tuple[Any, Any]:
         raise NotImplementedError  # pragma: no cover
 
     @override
-    @AbstractField.parse_inputs.dispatch  # type: ignore[override]
+    @AbstractField.parse_inputs.dispatch  # type: ignore[attr-defined,misc]
     def parse_inputs(
         self: "AbstractOrbitField", *args: Any, ustrip: bool = True, **kwargs: Any
     ) -> tuple[Array, PyTree[Array]]:

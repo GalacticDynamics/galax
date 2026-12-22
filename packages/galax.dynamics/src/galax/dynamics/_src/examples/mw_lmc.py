@@ -179,19 +179,17 @@ class RigidMWandLMCField(AbstractField):
         """Mass of the LMC."""
         xyz = jnp.array([100.0, 0, 0])
         t = jnp.array(0.0)
-        return gp.spherical_mass_enclosed(self.lmc_pot, xyz, t)  # type: ignore[return-value]
+        return gp.spherical_mass_enclosed(self.lmc_pot, xyz, t)  # type: ignore[no-any-return]
 
     @override  # specify the signature of the `__call__` method.
     @dispatch.abstract
-    def __call__(  # type: ignore[override]
-        self, *_: Any, **kw: Any
-    ) -> tuple[Any, Any]:
+    def __call__(self, *_: Any, **kw: Any) -> tuple[Any, Any]:
         """Evaluate the field at a given coordinate."""
         raise NotImplementedError  # pragma: no cover
 
     @override
-    @AbstractField.parse_inputs.dispatch
-    def parse_inputs(  # type: ignore[override]
+    @AbstractField.parse_inputs.dispatch  # type: ignore[attr-defined,misc]
+    def parse_inputs(
         self: "RigidMWandLMCField",
         t0: gt.LikeSz0 | gt.QuSz0,
         y0: QPQParr | QPQP,

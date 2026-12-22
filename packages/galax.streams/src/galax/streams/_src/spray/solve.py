@@ -51,7 +51,7 @@ def host_terms(pot: gp.AbstractPotential, solver: dfxtra.DiffEqSolver) -> Any:
     """
 
     def acc(t: Array, q: Array) -> Array:
-        return -gp.gradient(pot, q, t)  # type: ignore[no-any-return,operator]
+        return -gp.gradient(pot, q, t)  # type: ignore[no-any-return]
 
     if isinstance(solver.solver, gf.Leapfrog):
         return (
@@ -210,7 +210,7 @@ def progenitor_states(
         jnp.all(jnp.isfinite(grid))
         & jnp.all(ts <= schedule.t1)
         & jnp.all(jnp.isfinite(w_today))
-        & jnp.all(jnp.isfinite(gp.gradient(pot, w_today[:3], schedule.t1)))  # type: ignore[arg-type]
+        & jnp.all(jnp.isfinite(gp.gradient(pot, w_today[:3], schedule.t1)))
     )
     if is_lattice(solver):
         # Back and forth on the same grid: Leapfrog retraces its steps, so the

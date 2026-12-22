@@ -113,7 +113,8 @@ repos:
           - boundinstance
           - dataclassish
           - optype
-          - plum-dispatch>=2.5.7
+          # plum 2.11 types `@dispatch.abstract` as the function (beartype/plum#359).
+          - plum-dispatch>=2.11
           - quax
 
   - repo: https://github.com/codespell-project/codespell

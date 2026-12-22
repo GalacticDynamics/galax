@@ -175,7 +175,7 @@ def galpy_to_galax(pot: list[gpy.Potential], /) -> gp.CompositePotential:
 
     """  # noqa: E501
     return gp.CompositePotential(
-        {f"pot_{i}": galpy_to_galax(p) for i, p in enumerate(pot)}  # type: ignore[misc]
+        {f"pot_{i}": galpy_to_galax(p) for i, p in enumerate(pot)}
     )
 
 

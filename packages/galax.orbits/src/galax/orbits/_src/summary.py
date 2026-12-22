@@ -440,7 +440,7 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
     raise NotImplementedError  # pragma: no cover
 
 
-@estimate_period.dispatch
+@estimate_period.dispatch  # type: ignore[attr-defined,misc]
 def _estimate_period_series(
     t: Any, f: Any, /, *, amplitude_threshold: Any = _AMPLITUDE_THRESHOLD
 ) -> Any:
@@ -462,7 +462,7 @@ def _estimate_period_series(
     return _wrap(_period(tv, fv, threshold), tunit)
 
 
-@estimate_period.dispatch
+@estimate_period.dispatch  # type: ignore[attr-defined,misc]
 def _estimate_period_orbit(
     orbit: gc.AbstractBasicPhaseSpaceCoordinate,
     /,

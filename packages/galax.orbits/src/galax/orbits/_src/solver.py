@@ -157,7 +157,7 @@ class OrbitSolver(AbstractSolver):
 
     @override
     @dispatch.abstract
-    def init(  # type: ignore[override]
+    def init(
         self: "OrbitSolver", field: Any, t0: Any, t1: Any, y0: Any, args: Any
     ) -> Any:
         """Initialize the `galax.fields.SolveState`.
@@ -805,7 +805,7 @@ def run(
 # TODO: check if this is any faster than the `init-run` pattern.
 
 
-@OrbitSolver.solve.dispatch(precedence=1)  # type: ignore[misc]
+@OrbitSolver.solve.dispatch(precedence=1)  # type: ignore[attr-defined,misc]
 @ft.partial(eqx.filter_jit)
 def solve(
     self: OrbitSolver,
@@ -837,7 +837,7 @@ def solve(
     return soln
 
 
-scalar_solver = OrbitSolver.solve.invoke(
+scalar_solver = OrbitSolver.solve.invoke(  # type: ignore[attr-defined]
     OrbitSolver,
     AbstractOrbitField,
     tuple[gt.BBtQarr, gt.BBtParr],

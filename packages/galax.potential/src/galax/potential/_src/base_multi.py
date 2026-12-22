@@ -490,7 +490,7 @@ class AbstractPreCompositedPotential(AbstractCompositePotential):
         return wl.bracketed(
             begin=wl.TextDoc(f"{self.__class__.__name__}("),
             docs=wl.named_objs(
-                list(field_items(FilterRepr, self)),  # type: ignore[call-overload]
+                list(field_items(FilterRepr, self)),  # type: ignore[call-arg]
                 **{"use_short_name": True, **kwargs},
             ),
             sep=wl.comma,
@@ -549,7 +549,7 @@ def replace(
     return type(obj)(
         cast(
             "dict[str, AbstractPotential]",
-            dataclassish.replace(dict(obj), replacements),
+            dataclassish.replace(dict(obj), replacements),  # type: ignore[call-arg]
         ),
         units=obj.units,
         constants=obj.constants,

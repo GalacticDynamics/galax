@@ -291,14 +291,14 @@ class HamiltonianField(AbstractOrbitField):
         # The public function promotes `xyz` to the dtype of the potential's
         # arrays; the derivative has the state's dtype.
         grad = gp.gradient(self.potential, xyz, t)
-        return -grad.astype(xyz.dtype)  # type: ignore[no-any-return,attr-defined]
+        return -grad.astype(xyz.dtype)  # type: ignore[no-any-return]
 
 
 # ===============================================
 # Terms dispatches
 
 
-@AbstractOrbitField.terms.dispatch
+@AbstractOrbitField.terms.dispatch  # type: ignore[attr-defined,misc]
 def terms(
     self: HamiltonianField,
     _: dfx.SemiImplicitEuler | gf.Leapfrog,

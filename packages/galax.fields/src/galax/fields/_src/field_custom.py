@@ -75,7 +75,7 @@ class CustomField(AbstractField):
         return self.func(t, y, args)
 
 
-@AbstractField.parse_inputs.dispatch
+@AbstractField.parse_inputs.dispatch  # type: ignore[attr-defined,misc]
 def parse_inputs(
     self: CustomField, t: Any, y0: PyTree, /, *, ustrip: bool
 ) -> tuple[Any, PyTree]:

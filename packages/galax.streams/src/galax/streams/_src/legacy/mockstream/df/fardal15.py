@@ -60,7 +60,7 @@ class FardalStreamDF(AbstractStreamDF):
         # Random number generation
         key1, key2, key3, key4 = jr.split(key, 4)
 
-        om = angular_speed(x, v)[..., None]  # type: ignore[index]
+        om = angular_speed(x, v)[..., None]
 
         # r-hat
         r_hat = cx.vecs.normalize_vector(x)

@@ -1189,7 +1189,7 @@ def test_scaled_kernels_keep_their_parameter_gradients(module, unscaled, params)
     p64 = {
         k: jnp.asarray(v) for k, v in {"G": 4.5e-12, "m_tot": 6.8e10, **params}.items()
     }
-    p32 = {k: v.astype(jnp.float32) for k, v in p64.items()}
+    p32 = as_float32(p64)
     for xyz in ([300.0, 0.0, 1.0], [80.0, 40.0, 30.0]):
         x64 = jnp.asarray(xyz)
         x32 = x64.astype(jnp.float32)

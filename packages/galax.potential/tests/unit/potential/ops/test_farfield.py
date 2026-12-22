@@ -18,32 +18,55 @@ M = 1e10  # Msun
 ABC = (3.0, 2.0, 1.0)  # kpc, the ellipsoid's semi-axes
 
 
-class Ellipsoid(gp.AbstractDensity):
-    """Mass ``M`` with density (1 - q)^4 inside q = sum (x_i / a_i)^2 < 1.
+def _rotation(a: float, b: float, c: float) -> np.ndarray:
+    """Return the rotation R_z(a) R_y(b) R_z(c)."""
 
-    Smooth at its edge, which a sharp edge would not be: a uniform ellipsoid
-    limits a grid quadrature to about 1e-4. Its second moments are
-    int rho x_i^2 = M a_i^2 / 13.
+    def rz(t):
+        return np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0],
+                         [0, 0, 1]])  # fmt: skip
+
+    ry = np.array([[np.cos(b), 0, np.sin(b)], [0, 1, 0], [-np.sin(b), 0, np.cos(b)]])
+    return rz(a) @ ry @ rz(c)
+
+
+class Ellipsoid(gp.AbstractDensity):
+    """Mass ``M (1 + growth t)`` with density (1 - q)^4 inside q < 1.
+
+    ``q = sum (y_i / a_i)^2`` in the body frame ``y = (x - offset) @ rot``. It
+    is smooth at its edge, which a sharp edge would not be: a uniform ellipsoid
+    limits a grid quadrature to about 1e-4. Its second moments in the body
+    frame are int rho y_i^2 = M a_i^2 / 13.
     """
 
+    rot: tuple = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    offset: tuple = (0.0, 0.0, 0.0)
+    growth: float = 0.0  # per Myr
     units: u.AbstractUnitSystem = eqx.field(
         default=u.unitsystem(UNITS), converter=u.unitsystem, static=True
     )
 
     def _density(self, xyz, t, /):
         a, b, c = ABC
-        q = (xyz[..., 0] / a) ** 2 + (xyz[..., 1] / b) ** 2 + (xyz[..., 2] / c) ** 2
-        rho0 = M / (4 * np.pi * a * b * c * 128 / 3465)
+        y = (xyz - jnp.asarray(self.offset)) @ jnp.asarray(self.rot)
+        q = (y[..., 0] / a) ** 2 + (y[..., 1] / b) ** 2 + (y[..., 2] / c) ** 2
+        rho0 = M * (1 + self.growth * t) / (4 * np.pi * a * b * c * 128 / 3465)
         return jnp.where(q < 1, rho0 * (1 - q) ** 4, 0.0)
 
 
-def _quadrupole(x: np.ndarray, Q: np.ndarray) -> float:
-    """Return -G Q_ij x_i x_j / (2 r^5).
+def _mono_quad(x: np.ndarray, o: np.ndarray, rot: np.ndarray) -> float:
+    """Monopole and quadrupole of the ellipsoid about its own centre ``o``.
 
-    Q_ij = int rho (3 x_i x_j - r^2 d_ij) is the traceless quadrupole.
+    The traceless quadrupole is Q = (M/13) diag(2a^2 - b^2 - c^2, ...) in the
+    body frame, R Q R^T in the world frame, and its potential is
+    -G Q_ij d_i d_j / (2 r^5) with d = x - o.
     """
-    r = np.linalg.norm(x)
-    return -G * (x @ Q @ x) / (2 * r**5)
+    a, b, c = ABC
+    Q = M / 13 * np.diag([2 * a**2 - b**2 - c**2, 2 * b**2 - a**2 - c**2,
+                          2 * c**2 - a**2 - b**2])  # fmt: skip
+    Q = rot @ Q @ rot.T
+    d = x - o
+    r = np.linalg.norm(d)
+    return -G * M / r - G * (d @ Q @ d) / (2 * r**5)
 
 
 POINTS = [[0.0, 0.0, 30.0], [20.0, -15.0, 10.0], [-8.0, 25.0, -12.0]]
@@ -64,6 +87,25 @@ def test_two_point_masses(x: list[float]) -> None:
     assert got == pytest.approx(want, rel=1e-13)
 
 
+def test_random_particles() -> None:
+    """Every (l, m), odd l and sin(m phi) included, against direct summation."""
+    rng = np.random.default_rng(0)
+    c = np.array([5.0, -3.0, 2.0])
+    xyz = c + rng.uniform(-3, 3, (40, 3))  # within 5.2 kpc of c
+    m = rng.uniform(1e8, 1e9, 40)
+    far = gp.ops.FarField.from_particles(
+        u.Q(xyz, "kpc"), u.Q(m, "Msun"), l_max=6, units=UNITS, center=u.Q(c, "kpc")
+    )
+    T = np.asarray(far.base_potential.Tlm(T0))
+    assert np.abs(T).max() > 0  # the test reaches the sin(m phi) terms
+    x = c + 100 * rng.normal(size=(5, 3)) / np.sqrt(3)
+    dist = np.linalg.norm(x[:, None] - xyz[None], axis=-1)
+    want = -G * np.sum(m / dist, axis=-1)
+    got = np.asarray(far.potential(jnp.asarray(x), T0))
+    # the l = 7 term is below (5.2 / 50)^7 of the monopole
+    np.testing.assert_allclose(got, want, rtol=1e-6)
+
+
 def test_particles_off_center() -> None:
     """Moments about a centre: one mass there is a pure monopole."""
     c = u.Q([5.0, -3.0, 2.0], "kpc")
@@ -79,18 +121,65 @@ def test_particles_off_center() -> None:
     assert float(far.potential(x, T0)) == pytest.approx(-G * M / 10, rel=1e-14)
 
 
+def test_particles_integer_inputs() -> None:
+    """Integer positions, masses and centre give the float result."""
+    kw = {"l_max": 2, "units": UNITS}
+    got = gp.ops.FarField.from_particles(
+        u.Q([[0, 0, 1], [0, 0, -1]], "kpc"), u.Q([1, 3], "Msun"),
+        center=u.Q([0, 0, 0], "kpc"), **kw,
+    )  # fmt: skip
+    want = gp.ops.FarField.from_particles(
+        u.Q([[0.0, 0, 1], [0, 0, -1]], "kpc"), u.Q([1.0, 3], "Msun"), **kw
+    )
+    x = jnp.asarray([3.0, 4.0, 12.0])
+    assert float(got.potential(x, T0)) == float(want.potential(x, T0)) != 0
+
+
+def test_tables_bounded_by_mass() -> None:
+    """|S_lm|, |T_lm| <= 2 sqrt(4 pi) M_tot at any degree, so float32 holds them.
+
+    In kpc and Msun, M r^l alone would pass float32's 3e38 here.
+    """
+    rng = np.random.default_rng(1)
+    xyz = rng.uniform(-50, 50, (100, 3))
+    m = np.full(100, 1e10)
+    far = gp.ops.FarField.from_particles(xyz, m, l_max=14, units=UNITS)
+    outer = far.base_potential
+    bound = 2 * np.sqrt(4 * np.pi) * m.sum()
+    assert np.abs(np.asarray(outer.Slm(T0))).max() <= bound
+    assert np.abs(np.asarray(outer.Tlm(T0))).max() <= bound
+
+
 @pytest.mark.parametrize("x", POINTS)
 def test_ellipsoid(x: list[float]) -> None:
-    """Monopole plus the quadrupole Q = (M/13) diag(2a^2 - b^2 - c^2, ...)."""
-    a, b, c = ABC
-    Q = M / 13 * np.diag([2 * a**2 - b**2 - c**2, 2 * b**2 - a**2 - c**2,
-                         2 * c**2 - a**2 - b**2])  # fmt: skip
-    far = gp.ops.FarField(Ellipsoid(), l_max=3, r_max=u.Q(a, "kpc"))
+    """Monopole plus the closed-form quadrupole, about the ellipsoid's centre."""
+    far = gp.ops.FarField(Ellipsoid(), l_max=3, r_max=u.Q(ABC[0], "kpc"))
     xv = np.asarray(x)
-    want = -G * M / np.linalg.norm(xv) + _quadrupole(xv, Q)
+    want = _mono_quad(xv, np.zeros(3), np.eye(3))
     got = float(far.potential(jnp.asarray(xv), T0))
-    # l = 4 is left out: about (a / r)^4 / 13 of the monopole, < 1e-5 here
+    # the l = 4 term is below (a / r)^4 / 13 = 1.2e-5 of the monopole here
     assert got == pytest.approx(want, rel=2e-5)
+
+
+def test_rotated_offset_ellipsoid() -> None:
+    """A rotated ellipsoid off the centre has every (l, m), odd l included."""
+    rot = _rotation(0.3, 0.7, -0.4)
+    o = np.array([3.0, -2.0, 1.5])
+    ell = Ellipsoid(rot=tuple(map(tuple, rot)), offset=tuple(o))
+    # off the centre the body spans a small solid angle: the default angular
+    # grid leaves 3e-5, this one 3e-7
+    far = gp.ops.FarField(
+        ell, l_max=10, r_max=u.Q(8.0, "kpc"), n_r=256, n_theta=128, n_phi=128
+    )
+    T = np.asarray(far.expansion.base_potential.Tlm(T0))
+    assert all(T[l, m] != 0 for l in range(1, 11) for m in range(1, l + 1))
+    rng = np.random.default_rng(2)
+    x = 80 * rng.normal(size=(5, 3)) / np.sqrt(3)
+    want = np.array([_mono_quad(xi, o, rot) for xi in x])
+    got = np.asarray(far.potential(jnp.asarray(x), T0))
+    # at |x| >= 32 kpc the reference leaves out the ellipsoid's own l = 4,
+    # below (3 / 32)^4 / 13 = 6e-6 of the monopole, measured 3e-7
+    np.testing.assert_allclose(got, want, rtol=2e-6)
 
 
 def test_spherical_source_is_monopole() -> None:
@@ -100,20 +189,18 @@ def test_spherical_source_is_monopole() -> None:
     far = gp.ops.FarField(nfw, l_max=4, r_max=u.Q(rmax, "kpc"))
     c = rmax / rs
     m_enc = m * (np.log1p(c) - c / (1 + c))
-    S = np.asarray(far.expansion.base_potential.Slm(T0))
-    T = np.asarray(far.expansion.base_potential.Tlm(T0))
+    outer = far.expansion.base_potential
+    S, T = np.asarray(outer.Slm(T0)), np.asarray(outer.Tlm(T0))
     assert S[0, 0] == pytest.approx(-np.sqrt(4 * np.pi) * m_enc, rel=1e-10)
-    # each A_lm sums terms of size m_enc r_max^l that cancel
-    scale = m_enc * rmax ** np.arange(5)[:, None]
-    np.testing.assert_allclose((S / scale).ravel()[1:], 0.0, atol=1e-14)
-    np.testing.assert_allclose(T / scale, 0.0, atol=1e-14)
+    # each S_lm sums terms of size m_enc (r / r_s)^l <= m_enc that cancel
+    np.testing.assert_allclose(S.ravel()[1:], 0.0, atol=1e-14 * m_enc)
+    np.testing.assert_allclose(T, 0.0, atol=1e-14 * m_enc)
 
 
 def test_matches_profile_expansion_outside() -> None:
     """Agree with MultipoleProfilePotential.from_density outside r_max."""
-    a = ABC[0]
     ell = Ellipsoid()
-    far = gp.ops.FarField(ell, l_max=4, r_max=u.Q(a, "kpc"))
+    far = gp.ops.FarField(ell, l_max=4, r_max=u.Q(ABC[0], "kpc"))
     prof = gp.MultipoleProfilePotential.from_density(
         ell._density, r_min=u.Q(1e-3, "kpc"), r_max=u.Q(100, "kpc"), l_max=4,
         n_theta=64, n_phi=64, units=UNITS,
@@ -125,21 +212,23 @@ def test_matches_profile_expansion_outside() -> None:
 
 
 def test_center_and_time() -> None:
-    """A source translated by c and expanded about c gives the same moments."""
-    nfw = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units=UNITS)
-    c = u.Q([30.0, -10.0, 5.0], "kpc")
-    moved = gp.TranslatedPotential(nfw, translation=c)
-    kw = {"l_max": 2, "r_max": u.Q(200, "kpc")}
-    far0 = gp.ops.FarField(nfw, **kw)
-    far = gp.ops.FarField(moved, center=c, t=u.Q(100, "Myr"), **kw)
-    x = jnp.asarray([300.0, 0.0, 0.0])
-    assert float(far.potential(x + c.value, T0)) == pytest.approx(
-        float(far0.potential(x, T0)), rel=1e-12
+    """The source is read at ``t``, and moments taken about ``center``."""
+    c = np.array([30.0, -10.0, 5.0])
+    kw = {"l_max": 2, "r_max": u.Q(ABC[0], "kpc")}
+    far0 = gp.ops.FarField(Ellipsoid(growth=0.01), **kw)
+    far = gp.ops.FarField(
+        Ellipsoid(offset=tuple(c), growth=0.01), center=u.Q(c, "kpc"),
+        t=u.Q(100, "Myr"), **kw,
+    )  # fmt: skip
+    x = jnp.asarray([40.0, 0.0, 0.0])
+    # the mass doubles by t = 100 Myr
+    assert float(far.potential(x + c, T0)) == pytest.approx(
+        2 * float(far0.potential(x, T0)), rel=1e-12
     )
 
 
 def test_under_jax() -> None:
-    """Jit and grad through the source's mass and the centre."""
+    """jit, vmap and grad through the source's mass and the centre."""
     rmax = u.Q(200, "kpc")
     x = jnp.asarray([300.0, 50.0, 0.0])
 
@@ -151,6 +240,10 @@ def test_under_jax() -> None:
 
     m, c = 1e12, jnp.asarray([1.0, 2.0, 3.0])
     assert float(jax.jit(phi)(m, c)) == pytest.approx(float(phi(m, c)), rel=1e-13)
+    ms, cs = jnp.asarray([1e12, 2e12]), jnp.stack([c, 2 * c])
+    np.testing.assert_allclose(
+        jax.vmap(phi)(ms, cs), [phi(ms[0], cs[0]), phi(ms[1], cs[1])], rtol=1e-13
+    )
     # the potential is linear in the mass
     assert float(jax.grad(phi)(m, c)) == pytest.approx(float(phi(m, c)) / m, rel=1e-10)
     # moving the source and the centre together is the monopole's pull

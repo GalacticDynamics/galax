@@ -28,15 +28,21 @@ _R_MIN = 1e-6
 """The inner end of the radial quadrature, as a fraction of ``r_max``."""
 
 
+def _center(center: Any, usys: u.AbstractUnitSystem, /) -> Array:
+    """Return the centre as a bare array, the origin if `None`."""
+    c = jnp.zeros(3) if center is None else center
+    return cast("Array", u.ustrip(AllowValue, usys["length"], c))
+
+
 def _outer_expansion(
     d: Array,
     w: Array,
     l_max: int,
-    center: Any,
+    c: Array,
     units: u.AbstractUnitSystem,
     constants: Any,
 ) -> TranslatedPotential:
-    r"""Build the outer expansion of masses ``w`` at offsets ``d`` from the centre.
+    r"""Build the outer expansion of masses ``w`` at offsets ``d`` from ``c``.
 
     With the moments :math:`A_{lm} = \sum_i w_i\, R_l^m(d_i)` of the regular
     solid harmonics :math:`R_l^m(d) = r^l Y_l^m(\hat d)`, the potential outside
@@ -48,25 +54,31 @@ def _outer_expansion(
             \frac{\Re A_{lm} \Re Y_l^m + \Im A_{lm} \Im Y_l^m}{r^{l+1}},
         \qquad \epsilon_0 = 1,\ \epsilon_{m>0} = 2,
 
-    which is `MultipoleOuterPotential` with ``m_tot = r_s = 1`` and
-    :math:`S_{lm}, T_{lm} = -4\pi\epsilon_m \{\Re, \Im\} A_{lm} / (2l+1)`.
+    which is `MultipoleOuterPotential` with ``m_tot = 1`` and
+    :math:`S_{lm}, T_{lm} = -4\pi\epsilon_m \{\Re, \Im\} A_{lm} / ((2l+1)
+    r_s^l)`. ``r_s`` is the largest :math:`|d_i|`, which keeps every
+    :math:`|S_{lm}|` below the total mass, so float32 does not overflow.
     """
-    S = jnp.zeros((l_max + 1, l_max + 1), dtype=w.dtype)
+    dtype = jnp.result_type(d, w, c, float)  # integer inputs are promoted
+    d, w, c = d.astype(dtype), w.astype(dtype), c.astype(dtype)
+    r_s = jnp.max(jnp.linalg.norm(d, axis=-1))
+    r_s = jnp.where(r_s > 0, r_s, 1.0)  # all the mass at the centre
+    S = jnp.zeros((l_max + 1, l_max + 1), dtype=dtype)
     T = jnp.zeros_like(S)
-    for l, m, re, im in iter_solid_harmonics(l_max, d):
+    for l, m, re, im in iter_solid_harmonics(l_max, d / r_s):
         k = -4 * math.pi * (1 if m == 0 else 2) / (2 * l + 1)
         S = S.at[l, m].set(k * jnp.sum(w * re))
         T = T.at[l, m].set(k * jnp.sum(w * im))
     outer = MultipoleOuterPotential(
         m_tot=u.Q(1.0, units["mass"]),
-        r_s=u.Q(1.0, units["length"]),
+        r_s=u.Q(r_s, units["length"]),
         l_max=l_max,
         Slm=S,
         Tlm=T,
         units=units,
         constants=constants,
     )
-    return TranslatedPotential(outer, translation=center)
+    return TranslatedPotential(outer, translation=u.Q(c, units["length"]))
 
 
 @final
@@ -104,10 +116,17 @@ class FarField(AbstractPotential):
     or Hernquist, the mass beyond ``r_max`` is left out, and the field is that
     of the source truncated at ``r_max``. Inside ``r_max`` the expansion is not
     the source's potential, and it diverges at the centre. The mass inside
-    ``1e-6 r_max`` is left out, a fraction of about :math:`10^{-12}` of the
-    mass inside ``r_max`` for a cusp like NFW's. The quadrature converges
-    fastest for a density that is smooth inside ``r_max``; a sharp edge, such
-    as the surface of a uniform body, needs a larger ``n_r``.
+    ``1e-6 r_max`` is left out: for an NFW cusp with ``r_max`` up to 100 times
+    its scale radius, less than :math:`2 \times 10^{-9}` of the mass inside
+    ``r_max``. A point mass, such as `galax.potential.KeplerPotential`, has no
+    density away from its centre, so its far field here is zero; use
+    `FarField.from_particles` for point masses.
+
+    The quadrature must resolve the source's density out to ``r_max``. The
+    angular grid limits a flattened source: a layer of thickness :math:`b`
+    needs ``n_theta`` of order ``r_max / b``, so a thin disc needs far more
+    than the default. A sharp edge, such as the surface of a uniform body,
+    needs a larger ``n_r`` as well.
 
     Parameters
     ----------
@@ -167,6 +186,7 @@ class FarField(AbstractPotential):
         n_phi: int | None = None,
     ) -> None:
         usys = source.units
+        # A square grid: the density need not be band-limited in angle.
         n_ang = max(32, 4 * l_max + 2)
         uvec, w_ang = angular_grid(n_theta or n_ang, n_phi or n_ang)
         r_max = u.ustrip(AllowValue, usys["length"], r_max)
@@ -175,11 +195,7 @@ class FarField(AbstractPotential):
         r = r_max * jnp.exp(s)
         w_r = w_s * r  # dr = r d(ln r)
         d = r[:, None, None, None] * uvec  # (n_r, n_theta, n_phi, 3)
-        c = (
-            jnp.zeros(3)
-            if center is None
-            else u.ustrip(AllowValue, usys["length"], center)
-        )
+        c = _center(center, usys)
         t = u.ustrip(AllowValue, usys["time"], t)
         rho = source._density(d + c, t)  # noqa: SLF001
         mass = rho * (w_r * r**2)[:, None, None] * w_ang
@@ -188,7 +204,7 @@ class FarField(AbstractPotential):
             d.reshape(-1, 3),
             mass.reshape(-1),
             l_max,
-            u.Q(c, usys["length"]),
+            c,
             usys,
             getattr(source, "constants", default_constants),
         )
@@ -245,15 +261,9 @@ class FarField(AbstractPotential):
         """
         usys = u.unitsystem(units)
         xyz = u.ustrip(AllowValue, usys["length"], xyz)
-        c = (
-            jnp.zeros(3)
-            if center is None
-            else u.ustrip(AllowValue, usys["length"], center)
-        )
+        c = _center(center, usys)
         m = u.ustrip(AllowValue, usys["mass"], m)
-        return _outer_expansion(
-            xyz - c, m, l_max, u.Q(c, usys["length"]), usys, constants
-        )
+        return _outer_expansion(xyz - c, m, l_max, c, usys, constants)
 
     @property
     def units(self) -> u.AbstractUnitSystem:

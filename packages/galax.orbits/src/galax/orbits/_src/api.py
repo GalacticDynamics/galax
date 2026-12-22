@@ -138,10 +138,10 @@ def compute_orbit(
 
     ``saveat`` takes a `diffrax.SaveAt`, which is passed to the solver with its
     ``dense`` set by the ``dense`` keyword. ``ts`` then gives only the span,
-    ``[t0, t1]``, and any other number of times raises a `ValueError`. Set
+    ``[t0, t1]``, and any other number of times raises a `ValueError`. Times
+    in ``saveat`` are plain numbers in the field's time unit. Set
     ``max_steps`` to the number of steps, since diffrax fills save slots it
-    doesn't reach with ``inf``. The how-to "How to save and differentiate a
-    fixed-step orbit" uses it with `diffraxtra.ScanAdjoint`.
+    doesn't reach with ``inf``.
 
     >>> solver = go.OrbitSolver(gf.Leapfrog(),
     ...                         stepsize_controller=dfx.ConstantStepSize(),

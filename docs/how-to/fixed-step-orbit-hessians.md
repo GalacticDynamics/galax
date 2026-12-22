@@ -10,8 +10,7 @@ Fitting a stellar stream often needs second derivatives of an orbit with respect
 to its initial conditions. This guide integrates orbits on a fixed grid of steps
 with `diffraxtra.ScanAdjoint`, which supports both reverse- and forward-mode
 autodiff, so `jax.hessian` works through the solve. It also shows how to save
-every $k$-th step with `saveat=`, which is the cheapest way to save under
-`ScanAdjoint`.
+every $k$-th step with `saveat=`.
 
 ```pycon
 >>> import diffrax as dfx
@@ -30,7 +29,9 @@ every $k$-th step with `saveat=`, which is the cheapest way to save under
 `ScanAdjoint` runs exactly `max_steps` steps, so it needs a fixed grid.
 `diffraxtra.fixed_steps` gives the start, the end, a `diffrax.StepTo` controller
 on the grid, and the number of steps. The times are in the potential's time
-unit, here Myr. We take 1000 steps of 1 Myr with the `Leapfrog` solver:
+unit, here Myr. Pass `t0` and `t1` on to `compute_orbit` rather than typing
+them, since `StepTo` needs the end to match the grid exactly. We take 1000 steps
+of 1 Myr with the `Leapfrog` solver:
 
 ```pycon
 >>> pot = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
@@ -58,9 +59,7 @@ the potential's units, quantities, or a `PhaseSpacePosition`:
 
     ```pycon
     >>> w0 = jnp.array([15.0, 0, 10, 0, 0.17, -0.05])  # kpc, kpc/Myr
-    >>> orbit = go.compute_orbit(
-    ...     pot, w0, jnp.array([0.0, 1000.0]), solver=solver, saveat=saveat
-    ... )
+    >>> orbit = go.compute_orbit(pot, w0, jnp.stack([t0, t1]), solver=solver, saveat=saveat)
     >>> orbit.t
     Q([   0.,  100.,  200.,  300.,  400.,  500.,  600.,  700.,  800.,  900.,
        1000.], 'Myr')
@@ -71,7 +70,7 @@ the potential's units, quantities, or a `PhaseSpacePosition`:
     ```pycon
     >>> w0 = (u.Q([15.0, 0, 10], "kpc"), u.Q([0, 0.17, -0.05], "kpc/Myr"))
     >>> orbit = go.compute_orbit(
-    ...     pot, w0, u.Q([0.0, 1000.0], "Myr"), solver=solver, saveat=saveat
+    ...     pot, w0, u.Q(jnp.stack([t0, t1]), "Myr"), solver=solver, saveat=saveat
     ... )
     >>> orbit.t
     Q([   0.,  100.,  200.,  300.,  400.,  500.,  600.,  700.,  800.,  900.,
@@ -85,7 +84,7 @@ the potential's units, quantities, or a `PhaseSpacePosition`:
     ...     q=u.Q([15.0, 0, 10], "kpc"), p=u.Q([0, 0.17, -0.05], "kpc/Myr")
     ... )
     >>> orbit = go.compute_orbit(
-    ...     pot, w0, u.Q([0.0, 1000.0], "Myr"), solver=solver, saveat=saveat
+    ...     pot, w0, u.Q(jnp.stack([t0, t1]), "Myr"), solver=solver, saveat=saveat
     ... )
     >>> orbit.t
     Q([   0.,  100.,  200.,  300.,  400.,  500.,  600.,  700.,  800.,  900.,
@@ -109,21 +108,15 @@ or from arrays as above.
 at the end with respect to the six initial coordinates:
 
 ```pycon
->>> def r2_end(w, solver):
-...     orbit = go.compute_orbit(
-...         pot, w, jnp.array([0.0, 1000.0]), solver=solver, saveat=saveat
-...     )
+>>> def r2_end(w):
+...     orbit = go.compute_orbit(pot, w, jnp.stack([t0, t1]), solver=solver, saveat=saveat)
 ...     return jnp.sum(u.ustrip("kpc", orbit.q.x[-1]) ** 2)
 ...
 >>> w0 = jnp.array([15.0, 0, 10, 0, 0.17, -0.05])
->>> hess = jax.jit(jax.hessian(r2_end))(w0, solver)
+>>> hess = jax.jit(jax.hessian(r2_end))(w0)
 >>> hess.shape
 (6, 6)
 ```
 
-`diffrax.DirectAdjoint` gives the same Hessian, but its reverse mode is usually
-slower.
-
-`OrbitSolver`'s default adjoint, `diffrax.ForwardMode`, has no reverse mode, and
-`diffrax.RecursiveCheckpointAdjoint` has no forward mode, so `jax.hessian` fails
-through both.
+`diffrax.DirectAdjoint` gives the same Hessian. `OrbitSolver`'s default adjoint,
+`diffrax.ForwardMode`, has no reverse mode, so `jax.hessian` fails through it.

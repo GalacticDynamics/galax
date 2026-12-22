@@ -37,6 +37,8 @@ def interpret(request):
 
 
 def backend(interpret, **kw):
+    if MOSAIC and not interpret:  # compiled Mosaic GPU: its smallest tiles
+        kw |= {"block_targets": 64, "block_sources": 32}
     kw.setdefault("block_targets", 16)
     kw.setdefault("block_sources", 16)
     return PallasDirectSum(interpret=interpret, **kw)

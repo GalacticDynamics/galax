@@ -1,0 +1,247 @@
+r"""`galax.df.spherical_jeans.radial_velocity_dispersion` against closed forms.
+
+The references are evaluated with mpmath at 50 digits. In units of $G M / a$,
+with $x = r/a$:
+
+- isotropic Hernquist (Hernquist 1990, Eq. 10),
+  $\sigma_r^2 = x(1+x)^3 \ln\frac{1+x}{x}
+  - \frac{x}{12(1+x)}(25 + 52x + 42x^2 + 12x^3)$;
+- Plummer with constant $\beta$: substituting $y = x'^2$, then
+  $z = y / (1+y)$, in the Jeans integral gives
+  $\sigma_r^2 = \frac{(1+x^2)^{5/2}}{2 x^{2\beta}}
+  B_{z_0}^{1}(1+\beta, 3-\beta)$, an incomplete beta function from
+  $z_0 = x^2/(1+x^2)$ to 1.
+"""
+
+import functools as ft
+
+import jax
+import mpmath as mp
+import numpy as np
+import pytest
+
+import quaxed.numpy as jnp
+import unxt as u
+
+import galax.df as gdf
+import galax.potential as gp
+
+RTOL = 1e-10
+"""Bound on the relative error of the default order over ``X``."""
+
+X = np.logspace(-3, 3, 25)
+M, A = 1e11, 3.0  # [Msun], [kpc]
+T = u.Q(0.0, "Gyr")
+
+
+@mp.workdps(50)
+def hernquist_ref(x: float) -> float:
+    x = mp.mpf(x)
+    s2 = x * (1 + x) ** 3 * mp.log((1 + x) / x) - x / (12 * (1 + x)) * (
+        25 + 52 * x + 42 * x**2 + 12 * x**3
+    )
+    return float(mp.sqrt(s2))
+
+
+@mp.workdps(50)
+def plummer_ref(x: float, beta: float) -> float:
+    x, beta = mp.mpf(x), mp.mpf(beta)
+    z0 = x**2 / (1 + x**2)
+    integral = mp.betainc(1 + beta, 3 - beta, z0, 1)
+    return float(mp.sqrt((1 + x**2) ** mp.mpf(2.5) / (2 * x ** (2 * beta)) * integral))
+
+
+def unit_speed(pot: gp.AbstractPotential) -> float:
+    r"""$\sqrt{G M / a}$ in the velocity unit of ``pot``."""
+    gm_a = pot.constants["G"] * u.Q(M, "Msun") / u.Q(A, "kpc")
+    return float(u.ustrip(pot.units["velocity"], jnp.sqrt(gm_a)))
+
+
+def test_hernquist_isotropic() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(X * A), 0.0)
+    want = unit_speed(pot) * np.array([hernquist_ref(x) for x in X])
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+
+
+@pytest.mark.parametrize("beta", [-0.5, 0.0, 0.5, 0.9, 1.0])
+def test_plummer_anisotropic(beta: float) -> None:
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(X * A), 0.0, beta=beta
+    )
+    want = unit_speed(pot) * np.array([plummer_ref(x, beta) for x in X])
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+
+
+def test_order() -> None:
+    """Far inside the scale radius the default order misses RTOL; 256 meets it."""
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    x = 1e-5
+    want = unit_speed(pot) * plummer_ref(x, 0.0)
+    f = ft.partial(gdf.spherical_jeans.radial_velocity_dispersion, pot)
+    assert abs(f(jnp.asarray(x * A), 0.0) / want - 1) > RTOL
+    np.testing.assert_allclose(f(jnp.asarray(x * A), 0.0, order=256), want, rtol=RTOL)
+
+
+def test_plummer_beta_one_elementary() -> None:
+    """The incomplete-beta reference at beta = 1, against its elementary form."""
+    for x in (1e-3, 1.0, 1e3):
+        want = np.sqrt((1 + 3 * x**2) / (12 * x**2 * np.sqrt(1 + x**2)))
+        assert plummer_ref(x, 1.0) == pytest.approx(want, rel=1e-14)
+
+
+def test_time_dependent_models() -> None:
+    """A time-dependent potential and tracer, the tracer in another unit system."""
+    t = u.Q(2.0, "Gyr")
+    m = gp.params.Linear(slope=u.Q(M / 10, "Msun/Gyr"), point_value=u.Q(M, "Msun"))
+    r_s = gp.params.Linear(slope=u.Q(1.0, "kpc/Gyr"), point_value=u.Q(2.0, "kpc"))
+    usys = u.unitsystem("pc", "yr", "Msun", "rad")
+    pot = gp.HernquistPotential(m_tot=m, r_s=A, units="galactic")
+    tracer = gp.PlummerDensity(m_tot=u.Q(M, "Msun"), r_s=r_s, units=usys)
+    r = u.Q(X * A, "kpc")
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, r, t, beta=0.5, density=tracer
+    )
+    # The same models frozen at t: m = 1.2 M and r_s = 4 kpc.
+    pot_t = gp.HernquistPotential(m_tot=1.2 * M, r_s=A, units="galactic")
+    tracer_t = gp.PlummerDensity(m_tot=M, r_s=4.0, units="galactic")
+    want = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot_t, r, T, beta=0.5, density=tracer_t
+    )
+    np.testing.assert_allclose(
+        u.ustrip("km/s", got), u.ustrip("km/s", want), rtol=1e-12
+    )
+    # The tracer is used: its own model gives a different answer.
+    own = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, t, beta=0.5)
+    assert not np.allclose(u.ustrip("km/s", got), u.ustrip("km/s", own))
+
+
+def test_quantity_in_and_out() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, u.Q(A * 1000, "pc"), T)
+    assert got.unit == pot.units["velocity"]
+    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
+    assert jnp.shape(got) == ()
+    np.testing.assert_allclose(u.ustrip(pot.units["velocity"], got), want, rtol=1e-14)
+    # Only r decides: a bare r with a Quantity t gives a bare array.
+    bare = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(A), T)
+    assert not u.quantity.is_any_quantity(bare)
+
+
+def test_jit_and_vmap() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    r = jnp.asarray(X * A)
+    f = ft.partial(gdf.spherical_jeans.radial_velocity_dispersion, pot, beta=0.3)
+    eager = f(r, 0.0)
+    np.testing.assert_allclose(jax.jit(f)(r, 0.0), eager, rtol=1e-14)
+    np.testing.assert_allclose(
+        jax.vmap(f, in_axes=(0, None))(r, 0.0), eager, rtol=1e-14
+    )
+
+
+def _sigma_of_mass(m: jax.Array) -> jax.Array:
+    pot = gp.HernquistPotential(m_tot=m, r_s=A, units="galactic")
+    return gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(A), 0.0, beta=0.5
+    )
+
+
+def test_grad_wrt_potential_parameter() -> None:
+    """sigma_r is proportional to sqrt(G M), so d sigma / d M = sigma / (2 M)."""
+    m = jnp.asarray(M)
+    np.testing.assert_allclose(
+        jax.grad(_sigma_of_mass)(m), _sigma_of_mass(m) / (2 * M), rtol=1e-12
+    )
+
+
+def _sigma_of_params(p: jax.Array) -> jax.Array:
+    """sigma_r for the potential's and tracer's scale radii, beta and r."""
+    pot = gp.HernquistPotential(m_tot=M, r_s=p[0], units="galactic")
+    nu = gp.PlummerPotential(m_tot=M, r_s=p[1], units="galactic")
+    return gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, p[3], 0.0, beta=p[2], density=nu
+    )
+
+
+def test_grad_matches_finite_differences() -> None:
+    """jax.grad against central differences in the potential, tracer, beta and r."""
+    p = jnp.asarray([A, 2.0, 0.3, 4.0])
+    h = 1e-5 * jnp.abs(p)
+    fd = jnp.asarray(
+        [
+            (_sigma_of_params(p.at[i].add(h[i])) - _sigma_of_params(p.at[i].add(-h[i])))
+            / (2 * h[i])
+            for i in range(4)
+        ]
+    )
+    np.testing.assert_allclose(jax.grad(_sigma_of_params)(p), fd, rtol=1e-8)
+
+
+def test_float32_gradients() -> None:
+    """The documented float32 gradient limit: NFW is finite, Hernquist is NaN.
+
+    The Hernquist density's derivative is NaN at the last node in float32. If
+    this test fails because it became finite, update the docstring.
+    """
+    r32 = jnp.asarray(A, dtype=jnp.float32)
+    grad_r = jax.grad(gdf.spherical_jeans.radial_velocity_dispersion, argnums=1)
+    nfw = gp.NFWPotential(m=M, r_s=A, units="galactic")
+    np.testing.assert_allclose(
+        grad_r(nfw, r32, jnp.float32(0)), grad_r(nfw, jnp.asarray(A), 0.0), rtol=1e-4
+    )
+    hernquist = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    assert jnp.isnan(grad_r(hernquist, r32, jnp.float32(0)))
+
+
+@pytest.mark.parametrize(
+    "pot",
+    [
+        gp.HernquistPotential(m_tot=M, r_s=A, units="galactic"),
+        gp.PlummerPotential(m_tot=M, r_s=A, units="galactic"),
+        gp.NFWPotential(m=M, r_s=A, units="galactic"),
+    ],
+)
+@pytest.mark.parametrize("beta", [-0.5, 0.0, 1.0])
+def test_float32(pot: gp.AbstractPotential, beta: float) -> None:
+    """Float32 inputs give a float32 result, to float32 precision."""
+    r = jnp.asarray(X * A)
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, r.astype(jnp.float32), 0.0, beta=beta
+    )
+    assert got.dtype == jnp.float32
+    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, 0.0, beta=beta)
+    np.testing.assert_allclose(got, want, rtol=2e-6)
+
+
+@pytest.mark.parametrize(
+    ("r_dtype", "t_dtype"), [(jnp.float32, jnp.float64), (jnp.float64, jnp.float32)]
+)
+def test_mixed_precision(r_dtype: type, t_dtype: type) -> None:
+    """A float64 r or t makes the whole computation float64.
+
+    The tracer is in pc/yr and its scale radius grows with time, so both its
+    radii and its times are scaled from the potential's.
+    """
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    usys = u.unitsystem("pc", "yr", "Msun", "rad")
+    r_s = gp.params.Linear(slope=u.Q(1.0, "kpc/Gyr"), point_value=u.Q(2.0, "kpc"))
+    tracer = gp.PlummerDensity(m_tot=u.Q(M, "Msun"), r_s=r_s, units=usys)
+    r = jnp.asarray(X * A, dtype=r_dtype)
+    t = jnp.asarray(1234.567, dtype=t_dtype)  # [Myr]
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, t, density=tracer)
+    assert got.dtype == jnp.float64
+    want = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, r.astype(jnp.float64), t.astype(jnp.float64), density=tracer
+    )
+    np.testing.assert_allclose(got, want, rtol=1e-14)
+
+
+def test_time_broadcasts_against_r() -> None:
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(A), jnp.zeros(4)
+    )
+    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
+    assert got.shape == (4,)
+    np.testing.assert_allclose(got, want, rtol=1e-14)

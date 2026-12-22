@@ -41,6 +41,7 @@ nav = [
   ] },
   { "Reference" = [
     "reference/index.md",
+    "reference/api/df/spherical-jeans.md",
     "reference/potential/kernel-contract.md",
     "reference/potential/papers.md",
     "reference/api/orbits/summaries.md",

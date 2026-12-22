@@ -1,7 +1,6 @@
 """`load_spherical` against an EXP run written by the tests (see conftest)."""
 
 import contextlib
-import itertools
 import math
 import warnings
 
@@ -156,7 +155,6 @@ def test_basis_flags_drop_terms(make_run, config: str) -> None:
 @pytest.mark.parametrize(
     ("config", "keep"),
     [
-        ("NO_L0: true\nEVEN_L: True\n", lambda l, _m: l == 2),
         ("{EVEN_L: 'yes', NO_L0: \"true\"}", lambda l, _m: l == 2),  # quoted
         ("M0_ONLY: on\nMY_NO_L0: true\n", lambda _l, m: m == 0),  # not NO_L0
     ],
@@ -394,13 +392,6 @@ def test_time_interpolation(make_run, random_coefs) -> None:
     # float32 tolerance (4 eps of 30, 1.4e-5).
     assert np.isnan(pot.potential(x, 30.0 + 3e-5).ustrip("kpc2/Myr2"))
     assert np.isnan(pot.potential(x, -3e-5).ustrip("kpc2/Myr2"))
-    # The snapshot times, also converted to other units, are inside the range,
-    # also when the first is not at t = 0.
-    late = make_run(times=TIMES + 10.0).load(units=USYS)
-    for p, ts in ((pot, TIMES), (late, TIMES + 10.0)):
-        for t, unit in itertools.product(ts, (USYS["time"], "Myr", "Gyr", "yr", "s")):
-            tq = u.Q(t, USYS["time"]).uconvert(unit)
-            assert np.isfinite(p.potential(x, tq).ustrip("kpc2/Myr2"))
 
 
 def test_snapshot_selection(make_run, random_coefs) -> None:

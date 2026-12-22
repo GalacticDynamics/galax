@@ -1134,3 +1134,20 @@ def test_mosaic_block_rules(blocks) -> None:
             jax.jit(lambda q: run(Sources(q, s.m, s.h), t, G=G, potential=False)),
             platforms=["cuda"],
         )(s.q)
+
+
+@_MOSAIC_ONLY
+@pytest.mark.parametrize("dtype", [jnp.float16, jnp.bfloat16])
+@pytest.mark.parametrize("potential", [False, True], ids=["acc", "pot"])
+def test_mosaic_lowers_16bit_inputs(monkeypatch, dtype, potential) -> None:
+    """Mosaic GPU loads 4-byte words, so 16-bit inputs sum in float32."""
+    from jax import export
+    from jax.experimental.mosaic.gpu import utils as mgpu_utils
+
+    monkeypatch.setattr(mgpu_utils, "_infer_arch", lambda: (9, 0))  # no GPU here
+    run = _compiled()
+    s, t = massive(9)
+    s = Sources(*(x.astype(dtype) for x in (s.q, s.m, s.h)))
+    t = Targets(s.q, s.h, t.self_index)
+    f = jax.jit(lambda s, t: run(s, t, G=G, potential=potential))
+    assert "mosaic_gpu" in export.export(f, platforms=["cuda"])(s, t).mlir_module()

@@ -1114,8 +1114,9 @@ class PallasDirectSum(AbstractForceBackend):
     ``compensated``; ``interpret=True`` runs the `pallas_call` kernel anywhere,
     slowly. Block sizes default by backend: (16, 64) on GPU, (8, 128) on TPU.
     On jax 0.12.2 and later the GPU kernel is Mosaic GPU's rather than
-    Triton's: blocks default to (64, 32) and must be multiples of those, and
-    ``num_warps`` and ``num_stages`` (Triton's launch parameters) are ignored.
+    Triton's: blocks default to (64, 32) and must be multiples of those,
+    ``num_warps`` and ``num_stages`` (Triton's launch parameters) are ignored,
+    and ``precision=None`` sums 16-bit inputs in float32.
 
     The kernel is static: it must be hashable, so a kernel with array fields
     raises `TypeError`, and changing a field's value recompiles. Swap it with
@@ -1198,6 +1199,7 @@ class PallasDirectSum(AbstractForceBackend):
             msg = "every Sources and Targets field needs one row per particle"
             raise ValueError(msg)
         tpu = jax.default_backend() == "tpu"
+        mosaic = not (tpu or self.interpret or _use_triton())
         run = direct_sum_potential if potential else direct_sum_accelerations
         with jax.numpy_dtype_promotion("standard"):  # also under "strict"
             # DirectSum's dtype, which follows the kernel (G applied below).
@@ -1212,7 +1214,8 @@ class PallasDirectSum(AbstractForceBackend):
         dtype = jax.dtypes.canonicalize_dtype(
             self.precision
             if self.precision is not None
-            else ("float32" if tpu else wide)
+            # Mosaic GPU loads at least 4 bytes per thread.
+            else ("float32" if tpu or (mosaic and wide.itemsize < 4) else wide)
         )
         ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
         qt = jnp.where(ok[:, None], targets.q, 0).astype(q_dtype)
@@ -1245,7 +1248,6 @@ class PallasDirectSum(AbstractForceBackend):
             sources.m.astype(dtype),
             sources.h.astype(dtype),
         )
-        mosaic = not (tpu or self.interpret or _use_triton())
         lc = _Launch(
             block_a=self.block_targets or (8 if tpu else 64 if mosaic else 16),
             block_b=self.block_sources or (128 if tpu else 32 if mosaic else 64),

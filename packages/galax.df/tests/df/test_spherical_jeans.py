@@ -146,23 +146,23 @@ def test_grad_wrt_potential_parameter() -> None:
 
 
 def _sigma_of_params(p: jax.Array) -> jax.Array:
-    """sigma_r for the potential's scale radius, tracer's scale radius and beta."""
+    """sigma_r for the potential's and tracer's scale radii, beta and r."""
     pot = gp.HernquistPotential(m_tot=M, r_s=p[0], units="galactic")
     nu = gp.PlummerPotential(m_tot=M, r_s=p[1], units="galactic")
     return gdf.spherical_jeans.radial_velocity_dispersion(
-        pot, jnp.asarray(A), 0.0, beta=p[2], density=nu
+        pot, p[3], 0.0, beta=p[2], density=nu
     )
 
 
 def test_grad_matches_finite_differences() -> None:
-    """jax.grad against central differences in the potential, tracer and beta."""
-    p = jnp.asarray([A, 2.0, 0.3])
+    """jax.grad against central differences in the potential, tracer, beta and r."""
+    p = jnp.asarray([A, 2.0, 0.3, 4.0])
     h = 1e-5 * jnp.abs(p)
     fd = jnp.asarray(
         [
             (_sigma_of_params(p.at[i].add(h[i])) - _sigma_of_params(p.at[i].add(-h[i])))
             / (2 * h[i])
-            for i in range(3)
+            for i in range(4)
         ]
     )
     np.testing.assert_allclose(jax.grad(_sigma_of_params)(p), fd, rtol=1e-8)

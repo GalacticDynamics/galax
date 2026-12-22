@@ -150,8 +150,5 @@ def radial_velocity_dispersion(
         return jac * (nu / nu_r) * rp * dphi_dr
 
     sigma2 = gauss_legendre(integrand, order, dtype=jnp.result_type(r_, t_))
-    # sigma2 is in (length / time)^2, which a unit system with its own velocity
-    # unit (such as km/s) does not use.
-    k_v = u.ustrip(usys["velocity"], u.Q(1.0, usys["length"] / usys["time"]))
-    sigma = jnp.sqrt(sigma2) * k_v
+    sigma = jnp.sqrt(sigma2)
     return u.Q(sigma, usys["velocity"]) if u.quantity.is_any_quantity(r) else sigma

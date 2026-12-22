@@ -652,11 +652,6 @@ def base_of(pot):
     return hit[1:]
 
 
-def base_exponents(pot):
-    """``(a_L, a_M, a_T)`` of each parameter: its powers of length, mass and time."""
-    return base_of(pot)[1]
-
-
 # Radius ranges the edge test checks, in scale lengths. A range narrower than
 # 0.01..100 leaves room for more extreme parameters, so each end is checked
 # on its own.

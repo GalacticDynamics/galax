@@ -231,13 +231,19 @@ def potential(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=4, m
     + 2\sqrt{\lambda\nu}}`.
 
     """
-    a2, c2 = p["a"] ** 2, p["c"] ** 2
-    R2 = xyz[..., 0] ** 2 + xyz[..., 1] ** 2
-    z2 = xyz[..., 2] ** 2
+    # In units of a + c, so that the derivatives' intermediate terms stay near
+    # 1 rather than forming powers of a length that leave float32's range. With
+    # a = c = 0 the unit is 1, which is the unscaled formula.
+    ell = p["a"] + p["c"]
+    ell = jnp.where(ell > 0, ell, 1.0)
+    s = xyz / ell[..., None]
+    a2, c2 = (p["a"] / ell) ** 2, (p["c"] / ell) ** 2
+    R2 = s[..., 0] ** 2 + s[..., 1] ** 2
+    z2 = s[..., 2] ** 2
     lam_plus_nu = R2 + z2 + a2 + c2
     lam_nu = c2 * R2 + a2 * z2 + a2 * c2  # >= a^2 c^2 > 0: sqrt is smooth
     denom = jnp.sqrt(lam_plus_nu + 2 * jnp.sqrt(lam_nu))
-    return -p["G"] * p["m_tot"] / denom  # type: ignore[no-any-return]
+    return -p["G"] * p["m_tot"] / ell / denom  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

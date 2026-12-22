@@ -247,8 +247,12 @@ An axis ratio has no unit, so the notes don't count it. The kernels form
 one. So `fits_dtype` also checks `r_min` and `r_max` stretched by the axis
 ratios: it divides `r_min`, and multiplies `r_max`, by the product of
 `max(q, 1 / q)` over the ratios. For the flattened Gaussians the scale radii of
-the losses above are measured in `z / q`, so with `q2 = 0.1` the loss along `z`
-starts about 0.5 scale radii out.
+the losses above are measured in `z / q`. With `q2 = 0.1`, the loss along `z`
+near the edge of the budget starts about 0.5 scale radii out, and the underflow
+in galactic units about 0.9. The triaxial Hernquist's `density` and `laplacian`
+lose accuracy in any unit system when an axis ratio is 10 or more, with a
+relative error up to 1e-3. Its density is the trace of its Hessian, and the
+terms of that trace cancel in float32 there.
 
 A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
 potential needs units such as galactic in float32. `gp.precision.fits_dtype`

@@ -200,8 +200,10 @@ def density(
     where :math:`m_{\mathrm{tot}}` is the total mass and :math:`r_s` is the
     scale radius.
     """
-    rho0 = 3 * p["m_tot"] / (4 * jnp.pi * p["r_s"] ** 3)
-    return rho0 / jnp.power(1 + (r / p["r_s"]) ** 2, 2.5)  # type: ignore[no-any-return]
+    # The falloff multiplies m_tot before the division: the central density
+    # m_tot / r_s**3 can overflow float32 where the density at r_s does not.
+    m = p["m_tot"] / jnp.power(1 + (r / p["r_s"]) ** 2, 2.5)
+    return 3 * m / (4 * jnp.pi * p["r_s"] ** 3)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

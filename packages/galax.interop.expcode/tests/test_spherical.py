@@ -80,6 +80,16 @@ def test_sim_written_file_loads(make_run) -> None:
     assert isinstance(pot, gp.SphericalBasisPotential)
 
 
+def test_center_and_rotation_default(make_run) -> None:
+    """Without Center or Rotation (older EXP), they are 0 and identity, as in pyEXP."""
+    run = make_run()
+    expected = gp.potential(run.load(units=USYS), XS, 0.0)
+    with h5py.File(run.coefs, "r+") as f:
+        for g in f["snapshots"].values():
+            del g.attrs["Center"], g.attrs["Rotation"]
+    assert jnp.array_equal(gp.potential(run.load(units=USYS), XS, 0.0), expected)
+
+
 def test_model_range_must_cover_cache(make_run, tmp_path) -> None:
     run = make_run()  # the cache covers 1e-3 < r < 1e3
     for lo, hi in ((0.1, 1e5), (1e-5, 100)):  # one end inside the cache's range
@@ -264,6 +274,7 @@ def test_truncation_bounds(make_run) -> None:
     run = make_run(lmax=2, nmax=3)
     pot = run.load(units=USYS, l_max=1, n_max=0)
     assert (pot.l_max, pot.n_max) == (1, 0)
+    assert run.load(units=USYS, l_max=0).l_max == 0  # the monopole alone
     # The kept terms are the (l <= 1, n = 0) ones: the first three rows.
     ref = scf_reference(run.values[0][:3, :1], 1)
     assert rel_err(gp.potential(pot, XS, 0.0), gp.potential(ref, XS, 0.0)) < POT_TOL
@@ -447,13 +458,14 @@ def test_jit_vmap_grad(make_run) -> None:
 
 def test_float32_time_at_the_ends(make_run) -> None:
     """A float32 time at an end snapshot is that snapshot, also with x64 on."""
-    # In float32, 0.7 rounds down and 1.1 up: both land just outside the run.
-    pot = make_run(times=[0.7, 1.1]).load(units=USYS)
+    # In float32, 0.7 rounds down and 100.3 up: both land just outside the run.
+    pot = make_run(times=[0.7, 1.1, 100.3]).load(units=USYS)
     x = jnp.asarray([3.0, -1.0, 2.0], dtype=jnp.float32)
     dphi = jax.grad(gp.potential, argnums=2)  # the segment's slope, not 0
-    for t in (jnp.float32(0.7), jnp.float32(1.1)):
-        assert jnp.isfinite(gp.potential(pot, x, t))
-        assert jnp.allclose(dphi(pot, x, t), dphi(pot, x, 0.9), rtol=1e-5)
+    for end, inside in ((0.7, 0.9), (100.3, 50.0)):
+        t = jnp.float32(end)
+        assert jnp.allclose(gp.potential(pot, x, t), gp.potential(pot, x, end))
+        assert jnp.allclose(dphi(pot, x, t), dphi(pot, x, inside), rtol=1e-5)
 
 
 def test_float32(make_run) -> None:

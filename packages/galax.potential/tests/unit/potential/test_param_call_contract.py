@@ -1,17 +1,11 @@
 """A user parameter written to the `pot.params(t)` contract works in two wrappers."""
 
-import functools as ft
-
-import equinox as eqx
-import jax
-
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
 
 import galax.potential as gp
 
-UNITS = u.unitsystem("galactic")
 XYZ = u.Q([1.0, 2.0, 3.0], "kpc")
 T = u.Q(2.0, "Myr")
 E = "kpc2 / Myr2"
@@ -20,9 +14,8 @@ E = "kpc2 / Myr2"
 class Drift(gp.params.AbstractParameter):
     """A point moving at constant velocity, written to the call contract."""
 
-    v: u.AbstractQuantity = eqx.field(converter=u.Q.from_)
+    v: u.AbstractQuantity
 
-    @ft.partial(jax.jit, static_argnames=("ustrip",))
     def __call__(self, t, *, ustrip=None, **_):
         out = self.v * u.Q(u.ustrip("Myr", t), "Myr")  # needs a Quantity time
         return out if ustrip is None else u.ustrip(AllowValue, ustrip, out)
@@ -33,7 +26,7 @@ def _drift() -> Drift:
 
 
 def _kepler() -> gp.KeplerPotential:
-    return gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units=UNITS)
+    return gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
 
 
 def test_user_parameter_as_a_translation() -> None:

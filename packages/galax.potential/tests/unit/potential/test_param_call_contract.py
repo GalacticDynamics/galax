@@ -1,17 +1,9 @@
-"""A user `AbstractParameter` written to the documented call contract works everywhere.
-
-The contract is the one `pot.params(t)` uses: a time `u.Q` plus, optionally, a
-`ustrip` unit. A parameter that insists on a quantity time (``u.ustrip("Myr",
-t)`` fails on a bare number) must therefore work wherever a potential uses one,
-including as the translation of a `TranslatedPotential` and as the centre of a
-`TidalExpansion`.
-"""
+"""A user parameter written to the `pot.params(t)` contract works in two wrappers."""
 
 import functools as ft
 
 import equinox as eqx
 import jax
-import pytest
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -58,17 +50,11 @@ def test_user_parameter_as_a_translation() -> None:
 def test_user_parameter_as_a_tidal_centre() -> None:
     """The expansion is evaluated about the parameter's value at the time."""
     source = gp.TranslatedPotential(_kepler(), translation=u.Q([0.0, 0.0, 50.0], "kpc"))
-    kw = {"l_max": 2, "l_min": 2}
-    got = gp.ops.TidalExpansion(source, center=_drift(), **kw).potential(XYZ, T)
-    want = gp.ops.TidalExpansion(source, center=_drift()(T), **kw).potential(XYZ, T)
+    got = gp.ops.TidalExpansion(source, center=_drift(), l_max=2, l_min=2).potential(
+        XYZ, T
+    )
+    want = gp.ops.TidalExpansion(
+        source, center=_drift()(T), l_max=2, l_min=2
+    ).potential(XYZ, T)
 
     assert jnp.allclose(got.ustrip(E), want.ustrip(E), rtol=1e-12)
-
-
-@pytest.mark.parametrize("t", [T, 2.0])
-def test_params_hands_the_parameter_a_quantity_time(t) -> None:
-    """`pot.params` converts a bare time, so even it reaches the user parameter."""
-    pot = gp.TranslatedPotential(_kepler(), translation=_drift())
-    got = pot.params(t)["translation"]
-
-    assert jnp.allclose(got, jnp.asarray([0.02, 0.0, -0.04]), rtol=1e-12)

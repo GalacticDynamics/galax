@@ -1042,7 +1042,7 @@ def test_mosaic_kernel_matches_pallas_call(dtype, fn_kind) -> None:
     """
     import galax.nbody._src.pallas_direct as pd
 
-    na, nb = 70, 45
+    na, nb = 70, 100  # two padded target blocks either way round
     rng = np.random.default_rng(7)
     s, _ = massive(nb)
     q = jnp.asarray(rng.normal(size=(2, na, 3)), dtype)

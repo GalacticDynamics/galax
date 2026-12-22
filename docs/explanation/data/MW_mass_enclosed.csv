@@ -10,7 +10,7 @@
 # Deason et al. 2012b give a range (see below); Launhardt et al. 2002 do not say
 # what confidence their error is.
 # Kuepper et al. 2015 is a_Pal5 r^2 / G, the mass of a sphere that would give the
-# acceleration at Palomar 5, which lies well above the disk.
+# acceleration at Palomar 5, which lies well above the Galaxy's disk.
 # Bovy et al. 2012, McMillan 2011 and Koposov et al. 2010 give a circular velocity
 # v_c at the Sun (218 +- 6, 239.2 +- 4.8 and 224 +- 13 km/s at 8.1, 8.29 and 8.4 kpc);
 # their rows are M = v_c^2 r / G, with the errors from v_c -+ sigma.

@@ -141,8 +141,8 @@ halo's mass scale $m$ and scale radius, and the nucleus's mass and scale radius.
 [Orbits in an NFW halo](../tutorials/orbits-in-an-nfw-halo.md) explains why an
 NFW halo has a mass scale in place of a total mass.
 
-The fit works with the logarithms of these four parameters, so that they stay
-positive and of similar size. Passing a component a dict, as in `halo={...}`,
+The fit works with the logarithms of these four parameters, so that the
+parameters stay positive. Passing a component a dict, as in `halo={...}`,
 changes the parameters the dict names and keeps the rest of the model at its
 defaults:
 
@@ -451,12 +451,12 @@ models:
   counts only stars, and the one at 0.12 kpc only the stars of the nuclear
   stellar disk. The one at 18.8 kpc is the mass of a sphere that would give the
   acceleration measured at the globular cluster Palomar 5, which lies well above
-  the disk. The one at 150 kpc is a range, and the one at 200 kpc is a lower
-  limit. Four other errors are not standard deviations either: two come from the
-  largest and smallest total mass the authors allow, one is a 90 percent
-  interval and one is a range set by systematic errors. The paper behind the one
-  at 0.12 kpc does not say what confidence its error is. The fits treat all of
-  them like the others.
+  the Galaxy's disk. The one at 150 kpc is a range, and the one at 200 kpc is a
+  lower limit. Four other errors are not standard deviations either: two come
+  from the largest and smallest total mass the authors allow, one is a 90
+  percent interval and one is a range set by systematic errors. The paper behind
+  the one at 0.12 kpc does not say what confidence its error is. The fits treat
+  all of them like the others.
 - The fit for `galax.potential.MilkyWayPotential` varies the halo and the
   nucleus, and the fit for `galax.potential.MilkyWayPotential2022` varies the
   disk's `m_tot` as well. The bulge and the shape of the disk are fixed, and so

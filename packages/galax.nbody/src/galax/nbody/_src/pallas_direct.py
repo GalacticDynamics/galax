@@ -537,7 +537,9 @@ def _part_spec(lc: _Launch) -> Any:
     return pl.BlockSpec((None, None, lc.block_a, 1), lambda g, i, s: (s, g, i, 0))
 
 
-_GRID = ("g", "i", "s")  # Mosaic GPU's grid axes: batch, target block, slice
+# Mosaic GPU's grid axes: source slice, then batch x target block. The last
+# is CUDA's x, the only one not capped at 65535.
+_GRID = ("s", "gi")
 
 
 def _kernel_mgpu(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> None:
@@ -549,8 +551,10 @@ def _kernel_mgpu(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) 
     plgpu = _plgpu()
     wg = plgpu.Layout.WGMMA
     a_refs, b_refs, out_refs = refs[:n_a], refs[n_a : n_a + n_b], refs[n_a + n_b :]
-    g, i, s = (jax.lax.axis_index(n) for n in _GRID)
     ba, bb = lc.block_a, lc.block_b
+    s, gi = (jax.lax.axis_index(n) for n in _GRID)
+    n_i = a_refs[0].shape[1] // ba  # target blocks per batch member
+    g, i = gi // n_i, gi % n_i
     shape = (ba, bb)
 
     def load(r: Any, j0: Array | int, n: int, d: int) -> Array:
@@ -583,7 +587,7 @@ def _kernel_mgpu(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) 
         tuple(o.dtype for o in out_refs),
         nb,
         lc,
-        lambda k: jax.lax.axis_index(_GRID[k]),
+        lambda k: (g, i, s)[k],
     )
 
 
@@ -610,7 +614,7 @@ def _call_mgpu(*ops: Array, fn: Any, n_a: int, lc: _Launch) -> list[Array]:
     out = plgpu.kernel(
         ft.partial(_kernel_mgpu, fn=fn, n_a=n_a, n_b=len(b), nb=nb, lc=lc),
         out_type=[_sds((n_s, lead, na_p), dt, vma) for dt in dts],
-        grid=(lead, na_p // ba, n_s),
+        grid=(n_s, lead * (na_p // ba)),
         grid_names=_GRID,
         interpret=plgpu.InterpretGPUParams() if lc.interpret else None,  # tests
     )(*a, *b)

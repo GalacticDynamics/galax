@@ -1151,3 +1151,36 @@ def test_mosaic_lowers_16bit_inputs(monkeypatch, dtype, potential) -> None:
     t = Targets(s.q, s.h, t.self_index)
     f = jax.jit(lambda s, t: run(s, t, G=G, potential=potential))
     assert "mosaic_gpu" in export.export(f, platforms=["cuda"])(s, t).mlir_module()
+
+
+@_MOSAIC_ONLY
+@pytest.mark.parametrize(("batch", "n_t"), [(None, 64 * 70_000), (70_000, 9)])
+def test_mosaic_launch_grid_fits_cuda(monkeypatch, batch, n_t) -> None:
+    """CUDA caps grid y and z at 65535: many targets or systems must still launch."""
+    from jax import export
+    from jax.experimental.mosaic.gpu import core, utils as mgpu_utils
+
+    monkeypatch.setattr(mgpu_utils, "_infer_arch", lambda: (9, 0))  # no GPU here
+    grids = []
+    launch = core._launch
+    monkeypatch.setattr(
+        core,
+        "_launch",
+        lambda tok, grid, *a, **k: grids.append(grid) or launch(tok, grid, *a, **k),
+    )
+    run = _compiled(source_slices=1)
+    f32 = lambda *shape: jax.ShapeDtypeStruct(shape, jnp.float32)  # never allocated
+    i32 = lambda *shape: jax.ShapeDtypeStruct(shape, jnp.int32)
+    n_s = 9
+
+    def pot(qs, qt, it):
+        s = Sources(qs, jnp.ones(n_s, jnp.float32), jnp.ones(n_s, jnp.float32))
+        return run(s, Targets(qt, jnp.ones(n_t, jnp.float32), it), G=G, potential=True)
+
+    f = pot if batch is None else jax.vmap(pot, in_axes=(0, 0, None))
+    lead = () if batch is None else (batch,)
+    export.export(jax.jit(f), platforms=["cuda"])(
+        f32(*lead, n_s, 3), f32(*lead, n_t, 3), i32(n_t)
+    )
+    assert grids, "no Mosaic GPU launch"
+    assert all(max(g[1:]) <= 65_535 for g in grids), grids

@@ -128,7 +128,7 @@ def test_particles_integer_inputs() -> None:
 def test_float32_tables() -> None:
     """float32 tables stay finite and bounded where M r^l would overflow.
 
-    sum m r^14 is about 1e43 here, far past float32's 3.4e38.
+    sum m r^14 is about 4e49 here, far past float32's 3.4e38.
     """
     rng = np.random.default_rng(1)
     xyz = rng.uniform(-400, 400, (100, 3))

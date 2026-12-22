@@ -23,7 +23,7 @@ from galax.potential._src.base import (
 from galax.potential._src.builtin.multipoleouter import MultipoleOuterPotential
 from galax.potential._src.harmonic.project import angular_grid
 from galax.potential._src.harmonic.ylm import iter_solid_harmonics
-from galax.potential._src.utils import gauss_legendre_nodes
+from galax.potential._src.utils import gauss_legendre_nodes, ustrip_float
 from galax.potential._src.xfm import TranslatedPotential
 
 _R_MIN = 1e-6
@@ -33,7 +33,7 @@ _R_MIN = 1e-6
 def _center(center: Any, usys: u.AbstractUnitSystem, /) -> Array:
     """Return the centre as a bare array, the origin if `None`."""
     c = jnp.zeros(3) if center is None else center
-    return cast("Array", u.ustrip(AllowValue, usys["length"], c))
+    return cast("Array", ustrip_float(usys["length"], c))
 
 
 def _outer_expansion(
@@ -62,8 +62,7 @@ def _outer_expansion(
     :math:`|S_{lm}|, |T_{lm}|` below :math:`2\sqrt{4\pi} \sum_i |w_i|`, so
     float32 does not overflow. The potential does not depend on ``r_s``.
     """
-    dtype = jnp.result_type(d, w, c, float)  # integer inputs are promoted
-    d, w, c = d.astype(dtype), w.astype(dtype), c.astype(dtype)
+    dtype = jnp.result_type(d, w)
     # no gradient: the potential does not depend on r_s, and the norm's
     # gradient is NaN for a mass at the centre
     r_s = jax.lax.stop_gradient(jnp.max(jnp.linalg.norm(d, axis=-1)))
@@ -246,7 +245,7 @@ class FarField(AbstractPotential):
         center : Quantity, optional
             The expansion centre. Default the origin.
         constants : Mapping, optional
-            Physical constants. Default `galax.potential.default_constants`.
+            Physical constants (default from `default_constants`).
 
         Examples
         --------
@@ -264,9 +263,9 @@ class FarField(AbstractPotential):
 
         """
         usys = u.unitsystem(units)
-        xyz = u.ustrip(AllowValue, usys["length"], xyz)
+        xyz = ustrip_float(usys["length"], xyz)
         c = _center(center, usys)
-        m = u.ustrip(AllowValue, usys["mass"], m)
+        m = ustrip_float(usys["mass"], m)
         return _outer_expansion(xyz - c, m, l_max, c, usys, constants)
 
     @property

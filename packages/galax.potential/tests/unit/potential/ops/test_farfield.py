@@ -4,6 +4,7 @@ import equinox as eqx
 import jax
 import numpy as np
 import pytest
+from scipy.spatial.transform import Rotation
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -16,17 +17,6 @@ G = float(u.ustrip("kpc3 / (Msun Myr2)", default_constants["G"]))
 T0 = jnp.asarray(0.0)
 M = 1e10  # Msun
 ABC = (3.0, 2.0, 1.0)  # kpc, the ellipsoid's semi-axes
-
-
-def _rotation(a: float, b: float, c: float) -> np.ndarray:
-    """Return the rotation R_z(a) R_y(b) R_z(c)."""
-
-    def rz(t):
-        return np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0],
-                         [0, 0, 1]])  # fmt: skip
-
-    ry = np.array([[np.cos(b), 0, np.sin(b)], [0, 1, 0], [-np.sin(b), 0, np.cos(b)]])
-    return rz(a) @ ry @ rz(c)
 
 
 class Ellipsoid(gp.AbstractDensity):
@@ -102,7 +92,7 @@ def test_random_particles() -> None:
     dist = np.linalg.norm(x[:, None] - xyz[None], axis=-1)
     want = -G * np.sum(m / dist, axis=-1)
     got = np.asarray(far.potential(jnp.asarray(x), T0))
-    # the l = 7 term is below (5.2 / 50)^7 of the monopole
+    # at |x - c| > 45 kpc the l = 7 term is below (4.8 / 45)^7 of the monopole
     np.testing.assert_allclose(got, want, rtol=1e-6)
 
 
@@ -135,39 +125,62 @@ def test_particles_integer_inputs() -> None:
     assert float(got.potential(x, T0)) == float(want.potential(x, T0)) != 0
 
 
-def test_tables_bounded_by_mass() -> None:
-    """|S_lm|, |T_lm| <= 2 sqrt(4 pi) M_tot at any degree, so float32 holds them.
+def test_float32_tables() -> None:
+    """float32 tables stay finite and bounded where M r^l would overflow.
 
-    In kpc and Msun, M r^l alone would pass float32's 3e38 here.
+    sum m r^14 is about 1e43 here, far past float32's 3.4e38.
     """
     rng = np.random.default_rng(1)
-    xyz = rng.uniform(-50, 50, (100, 3))
+    xyz = rng.uniform(-400, 400, (100, 3))
     m = np.full(100, 1e10)
-    far = gp.ops.FarField.from_particles(xyz, m, l_max=14, units=UNITS)
-    outer = far.base_potential
+    with jax.enable_x64(False):  # noqa: FBT003
+        far = gp.ops.FarField.from_particles(
+            jnp.asarray(xyz, dtype=jnp.float32), jnp.asarray(m, dtype=jnp.float32),
+            l_max=14, units=UNITS,
+        )  # fmt: skip
+        S = np.asarray(far.base_potential.Slm(0.0))
+        T = np.asarray(far.base_potential.Tlm(0.0))
+    assert S.dtype == np.float32
     bound = 2 * np.sqrt(4 * np.pi) * m.sum()
-    assert np.abs(np.asarray(outer.Slm(T0))).max() <= bound
-    assert np.abs(np.asarray(outer.Tlm(T0))).max() <= bound
+    assert np.abs(S).max() <= bound  # NaN would fail too
+    assert np.abs(T).max() <= bound
+
+
+def test_grad_with_mass_at_center() -> None:
+    """The gradient is finite when a mass sits at the centre."""
+
+    def phi(c):
+        far = gp.ops.FarField.from_particles(
+            jnp.stack([c, c + jnp.asarray([0, 0, 1.0])]), jnp.asarray([M, M]),
+            l_max=2, units=UNITS, center=c,
+        )  # fmt: skip
+        return far.potential(jnp.asarray([0.0, 0.0, 30.0]), T0)
+
+    c = jnp.asarray([1.0, 2.0, 3.0])
+    h = 1e-4
+    want = [(phi(c + h * e) - phi(c - h * e)) / (2 * h) for e in jnp.eye(3)]
+    np.testing.assert_allclose(jax.grad(phi)(c), want, rtol=1e-6)
 
 
 @pytest.mark.parametrize("x", POINTS)
 def test_ellipsoid(x: list[float]) -> None:
     """Monopole plus the closed-form quadrupole, about the ellipsoid's centre."""
-    far = gp.ops.FarField(Ellipsoid(), l_max=3, r_max=u.Q(ABC[0], "kpc"))
+    far = gp.ops.FarField(Ellipsoid(), l_max=6, r_max=u.Q(ABC[0], "kpc"))
     xv = np.asarray(x)
     want = _mono_quad(xv, np.zeros(3), np.eye(3))
     got = float(far.potential(jnp.asarray(xv), T0))
-    # the l = 4 term is below (a / r)^4 / 13 = 1.2e-5 of the monopole here
+    # the reference leaves out l = 4, below (a / r)^4 / 13 = 1.2e-5 of the
+    # monopole here
     assert got == pytest.approx(want, rel=2e-5)
 
 
 def test_rotated_offset_ellipsoid() -> None:
     """A rotated ellipsoid off the centre has every (l, m), odd l included."""
-    rot = _rotation(0.3, 0.7, -0.4)
+    rot = Rotation.from_euler("ZYZ", [0.3, 0.7, -0.4]).as_matrix()
     o = np.array([3.0, -2.0, 1.5])
     ell = Ellipsoid(rot=tuple(map(tuple, rot)), offset=tuple(o))
     # off the centre the body spans a small solid angle: the default angular
-    # grid leaves 3e-5, this one 3e-7
+    # grid leaves 3e-5
     far = gp.ops.FarField(
         ell, l_max=10, r_max=u.Q(8.0, "kpc"), n_r=256, n_theta=128, n_phi=128
     )
@@ -177,8 +190,8 @@ def test_rotated_offset_ellipsoid() -> None:
     x = 80 * rng.normal(size=(5, 3)) / np.sqrt(3)
     want = np.array([_mono_quad(xi, o, rot) for xi in x])
     got = np.asarray(far.potential(jnp.asarray(x), T0))
-    # at |x| >= 32 kpc the reference leaves out the ellipsoid's own l = 4,
-    # below (3 / 32)^4 / 13 = 6e-6 of the monopole, measured 3e-7
+    # at |x - o| > 30 kpc the reference leaves out the ellipsoid's own l = 4,
+    # below (3 / 30)^4 / 13 = 8e-6 of the monopole, measured 4e-7
     np.testing.assert_allclose(got, want, rtol=2e-6)
 
 
@@ -207,7 +220,7 @@ def test_matches_profile_expansion_outside() -> None:
     )  # fmt: skip
     x = jnp.asarray(POINTS)
     np.testing.assert_allclose(
-        np.asarray(far.potential(x, T0)), np.asarray(prof.potential(x, T0)), rtol=1e-4
+        np.asarray(far.potential(x, T0)), np.asarray(prof.potential(x, T0)), rtol=1e-6
     )
 
 

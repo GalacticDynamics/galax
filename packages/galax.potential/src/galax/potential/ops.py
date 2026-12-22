@@ -1,6 +1,6 @@
 """`galax.potential.ops`: operators on potentials.
 
-Each operator takes a potential and returns another one.
+Each operator takes a potential or a density and returns a potential.
 """
 
 __all__ = ["FarField", "TidalExpansion"]

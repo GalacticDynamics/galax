@@ -7,6 +7,8 @@ import math
 from jaxtyping import Array
 from typing import Any, cast, final
 
+import jax
+
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
@@ -57,11 +59,14 @@ def _outer_expansion(
     which is `MultipoleOuterPotential` with ``m_tot = 1`` and
     :math:`S_{lm}, T_{lm} = -4\pi\epsilon_m \{\Re, \Im\} A_{lm} / ((2l+1)
     r_s^l)`. ``r_s`` is the largest :math:`|d_i|`, which keeps every
-    :math:`|S_{lm}|` below the total mass, so float32 does not overflow.
+    :math:`|S_{lm}|, |T_{lm}|` below :math:`2\sqrt{4\pi} \sum_i |w_i|`, so
+    float32 does not overflow. The potential does not depend on ``r_s``.
     """
     dtype = jnp.result_type(d, w, c, float)  # integer inputs are promoted
     d, w, c = d.astype(dtype), w.astype(dtype), c.astype(dtype)
-    r_s = jnp.max(jnp.linalg.norm(d, axis=-1))
+    # no gradient: the potential does not depend on r_s, and the norm's
+    # gradient is NaN for a mass at the centre
+    r_s = jax.lax.stop_gradient(jnp.max(jnp.linalg.norm(d, axis=-1)))
     r_s = jnp.where(r_s > 0, r_s, 1.0)  # all the mass at the centre
     S = jnp.zeros((l_max + 1, l_max + 1), dtype=dtype)
     T = jnp.zeros_like(S)
@@ -123,10 +128,10 @@ class FarField(AbstractPotential):
     `FarField.from_particles` for point masses.
 
     The quadrature must resolve the source's density out to ``r_max``. The
-    angular grid limits a flattened source: a layer of thickness :math:`b`
-    needs ``n_theta`` of order ``r_max / b``, so a thin disc needs far more
-    than the default. A sharp edge, such as the surface of a uniform body,
-    needs a larger ``n_r`` as well.
+    angular grid limits a flattened source: a layer of half-thickness
+    :math:`b` needs ``n_theta`` several times ``r_max / b``, so a thin disc
+    needs far more than the default. A sharp edge, such as the surface of a
+    uniform body, needs a larger ``n_r`` as well.
 
     Parameters
     ----------
@@ -193,12 +198,11 @@ class FarField(AbstractPotential):
         # Gauss-Legendre in ln r: it follows a cusp or a small core at any scale.
         s, w_s = gauss_legendre_nodes(n_r, (math.log(_R_MIN), 0.0))
         r = r_max * jnp.exp(s)
-        w_r = w_s * r  # dr = r d(ln r)
         d = r[:, None, None, None] * uvec  # (n_r, n_theta, n_phi, 3)
         c = _center(center, usys)
         t = u.ustrip(AllowValue, usys["time"], t)
         rho = source._density(d + c, t)  # noqa: SLF001
-        mass = rho * (w_r * r**2)[:, None, None] * w_ang
+        mass = rho * (w_s * r**3)[:, None, None] * w_ang  # dr = r d(ln r)
         self.source = source
         self.expansion = _outer_expansion(
             d.reshape(-1, 3),

@@ -102,6 +102,9 @@ def test_time_dependent_models() -> None:
     np.testing.assert_allclose(
         u.ustrip("km/s", got), u.ustrip("km/s", want), rtol=1e-12
     )
+    # The tracer is used: its own model gives a different answer.
+    own = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, t, beta=0.5)
+    assert not np.allclose(u.ustrip("km/s", got), u.ustrip("km/s", own))
 
 
 def test_quantity_in_and_out() -> None:
@@ -201,14 +204,24 @@ def test_float32(pot: gp.AbstractPotential, beta: float) -> None:
     np.testing.assert_allclose(got, want, rtol=2e-6)
 
 
-def test_float64_time_sets_the_precision() -> None:
-    """The nodes are in the dtype of r and t together."""
+@pytest.mark.parametrize(
+    ("r_dtype", "t_dtype"), [(jnp.float32, jnp.float64), (jnp.float64, jnp.float32)]
+)
+def test_mixed_precision(r_dtype: type, t_dtype: type) -> None:
+    """A float64 r or t makes the whole computation float64.
+
+    The tracer is in pc/yr, so its radii are scaled from the potential's.
+    """
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
-    r32 = jnp.asarray(X * A, dtype=jnp.float32)
-    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, r32, jnp.float64(0))
+    usys = u.unitsystem("pc", "yr", "Msun", "rad")
+    tracer = gp.PlummerDensity(m_tot=u.Q(M, "Msun"), r_s=u.Q(2.0, "kpc"), units=usys)
+    r = jnp.asarray(X * A, dtype=r_dtype)
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, r, jnp.zeros((), t_dtype), density=tracer
+    )
     assert got.dtype == jnp.float64
     want = gdf.spherical_jeans.radial_velocity_dispersion(
-        pot, r32.astype(jnp.float64), 0.0
+        pot, r.astype(jnp.float64), 0.0, density=tracer
     )
     np.testing.assert_allclose(got, want, rtol=1e-14)
 

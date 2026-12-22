@@ -53,12 +53,13 @@ def radial_velocity_dispersion(
     $s \in [0, 1)$. The map scales with $r$, so at radii far inside the
     scale radius the nodes that resolve the scale radius are few and the
     error grows. It also grows at every radius when the integrand falls off
-    slowly: for a tracer as shallow as $r^{-2}$ in a potential with a flat
-    rotation curve, the integrand falls off as $r'^{2\beta - 3}$, and with
-    $\beta$ near 1 the default order is not accurate. A higher `order` brings
-    the error back down in float64, slowly in that case. At $\beta = 1$ that
-    integral diverges, so $\sigma_r$ is infinite and the result grows with
-    `order` instead of converging.
+    slowly. For a tracer $\nu \propto r^{-\gamma}$ in a potential with a flat
+    rotation curve the integrand falls off as $r'^{2\beta - \gamma - 1}$, so
+    the integral converges only for $\beta < \gamma / 2$. Near that limit,
+    for example $\gamma = 2$ with $\beta$ near 1, the default order is not
+    accurate, and a higher `order` brings the error back down in float64 only
+    slowly. At and beyond the limit $\sigma_r$ is infinite, and the result
+    grows with `order` instead of converging.
 
     The result has the precision of `r` and `t`, unless the potential,
     `density` or `beta` holds a float64 array. The quadrature nodes are in the
@@ -134,9 +135,11 @@ def radial_velocity_dispersion(
     k_r = u.ustrip(nu_model.units["length"], u.Q(1.0, usys["length"]))
     k_t = u.ustrip(nu_model.units["time"], u.Q(1.0, usys["time"]))
 
-    r_, t_ = jnp.broadcast_arrays(
-        ustrip_float(usys["length"], r), ustrip_float(usys["time"], t)
-    )
+    r_, t_ = ustrip_float(usys["length"], r), ustrip_float(usys["time"], t)
+    # Promote before broadcasting, which keeps each dtype: a float32 r with a
+    # float64 t would otherwise put the tracer's radii in float32.
+    dtype = jnp.result_type(r_, t_)
+    r_, t_ = jnp.broadcast_arrays(r_.astype(dtype), t_.astype(dtype))
 
     nu_r: Any = gp.density(nu_model, _on_x_axis(r_ * k_r), t_ * k_t)
 
@@ -151,6 +154,6 @@ def radial_velocity_dispersion(
         jac = _POWER * one_minus_s ** -(1 + 2 * beta * _POWER)
         return jac * (nu / nu_r) * rp * dphi_dr
 
-    sigma2 = gauss_legendre(integrand, order, dtype=jnp.result_type(r_, t_))
+    sigma2 = gauss_legendre(integrand, order, dtype=dtype)
     sigma = jnp.sqrt(sigma2)
     return u.Q(sigma, usys["velocity"]) if u.quantity.is_any_quantity(r) else sigma

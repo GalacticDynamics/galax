@@ -610,10 +610,8 @@ def test_far_field(name, r, group, d, dtype):
         out = module.potential(p, xyz)
         assert out.dtype == np_dtype
         assert abs(float(out) - phi) / abs(phi) <= tol, "potential"
-        got = module.gradient(p, xyz)
-        assert worst(got, grad) <= tol, "gradient"
-        got = module.hessian(p, xyz)
-        assert worst(got, hess) <= tol, "hessian"
+        assert worst(module.gradient(p, xyz), grad) <= tol, "gradient"
+        assert worst(module.hessian(p, xyz), hess) <= tol, "hessian"
 
 
 @pytest.mark.parametrize("name", CASES)

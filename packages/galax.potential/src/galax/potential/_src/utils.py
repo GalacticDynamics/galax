@@ -578,10 +578,7 @@ def chandrasekhar_integral(
 
     Without ``support`` the rule is the graded one of `_graded_nodes`, with
     ``order`` nodes on each of its 13 panels. Its nodes do not depend on the
-    position, and they resolve :math:`s` down to :math:`2.6 \times 10^{-6}`
-    and :math:`1 - s` down to :math:`1.6 \times 10^{-3}`, where
-    :math:`1 / \sqrt{f_1 f_2}` peaks with a width :math:`\sim q^2` for a
-    strongly flattened model.
+    position.
     """
     # The node axis comes first: (N, 1, ..., 1) against the batch of `xyz`.
     batch = (1,) * (xyz.ndim - 1)

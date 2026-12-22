@@ -516,11 +516,11 @@ def _graded_nodes(
     r"""Nodes :math:`s^2`, :math:`1 - s^2` and weights of a graded rule on [0, 1].
 
     The interval is cut into 13 panels, each with an order-``order``
-    Gauss-Legendre rule. Eight of them shrink geometrically, by 1/5 each, from
-    :math:`s = 0.2` down to :math:`0.2^8 = 2.6 \times 10^{-6}`, and four shrink
-    the same way in :math:`1 - s` from :math:`0.2` down to
-    :math:`1.6 \times 10^{-3}`. :math:`1 - s^2` is formed from :math:`1 - s` on
-    the panels near :math:`s = 1`, so that it does not cancel there.
+    Gauss-Legendre rule. Nine cover :math:`s` from 0 to 0.8: :math:`[0, 0.2^8]`,
+    then seven that grow by a factor of 5 up to :math:`[0.04, 0.2]`, then
+    :math:`[0.2, 0.8]`. Four cover :math:`1 - s` from 0.2 down to 0, shrinking
+    by a factor of 5 down to :math:`[0, 0.2^4]`. :math:`1 - s^2` is formed from
+    :math:`1 - s` on those four, so that it does not cancel near :math:`s = 1`.
     """
     x, w = np.polynomial.legendre.leggauss(order)
     lo = [0.0, *(0.2**k for k in range(8, 0, -1)), 0.8]  # edges in s
@@ -599,7 +599,9 @@ def chandrasekhar_integral(
         s2, one_minus_s2, w = _graded_nodes(order, canonicalize_dtype(dtype))
         shape = s2.shape + batch
         y = kernel(s2.reshape(shape), one_minus_s2.reshape(shape))
-        return jnp.tensordot(w, y, axes=1)  # type: ignore[no-any-return]
+        # A product and a sum, not a dot: a dot runs at reduced precision on
+        # some accelerators.
+        return jnp.sum(w.reshape(shape) * y, axis=0)  # type: ignore[no-any-return]
 
     qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
     smax = jax.lax.stop_gradient(

@@ -85,8 +85,9 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         \xi^2(s) = s^2 \left[x^2 + \frac{y^2}{1 + (q_1^2 - 1) s^2}
                                  + \frac{z^2}{1 + (q_2^2 - 1) s^2}\right],
 
-    where :math:`G` is the gravitational constant. It is evaluated by
-    Gauss-Legendre quadrature of order ``integration_order``.
+    where :math:`G` is the gravitational constant. It is evaluated by a graded
+    Gauss-Legendre rule with ``integration_order`` nodes on each of its 13
+    panels; see the notes.
 
     Notes
     -----
@@ -107,15 +108,15 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     default. The panels near :math:`s = 0` resolve the integrand far out, where
     it changes on :math:`s \sim r_s / r`, and those near :math:`s = 1` resolve
     the peak of :math:`1 / \sqrt{f_1 f_2}` of a strongly flattened model. The
-    nodes do not depend on the position. Against a 40-digit mpmath integration
-    the potential, gradient and Hessian are within 3e-14 in float64 and 1e-6 in
-    float32 from :math:`100` to :math:`10^4 r_s`, for the spherical case and for
-    :math:`q_1 = 0.2`, :math:`q_2 = 0.1`. These are test tolerances. The panels
-    reach :math:`s = 2.6 \times 10^{-6}`, so the error grows beyond about
-    :math:`10^6 r_s`. The 208 nodes cost time at every radius: on a CPU in
-    float64 the potential is up to 3 times slower than with the plain order-50
-    rule of earlier versions, the gradient up to 7 times and the Hessian up to 5
-    times.
+    nodes do not depend on the position. Against the closed form (spherical) or
+    a 40-digit mpmath integration (flattened), the potential, gradient and
+    Hessian are within 3e-14 in float64 and 1e-6 in float32 from :math:`100` to
+    :math:`10^4 r_s`, for the spherical case and for :math:`q_1 = 0.2`,
+    :math:`q_2 = 0.1`. These are test tolerances. The panels reach :math:`s =
+    2.6 \times 10^{-6}`, so the error grows beyond about :math:`10^6 r_s`. The
+    208 nodes cost time at every radius: on a CPU in float64 the potential is up
+    to 3 times slower than with the plain order-50 rule of earlier versions, the
+    gradient up to 7 times and the Hessian up to 5 times.
 
     The functions are in `galax.potential.triaxialnfw`. The gradient and Hessian
     of this class come from automatic differentiation of the potential.

@@ -124,7 +124,7 @@ def mp_integral(name, p, xyz, *, derivatives=False):  # noqa: C901
 @pytest.mark.parametrize("name", CASES)
 @pytest.mark.parametrize("r_in_rs", RADII_IN_RS)
 def test_potential_matches_mpmath(name, r_in_rs):
-    """The order-50 kernel equals `mp.quad` of the integral, inside, near and far."""
+    """The default kernel equals `mp.quad` of the integral, inside, near and far."""
     pot = CASES[name]
     module = getattr(gp, name)
     p = pot.params(0.0)
@@ -135,7 +135,9 @@ def test_potential_matches_mpmath(name, r_in_rs):
     np.testing.assert_allclose(got, want, rtol=1e-12)
 
 
-@pytest.mark.parametrize("order", [10, 20])
+# Below every default (50, and 16 per panel for the NFW), so that each changes
+# the result.
+@pytest.mark.parametrize("order", [6, 10])
 @pytest.mark.parametrize("name", CASES)
 def test_integration_order_is_used_and_static(name, order):
     """``integration_order`` reaches the quadrature, in the class and the module."""
@@ -234,9 +236,11 @@ def test_gaussian_density_integrates_to_the_mass(name):
 # let through an error that is about 1.5 to 81 times the old one (the most where
 # the old error is far below one unit, as for the flattened NFW potential at
 # 1 r_s). The float32 values stored further down catch part of that, at a few
-# points. The flattened bounds are large
-# (1e-7 at the centre of a q = 0.1 model): that is the order-50 quadrature of an
-# integrand that narrows, as in the docstrings, and the old code had it too.
+# points. The flattened bounds of the Gaussians are large (1e-7 at the centre of
+# a q = 0.1 model): that is the order-50 quadrature of an integrand that
+# narrows, as in the docstrings, and the old code had it too. The graded rule of
+# the triaxial NFW resolves it, so the flattened float64 bounds of the NFW are
+# its own errors, 1.5 times, plus three units of round-off.
 # Each bound is the largest error of the Gaussians, or of the NFW, over the
 # points below, with the centre apart.
 
@@ -248,8 +252,9 @@ FLAT = {  # strongly flattened axis ratios (q1, q2)
 GAUSSIANS = ("axisymmetricgaussian", "triaxialgaussian")
 # (r in r_s, direction): near the centre, on the z axis, and far out.
 POINTS = ((1e-3, "gen"), (1.0, "z"), (30.0, "gen"))
-# The flattened model's gradient near the centre is limited by the quadrature
-# (1.6e-6 to 1e-5 at 1e-3 r_s), so it is not tested there.
+# The flattened Gaussians' gradient near the centre is limited by the
+# quadrature (1.6e-6 to 1e-5 at 1e-3 r_s), so no flattened model is tested
+# there.
 GRAD_POINTS = {"sph": POINTS, "flat": POINTS[1:]}
 UNIT = {"z": (0, 0, 1), "x": (1, 0, 0), "gen": DIRECTION}
 
@@ -278,21 +283,21 @@ BOUND = {
         ("gradient", "flat", "f32"): (None, 3.5e-7, 2.3e-7),
         ("hessian", "flat", "f32"): (None, 9.0e-7, 6.2e-7),
     },
-    # The graded rule of the NFW sums 208 nodes rather than 50, and four of its
-    # bounds are raised by 1 to 5 ulp over the old ones: the centre and the
-    # gradient at 1e-3 r_s in float64, and the potential and the Hessian at
-    # 30 r_s of the flattened model in float32.
+    # The graded rule of the NFW sums 208 nodes rather than 50, and five of its
+    # bounds are raised by 1 to 5 ulp over the old ones: the centre, the
+    # potential at 1 r_s and the gradient at 1e-3 r_s in float64, and the
+    # potential and the Hessian at 30 r_s of the flattened model in float32.
     "nfw": {
         ("centre", "sph", "f64"): 1.2e-15,
-        ("potential", "sph", "f64"): (4.1e-16, 4.9e-16, 1.4e-14),
+        ("potential", "sph", "f64"): (4.1e-16, 5.5e-16, 1.4e-14),
         ("density", "sph", "f64"): (8.0e-16, 2.2e-16, 1.2e-15),
         ("gradient", "sph", "f64"): (5.5e-16, 1.7e-15, 6.2e-15),
         ("hessian", "sph", "f64"): (5.4e-16, 1.9e-15, 9.5e-14),
-        ("centre", "flat", "f64"): 1.3e-7,
-        ("potential", "flat", "f64"): (1.3e-7, 2.5e-10, 3.3e-12),
+        ("centre", "flat", "f64"): 1.8e-15,
+        ("potential", "flat", "f64"): (1.6e-15, 6.7e-16, 6.7e-16),
         ("density", "flat", "f64"): (5.4e-16, 1.2e-15, 2.2e-16),
-        ("gradient", "flat", "f64"): (None, 1.1e-9, 1.2e-11),
-        ("hessian", "flat", "f64"): (None, 2.9e-9, 3.9e-11),
+        ("gradient", "flat", "f64"): (None, 6.7e-16, 6.7e-16),
+        ("hessian", "flat", "f64"): (None, 8.9e-16, 6.7e-16),
         ("centre", "sph", "f32"): 1.7e-7,
         ("potential", "sph", "f32"): (2.9e-7, 2.3e-7, 2.9e-7),
         ("density", "sph", "f32"): (2.5e-7, 2.6e-7, 1.4e-7),
@@ -453,60 +458,58 @@ def test_rho0(name):
     assert str(pot.rho0(0.0).unit) == "solMass / kpc3"
 
 
-# float32 outputs of the classes before this PR (f5b3911e; the kernels reproduce
-# them bit for bit) for the flattened models: [potential, gradient_z, hessian_xx,
-# hessian_zz] at 1 r_s on the z axis and at 30 r_s in the generic direction.
-# The bounds above can hide a much larger float32 error, because they allow one
-# unit of float32 round-off; these values are a second line of defence at six
-# points. The tolerance is 4.8e-7, which is 4 to 8 ulp depending on the entry:
-# the graded rule of the triaxial NFW and the form of f_i in the Gaussians moved
-# some entries by up to 4 ulp, while the float32 error over many random points
-# did not grow. The triaxial NFW with
-# its radius formed as sqrt(xi^2) fails because its hessian_zz at 30 r_s differs
-# by 5 ulp; at 1 r_s on the z axis it differs by 2 ulp and passes.
+# float32 outputs of the kernels for the flattened models: [potential,
+# gradient_z, hessian_xx, hessian_zz] at 1 r_s on the z axis and at 30 r_s in
+# the generic direction. The bounds above can hide a much larger float32 error,
+# because they allow one unit of float32 round-off; these values are a second
+# line of defence at six points, against a change in how float32 rounds. They
+# were recorded when the triaxial NFW moved to its graded rule and the Gaussians
+# to the form q^2 + (1 - q^2)(1 - s^2) of f_i, which moved some entries by up to
+# 4 ulp from the classes of f5b3911e. The tolerance is 2.4e-7, which is 2 to 4
+# ulp depending on the entry.
 BASE_FLOAT32 = {
     ("axisymmetricgaussian", 1.0, "z"): [
-        -0.5913220643997192,
+        -0.591322124004364,
         0.06229864060878754,
         0.005653107538819313,
         -0.011306222528219223,
     ],
     ("axisymmetricgaussian", 30.0, "gen"): [
         -0.02997014857828617,
-        0.00017118015966843814,
+        0.0001711801451165229,
         1.0042966778200935e-06,
-        -1.6051783404691378e-06,
+        -1.6051782267823e-06,
     ],
     ("triaxialgaussian", 1.0, "z"): [
         -0.704182505607605,
         0.09859040379524231,
         0.007974565960466862,
-        -0.026454534381628036,
+        -0.026454545557498932,
     ],
     ("triaxialgaussian", 30.0, "gen"): [
-        -0.0299773458391428,
-        0.00017120347183663398,
+        -0.0299773421138525,
+        0.0001712034863885492,
         1.0047156138170976e-06,
-        -1.6028116078814492e-06,
+        -1.602811266820936e-06,
     ],
     ("triaxialnfw", 1.0, "z"): [
         -0.0195752140134573,
         0.0017351536080241203,
         0.00013315113028511405,
-        -0.000400826393160969,
+        -0.00040082645136862993,
     ],
     ("triaxialnfw", 30.0, "gen"): [
         -0.0023932859767228365,
-        1.0682641914172564e-05,
-        4.9046370520500204e-08,
-        -8.770801684931939e-08,
+        1.0682641004677862e-05,
+        4.904636341507285e-08,
+        -8.770804527102882e-08,
     ],
 }
 
 
 @pytest.mark.parametrize(("name", "r", "d"), list(BASE_FLOAT32))
-def test_float32_matches_the_old_classes(name, r, d):
-    """In float32 the functions stay within 2 to 4 ulp of the old classes."""
+def test_float32_outputs_are_pinned(name, r, d):
+    """In float32 the functions stay within 2 to 4 ulp of the recorded outputs."""
     p = as_dtype(with_q(name, *FLAT[name]).params(0.0), np.float32)
     direction = np.asarray(UNIT[d], float)
     xyz = direction / np.linalg.norm(direction) * r * float(p["r_s"])
@@ -515,7 +518,7 @@ def test_float32_matches_the_old_classes(name, r, d):
         x = np.asarray(xyz, np.float32)
         grad, hess = np.asarray(module.gradient(p, x)), np.asarray(module.hessian(p, x))
         got = [float(module.potential(p, x)), grad[2], hess[0, 0], hess[2, 2]]
-    np.testing.assert_allclose(got, BASE_FLOAT32[name, r, d], rtol=4.8e-7)
+    np.testing.assert_allclose(got, BASE_FLOAT32[name, r, d], rtol=2.4e-7)
 
 
 @pytest.mark.parametrize("name", CASES)

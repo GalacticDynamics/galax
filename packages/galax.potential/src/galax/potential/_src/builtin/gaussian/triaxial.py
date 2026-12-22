@@ -103,11 +103,11 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     30-digit mpmath integration, for axis ratios from 0.3 to 1.5, the relative
     error of the order-50 potential is at most 3e-14 from :math:`10^{-3}` to
     :math:`30 r_s`. From :math:`100` to :math:`10^4 r_s` the potential, gradient
-    and Hessian are within 3e-14 in float64 and 1e-6 in float32 of a 40-digit
-    integration, for the spherical case and for :math:`q_1 = 0.2`, :math:`q_2 =
-    0.1`. These are test tolerances. The cut costs time at every radius: on a
-    CPU in float64 the potential, gradient and Hessian are up to 2.5 times
-    slower than with the plain order-50 rule of earlier versions.
+    and Hessian are within 3e-14 in float64 and 1e-6 in float32 of the closed
+    form for the spherical case and of a 40-digit integration for :math:`q_1 =
+    0.2`, :math:`q_2 = 0.1`. These are test tolerances. The cut costs time at
+    every radius: on a CPU in float64 the potential, gradient and Hessian are up
+    to 2.5 times slower than with the plain order-50 rule of earlier versions.
 
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.

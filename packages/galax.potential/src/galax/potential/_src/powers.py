@@ -77,19 +77,14 @@ def powers_of(fn: Callable[..., Any], /) -> Powers | None:
     The note is read from the outermost of ``fn`` and the functions it wraps
     (``__wrapped__``) that has a return annotation of its own.
     """
-    f: Any = fn
-    while f is not None:
-        try:
-            ret = _own_annotations(f).get("return")
-        except (NameError, TypeError):
-            return None
-        if ret is not None:
-            return next(
-                (m for m in getattr(ret, "__metadata__", ()) if isinstance(m, Powers)),
-                None,
-            )
-        f = getattr(f, "__wrapped__", None)
-    return None
+    try:  # an annotation that doesn't resolve carries no note
+        f = inspect.unwrap(fn, stop=lambda f: "return" in _own_annotations(f))
+        ret = _own_annotations(f).get("return")
+    except (NameError, TypeError):
+        return None
+    return next(
+        (m for m in getattr(ret, "__metadata__", ()) if isinstance(m, Powers)), None
+    )
 
 
 def dimension_kind(unit: Any, /) -> str | None:
@@ -121,7 +116,8 @@ def axis_stretch(pot: Any, params: dict[str, Any], /) -> float:
     stretch = 1.0
     for k in getattr(type(pot), "_axis_ratios", ()):
         q = np.abs(np.ravel(np.asarray(params[k], np.float64)))
-        stretch *= max(q.max(), 1 / q.min())
+        with np.errstate(divide="ignore"):  # a ratio of 0 stretches without end
+            stretch *= max(q.max(), 1 / q.min())
     return stretch
 
 

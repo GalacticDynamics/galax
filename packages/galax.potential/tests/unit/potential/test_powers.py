@@ -70,6 +70,19 @@ def test_powers_of_none_without_note():
     assert gp.precision.powers_of(g) is None
 
 
+def test_powers_of_none_for_unresolved_annotation():
+    """An annotation that doesn't resolve carries no note rather than raising.
+
+    Such as a name imported only for type checking.
+    """
+
+    def h(p, r):
+        return r
+
+    h.__annotations__ = {"return": "NotImportedHere"}
+    assert gp.precision.powers_of(h) is None
+
+
 def test_annotation_passes_beartype_hook(tmp_path, monkeypatch):
     """A noted kernel runs under the beartype import hook and keeps its note."""
     pytest.importorskip("beartype")

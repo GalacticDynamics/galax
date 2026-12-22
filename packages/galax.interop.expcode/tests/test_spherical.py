@@ -443,11 +443,13 @@ def test_float32_time_at_the_ends(make_run) -> None:
     # In float32, 0.7 rounds down and 100.3 up: both land just outside the run.
     pot = make_run(times=[0.7, 1.1, 100.3]).load(units=USYS)
     x = jnp.asarray([3.0, -1.0, 2.0], dtype=jnp.float32)
-    dphi = jax.grad(gp.potential, argnums=2)  # the segment's slope, not 0
-    for end, inside in ((0.7, 0.9), (100.3, 50.0)):
+    dphi, x64 = jax.grad(gp.potential, argnums=2), jnp.asarray(x, dtype=float)
+    for end, (a, b) in ((0.7, (0.7, 1.1)), (100.3, (1.1, 100.3))):
         t = jnp.float32(end)
         assert jnp.allclose(gp.potential(pot, x, t), gp.potential(pot, x, end))
-        assert jnp.allclose(dphi(pot, x, t), dphi(pot, x, inside), rtol=1e-5)
+        # Linear in t within a segment: dPhi/dt is the segment's slope, not 0.
+        slope = (gp.potential(pot, x64, b) - gp.potential(pot, x64, a)) / (b - a)
+        assert jnp.allclose(dphi(pot, x, t), slope, rtol=1e-5)
 
 
 def test_float32(make_run) -> None:

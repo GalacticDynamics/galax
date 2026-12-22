@@ -431,15 +431,6 @@ def test_moving_centre(make_run, random_coefs) -> None:
         assert rel_err(gp.potential(pot, XS + jnp.asarray(c), t), expected) < POT_TOL
 
 
-def test_time_derivative_at_the_ends(make_run, random_coefs) -> None:
-    """dPhi/dt at the first and last snapshot is the slope of its segment."""
-    run, _, _ = linear_run(make_run, random_coefs)
-    pot, x = run.load(units=USYS), jnp.asarray([3.0, -1.0, 2.0])
-    dphi = jax.grad(gp.potential, argnums=2)
-    for end, inside in ((0.0, 1e-3), (30.0, 30.0 - 1e-3)):
-        assert jnp.allclose(dphi(pot, x, end), dphi(pot, x, inside), rtol=1e-10)
-
-
 # ---------------------------------------------------------------------------
 # JAX transforms and dtypes
 

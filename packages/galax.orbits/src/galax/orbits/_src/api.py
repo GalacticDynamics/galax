@@ -136,6 +136,22 @@ def compute_orbit(
     >>> orbit.t
     Q([    0.        ,  -333.33333333,  -666.66666667, -1000.        ], 'Myr')
 
+    ``saveat`` takes a `diffrax.SaveAt`, which is passed to the solver with its
+    ``dense`` set by the ``dense`` keyword. ``ts`` then gives only the span,
+    ``[t0, t1]``, and any other number of times raises a `ValueError`. Times
+    in ``saveat`` are plain numbers in the field's time unit. Set
+    ``max_steps`` to the number of steps, since diffrax fills save slots it
+    doesn't reach with ``inf``.
+
+    >>> solver = go.OrbitSolver(gf.Leapfrog(),
+    ...                         stepsize_controller=dfx.ConstantStepSize(),
+    ...                         max_steps=1000)
+    >>> orbit = go.compute_orbit(potential, w0, u.Q([0, -1], "Gyr"),
+    ...                          solver=solver, dt0=u.Q(1, "Myr"),
+    ...                          saveat=dfx.SaveAt(t0=True, steps=250))
+    >>> orbit.t
+    Q([    0.,  -250.,  -500.,  -750., -1000.], 'Myr')
+
     """
     raise NotImplementedError  # pragma: no cover
 

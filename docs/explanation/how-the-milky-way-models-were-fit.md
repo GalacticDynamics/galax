@@ -295,8 +295,8 @@ every radius in the figure, and by less than 1 percent beyond 1 kpc.
 ## Fitting `MilkyWayPotential2022`
 
 [Eilers et al. (2019)](https://doi.org/10.3847/1538-4357/aaf648) measured the
-circular velocity of the disk from 5 to 25 kpc, using red giant stars observed
-by APOGEE. The file
+circular velocity in the Galaxy's disk from 5 to 25 kpc, using red giant stars
+observed by APOGEE. The file
 [`Eilers2019-circ-velocity.txt`](https://github.com/GalacticDynamics/galax/blob/main/docs/explanation/data/Eilers2019-circ-velocity.txt)
 holds their curve: radius in kpc, circular velocity in km/s, and its lower and
 upper errors.

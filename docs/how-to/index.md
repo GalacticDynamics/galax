@@ -33,6 +33,9 @@ function or class, look in the [reference](../reference/index.md).
   accuracy.
 - [How to compute variational equations and Lyapunov exponents](variational-equations.md):
   the state-transition matrix, deviation vectors, and the Lyapunov spectrum.
+- [How to save and differentiate a fixed-step orbit](fixed-step-orbit-hessians.md):
+  `ScanAdjoint`, saving every k-th step with `saveat=`, and Hessians with
+  respect to the initial conditions.
 
 ## Not yet written
 

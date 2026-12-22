@@ -3,6 +3,6 @@
 Each operator takes a potential and returns another one.
 """
 
-__all__ = ["TidalExpansion"]
+__all__ = ["FarField", "TidalExpansion"]
 
-from ._src.ops import TidalExpansion
+from ._src.ops import FarField, TidalExpansion

@@ -74,6 +74,16 @@ def test_plummer_anisotropic(beta: float) -> None:
     np.testing.assert_allclose(got, want, rtol=RTOL)
 
 
+def test_order() -> None:
+    """Far inside the scale radius the default order misses RTOL; 256 meets it."""
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    x = 1e-5
+    want = unit_speed(pot) * plummer_ref(x, 0.0)
+    f = ft.partial(gdf.spherical_jeans.radial_velocity_dispersion, pot)
+    assert abs(f(jnp.asarray(x * A), 0.0) / want - 1) > RTOL
+    np.testing.assert_allclose(f(jnp.asarray(x * A), 0.0, order=256), want, rtol=RTOL)
+
+
 def test_plummer_beta_one_elementary() -> None:
     """The incomplete-beta reference at beta = 1, against its elementary form."""
     for x in (1e-3, 1.0, 1e3):

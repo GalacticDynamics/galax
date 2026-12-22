@@ -56,7 +56,9 @@ def radial_velocity_dispersion(
     slowly: for a tracer as shallow as $r^{-2}$ in a potential with a flat
     rotation curve, the integrand falls off as $r'^{2\beta - 3}$, and with
     $\beta$ near 1 the default order is not accurate. A higher `order` brings
-    the error back down in float64, slowly in that case.
+    the error back down in float64, slowly in that case. At $\beta = 1$ that
+    integral diverges, so $\sigma_r$ is infinite and the result grows with
+    `order` instead of converging.
 
     The result has the precision of `r` and `t`, unless the potential,
     `density` or `beta` holds a float64 array. The quadrature nodes are in the

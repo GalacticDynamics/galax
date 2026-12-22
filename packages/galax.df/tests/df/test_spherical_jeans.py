@@ -81,21 +81,6 @@ def test_plummer_beta_one_elementary() -> None:
         assert plummer_ref(x, 1.0) == pytest.approx(want, rel=1e-14)
 
 
-def test_density_in_other_units() -> None:
-    """A tracer given as a density in another unit system."""
-    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
-    usys = u.unitsystem("pc", "yr", "Msun", "rad")
-    tracer = gp.HernquistDensity(m_tot=u.Q(M, "Msun"), r_s=u.Q(A, "kpc"), units=usys)
-    r = u.Q(X * A, "kpc")
-    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, T, density=tracer)
-    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, T)
-    np.testing.assert_allclose(
-        u.ustrip(pot.units["velocity"], got),
-        u.ustrip(pot.units["velocity"], want),
-        rtol=1e-13,
-    )
-
-
 def test_time_dependent_models() -> None:
     """A time-dependent potential and tracer, the tracer in another unit system."""
     t = u.Q(2.0, "Gyr")
@@ -214,6 +199,18 @@ def test_float32(pot: gp.AbstractPotential, beta: float) -> None:
     assert got.dtype == jnp.float32
     want = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, 0.0, beta=beta)
     np.testing.assert_allclose(got, want, rtol=2e-6)
+
+
+def test_float64_time_sets_the_precision() -> None:
+    """The nodes are in the dtype of r and t together."""
+    pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    r32 = jnp.asarray(X * A, dtype=jnp.float32)
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, r32, jnp.float64(0))
+    assert got.dtype == jnp.float64
+    want = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, r32.astype(jnp.float64), 0.0
+    )
+    np.testing.assert_allclose(got, want, rtol=1e-14)
 
 
 def test_time_broadcasts_against_r() -> None:

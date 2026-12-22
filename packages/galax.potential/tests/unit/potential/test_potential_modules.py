@@ -1156,3 +1156,61 @@ def test_scaled_kernels_reach_their_limits(module, params, limit, point):
         np.testing.assert_allclose(
             module.hessian(p, xyz), jax.hessian(limit)(xyz), rtol=1e-12, atol=1e-30
         )
+
+
+def mn_unscaled(p, xyz):
+    zb = jnp.sqrt(xyz[2] ** 2 + p["b"] ** 2)
+    return (
+        -p["G"] * p["m_tot"] / jnp.sqrt(xyz[0] ** 2 + xyz[1] ** 2 + (p["a"] + zb) ** 2)
+    )
+
+
+def kk_unscaled(p, xyz):
+    a2, c2 = p["a"] ** 2, p["c"] ** 2
+    R2, z2 = xyz[0] ** 2 + xyz[1] ** 2, xyz[2] ** 2
+    lam_nu = c2 * R2 + a2 * z2 + a2 * c2
+    return -p["G"] * p["m_tot"] / jnp.sqrt(R2 + z2 + a2 + c2 + 2 * jnp.sqrt(lam_nu))
+
+
+@pytest.mark.parametrize(
+    ("module", "unscaled", "params"),
+    [
+        (gp.miyamotonagai, mn_unscaled, {"a": 3.0, "b": 0.28}),
+        (gp.kuzminkutuzov, kk_unscaled, {"a": 3.0, "c": 0.6}),
+    ],
+    ids=["miyamotonagai", "kuzminkutuzov"],
+)
+def test_scaled_kernels_keep_their_parameter_gradients(module, unscaled, params):
+    """The scale the kernels compute in carries no parameter gradient.
+
+    The potential doesn't depend on that scale, so differentiating through it
+    adds terms that cancel, which float32 can't do 100 scale lengths out.
+    """
+    p64 = {
+        k: jnp.asarray(v) for k, v in {"G": 4.5e-12, "m_tot": 6.8e10, **params}.items()
+    }
+    p32 = {k: v.astype(jnp.float32) for k, v in p64.items()}
+    for xyz in ([300.0, 0.0, 1.0], [80.0, 40.0, 30.0]):
+        x64 = jnp.asarray(xyz)
+        x32 = x64.astype(jnp.float32)
+        for f, ref in (
+            (module.potential, unscaled),
+            (module.gradient, jax.grad(unscaled, 1)),
+        ):
+            got = jax.jacrev(f)(p32, x32)
+            want = jax.jacrev(ref)(p64, x64)
+            for k in params:
+                np.testing.assert_allclose(got[k], want[k], rtol=1e-5, atol=0)
+
+
+def test_kuzmin_limit_of_miyamotonagai_has_finite_parameter_gradients():
+    """With ``b = 0`` (a Kuzmin disc) d/da is finite in the plane, as before."""
+    p = {
+        k: jnp.asarray(v)
+        for k, v in {"G": 1.0, "m_tot": 2.0, "a": 1.5, "b": 0.0}.items()
+    }
+    for xyz in ([1.0, 2.0, 0.0], [0.0, 0.0, 0.0]):
+        x = jnp.asarray(xyz)
+        g = jax.grad(gp.miyamotonagai.potential)(p, x)
+        assert jnp.isfinite(g["a"])
+        np.testing.assert_allclose(g["a"], jax.grad(mn_unscaled)(p, x)["a"], rtol=1e-14)

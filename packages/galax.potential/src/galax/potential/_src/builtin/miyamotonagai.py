@@ -169,9 +169,11 @@ def potential(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=2, m
     """
     # In units of |a| + b, so that the derivatives' intermediate terms stay near
     # 1 rather than forming powers of a length that leave float32's range. With
-    # a = b = 0 (a point mass) the unit is 1, which is the unscaled formula.
+    # a = b = 0 (a point mass) the unit is 1, which is the unscaled formula. The
+    # result doesn't depend on the unit, so it carries no gradient: one through
+    # it would add terms that cancel, which float32 can't do far out.
     ell = jnp.abs(p["a"]) + p["b"]
-    ell = jnp.where(ell > 0, ell, 1.0)
+    ell = jax.lax.stop_gradient(jnp.where(ell > 0, ell, 1.0))
     s = xyz / ell[..., None]
     a, b = p["a"] / ell, p["b"] / ell
     R2 = s[..., 0] ** 2 + s[..., 1] ** 2

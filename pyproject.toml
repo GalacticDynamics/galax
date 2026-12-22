@@ -106,9 +106,6 @@ docs = ["markdown-exec>=1.12", "mkdocstrings-python>=2.0", "zensical>=0.1.6"]
 # Test dependencies
 test-all = [{ include-group = "test" }, { include-group = "test-mpl" }]
 test = [
-  # `ScanAdjoint` (new in 1.8.0) is used by tests and the docs' how-tos (Sybil
-  # runs `docs/` under this group), not by any portion's `src/`.
-  "diffraxtra>=1.8.0",
   # Test-only: no `src/` imports it. Its consumers are the root `conftest.py`
   # and `packages/galax.potential/tests/unit/potential/optional_deps.py`, which
   # probe the wrapped libraries to decide what to collect and skip. Every

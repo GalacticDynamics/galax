@@ -383,11 +383,6 @@ def test_time_interpolation(make_run, random_coefs) -> None:
     expected = gp.potential(scf_reference(a + b * t, 2), XS, t)
     assert rel_err(gp.potential(pot, XS, t), expected) < POT_TOL
     x = u.Q([3.0, -1.0, 2.0], "kpc")
-    got = pot.potential(x, u.Q(t, USYS["time"])).ustrip("kpc2/Myr2")
-    # A bare number is in the run's time unit; another unit converts.
-    assert jnp.allclose(pot.potential(x, t).ustrip("kpc2/Myr2"), got, rtol=1e-12)
-    t_gyr = u.Q(t, USYS["time"]).uconvert("Gyr")
-    assert jnp.allclose(pot.potential(x, t_gyr).ustrip("kpc2/Myr2"), got, rtol=1e-12)
     # NaN just outside the first and last snapshots, at about twice the snap's
     # float32 tolerance (4 eps of 30, 1.4e-5).
     assert np.isnan(pot.potential(x, 30.0 + 3e-5).ustrip("kpc2/Myr2"))

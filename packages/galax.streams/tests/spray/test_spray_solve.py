@@ -1,5 +1,7 @@
 """Tests for the experimental spray solver settings and progenitor orbit."""
 
+import dataclasses
+
 from jaxtyping import Array
 
 import diffrax as dfx
@@ -103,6 +105,19 @@ def test_adaptive_needs_int_max_steps(adjoint) -> None:
     )
     with pytest.raises(ValueError, match="max_steps"):
         progenitor_states(POT, W0, SCHED, solver)
+
+
+def test_adaptive_auto_max_steps() -> None:
+    """The default ``max_steps="auto"`` resolves as in `diffraxtra.DiffEqSolver`."""
+    solver = dfxtra.DiffEqSolver(
+        dfx.Dopri8(),
+        stepsize_controller=dfx.PIDController(rtol=1e-10, atol=1e-10),
+        adjoint=dfx.RecursiveCheckpointAdjoint(),
+    )
+    assert solver.max_steps == "auto"
+    ws = progenitor_states(POT, W0, SCHED, solver)
+    ref = progenitor_states(POT, W0, SCHED, dataclasses.replace(solver, max_steps=4096))
+    np.testing.assert_array_equal(ws, ref)
 
 
 def test_failed_solve_gives_nan() -> None:

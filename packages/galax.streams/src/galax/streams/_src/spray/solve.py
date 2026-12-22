@@ -125,6 +125,10 @@ def _solve(
         }
     else:
         max_steps = solver.max_steps
+        if max_steps == "auto":  # as `DiffEqSolver.__call__` resolves it
+            ctrl = solver.stepsize_controller
+            # 4096 is `diffrax.diffeqsolve`'s default.
+            max_steps = len(ctrl.ts) - 1 if isinstance(ctrl, dfx.StepTo) else 4096
         if max_steps is None:
             # Unbounded, a NaN state would loop forever instead of giving NaN.
             msg = "an adaptive solve needs an integer `max_steps`, got None"

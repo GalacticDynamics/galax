@@ -13,6 +13,8 @@ with $x = r/a$:
   $z_0 = x^2/(1+x^2)$ to 1.
 """
 
+import functools as ft
+
 import jax
 import mpmath as mp
 import numpy as np
@@ -120,47 +122,50 @@ def test_unit_system_with_its_own_velocity_unit() -> None:
 def test_jit_and_vmap() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
     r = jnp.asarray(X * A)
-    eager = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, 0.0, beta=0.3)
+    f = ft.partial(gdf.spherical_jeans.radial_velocity_dispersion, pot, beta=0.3)
+    eager = f(r, 0.0)
+    np.testing.assert_allclose(jax.jit(f)(r, 0.0), eager, rtol=1e-14)
+    np.testing.assert_allclose(
+        jax.vmap(f, in_axes=(0, None))(r, 0.0), eager, rtol=1e-14
+    )
 
-    def f(r: jax.Array) -> jax.Array:
-        return gdf.spherical_jeans.radial_velocity_dispersion(pot, r, 0.0, beta=0.3)
 
-    np.testing.assert_allclose(jax.jit(f)(r), eager, rtol=1e-14)
-    np.testing.assert_allclose(jax.vmap(f)(r), eager, rtol=1e-14)
+def _sigma_of_mass(m: jax.Array) -> jax.Array:
+    pot = gp.HernquistPotential(m_tot=m, r_s=A, units="galactic")
+    return gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(A), 0.0, beta=0.5
+    )
 
 
 def test_grad_wrt_potential_parameter() -> None:
     """sigma_r is proportional to sqrt(G M), so d sigma / d M = sigma / (2 M)."""
-
-    def sigma(m: jax.Array) -> jax.Array:
-        pot = gp.HernquistPotential(m_tot=m, r_s=A, units="galactic")
-        return gdf.spherical_jeans.radial_velocity_dispersion(
-            pot, jnp.asarray(A), 0.0, beta=0.5
-        )
-
     m = jnp.asarray(M)
-    np.testing.assert_allclose(jax.grad(sigma)(m), sigma(m) / (2 * M), rtol=1e-12)
+    np.testing.assert_allclose(
+        jax.grad(_sigma_of_mass)(m), _sigma_of_mass(m) / (2 * M), rtol=1e-12
+    )
+
+
+def _sigma_of_params(p: jax.Array) -> jax.Array:
+    """sigma_r for the potential's scale radius, tracer's scale radius and beta."""
+    pot = gp.HernquistPotential(m_tot=M, r_s=p[0], units="galactic")
+    nu = gp.PlummerPotential(m_tot=M, r_s=p[1], units="galactic")
+    return gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(A), 0.0, beta=p[2], density=nu
+    )
 
 
 def test_grad_matches_finite_differences() -> None:
     """jax.grad against central differences in the potential, tracer and beta."""
-
-    def sigma(p: jax.Array) -> jax.Array:
-        pot = gp.HernquistPotential(m_tot=M, r_s=p[0], units="galactic")
-        nu = gp.PlummerPotential(m_tot=M, r_s=p[1], units="galactic")
-        return gdf.spherical_jeans.radial_velocity_dispersion(
-            pot, jnp.asarray(A), 0.0, beta=p[2], density=nu
-        )
-
     p = jnp.asarray([A, 2.0, 0.3])
     h = 1e-5 * jnp.abs(p)
     fd = jnp.asarray(
         [
-            (sigma(p.at[i].add(h[i])) - sigma(p.at[i].add(-h[i]))) / (2 * h[i])
+            (_sigma_of_params(p.at[i].add(h[i])) - _sigma_of_params(p.at[i].add(-h[i])))
+            / (2 * h[i])
             for i in range(3)
         ]
     )
-    np.testing.assert_allclose(jax.grad(sigma)(p), fd, rtol=1e-8)
+    np.testing.assert_allclose(jax.grad(_sigma_of_params)(p), fd, rtol=1e-8)
 
 
 def test_float32_gradients() -> None:
@@ -170,18 +175,13 @@ def test_float32_gradients() -> None:
     this test fails because it became finite, update the docstring.
     """
     r32 = jnp.asarray(A, dtype=jnp.float32)
-
-    def grad_r(pot: gp.AbstractPotential, r: jax.Array) -> jax.Array:
-        return jax.grad(
-            lambda r: gdf.spherical_jeans.radial_velocity_dispersion(
-                pot, r, jnp.zeros((), r.dtype)
-            )
-        )(r)
-
+    grad_r = jax.grad(gdf.spherical_jeans.radial_velocity_dispersion, argnums=1)
     nfw = gp.NFWPotential(m=M, r_s=A, units="galactic")
-    np.testing.assert_allclose(grad_r(nfw, r32), grad_r(nfw, jnp.asarray(A)), rtol=1e-4)
+    np.testing.assert_allclose(
+        grad_r(nfw, r32, jnp.float32(0)), grad_r(nfw, jnp.asarray(A), 0.0), rtol=1e-4
+    )
     hernquist = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
-    assert jnp.isnan(grad_r(hernquist, r32))
+    assert jnp.isnan(grad_r(hernquist, r32, jnp.float32(0)))
 
 
 @pytest.mark.parametrize(

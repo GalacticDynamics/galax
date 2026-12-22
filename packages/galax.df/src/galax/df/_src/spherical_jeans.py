@@ -19,6 +19,11 @@ r"""$k$ in the substitution $r' = r (1 - s)^{-k}$, which maps $[r, \infty)$ to
 $s \in [0, 1)$."""
 
 
+def _on_x_axis(x: Any) -> Any:
+    """Cartesian positions $(x, 0, 0)$, with the components on the last axis."""
+    return jnp.stack([x, jnp.zeros_like(x), jnp.zeros_like(x)], axis=-1)
+
+
 @ft.partial(jax.jit, static_argnames=("order",))
 def radial_velocity_dispersion(
     potential: gp.AbstractPotential,
@@ -131,17 +136,14 @@ def radial_velocity_dispersion(
         ustrip_float(usys["length"], r), ustrip_float(usys["time"], t)
     )
 
-    def on_x_axis(x: Any) -> Any:
-        return jnp.stack([x, jnp.zeros_like(x), jnp.zeros_like(x)], axis=-1)
-
-    nu_r: Any = gp.density(nu_model, on_x_axis(r_ * k_r), t_ * k_t)
+    nu_r: Any = gp.density(nu_model, _on_x_axis(r_ * k_r), t_ * k_t)
 
     def integrand(s: Any) -> Any:
         # s has shape (order,), the result (order, *r_.shape)
         one_minus_s = jnp.reshape(1 - s, s.shape + (1,) * jnp.ndim(r_))
         rp = r_ * one_minus_s**-_POWER
-        nu: Any = gp.density(nu_model, on_x_axis(rp * k_r), t_ * k_t)
-        grad: Any = gp.gradient(potential, on_x_axis(rp), t_)
+        nu: Any = gp.density(nu_model, _on_x_axis(rp * k_r), t_ * k_t)
+        grad: Any = gp.gradient(potential, _on_x_axis(rp), t_)
         dphi_dr = grad[..., 0]
         # dr' r'^{2β} = r^{2β} k (1 - s)^{-(1 + 2βk)} r' ds
         jac = _POWER * one_minus_s ** -(1 + 2 * beta * _POWER)

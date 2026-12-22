@@ -29,13 +29,15 @@ every $k$-th step with `saveat=`.
 `ScanAdjoint` runs exactly `max_steps` steps, so it needs a fixed grid.
 `diffraxtra.fixed_steps` gives the start, the end, a `diffrax.StepTo` controller
 on the grid, and the number of steps. The times are in the potential's time
-unit, here Myr. Pass `t0` and `t1` on to `compute_orbit` rather than typing
-them, since `StepTo` needs the end to match the grid exactly. We take 1000 steps
-of 1 Myr with the `Leapfrog` solver:
+unit, here Myr, and a negative step integrates backward. We pass `t0` and `t1`
+on to `compute_orbit` as `span` rather than typing them, since `StepTo` needs
+the end to match the grid exactly. We take 1000 steps of 1 Myr with the
+`Leapfrog` solver:
 
 ```pycon
 >>> pot = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
 >>> t0, t1, stepto, n_steps = dfxtra.fixed_steps(0.0, 1.0, 1000)
+>>> span = jnp.stack([t0, t1])
 >>> solver = go.OrbitSolver(
 ...     gf.Leapfrog(),
 ...     stepsize_controller=stepto,
@@ -59,7 +61,7 @@ the potential's units, quantities, or a `PhaseSpacePosition`:
 
     ```pycon
     >>> w0 = jnp.array([15.0, 0, 10, 0, 0.17, -0.05])  # kpc, kpc/Myr
-    >>> orbit = go.compute_orbit(pot, w0, jnp.stack([t0, t1]), solver=solver, saveat=saveat)
+    >>> orbit = go.compute_orbit(pot, w0, span, solver=solver, saveat=saveat)
     >>> orbit.t
     Q([   0.,  100.,  200.,  300.,  400.,  500.,  600.,  700.,  800.,  900.,
        1000.], 'Myr')
@@ -69,9 +71,7 @@ the potential's units, quantities, or a `PhaseSpacePosition`:
 
     ```pycon
     >>> w0 = (u.Q([15.0, 0, 10], "kpc"), u.Q([0, 0.17, -0.05], "kpc/Myr"))
-    >>> orbit = go.compute_orbit(
-    ...     pot, w0, u.Q(jnp.stack([t0, t1]), "Myr"), solver=solver, saveat=saveat
-    ... )
+    >>> orbit = go.compute_orbit(pot, w0, u.Q(span, "Myr"), solver=solver, saveat=saveat)
     >>> orbit.t
     Q([   0.,  100.,  200.,  300.,  400.,  500.,  600.,  700.,  800.,  900.,
        1000.], 'Myr')
@@ -83,9 +83,7 @@ the potential's units, quantities, or a `PhaseSpacePosition`:
     >>> w0 = gc.PhaseSpacePosition(
     ...     q=u.Q([15.0, 0, 10], "kpc"), p=u.Q([0, 0.17, -0.05], "kpc/Myr")
     ... )
-    >>> orbit = go.compute_orbit(
-    ...     pot, w0, u.Q(jnp.stack([t0, t1]), "Myr"), solver=solver, saveat=saveat
-    ... )
+    >>> orbit = go.compute_orbit(pot, w0, u.Q(span, "Myr"), solver=solver, saveat=saveat)
     >>> orbit.t
     Q([   0.,  100.,  200.,  300.,  400.,  500.,  600.,  700.,  800.,  900.,
        1000.], 'Myr')
@@ -109,7 +107,7 @@ at the end with respect to the six initial coordinates:
 
 ```pycon
 >>> def r2_end(w):
-...     orbit = go.compute_orbit(pot, w, jnp.stack([t0, t1]), solver=solver, saveat=saveat)
+...     orbit = go.compute_orbit(pot, w, span, solver=solver, saveat=saveat)
 ...     return jnp.sum(u.ustrip("kpc", orbit.q.x[-1]) ** 2)
 ...
 >>> w0 = jnp.array([15.0, 0, 10, 0, 0.17, -0.05])

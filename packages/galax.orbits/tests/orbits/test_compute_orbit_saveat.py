@@ -77,24 +77,29 @@ def test_phase_space_coordinate():
         assert jnp.allclose(a, b, rtol=1e-12, atol=1e-12)
 
 
-def test_saveat_needs_a_span():
-    """With ``saveat``, ``ts`` is the span, so more than two times raise."""
-    solver, span = _solver(1.0, dfxtra.ScanAdjoint())
+@pytest.mark.parametrize(
+    "w0",
+    [
+        (Q0, P0),
+        gc.PhaseSpaceCoordinate(
+            q=u.Q(Q0, "kpc"), p=u.Q(P0, "kpc/Myr"), t=u.Q(0, "Myr")
+        ),
+    ],
+    ids=["position", "coordinate"],
+)
+@pytest.mark.parametrize("ts", [jnp.array([1.0]), jnp.linspace(0.0, 1.0, 3)])
+def test_saveat_needs_a_span(w0, ts):
+    """With ``saveat``, ``ts`` is the span, so any other number of times raises."""
     with pytest.raises(ValueError, match="span"):
-        go.compute_orbit(
-            POT,
-            (Q0, P0),
-            jnp.linspace(span[0], span[1], 3),
-            solver=solver,
-            saveat=dfx.SaveAt(t0=True, steps=K),
-        )
+        go.compute_orbit(POT, w0, ts, saveat=dfx.SaveAt(t0=True, steps=K))
 
 
-def test_hessian_matches_direct_adjoint():
+@pytest.mark.parametrize("dt", [1.0, -1.0], ids=["forward", "backward"])
+def test_hessian_matches_direct_adjoint(dt):
     """`jax.hessian` through ``saveat`` with `ScanAdjoint` equals `DirectAdjoint`."""
 
     def loss(w, adjoint):
-        solver, span = _solver(1.0, adjoint)
+        solver, span = _solver(dt, adjoint)
         orbit = go.compute_orbit(
             POT, w, span, solver=solver, saveat=dfx.SaveAt(t0=True, steps=K)
         )

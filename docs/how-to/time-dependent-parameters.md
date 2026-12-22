@@ -6,6 +6,12 @@ its argument; anything that varies is the same thing with a different rule
 inside. That one idea covers all the cases below, and it is why a potential
 whose mass grows needs no special potential class.
 
+`galax` has built-in parameters for a few common shapes. Anything else you write
+yourself, either as a function passed to `galax.potential.params.Custom` or as a
+class of your own. The tutorial
+[Build your own parameter](../tutorials/build-your-own-parameter.md) does both
+for a growing halo and integrates an orbit in it.
+
 For these examples:
 
 ```pycon
@@ -122,7 +128,7 @@ closure over `func` instead -- which is what the static field is still for.
 
 ## Linear in time, integrated rates, and ramps
 
-Three classes cover time dependence of a known shape.
+Five classes cover time dependence of a known shape.
 
 `galax.potential.params.Linear` is a straight line in point-slope form. The
 `point_time` defaults to 0:
@@ -195,6 +201,22 @@ gives a step from 1 to 0, which switches a parameter off:
 >>> [round(float(u.ustrip("", off(u.Q(t, "Gyr")))), 3) for t in (0.0, 5.0, 10.0)]
 [1.0, 0.5, 0.0]
 ```
+
+`galax.potential.params.PiecewiseConstant` holds one value on each bin between a
+set of edges. Before the first edge and after the last it keeps the first and
+last values. A mass that changes in steps is one:
+
+```pycon
+>>> steps = gp.params.PiecewiseConstant(
+...     edges=u.Q(jnp.asarray([0.0, 1.0, 3.0]), "Gyr"),
+...     values=u.Q(jnp.asarray([1e11, 3e11]), "Msun"),
+... )
+>>> steps(u.Q(2.0, "Gyr"))
+Q(3.e+11, 'solMass')
+```
+
+For a smooth curve through a table of values instead, see
+[Tabulated values](#tabulated-values).
 
 ## Tabulated values
 
@@ -307,9 +329,12 @@ a callable of time with typed fields.
 Q(2.71828183e+12, 'solMass')
 ```
 
-`ustrip` is part of the contract every parameter honours -- a caller can ask for
-a bare number in a unit of their choosing, and the `AllowValue` overload is what
-lets the same line work whether `out` carries units or is already a plain array:
+`pot.params(t)` calls each parameter with the time as a quantity in the
+potential's time unit, and with `ustrip` set to the unit the potential wants the
+value in. `ustrip` is part of the contract every parameter honours -- a caller
+can ask for a bare number in a unit of their choosing, and the `AllowValue`
+overload is what lets the same line work whether `out` carries units or is
+already a plain array:
 
 ```pycon
 >>> round(float(m_of_t(u.Q(5.0, "Gyr"), ustrip=u.unit("Msun"))) / 1e12, 6)

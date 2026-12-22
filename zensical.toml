@@ -22,6 +22,7 @@ nav = [
     "tutorials/integrate-a-field.md",
     "tutorials/density-of-a-potential.md",
     "tutorials/star-cluster-in-a-tide.md",
+    "tutorials/build-your-own-parameter.md",
   ] },
   { "How-to guides" = [
     "how-to/index.md",

@@ -197,7 +197,7 @@ def test_float32(pot: gp.AbstractPotential, beta: float) -> None:
     """Float32 inputs give a float32 result, to float32 precision."""
     r = jnp.asarray(X * A)
     got = gdf.spherical_jeans.radial_velocity_dispersion(
-        pot, r.astype(jnp.float32), jnp.float32(0), beta=beta
+        pot, r.astype(jnp.float32), 0.0, beta=beta
     )
     assert got.dtype == jnp.float32
     want = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, 0.0, beta=beta)
@@ -210,18 +210,19 @@ def test_float32(pot: gp.AbstractPotential, beta: float) -> None:
 def test_mixed_precision(r_dtype: type, t_dtype: type) -> None:
     """A float64 r or t makes the whole computation float64.
 
-    The tracer is in pc/yr, so its radii are scaled from the potential's.
+    The tracer is in pc/yr and its scale radius grows with time, so both its
+    radii and its times are scaled from the potential's.
     """
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
     usys = u.unitsystem("pc", "yr", "Msun", "rad")
-    tracer = gp.PlummerDensity(m_tot=u.Q(M, "Msun"), r_s=u.Q(2.0, "kpc"), units=usys)
+    r_s = gp.params.Linear(slope=u.Q(1.0, "kpc/Gyr"), point_value=u.Q(2.0, "kpc"))
+    tracer = gp.PlummerDensity(m_tot=u.Q(M, "Msun"), r_s=r_s, units=usys)
     r = jnp.asarray(X * A, dtype=r_dtype)
-    got = gdf.spherical_jeans.radial_velocity_dispersion(
-        pot, r, jnp.zeros((), t_dtype), density=tracer
-    )
+    t = jnp.asarray(1234.567, dtype=t_dtype)  # [Myr]
+    got = gdf.spherical_jeans.radial_velocity_dispersion(pot, r, t, density=tracer)
     assert got.dtype == jnp.float64
     want = gdf.spherical_jeans.radial_velocity_dispersion(
-        pot, r.astype(jnp.float64), 0.0, density=tracer
+        pot, r.astype(jnp.float64), t.astype(jnp.float64), density=tracer
     )
     np.testing.assert_allclose(got, want, rtol=1e-14)
 

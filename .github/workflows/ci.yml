@@ -175,6 +175,16 @@ jobs:
         run: >-
           uv run --no-sync pytest "packages/${{ matrix.package }}" -m"not slow"
           -n 2 --dist=loadfile
+      - name: Test the Pallas kernels on the newest jax
+        # The lock's jax has Triton GPU kernels; from jax 0.12.2 they are
+        # Mosaic GPU's. Unbounded on purpose: this follows the newest jax.
+        if: ${{ matrix.package == 'galax.nbody' && !cancelled() }}
+        run: |
+          # Upgrade only jax: the rest stays at the lock.
+          uv pip install -P jax -P jaxlib jax jaxlib
+          uv run --no-sync python -c "import importlib.util as u;
+          assert u.find_spec('jax.experimental.pallas.triton') is None, 'jax has Triton'"
+          uv run --no-sync pytest packages/galax.nbody/tests/nbody/test_pallas_direct.py -n 2
 
   checks:
     name: Check Python ${{ matrix.python-version }} on ${{ matrix.runs-on }}

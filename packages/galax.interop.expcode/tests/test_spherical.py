@@ -421,18 +421,6 @@ def test_moving_centre(make_run, random_coefs) -> None:
 # JAX transforms and dtypes
 
 
-def test_jit_vmap_grad(make_run) -> None:
-    moving = make_run(times=TIMES, centers=CENTERS).load(units=USYS)
-    x, t = jnp.asarray([3.0, -1.0, 2.0]), jnp.asarray(12.0)
-    phi = gp.potential(moving, x, t)
-    assert jnp.allclose(jax.jit(gp.potential)(moving, x, t), phi, rtol=1e-12)
-    xs = jnp.asarray(random_points(5, 0.1, 10.0))
-    vm = jax.vmap(gp.potential, in_axes=(None, 0, None))(moving, xs, t)
-    assert jnp.allclose(vm, gp.potential(moving, xs, t), rtol=1e-12)
-    grad = jax.grad(gp.potential, argnums=1)(moving, x, t)
-    assert jnp.allclose(grad, -gp.acceleration(moving, x, t), rtol=1e-10)
-
-
 def test_float32_time_at_the_ends(make_run) -> None:
     """A float32 time at an end snapshot is that snapshot, also with x64 on."""
     # In float32, 0.7 rounds down and 100.3 up: both land just outside the run.

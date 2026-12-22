@@ -640,7 +640,7 @@ wheels = [
 
 [[package]]
 name = "diffraxtra"
-version = "1.6.0"
+version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "diffrax" },
@@ -649,9 +649,9 @@ dependencies = [
     { name = "plum-dispatch" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f0/e8/b0f9768c9c39273d84a8dc9b672fe25230170cdfbbb8dccd82b250e45fc7/diffraxtra-1.6.0.tar.gz", hash = "sha256:13b6ef1eb52f6cc44feb852d8428c1a65022044285329e461bf5b5edc8984297", size = 175950, upload-time = "2026-08-19T04:27:15.664Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/54/df471962945f5b227bfff2b2790a79b2dfd8db554827af3ddb0ad3a23d1b/diffraxtra-1.8.0.tar.gz", hash = "sha256:9af97d4402c2b11b90ffc3c51b9538605e07f1ad8bab9e5d79837f07ae021ed6", size = 506561, upload-time = "2026-12-22T00:15:55.496Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/83/4e/50464e688d1c978e1523072917b25ab9432ea3d5eb55625019e00d1a8567/diffraxtra-1.6.0-py3-none-any.whl", hash = "sha256:a6a5ffa7d4b76eabec692bab842449a1001f19144946e870000baba8444b5b59", size = 15869, upload-time = "2026-08-19T04:27:14.371Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/47/7887b7114507accc1996f313b72ab82e0e08a5b9a0a3c52573ef90fb9c3d/diffraxtra-1.8.0-py3-none-any.whl", hash = "sha256:6b2accafec52629c98b946c2660961e0caa562f426b98c5be12b41ce08138c3d", size = 31086, upload-time = "2026-12-22T00:15:54.398Z" },
 ]
 
 [[package]]
@@ -814,6 +814,7 @@ plot-matplotlib = [
 [package.dev-dependencies]
 dev = [
     { name = "cz-conventional-gitmoji" },
+    { name = "diffraxtra" },
     { name = "ipykernel" },
     { name = "markdown-exec" },
     { name = "mkdocstrings-python" },
@@ -838,6 +839,7 @@ docs = [
     { name = "zensical" },
 ]
 test = [
+    { name = "diffraxtra" },
     { name = "mpmath" },
     { name = "nox" },
     { name = "optional-dependencies" },
@@ -851,6 +853,7 @@ test = [
     { name = "sybil" },
 ]
 test-all = [
+    { name = "diffraxtra" },
     { name = "mpmath" },
     { name = "nox" },
     { name = "optional-dependencies" },
@@ -898,6 +901,7 @@ provides-extras = ["all", "interop-all", "interop-astropy", "interop-gala", "int
 [package.metadata.requires-dev]
 dev = [
     { name = "cz-conventional-gitmoji", specifier = ">=0.6.1" },
+    { name = "diffraxtra", specifier = ">=1.8.0" },
     { name = "ipykernel", specifier = ">=6.29.5" },
     { name = "markdown-exec", specifier = ">=1.12" },
     { name = "mkdocstrings-python", specifier = ">=2.0" },
@@ -922,6 +926,7 @@ docs = [
     { name = "zensical", specifier = ">=0.1.6" },
 ]
 test = [
+    { name = "diffraxtra", specifier = ">=1.8.0" },
     { name = "mpmath", specifier = ">=1.3" },
     { name = "nox", specifier = ">=2024.10.9" },
     { name = "optional-dependencies", specifier = ">=0.4.0" },
@@ -935,6 +940,7 @@ test = [
     { name = "sybil", specifier = ">=9.0.0" },
 ]
 test-all = [
+    { name = "diffraxtra", specifier = ">=1.8.0" },
     { name = "mpmath", specifier = ">=1.3" },
     { name = "nox", specifier = ">=2024.10.9" },
     { name = "optional-dependencies", specifier = ">=0.4.0" },
@@ -1465,6 +1471,7 @@ dependencies = [
 
 [package.dev-dependencies]
 test = [
+    { name = "diffraxtra" },
     { name = "mpmath" },
     { name = "optional-dependencies" },
     { name = "optype" },
@@ -1501,6 +1508,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 test = [
+    { name = "diffraxtra", specifier = ">=1.8.0" },
     { name = "mpmath", specifier = ">=1.3" },
     { name = "optional-dependencies", specifier = ">=0.4.0" },
     { name = "optype", specifier = ">=0.14.0" },

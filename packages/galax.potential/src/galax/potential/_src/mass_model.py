@@ -11,21 +11,25 @@ import equinox as eqx
 
 import unxt as u
 
+import galax.potential.custom_types as gt
+from . import api
 from .symmetry import SpatialSymmetry, TimeSymmetry
 
 
 class AbstractMassModel(eqx.Module):
     """Abstract base class for potentials and densities, f(x, t).
 
-    It declares only what they share: how to evaluate the model, its unit
-    system and its symmetry.
+    It declares only what they share: how to evaluate the model, its density,
+    its unit system and its symmetry. A potential's density is the one Poisson's
+    equation gives it.
 
     Examples
     --------
-    A subclass defines ``__call__``, holds a unit system and may declare a
-    `SpatialSymmetry`. A class-level ``spatial_symmetry`` written as the
-    equivalent string (or `None`) is also converted to a `SpatialSymmetry` when
-    the class is defined, and a string ``time_symmetry`` to a `TimeSymmetry`:
+    A subclass defines ``__call__`` and ``_density``, holds a unit system and
+    may declare a `SpatialSymmetry`. A class-level ``spatial_symmetry`` written
+    as the equivalent string (or `None`) is also converted to a
+    `SpatialSymmetry` when the class is defined, and a string ``time_symmetry``
+    to a `TimeSymmetry`:
 
     >>> import equinox as eqx
     >>> import quaxed.numpy as jnp
@@ -36,8 +40,11 @@ class AbstractMassModel(eqx.Module):
     ...     units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
     ...     spatial_symmetry = gp.SpatialSymmetry.SPHERICAL
     ...
-    ...     def __call__(self, xyz, t):
+    ...     def _density(self, xyz, t, /):
     ...         return jnp.exp(-jnp.sum(xyz**2, axis=-1))
+    ...
+    ...     def __call__(self, xyz, t):
+    ...         return self._density(xyz, t)
 
     >>> Toy.spatial_symmetry
     <SpatialSymmetry.SPHERICAL: 'spherical'>
@@ -46,6 +53,11 @@ class AbstractMassModel(eqx.Module):
     >>> model.spatial_symmetry
     <SpatialSymmetry.SPHERICAL: 'spherical'>
     >>> model(jnp.asarray([1.0, 0.0, 0.0]), 0.0)
+    Array(0.36787944, dtype=float64)
+
+    `galax.potential.density` takes any mass model:
+
+    >>> gp.density(model, jnp.asarray([1.0, 0.0, 0.0]), 0.0)
     Array(0.36787944, dtype=float64)
 
     """
@@ -62,6 +74,32 @@ class AbstractMassModel(eqx.Module):
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """Evaluate the model."""
         raise NotImplementedError  # pragma: no cover
+
+    @abc.abstractmethod
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        """Compute the density at the given position(s).
+
+        Parameters
+        ----------
+        xyz : Array[float, (*batch, 3)]
+            The Cartesian position(s), as a bare array in the unit system of
+            the model.
+        t : Array[float, (*batch,)]
+            The time(s), as a bare array in the unit system of the model.
+
+        Returns
+        -------
+        rho : Array[float, (*batch,)]
+            The density in the unit system of the model.
+        """
+        raise NotImplementedError  # pragma: no cover
+
+    def density(self, *args: Any, **kwargs: Any) -> gt.BBtFloatSz0 | gt.BBtFloatQuSz0:
+        """Compute the density at the given position(s).
+
+        See `galax.potential.density` for the inputs it accepts.
+        """
+        return api.density(self, *args, **kwargs)
 
     @property
     def spatial_symmetry(self) -> SpatialSymmetry:

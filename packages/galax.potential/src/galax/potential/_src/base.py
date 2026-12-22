@@ -323,13 +323,6 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
         _result = laplacian / (4 * jnp.pi * self.constants["G"].value)
         return _result  # type: ignore[no-any-return]
 
-    def density(self, *args: Any, **kwargs: Any) -> gt.BBtFloatSz0 | gt.BBtFloatQuSz0:
-        """Compute the density at the given position(s).
-
-        See :func:`~galax.potential.density` for details.
-        """
-        return api.density(self, *args, **kwargs)
-
     # ---------------------------------------
     # Hessian
 
@@ -460,8 +453,8 @@ class AbstractDensity(AbstractMassModel, metaclass=ModuleMeta):
     has no potential, no gradient and no constants. Neither a density nor a
     potential subclasses the other.
 
-    Subclasses implement `_density`. The public `density` method accepts the
-    same inputs as `galax.potential.AbstractPotential.density`.
+    Subclasses implement `_density`, declared on
+    `galax.potential.AbstractMassModel`.
 
     Examples
     --------
@@ -477,34 +470,6 @@ class AbstractDensity(AbstractMassModel, metaclass=ModuleMeta):
     Q(..., 'solMass / kpc3')
 
     """
-
-    @abc.abstractmethod
-    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
-        """Compute the density at the given position(s).
-
-        This method MUST be implemented by subclasses.
-
-        Parameters
-        ----------
-        xyz : Array[float, (*batch, 3)]
-            The Cartesian position(s), as a bare array in the unit system of
-            the density.
-        t : Array[float, (*batch,)]
-            The time(s), as a bare array in the unit system of the density.
-
-        Returns
-        -------
-        rho : Array[float, (*batch,)]
-            The density in the unit system of the density.
-        """
-        raise NotImplementedError
-
-    def density(self, *args: Any, **kwargs: Any) -> gt.BBtFloatSz0 | gt.BBtFloatQuSz0:
-        """Compute the density at the given position(s).
-
-        See `galax.potential.density` for the inputs it accepts.
-        """
-        return api.density(self, *args, **kwargs)
 
     @ft.partial(jax.jit)
     def __call__(self, *args: Any) -> Any:

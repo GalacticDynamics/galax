@@ -249,12 +249,13 @@ def potential(
 
     with :math:`\xi^2(s) = s^2 \left[x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 /
     (1 + (q_2^2 - 1) s^2)\right]`, by a graded Gauss-Legendre rule with
-    ``integration_order`` nodes on each of its 13 panels, which is a static
-    argument; see :class:`~galax.potential.TriaxialNFWPotential`. Without
-    runtime typechecking a leading batch of positions also works, as the class
-    uses it, but it is not part of the contract. The result has the dtype of
-    ``xyz`` and ``p``: float32 stays float32 with x64 on, and an integer
-    position gives the default float.
+    ``integration_order`` nodes on each of its 13 panels;
+    ``integration_order`` is a static argument. See
+    :class:`~galax.potential.TriaxialNFWPotential`. Without runtime typechecking
+    a leading batch of positions also works, as the class uses it, but it is not
+    part of the contract. The result has the dtype of ``xyz`` and ``p``:
+    float32 stays float32 with x64 on, and an integer position gives the default
+    float.
 
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]

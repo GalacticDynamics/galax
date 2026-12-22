@@ -242,7 +242,9 @@ def test_gaussian_density_integrates_to_the_mass(name):
 # a q = 0.1 model): that is the order-50 quadrature of an integrand that
 # narrows at small q, and the old code had it too. The graded rule of
 # the triaxial NFW resolves it, so the flattened float64 bounds of the NFW are
-# its own errors plus two to four units of round-off.
+# its own errors plus two to four units of round-off. Its gradient and Hessian
+# at 1e-3 r_s of the flattened model, which the old code did not resolve, are
+# bounded by their own errors plus two units of round-off.
 # Each bound is the largest error of the Gaussians, or of the NFW, over the
 # points below, with the centre apart.
 
@@ -255,9 +257,8 @@ GAUSSIANS = ("axisymmetricgaussian", "triaxialgaussian")
 # (r in r_s, direction): near the centre, on the z axis, and far out.
 POINTS = ((1e-3, "gen"), (1.0, "z"), (30.0, "gen"))
 # The flattened Gaussians' gradient near the centre is limited by the
-# quadrature (1.6e-6 to 1e-5 at 1e-3 r_s), so no flattened model is tested
-# there.
-GRAD_POINTS = {"sph": POINTS, "flat": POINTS[1:]}
+# quadrature (1.6e-6 to 1e-5 at 1e-3 r_s), so they are not tested there; the
+# graded rule of the triaxial NFW resolves it.
 UNIT = {"z": (0, 0, 1), "x": (1, 0, 0), "gen": DIRECTION}
 
 # (quantity, "sph" or "flat", dtype) -> the bound at each of POINTS (the centre:
@@ -299,8 +300,8 @@ BOUND = {
         ("centre", "flat", "f64"): 1.8e-15,
         ("potential", "flat", "f64"): (1.6e-15, 6.7e-16, 6.7e-16),
         ("density", "flat", "f64"): (5.4e-16, 1.2e-15, 2.2e-16),
-        ("gradient", "flat", "f64"): (None, 6.7e-16, 6.7e-16),
-        ("hessian", "flat", "f64"): (None, 8.9e-16, 6.7e-16),
+        ("gradient", "flat", "f64"): (8.6e-15, 6.7e-16, 6.7e-16),
+        ("hessian", "flat", "f64"): (9.4e-16, 8.9e-16, 6.7e-16),
         ("centre", "sph", "f32"): 1.7e-7,
         ("potential", "sph", "f32"): (2.9e-7, 2.3e-7, 2.9e-7),
         ("density", "sph", "f32"): (2.5e-7, 2.6e-7, 1.4e-7),
@@ -309,8 +310,8 @@ BOUND = {
         ("centre", "flat", "f32"): 3.0e-7,
         ("potential", "flat", "f32"): (2.7e-7, 1.2e-7, 1.8e-7),
         ("density", "flat", "f32"): (2.9e-7, 3.5e-7, 5.7e-7),
-        ("gradient", "flat", "f32"): (None, 1.7e-7, 2.2e-7),
-        ("hessian", "flat", "f32"): (None, 5.3e-7, 5.5e-7),
+        ("gradient", "flat", "f32"): (2.7e-7, 1.7e-7, 2.2e-7),
+        ("hessian", "flat", "f32"): (3.2e-7, 5.3e-7, 5.5e-7),
     },
 }  # fmt: skip
 
@@ -380,7 +381,7 @@ def reference(name, group, r, d):
     direction = np.asarray(UNIT[d], float)
     xyz = direction / np.linalg.norm(direction) * r * float(p["r_s"])
     rho = float(mp_density(name, p, xyz))
-    if (r, d) in GRAD_POINTS[group] or r in FAR_RADII:
+    if group == "sph" or name not in GAUSSIANS or (r, d) != POINTS[0]:
         if group == "sph":
             phi, grad, hess = mp_spherical(name, p, xyz)
         else:
@@ -586,7 +587,8 @@ def test_rho0_passes_runtime_type_checking(name):
 # rule whose panels shrink towards s = 0 and s = 1. The tolerances (for the
 # potential, the gradient and the Hessian) are rounded up from the largest
 # error over the points below. The order-50 plain rule of earlier versions
-# fails them, except in float32 at 100 r_s.
+# fails them, except for the triaxial NFW in float32 at 100 r_s in the generic
+# direction.
 
 FAR_RADII = (100.0, 1e3, 1e4)
 

@@ -39,7 +39,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import safe_sqrt, ustrip_float
+from galax.potential._src.utils import length_unit, safe_sqrt, ustrip_float
 
 
 @final
@@ -165,10 +165,12 @@ def potential(
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.
     """
+    ell = length_unit(p["r_s"], xyz)
+    s = xyz / ell[..., None]
     rprime = safe_sqrt(
-        xyz[..., 0] ** 2 + (xyz[..., 1] / p["q1"]) ** 2 + (xyz[..., 2] / p["q2"]) ** 2
+        s[..., 0] ** 2 + (s[..., 1] / p["q1"]) ** 2 + (s[..., 2] / p["q2"]) ** 2
     )
-    return hernquist_potential(p, rprime)  # type: ignore[no-any-return]
+    return hernquist_potential({**p, "r_s": p["r_s"] / ell}, rprime) / ell  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernel above.

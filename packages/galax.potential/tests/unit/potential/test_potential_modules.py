@@ -495,9 +495,10 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),
     # gamma = 1: order 1 at 1e-3 kpc, 7e-4 at 0.075 kpc, 1e-4 at 0.25 kpc.
     ("zhao", "d2potential_dr2"): (0.25, np.inf),
-    # Beyond about 3 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc.
-    ("longmuralibar", "density"): (0.0, 15.0),
-    ("longmuralibar", "laplacian"): (0.0, 15.0),
+    # From about 3 a: 5e-4 to 1e-3 at 32 kpc, 0.3 at 180 kpc, 20 at 1e3 kpc,
+    # and 2e-4 at 15 kpc on the z axis.
+    ("longmuralibar", "density"): (0.0, 10.0),
+    ("longmuralibar", "laplacian"): (0.0, 10.0),
     # The exp factor underflows float32 while the density is still a normal
     # number: zero at 8.7 to 9.5 r_s (triaxial), 9.4 to 10.2 r_c
     # (PowerLawCutoff), 10.1 to 11.0 (axisymmetric) and 13.3 to 14.6 r_s.
@@ -849,6 +850,46 @@ def test_float32_at_the_corners_full(request, pot, g):
     assert_notes_hold(pot, g, "traced", directions=[], corners=True)
 
 
+# Near the z axis a disc's kernels form higher powers than along the diagonal.
+AXIS_POSITIONS = {
+    "near": jnp.array([1e-3, 2e-3, 1.0]) / np.sqrt(1.000005),
+    "on": jnp.array([0.0, 0.0, 1.0]),
+}
+NOT_SPHERICAL = [
+    pytest.param(pot, id=i)
+    for i, pot in BY_ID.items()
+    if pot.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL
+]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["kuzmin", "satoh", "leesutotriaxialnfw", "triaxialhernquist", "mn3exponential"],
+)
+def test_float32_near_the_axis(name):
+    """The notes hold at the corners near the z axis.
+
+    A sample for CI; `test_float32_near_the_axis_full` checks the rest.
+    """
+    assert_notes_hold(
+        BY_ID[name],
+        "galactic",
+        "traced",
+        directions=[],
+        corners=True,
+        position=AXIS_POSITIONS["near"],
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("position", list(AXIS_POSITIONS))
+@pytest.mark.parametrize("g", list(G_VALUES))
+@pytest.mark.parametrize("pot", NOT_SPHERICAL)
+def test_float32_near_the_axis_full(pot, g, position):
+    """As `test_float32_near_the_axis`, for every non-spherical potential."""
+    assert_notes_hold(pot, g, "traced", corners=True, position=AXIS_POSITIONS[position])
+
+
 def assert_fits_dtype_agrees(pot, fns, direction, s, log_g, span, start):
     """`fits_dtype` says ``pot`` fits at the edge ``s``, and not just past it."""
     for step, fit in ((s, True), (s + 0.01, False)):
@@ -1118,6 +1159,12 @@ def kuzmin_limit(m, a, xyz):
     return -m / jnp.sqrt(xyz[0] ** 2 + xyz[1] ** 2 + (a + jnp.abs(xyz[2])) ** 2)
 
 
+def spherical_leesuto(m, r_s, xyz):
+    """Lee & Suto with equal axes: NFW, with their normalization of ``m``."""
+    r = jnp.sqrt(jnp.sum(xyz**2))
+    return -m / (jnp.log(2.0) - 0.5) * jnp.log1p(r / r_s) / r
+
+
 def ring_limit(m, c, xyz):
     return -m / jnp.sqrt(xyz[2] ** 2 + (jnp.hypot(xyz[0], xyz[1]) + c) ** 2)
 
@@ -1132,14 +1179,43 @@ def ring_limit(m, c, xyz):
         (gp.kuzminkutuzov, {"a": 1.5, "c": 0.0}, lambda x: kuzmin_limit(2.0, 1.5, x)),
         (gp.kuzminkutuzov, {"a": 0.0, "c": 0.7}, lambda x: ring_limit(2.0, 0.7, x)),
         (gp.kuzminkutuzov, {"a": 0.0, "c": 0.0}, lambda x: point_mass(2.0, x)),
+        (gp.kuzmin, {"r_s": 1.5}, lambda x: kuzmin_limit(2.0, 1.5, x)),
+        (gp.kuzmin, {"r_s": 0.0}, lambda x: point_mass(2.0, x)),
+        (gp.satoh, {"a": 0.0, "b": 0.7}, lambda x: point_mass(2.0, x)),
+        (gp.satoh, {"a": 1.5, "b": 0.0}, lambda x: kuzmin_limit(2.0, 1.5, x)),
+        (gp.satoh, {"a": 0.0, "b": 0.0}, lambda x: point_mass(2.0, x)),
+        (
+            gp.triaxialhernquist,
+            {"r_s": 1.5, "q1": 1.0, "q2": 1.0},
+            lambda x: -2.0 / (jnp.sqrt(jnp.sum(x**2)) + 1.5),
+        ),
+        (
+            gp.leesutotriaxialnfw,
+            {"m": 2.0, "r_s": 1.5, "a1": 1.0, "a2": 1.0, "a3": 1.0},
+            lambda x: spherical_leesuto(2.0, 1.5, x),
+        ),
     ],
-    ids=["mn-plummer", "mn-kuzmin", "mn-point", "kk-kuzmin", "kk-a0", "kk-point"],
+    ids=[
+        "mn-plummer",
+        "mn-kuzmin",
+        "mn-point",
+        "kk-kuzmin",
+        "kk-a0",
+        "kk-point",
+        "kuzmin",
+        "kuzmin-point",
+        "satoh-a0",
+        "satoh-kuzmin",
+        "satoh-point",
+        "triaxialhernquist-spherical",
+        "leesuto-nfw",
+    ],
 )
 def test_scaled_kernels_reach_their_limits(module, params, limit, point):
-    """Miyamoto-Nagai and Kuzmin-Kutuzov reach their analytic limits.
+    """The kernels computed in units of their lengths reach their limits.
 
-    They are computed in units of their lengths, and a scale of 0 (a point
-    mass) leaves the formula unscaled, as before. The derivatives are checked
+    A scale of 0 (a point mass) leaves the formula unscaled, as before, and the
+    triaxial kernels with equal axes are spherical. The derivatives are checked
     where the kernel is smooth: not in the plane of a razor-thin disc, and for
     KK with ``a = 0`` neither on the axis nor with ``c = 0``, where its
     ``sqrt(lambda nu)`` is 0 and the derivatives are NaN, as before.
@@ -1147,7 +1223,9 @@ def test_scaled_kernels_reach_their_limits(module, params, limit, point):
     p = {k: jnp.asarray(v) for k, v in {"G": 1.0, "m_tot": 2.0, **params}.items()}
     xyz = jnp.asarray(LIMIT_POINTS[point])
     np.testing.assert_allclose(module.potential(p, xyz), limit(xyz), rtol=1e-14)
-    thin = point == "plane" and 0.0 in (params.get("b"), params.get("c"))
+    thin = point == "plane" and (
+        module is gp.kuzmin or 0.0 in (params.get("b"), params.get("c"))
+    )
     kk_a0 = module is gp.kuzminkutuzov and params["a"] == 0.0
     if not (thin or (kk_a0 and (point == "axis" or params["c"] == 0.0))):
         np.testing.assert_allclose(
@@ -1158,11 +1236,46 @@ def test_scaled_kernels_reach_their_limits(module, params, limit, point):
         )
 
 
+@pytest.mark.parametrize("point", list(LIMIT_POINTS))
+def test_miyamotonagai_density_reaches_plummer(point):
+    """With ``a = 0`` the Miyamoto-Nagai density is Plummer's, also far out."""
+    p = {k: jnp.asarray(v) for k, v in {"m_tot": 2.0, "a": 0.0, "b": 0.7}.items()}
+    xyz = jnp.asarray(LIMIT_POINTS[point])
+    r2 = jnp.sum(xyz**2)
+    want = 3 * 2.0 * 0.7**2 / (4 * jnp.pi * (r2 + 0.7**2) ** 2.5)
+    np.testing.assert_allclose(gp.miyamotonagai.density(p, xyz), want, rtol=1e-14)
+
+
 def mn_unscaled(p, xyz):
     zb = jnp.sqrt(xyz[2] ** 2 + p["b"] ** 2)
     return (
         -p["G"] * p["m_tot"] / jnp.sqrt(xyz[0] ** 2 + xyz[1] ** 2 + (p["a"] + zb) ** 2)
     )
+
+
+def kuzmin_unscaled(p, xyz):
+    R2 = xyz[0] ** 2 + xyz[1] ** 2
+    return -p["G"] * p["m_tot"] / jnp.sqrt(R2 + (jnp.abs(xyz[2]) + p["r_s"]) ** 2)
+
+
+def satoh_unscaled(p, xyz):
+    zeta = jnp.sqrt(xyz[2] ** 2 + p["b"] ** 2)
+    term = jnp.sum(xyz**2) + p["a"] * (p["a"] + 2 * zeta)
+    return -p["G"] * p["m_tot"] / jnp.sqrt(term)
+
+
+def mn_density_unscaled(p, xyz):
+    a, b = p["a"], p["b"]
+    R2 = xyz[0] ** 2 + xyz[1] ** 2
+    zeta = jnp.sqrt(xyz[2] ** 2 + b**2)
+    numer = a * R2 + (a + 3 * zeta) * (a + zeta) ** 2
+    denom = (R2 + (a + zeta) ** 2) ** 2.5 * zeta**3
+    return b**2 * p["m_tot"] / (4 * jnp.pi) * numer / denom
+
+
+def triaxialhernquist_unscaled(p, xyz):
+    r = jnp.sqrt(xyz[0] ** 2 + (xyz[1] / p["q1"]) ** 2 + (xyz[2] / p["q2"]) ** 2)
+    return -p["G"] * p["m_tot"] / (r + p["r_s"])
 
 
 def kk_unscaled(p, xyz):
@@ -1177,8 +1290,15 @@ def kk_unscaled(p, xyz):
     [
         (gp.miyamotonagai, mn_unscaled, {"a": 3.0, "b": 0.28}),
         (gp.kuzminkutuzov, kk_unscaled, {"a": 3.0, "c": 0.6}),
+        (gp.kuzmin, kuzmin_unscaled, {"r_s": 3.0}),
+        (gp.satoh, satoh_unscaled, {"a": 3.0, "b": 0.28}),
+        (
+            gp.triaxialhernquist,
+            triaxialhernquist_unscaled,
+            {"r_s": 3.0, "q1": 0.8, "q2": 0.6},
+        ),
     ],
-    ids=["miyamotonagai", "kuzminkutuzov"],
+    ids=["miyamotonagai", "kuzminkutuzov", "kuzmin", "satoh", "triaxialhernquist"],
 )
 def test_scaled_kernels_keep_their_parameter_gradients(module, unscaled, params):
     """The scale the kernels compute in carries no parameter gradient.
@@ -1190,13 +1310,16 @@ def test_scaled_kernels_keep_their_parameter_gradients(module, unscaled, params)
         k: jnp.asarray(v) for k, v in {"G": 4.5e-12, "m_tot": 6.8e10, **params}.items()
     }
     p32 = as_float32(p64)
-    for xyz in ([300.0, 0.0, 1.0], [80.0, 40.0, 30.0]):
+    for xyz in ([300.0, 0.0, 1.0], [80.0, 40.0, 30.0], [0.0, 0.0, 300.0]):
         x64 = jnp.asarray(xyz)
         x32 = x64.astype(jnp.float32)
-        for f, ref in (
+        pairs = [
             (module.potential, unscaled),
             (module.gradient, jax.grad(unscaled, 1)),
-        ):
+        ]
+        if module is gp.miyamotonagai:
+            pairs.append((module.density, mn_density_unscaled))
+        for f, ref in pairs:
             got = jax.jacrev(f)(p32, x32)
             want = jax.jacrev(ref)(p64, x64)
             for k in params:

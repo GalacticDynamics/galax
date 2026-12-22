@@ -41,7 +41,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import ustrip_float
+from galax.potential._src.utils import length_unit, ustrip_float
 
 
 @final
@@ -231,13 +231,7 @@ def potential(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=4, m
     + 2\sqrt{\lambda\nu}}`.
 
     """
-    # In units of a + c, so that the derivatives' intermediate terms stay near
-    # 1 rather than forming powers of a length that leave float32's range. With
-    # a = c = 0 the unit is 1, which is the unscaled formula. The result doesn't
-    # depend on the unit, so it carries no gradient: one through it would add
-    # terms that cancel, which float32 can't do far out.
-    ell = p["a"] + p["c"]
-    ell = jax.lax.stop_gradient(jnp.where(ell > 0, ell, 1.0))
+    ell = length_unit(p["a"] + p["c"], xyz)
     s = xyz / ell[..., None]
     a2, c2 = (p["a"] / ell) ** 2, (p["c"] / ell) ** 2
     R2 = s[..., 0] ** 2 + s[..., 1] ** 2

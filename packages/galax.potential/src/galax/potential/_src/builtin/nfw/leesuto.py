@@ -43,7 +43,12 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import safe_vector_norm, ustrip_float, with_r_derivative
+from galax.potential._src.utils import (
+    length_unit,
+    safe_vector_norm,
+    ustrip_float,
+    with_r_derivative,
+)
 
 LOG2: Final = math.log(2.0)
 
@@ -288,7 +293,10 @@ def potential(
     # Compute parameters
     # https://github.com/adrn/gala/blob/2067009de41518a71c674d0252bc74a7b2d78a36/gala/potential/potential/builtin/builtin_potentials.c#L1472
 
-    # Parse inputs
+    # In a length unit near r_s, so that the derivatives' intermediate terms
+    # stay near 1. Only r / r_s and the angles enter below.
+    ell = length_unit(p["r_s"], xyz)
+    xyz = xyz / ell[..., None]
     r = safe_vector_norm(xyz)
 
     v_c2 = p["G"] * p["m"] / p["r_s"]
@@ -301,7 +309,7 @@ def potential(
     phi0 = v_c2 / (LOG2 - 0.5 + (LOG2 - 0.75) * (e_b2 + e_c2))
 
     # The potential at the given position
-    s = r / p["r_s"]
+    s = r / (p["r_s"] / ell)
 
     # The angular factors
     costh2 = xyz[..., 2] ** 2 / r**2  # z^2 / r^2

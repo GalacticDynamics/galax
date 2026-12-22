@@ -41,7 +41,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import ustrip_float
+from galax.potential._src.utils import length_unit, ustrip_float
 
 
 @final
@@ -167,13 +167,7 @@ def potential(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=2, m
     with :math:`R^2 = x^2 + y^2` (Miyamoto & Nagai 1975, eq. 4).
 
     """
-    # In units of |a| + b, so that the derivatives' intermediate terms stay near
-    # 1 rather than forming powers of a length that leave float32's range. With
-    # a = b = 0 (a point mass) the unit is 1, which is the unscaled formula. The
-    # result doesn't depend on the unit, so it carries no gradient: one through
-    # it would add terms that cancel, which float32 can't do far out.
-    ell = jnp.abs(p["a"]) + p["b"]
-    ell = jax.lax.stop_gradient(jnp.where(ell > 0, ell, 1.0))
+    ell = length_unit(jnp.abs(p["a"]) + p["b"], xyz)
     s = xyz / ell[..., None]
     a, b = p["a"] / ell, p["b"] / ell
     R2 = s[..., 0] ** 2 + s[..., 1] ** 2
@@ -193,12 +187,16 @@ def density(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=8, mas
         \qquad \zeta = \sqrt{z^2 + b^2}.
 
     """
-    a, b, m_tot = p["a"], p["b"], p["m_tot"]
-    R2 = xyz[..., 0] ** 2 + xyz[..., 1] ** 2
-    zeta = jnp.sqrt(xyz[..., 2] ** 2 + b**2)
+    # The same formula in the scaled lengths, over ell**3.
+    ell = length_unit(jnp.abs(p["a"]) + p["b"], xyz)
+    s = xyz / ell[..., None]
+    a, b = p["a"] / ell, p["b"] / ell
+    R2 = s[..., 0] ** 2 + s[..., 1] ** 2
+    zeta = jnp.sqrt(s[..., 2] ** 2 + b**2)
     numer = a * R2 + (a + 3 * zeta) * (a + zeta) ** 2
     denom = (R2 + (a + zeta) ** 2) ** 2.5 * zeta**3
-    return b**2 * m_tot / (4 * jnp.pi) * numer / denom  # type: ignore[no-any-return]
+    out = b**2 * p["m_tot"] / (4 * jnp.pi) * numer / denom / ell**3
+    return out  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

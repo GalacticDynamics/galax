@@ -149,6 +149,24 @@ def safe_sqrt(q2: gt.BBtFloatSz0, /) -> gt.BBtFloatSz0:
     return jnp.sqrt(q2 + tiny)  # type: ignore[no-any-return]
 
 
+def length_unit(ell: Any, xyz: Any, /) -> Any:
+    """Return a power of two between ``ell`` and ``2 ell``, or 1 where ``ell`` is 0.
+
+    The unit has the dtype of the positions ``xyz``, so integer parameters
+    don't change the dtype of the result.
+
+    A kernel that computes in this unit keeps its intermediate terms near 1, so
+    its derivatives don't form powers of a length that leave float32's range.
+    Dividing by a power of two is exact, so each operation gives what the
+    unscaled formula's would, unless it under- or overflows. Compiled code can
+    still order the operations differently and change the last bits. The
+    result doesn't depend on the unit, so the unit carries no gradient.
+    """
+    ell = jnp.where(ell > 0, ell, 0.5)
+    unit = jnp.ldexp(jnp.ones_like(ell, dtype=xyz.dtype), jnp.frexp(ell)[1])
+    return jax.lax.stop_gradient(unit)
+
+
 @ft.partial(jax.jit, inline=True)
 def safe_vector_norm(x: gt.BBtSz3, /) -> gt.BBtFloatSz0:
     """`jnp.linalg.vector_norm` over the last axis, differentiable at the origin.

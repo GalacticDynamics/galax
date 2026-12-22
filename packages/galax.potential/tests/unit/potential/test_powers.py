@@ -242,8 +242,8 @@ def test_fits_dtype_inverse_length_is_a_length():
 
 def test_fits_dtype_counts_a_small_axis_ratio_as_a_longer_length():
     """The kernel forms ``z / q2``, so ``q2 = 0.02`` acts like a 50x longer length."""
-    pot = gp.TriaxialHernquistPotential(
-        m_tot=u.Q(1e12, "Msun"),
+    pot = gp.TriaxialNFWPotential(
+        m=u.Q(1e12, "Msun"),
         r_s=u.Q(1.7e11, "kpc"),
         q1=0.5,
         q2=0.02,
@@ -252,11 +252,10 @@ def test_fits_dtype_counts_a_small_axis_ratio_as_a_longer_length():
     r_min, r_max = 1.7e9, 1.7e11
     p = pot.params(0.0)
     xyz = jnp.asarray([2.0, 3.0, 6.0]) / 7 * r_max
-    want = gp.triaxialhernquist.gradient(p, xyz)
+    want = gp.triaxialnfw.gradient(p, xyz)
     p32 = {k: jnp.asarray(v, dtype=jnp.float32) for k, v in p.items()}
-    got = gp.triaxialhernquist.gradient(p32, xyz.astype(jnp.float32))
-    assert jnp.all(want != 0)
-    assert jnp.all(got == 0)
+    got = gp.triaxialnfw.gradient(p32, xyz.astype(jnp.float32))
+    assert jnp.max(jnp.abs(got - want)) > 0.1 * jnp.max(jnp.abs(want))
     msg = gp.precision.fits_dtype(pot, jnp.float32, r_min, r_max)["gradient"]
     assert msg is not None
     assert "r_max * axis stretch" in msg

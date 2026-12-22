@@ -138,7 +138,8 @@ jobs:
   # from `packages/` means a new portion is tested alone from its first PR.
   packages:
     name: Test each package alone
-    runs-on: ubuntu-latest
+    # ubuntu-24.04: see the comment in `checks`.
+    runs-on: ubuntu-24.04
     needs: [smoke]
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     steps:

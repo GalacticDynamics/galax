@@ -77,7 +77,7 @@ class _WholeStreamField(eqx.Module):
 
 
 class _CopiesField(eqx.Module):
-    """Rows ``[particle, progenitor]``, as the mock-stream ``_ProgenitorField``.
+    """Rows ``[particle, progenitor]`` on axis -2, as the legacy ``_ProgenitorField``.
 
     The particle moves in the host plus the progenitor potential centred on
     row 1; the progenitor moves in the host.
@@ -91,7 +91,8 @@ class _CopiesField(eqx.Module):
 
     def _acc(self, t: Array, q: Array, args: Any) -> Array:  # noqa: ARG002
         a = -_grad(self.host, q, t)
-        return a.at[0].add(-_grad(self.progenitor_potential, q[0] - q[1], t))
+        dq = q[..., 0, :] - q[..., 1, :]
+        return a.at[..., 0, :].add(-_grad(self.progenitor_potential, dq, t))
 
     def terms(self, solver: dfxtra.DiffEqSolver) -> Any:
         return _terms(self._acc, lambda t, p, args: p, solver)  # noqa: ARG005

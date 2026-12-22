@@ -20,6 +20,7 @@ import diffraxtra as dfxtra
 
 import galax.fields as gf
 import galax.potential as gp
+from .fields import _grad, _terms
 from .schedule import Times, Uniform
 
 sg = jax.lax.stop_gradient
@@ -47,19 +48,12 @@ def host_terms(pot: gp.AbstractPotential, solver: dfxtra.DiffEqSolver) -> Any:
     """Return the terms of a test particle in ``pot``, in the potential's units.
 
     `Leapfrog` takes two terms on ``y = (q, p)``; any other solver takes one
-    term on ``y = w`` of shape ``(6,)``.
+    term on ``y = w`` of shape ``(..., 6)``.
     """
-
-    def acc(t: Array, q: Array) -> Array:
-        return -gp.gradient(pot, q, t)  # type: ignore[no-any-return]
-
-    if isinstance(solver.solver, gf.Leapfrog):
-        return (
-            dfx.ODETerm(lambda t, p, args: p),  # noqa: ARG005
-            dfx.ODETerm(lambda t, q, args: acc(t, q)),  # noqa: ARG005
-        )
-    return dfx.ODETerm(
-        lambda t, w, args: jnp.concat([w[3:], acc(t, w[:3])])  # noqa: ARG005
+    return _terms(
+        lambda t, q, args: -_grad(pot, q, t),  # noqa: ARG005
+        lambda t, p, args: p,  # noqa: ARG005
+        solver,
     )
 
 

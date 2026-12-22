@@ -56,15 +56,63 @@ def test_unknown_loop_raises() -> None:
         gsp.PerParticle(gsp.Copies(), object)
 
 
-@pytest.mark.parametrize("loop", LOOPS)
-def test_copies_end_at_progenitor(loop) -> None:
-    """Each copy takes the progenitor's lattice steps, so it ends at w_today."""
+@pytest.mark.parametrize(
+    ("loop", "batch_size"), [(lstrat.VMap, 2), (lstrat.Scan, 0)], ids=["vmap", "zero"]
+)
+def test_bad_batch_size_raises(loop, batch_size) -> None:
+    with pytest.raises(ValueError, match="batch_size"):
+        gsp.PerParticle(gsp.Copies(), loop, batch_size)
+
+
+@pytest.mark.parametrize(
+    ("progenitor", "solver"),
+    [
+        (gsp.Copies(), LEAP),
+        (gsp.SharedTrack(), LEAP),
+        (gsp.Copies(), adaptive(1e-10, 10_000)),
+    ],
+    ids=["copies", "track", "copies-adaptive"],
+)
+def test_chunked_scan_matches_vmap(progenitor, solver) -> None:
+    """Scan in chunks of 2 over 5 releases (a remainder of 1) equals VMap."""
+
+    def loss(loop, batch_size=None):
+        sim = gsp.SpraySimulator(
+            gsp.Chen2024DF(),
+            gsp.PerParticle(progenitor, loop, batch_size),
+            progenitor_potential=plummer,
+            solver=solver,
+        )
+
+        def f(w, t_age):
+            r = sim(KEY, HOST, w, MSAT, gsp.Uniform(t_age, 5, 8))
+            return jnp.concat([r.lead, r.trail])
+
+        return f
+
+    x = (W_TODAY, jnp.asarray(300.0))
+    want, got = loss(lstrat.VMap), loss(lstrat.Scan, 2)
+    np.testing.assert_allclose(got(*x), want(*x), rtol=1e-13, atol=1e-13)
+    g_want = jax.grad(lambda *a: jnp.sum(want(*a)[:, :3]), argnums=(0, 1))(*x)
+    g_got = jax.grad(lambda *a: jnp.sum(got(*a)[:, :3]), argnums=(0, 1))(*x)
+    for a, b in zip(g_got, g_want, strict=True):
+        np.testing.assert_allclose(a, b, rtol=1e-12, atol=0)
+
+
+def _copies_setup():
+    """5 Chen+24 releases, each row ``[particle, progenitor copy]``."""
     sched = gsp.Uniform(jnp.asarray(300.0), 5, 8)
     ws, lead0, trail0 = release_ics(sched, df=gsp.Chen2024DF())
     idx, lattice = sched.release_index(), sched.lattice()
     w0 = jnp.stack([lead0, trail0], axis=1)
     w0 = jnp.stack([w0, jnp.broadcast_to(ws[idx, None], w0.shape)], axis=2)
-    terms = _CopiesField(HOST, plummer(MSAT)).terms(LEAP)
+    return _CopiesField(HOST, plummer(MSAT)).terms(LEAP), w0, idx, lattice
+
+
+@pytest.mark.parametrize("loop", LOOPS)
+def test_copies_end_at_progenitor(loop) -> None:
+    """Each copy takes the progenitor's lattice steps, so it ends at w_today."""
+    terms, w0, idx, lattice = _copies_setup()
     w = evolve_per_particle(terms, LEAP, w0, idx, lattice, loop)
     assert w.shape == (5, 2, 2, 6)
     np.testing.assert_allclose(
@@ -152,6 +200,23 @@ def test_failed_particle_is_nan(loop) -> None:
     )
     assert jnp.all(jnp.isnan(out[0]))
     assert jnp.all(jnp.isfinite(out[1]))
+
+
+@pytest.mark.parametrize(
+    ("loop", "batch_size"),
+    [(lstrat.VMap, None), (lstrat.Scan, 2)],
+    ids=["vmap", "scan"],
+)
+def test_nan_release_on_lattice_is_its_own(loop, batch_size) -> None:
+    """With fixed steps a chunk is one solve: a NaN release blanks only its rows."""
+    terms, w0, idx, lattice = _copies_setup()
+    good = evolve_per_particle(terms, LEAP, w0, idx, lattice, loop, batch_size)
+    bad = evolve_per_particle(
+        terms, LEAP, w0.at[2, 0, 0].set(jnp.nan), idx, lattice, loop, batch_size
+    )
+    assert jnp.all(jnp.isnan(bad[2, 0, 0]))
+    keep = jnp.ones(5, bool).at[2].set(False)
+    np.testing.assert_array_equal(bad[keep], good[keep])
 
 
 @pytest.mark.parametrize("loop", LOOPS)

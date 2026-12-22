@@ -231,22 +231,21 @@ def test_gaussian_density_integrates_to_the_mass(name):
 # The error at each point is bounded by 1.5 times the error that the classes of
 # the commit before the kernels (f5b3911e) had at the same point, plus one unit
 # of round-off of the dtype, in float64 and in float32, except where a note
-# below says otherwise. The classes keep their
-# results bit for bit, so the bounds say that the round-off did not get worse
-# (a kernel under jax.vmap can differ from the class by a few ulp, from XLA).
-# The unit of round-off is larger than some old float32 errors, so a bound can
-# let through an error that is about 1.5 to 81 times the old one (the most where
-# the old error is far below one unit, as for the flattened NFW potential at
-# 1 r_s). The float32 values stored further down catch part of that, at a few
-# points. The flattened bounds of the Gaussians are large (1e-7 at the centre of
-# a q = 0.1 model): that is the order-50 quadrature of an integrand that
-# narrows at small q, and the old code had it too. The graded rule of
-# the triaxial NFW resolves it, so the flattened float64 bounds of the NFW are
-# its own errors plus two to four units of round-off. Its gradient and Hessian
-# at 1e-3 r_s of the flattened model, which the old code did not resolve, are
-# bounded by their own errors plus two units of round-off.
-# Each bound is the largest error of the Gaussians, or of the NFW, over the
-# points below, with the centre apart.
+# below says otherwise. The classes keep their results bit for bit, so the
+# bounds say that the round-off did not get worse (a kernel under jax.vmap can
+# differ from the class by a few ulp, from XLA). The unit of round-off is larger
+# than some old float32 errors, so a bound can let through an error that is
+# about 1.5 to 81 times the old one (the most where the old error is far below
+# one unit, as for the flattened NFW potential at 1 r_s). The float32 values
+# stored further down catch part of that, at a few points. The flattened bounds
+# of the Gaussians are large (1e-7 at the centre of a q = 0.1 model): that is
+# the order-50 quadrature of an integrand that narrows at small q, and the old
+# code had it too. The graded rule of the triaxial NFW resolves it, so the
+# flattened float64 bounds of the NFW are its own errors plus two to four units
+# of round-off. Its gradient and Hessian at 1e-3 r_s of the flattened model,
+# which the old code did not resolve, are bounded by their own errors plus two
+# units of round-off. Each bound is the largest error of the Gaussians, or of
+# the NFW, over the points below, with the centre apart.
 
 FLAT = {  # strongly flattened axis ratios (q1, q2)
     "axisymmetricgaussian": (1.0, 0.1),
@@ -256,9 +255,6 @@ FLAT = {  # strongly flattened axis ratios (q1, q2)
 GAUSSIANS = ("axisymmetricgaussian", "triaxialgaussian")
 # (r in r_s, direction): near the centre, on the z axis, and far out.
 POINTS = ((1e-3, "gen"), (1.0, "z"), (30.0, "gen"))
-# The flattened Gaussians' gradient near the centre is limited by the
-# quadrature (1.6e-6 to 1e-5 at 1e-3 r_s), so they are not tested there; the
-# graded rule of the triaxial NFW resolves it.
 UNIT = {"z": (0, 0, 1), "x": (1, 0, 0), "gen": DIRECTION}
 
 # (quantity, "sph" or "flat", dtype) -> the bound at each of POINTS (the centre:
@@ -381,18 +377,14 @@ def reference(name, group, r, d):
     direction = np.asarray(UNIT[d], float)
     xyz = direction / np.linalg.norm(direction) * r * float(p["r_s"])
     rho = float(mp_density(name, p, xyz))
-    if group == "sph" or name not in GAUSSIANS or (r, d) != POINTS[0]:
-        if group == "sph":
-            phi, grad, hess = mp_spherical(name, p, xyz)
-        else:
-            phi, grad, hess = mp_integral(name, p, xyz, derivatives=True)
+    if group == "sph":
+        phi, grad, hess = mp_spherical(name, p, xyz)
+    elif name in GAUSSIANS and (r, d) == POINTS[0]:
+        # The flattened Gaussians' gradient near the centre is limited by the
+        # quadrature (1.6e-6 to 1e-5 at 1e-3 r_s), so it is not tested there.
+        phi, grad, hess = mp_integral(name, p, xyz), None, None
     else:
-        phi = (
-            mp_spherical(name, p, xyz)[0]
-            if group == "sph"
-            else mp_integral(name, p, xyz)
-        )
-        grad = hess = None
+        phi, grad, hess = mp_integral(name, p, xyz, derivatives=True)
     return xyz, phi, rho, grad, hess
 
 

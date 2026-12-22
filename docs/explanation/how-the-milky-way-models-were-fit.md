@@ -12,8 +12,8 @@ are two of the Milky Way models in `galax`. Each is the sum of four components:
 a nucleus, a bulge, a disk and a dark-matter halo. Some of their parameters were
 fixed, and the rest were fit to published measurements of the mass the Galaxy
 encloses within a radius and, for `galax.potential.MilkyWayPotential2022`, of
-the circular velocity of its disk. This page redoes both fits and compares the
-results with the parameters the models use.
+the circular velocity in the Galaxy's disk. This page redoes both fits and
+compares the results with the parameters the models use.
 
 The examples turn on 64-bit floats, which [Precision](precision.md) explains:
 
@@ -111,14 +111,14 @@ mass inside 8 kpc in `galax.potential.MilkyWayPotential`:
     ```pycon
     >>> mw = gp.MilkyWayPotential()
     >>> m8 = gp.spherical_mass_enclosed(
-    ...     mw, cx.vecs.CartesianPos3D.from_([8.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Myr")
+    ...     mw, cx.CartesianPos3D.from_([8.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Myr")
     ... ).ustrip("Msun")
     >>> print(f"{m8:.3g}")
     9.99e+10
     ```
 
 For a fit we need the mass at every measured radius. The positions go in as one
-array of shape `(16, 3)`:
+array with a row for each radius:
 
 ```pycon
 >>> def enclosed_mass(pot, r):
@@ -448,8 +448,8 @@ models:
   or 5 percent for the points of Eilers et al., and the measurements are treated
   as independent.
 - Some measurements are not enclosed masses with Gaussian errors. The innermost
-  counts only stars, and the one at 120 pc only the stars of the nuclear stellar
-  disk. The one at 18.8 kpc is the mass of a sphere that would give the
+  counts only stars, and the one at 0.12 kpc only the stars of the nuclear
+  stellar disk. The one at 18.8 kpc is the mass of a sphere that would give the
   acceleration measured at the globular cluster Palomar 5, which lies well above
   the disk. The one at 150 kpc is a range, and the one at 200 kpc is a lower
   limit. Four other errors are not standard deviations either: two come from the

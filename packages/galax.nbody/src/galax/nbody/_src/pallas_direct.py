@@ -14,14 +14,17 @@ Autodiff stays inside the primitive, so all modes compose to any order:
 
 When a transpose needs cotangents on both sides, `pair_sum_ab_p` can compute
 them in one kernel: ``A``'s summed in registers, ``B``'s added atomically
-(GPU only; ``_Launch.fused``). Elsewhere it lowers to the two pair sums.
+(Triton GPU only; ``_Launch.fused``). Elsewhere it lowers to the two pair sums.
 
 Small grids on GPU also split the source loop over a third grid axis
 (``_Launch.slices``); the slices' partial sums are added in plain JAX.
 
 Padding, NaN targets and ``G`` are handled in plain JAX outside.
 
-Tested on NVIDIA GPUs (Ampere, Ada). TPU lowers but is untested on hardware.
+GPU kernels are Triton's where jax has `jax.experimental.pallas.triton`
+(before 0.12.2), and Mosaic GPU's `plgpu.kernel` otherwise. The Triton kernels
+are tested on NVIDIA GPUs (Ampere, Ada). The Mosaic GPU kernels and TPU lower
+on the host but are untested on hardware.
 """
 
 __all__ = ["PallasDirectSum"]
@@ -29,9 +32,12 @@ __all__ = ["PallasDirectSum"]
 import contextlib
 import dataclasses
 import functools as ft
+import importlib
+import importlib.util
 
 from collections.abc import Callable, Sequence
 from jaxtyping import Array
+from types import ModuleType
 from typing import Any, NamedTuple
 
 import equinox as eqx
@@ -53,6 +59,40 @@ from .kernels import AbstractSofteningKernel, PlummerKernel
 from .particles import Sources, Targets
 
 _Arrs = tuple[Array, ...]
+
+# jax 0.12.2 removed this module, and with it every compiled GPU lowering of
+# `pallas_call`; GPU kernels there are Mosaic GPU's `plgpu.kernel`. Both
+# modules load by name, so type checking passes whichever this jax has.
+_TRITON = "jax.experimental.pallas.triton"
+
+
+@ft.cache
+def _use_triton() -> bool:
+    """Whether GPU kernels are Triton's (else Mosaic GPU's)."""
+    return importlib.util.find_spec(_TRITON) is not None
+
+
+def _pltr() -> ModuleType:
+    return importlib.import_module(_TRITON)
+
+
+def _plgpu() -> ModuleType:
+    return importlib.import_module("jax.experimental.pallas.mosaic_gpu")
+
+
+@ft.cache
+def _mgpu_add_any() -> None:
+    """Lower ``add_any``, `jax.vjp`'s cotangent sum, like ``add`` on Mosaic GPU.
+
+    Mosaic GPU has no rule for it (jax 0.12.2); Triton and TPU lower it as an
+    add. A rule jax adds later is kept.
+    """
+    from jax._src import ad_util  # private: no public hook for either
+
+    lowering = importlib.import_module("jax._src.pallas.mosaic_gpu.lowering")
+    for rules in lowering.mosaic_lowering_rules.values():
+        if jax.lax.add_p in rules:
+            rules.setdefault(ad_util.add_any_p, rules[jax.lax.add_p])
 
 
 # JAX >= 0.11 moved `vma` into `manual_axis_type.varying` and dropped
@@ -322,7 +362,13 @@ def _out_dtypes_x64(
 
 
 def _sweep(
-    fn: Any, a: _Arrs, nb: int, lc: _Launch, step: Callable[..., Any], carry: Any
+    fn: Any,
+    a: _Arrs,
+    nb: int,
+    lc: _Launch,
+    step: Callable[..., Any],
+    carry: Any,
+    program_id: Callable[[int], Array] = pl.program_id,
 ) -> Any:
     """Run ``step(j0, carry, masked=..., exact=...)`` over this program's tiles.
 
@@ -331,7 +377,7 @@ def _sweep(
     """
     bb, n_s = lc.block_b, lc.slices or 1
     n_full, rem = divmod(nb, bb)
-    s = pl.program_id(2) if n_s > 1 else None
+    s = program_id(2) if n_s > 1 else None
     k0, k1 = (
         (_i32(0), _i32(n_full))
         if s is None
@@ -374,17 +420,49 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
     ba, bb = lc.block_a, lc.block_b
     a = tuple(r[...] for r in a_refs)
     ia = pl.program_id(1) * ba + jax.lax.broadcasted_iota(jnp.int32, (ba, 1), 0)
+
+    def load_b(j0: Array | int) -> tuple[_Arrs, Array]:
+        b = tuple(r[:, pl.ds(j0, bb)] for r in b_refs)
+        return b, j0 + jax.lax.broadcasted_iota(jnp.int32, (1, bb), 1)
+
+    def store(k: int, x: Array) -> None:
+        out_refs[k][...] = jnp.sum(x, axis=1, keepdims=True)
+
     shape = (ba, bb)
+    zeros = ft.partial(jnp.zeros, shape)
+    dts = tuple(o.dtype for o in out_refs)
+    _pair_body(fn, a, a, ia, load_b, zeros, store, dts, nb, lc)
+
+
+def _pair_body(
+    fn: Any,
+    a_cols: _Arrs,
+    a: _Arrs,
+    ia: Array,
+    load_b: Callable[[Array | int], tuple[_Arrs, Array]],
+    zeros: Callable[[Any], Array],
+    store: Callable[[int, Array], None],
+    dtypes: tuple[Any, ...],
+    nb: int,
+    lc: _Launch,
+    program_id: Callable[[int], Array] = pl.program_id,
+) -> None:
+    """Sum ``fn`` over this program's source tiles and ``store`` each sum.
+
+    ``a_cols``: the targets as column vectors, for ``fn.exact_tiles``; ``a``:
+    as ``fn`` takes them. ``load_b(j0)``: the source tile at ``j0`` and its
+    indices. ``zeros(dtype)``: one (BA, BB) accumulator.
+    """
 
     def tile(
         j0: Array | int, carry: tuple[_Arrs, _Arrs], *, masked: bool, exact: bool
     ) -> tuple[_Arrs, _Arrs]:
-        b = tuple(r[:, pl.ds(j0, bb)] for r in b_refs)
-        jb = j0 + jax.lax.broadcasted_iota(jnp.int32, (1, bb), 1)
+        b, jb = load_b(j0)
         out = fn(a, b, ia, jb, exact=exact)
+        shape = (lc.block_a, lc.block_b)
         terms = tuple(
-            jnp.broadcast_to(x, shape).astype(o.dtype)
-            for x, o in zip(out, out_refs, strict=True)
+            jnp.broadcast_to(x, shape).astype(dt)
+            for x, dt in zip(out, dtypes, strict=True)
         )
         if masked:  # padded rows of B
             terms = tuple(jnp.where(jb < nb, x, jnp.zeros_like(x)) for x in terms)
@@ -397,12 +475,13 @@ def _kernel(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> No
         return new, comp
 
     # Accumulate per pair; reduce across lanes once at the end.
-    zero = tuple(jnp.zeros(shape, o.dtype) for o in out_refs)
-    acc, comp = _sweep(fn, a, nb, lc, tile, (zero, zero if lc.compensated else ()))
+    zero = tuple(zeros(dt) for dt in dtypes)
+    init = (zero, zero if lc.compensated else ())
+    acc, comp = _sweep(fn, a_cols, nb, lc, tile, init, program_id)
     if lc.compensated:
         acc = tuple(x - c for x, c in zip(acc, comp, strict=True))
-    for o, x in zip(out_refs, acc, strict=True):
-        o[...] = jnp.sum(x, axis=1, keepdims=True)
+    for k, x in enumerate(acc):
+        store(k, x)
 
 
 def _pad_to(n: int, b: int) -> int:
@@ -458,12 +537,91 @@ def _part_spec(lc: _Launch) -> Any:
     return pl.BlockSpec((None, None, lc.block_a, 1), lambda g, i, s: (s, g, i, 0))
 
 
+_GRID = ("g", "i", "s")  # Mosaic GPU's grid axes: batch, target block, slice
+
+
+def _kernel_mgpu(*refs: Any, fn: Any, n_a: int, n_b: int, nb: int, lc: _Launch) -> None:
+    """`_kernel` on Mosaic GPU: (L, N) operands in global memory, a warpgroup each.
+
+    Tiles are in the WGMMA register layout; targets load as its column
+    vectors, sources as its row vectors, and both broadcast to the tile.
+    """
+    plgpu = _plgpu()
+    wg = plgpu.Layout.WGMMA
+    a_refs, b_refs, out_refs = refs[:n_a], refs[n_a : n_a + n_b], refs[n_a + n_b :]
+    g, i, s = (jax.lax.axis_index(n) for n in _GRID)
+    ba, bb = lc.block_a, lc.block_b
+    shape = (ba, bb)
+
+    def load(r: Any, j0: Array | int, n: int, d: int) -> Array:
+        """``r[g, j0 : j0 + n]`` as a vector along tile axis ``d``."""
+        g_r = g if r.shape[0] > 1 else 0  # L = 1: shared by the batch
+        x: Array = plgpu.load(r.at[g_r, pl.ds(j0, n)], layout=wg.reduce(1 - d))
+        return x
+
+    def full(x: Array, d: int) -> Array:
+        return jax.lax.broadcast_in_dim(x, shape, (d,))
+
+    a = tuple(load(r, i * ba, ba, 0) for r in a_refs)
+    ia = i * ba + plgpu.broadcasted_iota(jnp.int32, shape, 0, layout=wg)
+
+    def load_b(j0: Array | int) -> tuple[_Arrs, Array]:
+        b = tuple(full(load(r, j0, bb, 1), 1) for r in b_refs)
+        return b, j0 + plgpu.broadcasted_iota(jnp.int32, shape, 1, layout=wg)
+
+    def store(k: int, x: Array) -> None:
+        out_refs[k][s, g, pl.ds(i * ba, ba)] = jnp.sum(x, axis=1)
+
+    _pair_body(
+        fn,
+        a,
+        tuple(full(x, 0) for x in a),
+        ia,
+        load_b,
+        lambda dt: plgpu.layout_cast(jnp.zeros(shape, dt), wg),
+        store,
+        tuple(o.dtype for o in out_refs),
+        nb,
+        lc,
+        lambda k: jax.lax.axis_index(_GRID[k]),
+    )
+
+
+def _call_mgpu(*ops: Array, fn: Any, n_a: int, lc: _Launch) -> list[Array]:
+    """`_call` on Mosaic GPU, for jax without Triton (>= 0.12.2)."""
+    plgpu = _plgpu()
+    _mgpu_add_any()
+    ba, bb = lc.block_a, lc.block_b
+    if ba % 64 or bb % 32:  # warpgroup tiles; whole 128-byte lines of int32
+        msg = (
+            "On Mosaic GPU, block_targets must be a multiple of 64 and"
+            f" block_sources a multiple of 32; got {ba} and {bb}"
+        )
+        raise ValueError(msg)
+    a, b = ops[:n_a], ops[n_a:]
+    lead = max(x.shape[0] for x in ops)
+    vma = _vma([jax.typeof(x) for x in ops])
+    na, nb = a[0].shape[1], b[0].shape[1]
+    na_p, nb_p = _pad_to(na, ba), _pad_to(nb, bb)
+    a = tuple(jnp.pad(x, ((0, 0), (0, na_p - na))) for x in a)
+    b = tuple(jnp.pad(x, ((0, 0), (0, nb_p - nb))) for x in b)
+    n_s = lc.slices or 1
+    dts = _out_dtypes(fn, tuple(x.dtype for x in a), tuple(x.dtype for x in b))
+    out = plgpu.kernel(
+        ft.partial(_kernel_mgpu, fn=fn, n_a=n_a, n_b=len(b), nb=nb, lc=lc),
+        out_type=[_sds((n_s, lead, na_p), dt, vma) for dt in dts],
+        grid=(lead, na_p // ba, n_s),
+        grid_names=_GRID,
+        interpret=plgpu.InterpretGPUParams() if lc.interpret else None,  # tests
+    )(*a, *b)
+    return [x.sum(0)[:, :na] for x in out]  # add the source slices
+
+
 def _kernel_ab(
     *refs: Any, fn: _Vjp, n_a: int, n_b: int, na: int, nb: int, lc: _Launch
 ) -> None:
     """One VJP per pair: ``A``'s cotangents summed here, ``B``'s added atomically."""
-    import jax.experimental.pallas.triton as pltr
-
+    pltr = _pltr()
     n_ga, n_gb = len(fn.wrt_a), len(fn.wrt_b)
     a_refs, b_refs = refs[:n_a], refs[n_a : n_a + n_b]
     out_a = refs[n_a + n_b + n_gb : n_a + n_b + n_gb + n_ga]  # after aliased zeros
@@ -610,9 +768,7 @@ def _out_avals(
 
 
 def _gpu_params(lc: _Launch) -> Any:
-    import jax.experimental.pallas.triton as pltr
-
-    return pltr.CompilerParams(num_warps=lc.num_warps, num_stages=lc.num_stages)
+    return _pltr().CompilerParams(num_warps=lc.num_warps, num_stages=lc.num_stages)
 
 
 # Source split, on GPU when the grid is small: split while it has fewer than
@@ -650,10 +806,17 @@ def _slices(lc: _Launch, avals: Sequence[Any], n_a: int, *, gpu: bool) -> int:
 
 def _lowering(*, gpu: bool) -> Callable[..., Any]:
     def rule(ctx: Any, *ops: Any, fn: Any, n_a: int, lc: _Launch, **_: Any) -> Any:
-        params = _gpu_params(lc) if gpu and not lc.interpret else None
+        # Interpret mode runs `pallas_call`'s interpreter on every jax: Mosaic
+        # GPU's has ordered effects, which this primitive can't carry.
+        mosaic = gpu and not lc.interpret and not _use_triton()
+        params = _gpu_params(lc) if gpu and not lc.interpret and not mosaic else None
         n_s = _slices(lc, ctx.avals_in, n_a, gpu=gpu)
         lc = lc._replace(split=gpu or lc.interpret, slices=n_s)
-        f = ft.partial(_call, fn=fn, n_a=n_a, lc=lc, compiler_params=params)
+        f = (
+            ft.partial(_call_mgpu, fn=fn, n_a=n_a, lc=lc)
+            if mosaic
+            else ft.partial(_call, fn=fn, n_a=n_a, lc=lc, compiler_params=params)
+        )
         # The Pallas interpreter loses `vma` on refs carried through loops, so
         # `shard_map`'s check fails inside it; lowering doesn't need it.
         with _no_check_vma() if lc.interpret else contextlib.nullcontext():
@@ -864,7 +1027,7 @@ def _ab_abstract_eval(*ops: Any, fn: _Vjp, n_fa: int, n_ct: int, **_: Any) -> An
 def _ab_lowering(*, gpu: bool) -> Callable[..., Any]:
     def rule(ctx: Any, *ops: Any, **params: Any) -> Any:
         lc = params["lc"]
-        if gpu and not lc.interpret:  # bound only when `lc.fused`
+        if gpu and not lc.interpret and _use_triton():  # bound only when `lc.fused`
             n_a = params["n_fa"] + params["n_ct"]
             n_s = _slices(lc, ctx.avals_in, n_a, gpu=gpu)
             f: Any = ft.partial(
@@ -948,8 +1111,11 @@ class PallasDirectSum(AbstractForceBackend):
     `jax.default_backend` is neither GPU nor TPU (e.g. CPU), or there are no
     sources or no targets, it runs `DirectSum` with
     ``chunk_size=fallback_chunk_size``, ignoring ``precision`` and
-    ``compensated``; ``interpret=True`` runs the kernel anywhere, slowly. Block
-    sizes default by backend: (16, 64) on GPU, (8, 128) on TPU.
+    ``compensated``; ``interpret=True`` runs the `pallas_call` kernel anywhere,
+    slowly. Block sizes default by backend: (16, 64) on GPU, (8, 128) on TPU.
+    On jax 0.12.2 and later the GPU kernel is Mosaic GPU's rather than
+    Triton's: blocks default to (64, 32) and must be multiples of those, and
+    ``num_warps`` and ``num_stages`` (Triton's launch parameters) are ignored.
 
     The kernel is static: it must be hashable, so a kernel with array fields
     raises `TypeError`, and changing a field's value recompiles. Swap it with
@@ -967,10 +1133,10 @@ class PallasDirectSum(AbstractForceBackend):
     ignores massless (parked) rows. ``compensated=True`` adds Kahan summation
     to the forward pass.
 
-    ``fused_grad``: on GPU, compute reverse-mode cotangents of targets and
-    sources in one pass, adding the sources' atomically (their summation order,
-    so the last bits, can vary between runs). ``None`` (default) turns it on
-    when the pair sum runs in float64.
+    ``fused_grad``: on GPU with Triton, compute reverse-mode cotangents of
+    targets and sources in one pass, adding the sources' atomically (their
+    summation order, so the last bits, can vary between runs). ``None``
+    (default) turns it on when the pair sum runs in float64.
 
     ``source_slices``: split each program's loop over sources into this many
     slices, run in parallel and added in a fixed order (deterministic). Helps
@@ -1079,9 +1245,10 @@ class PallasDirectSum(AbstractForceBackend):
             sources.m.astype(dtype),
             sources.h.astype(dtype),
         )
+        mosaic = not (tpu or self.interpret or _use_triton())
         lc = _Launch(
-            block_a=self.block_targets or (8 if tpu else 16),
-            block_b=self.block_sources or (128 if tpu else 64),
+            block_a=self.block_targets or (8 if tpu else 64 if mosaic else 16),
+            block_b=self.block_sources or (128 if tpu else 32 if mosaic else 64),
             num_warps=self.num_warps,
             num_stages=self.num_stages,
             interpret=self.interpret,

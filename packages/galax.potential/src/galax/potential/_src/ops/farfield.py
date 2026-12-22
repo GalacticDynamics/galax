@@ -265,7 +265,7 @@ class FarField(AbstractPotential):
         """
         usys = u.unitsystem(units)
         xyz = ustrip_float(usys["length"], xyz)
-        c = _center(center, usys)
+        c = _center(jnp.zeros_like(xyz[0]) if center is None else center, usys)
         m = ustrip_float(usys["mass"], m)
         return _outer_expansion(xyz - c, m, l_max, c, usys, constants)
 

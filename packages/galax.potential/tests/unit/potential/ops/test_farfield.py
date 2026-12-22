@@ -142,6 +142,12 @@ def test_float32_tables() -> None:
         S = np.asarray(far.base_potential.Slm(0.0))
         T = np.asarray(far.base_potential.Tlm(0.0))
     assert S.dtype == np.float32
+    # float32 particles keep float32 tables with x64 on, too
+    far32 = gp.ops.FarField.from_particles(
+        jnp.asarray(xyz, dtype=jnp.float32), jnp.asarray(m, dtype=jnp.float32),
+        l_max=2, units=UNITS,
+    )  # fmt: skip
+    assert far32.base_potential.Slm(T0).dtype == jnp.float32
     bound = 2 * np.sqrt(4 * np.pi) * m.sum()
     assert np.abs(S).max() <= bound  # NaN would fail too
     assert np.abs(T).max() <= bound
@@ -206,7 +212,7 @@ def test_spherical_source_is_monopole() -> None:
     outer = far.expansion.base_potential
     S, T = np.asarray(outer.Slm(T0)), np.asarray(outer.Tlm(T0))
     assert S[0, 0] == pytest.approx(-np.sqrt(4 * np.pi) * m_enc, rel=1e-10)
-    # each S_lm sums terms of size m_enc (r / r_s)^l <= m_enc that cancel
+    # each S_lm sums terms of size m_enc (r / r_max)^l <= m_enc that cancel
     np.testing.assert_allclose(S.ravel()[1:], 0.0, atol=1e-14 * m_enc)
     np.testing.assert_allclose(T, 0.0, atol=1e-14 * m_enc)
 
@@ -225,20 +231,27 @@ def test_matches_profile_expansion_outside() -> None:
     )
 
 
-def test_source_constants() -> None:
-    """The expansion uses the source's constants: doubling G doubles the field."""
+def test_constants() -> None:
+    """The expansion uses the source's or the given constants."""
     G2 = u.Q(2 * G, "kpc3 / (Msun Myr2)")
+    constants = ImmutableMap({**default_constants, "G": G2})
     kw = {"m": u.Q(1e12, "Msun"), "r_s": u.Q(20.0, "kpc"), "units": UNITS}
     x = jnp.asarray([300.0, 0.0, 0.0])
 
-    def phi(**c):
+    def source(**c):
         nfw = gp.NFWPotential(**kw, **c)
         return float(
             gp.ops.FarField(nfw, l_max=0, r_max=u.Q(200, "kpc")).potential(x, T0)
         )
 
-    constants = ImmutableMap({**default_constants, "G": G2})
-    assert phi(constants=constants) == pytest.approx(2 * phi(), rel=1e-14)
+    def particles(**c):
+        far = gp.ops.FarField.from_particles(
+            jnp.zeros((1, 3)), jnp.asarray([M]), l_max=0, units=UNITS, **c
+        )
+        return float(far.potential(x, T0))
+
+    for phi in (source, particles):
+        assert phi(constants=constants) == pytest.approx(2 * phi(), rel=1e-14)
 
 
 def test_center_and_time() -> None:

@@ -72,17 +72,18 @@ The lesson generalizes past this table: a speedup that grows with a parameter is
 not evidence that the parameter is what the algorithm is good at. Here it was
 evidence of a fixed overhead being amortized.
 
-## `spray_stream.py`
+## `spray_vs_legacy.py`
 
-Time and `memory_analysis` temp of `galax.streams.spray.SpraySimulator` in each
-mode, forward and gradient: 1002 particles over 5 Gyr, Leapfrog with h = 0.5
-Myr, Chen+24 with a 4 pc Plummer progenitor.
+Time and memory of `galax.streams.spray` in each mode against the legacy
+`MockStreamGenerator` and `StreamSimulator`, forward and gradient, on the same
+stream: 1002 particles over 5 Gyr, Leapfrog with h = 0.5 Myr, either Chen+24
+with a 4 pc Plummer progenitor (`chen`, where `StreamSimulator` has no
+progenitor potential and sits out) or Fardal+15 with none (`fardal`).
 
 ```bash
-uv run python benchmarks/spray_stream.py --host nfw
-uv run python benchmarks/spray_stream.py --host mw
+uv run python benchmarks/spray_vs_legacy.py --host nfw --out nfw.jsonl
+uv run python benchmarks/spray_vs_legacy.py --host mw --out mw.jsonl
+uv run python benchmarks/spray_vs_legacy.py --report nfw.jsonl
 ```
 
-The timed reps are interleaved across modes and the median is reported, so a
-change in machine load hits every mode alike. The temp sizes don't depend on
-load.
+`--help` prints the method and the options.

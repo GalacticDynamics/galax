@@ -8,6 +8,7 @@ from scipy.spatial.transform import Rotation
 
 import quaxed.numpy as jnp
 import unxt as u
+from xmmutablemap import ImmutableMap
 
 import galax.potential as gp
 from galax.potential._src.base import default_constants
@@ -180,7 +181,7 @@ def test_rotated_offset_ellipsoid() -> None:
     o = np.array([3.0, -2.0, 1.5])
     ell = Ellipsoid(rot=tuple(map(tuple, rot)), offset=tuple(o))
     # off the centre the body spans a small solid angle: the default angular
-    # grid leaves 3e-5
+    # grid leaves about 3e-5
     far = gp.ops.FarField(
         ell, l_max=10, r_max=u.Q(8.0, "kpc"), n_r=256, n_theta=128, n_phi=128
     )
@@ -191,7 +192,7 @@ def test_rotated_offset_ellipsoid() -> None:
     want = np.array([_mono_quad(xi, o, rot) for xi in x])
     got = np.asarray(far.potential(jnp.asarray(x), T0))
     # at |x - o| > 30 kpc the reference leaves out the ellipsoid's own l = 4,
-    # below (3 / 30)^4 / 13 = 8e-6 of the monopole, measured 4e-7
+    # below (3 / 30)^4 / 13 = 8e-6 of the monopole, measured 3.5e-7
     np.testing.assert_allclose(got, want, rtol=2e-6)
 
 
@@ -222,6 +223,22 @@ def test_matches_profile_expansion_outside() -> None:
     np.testing.assert_allclose(
         np.asarray(far.potential(x, T0)), np.asarray(prof.potential(x, T0)), rtol=1e-6
     )
+
+
+def test_source_constants() -> None:
+    """The expansion uses the source's constants: doubling G doubles the field."""
+    G2 = u.Q(2 * G, "kpc3 / (Msun Myr2)")
+    kw = {"m": u.Q(1e12, "Msun"), "r_s": u.Q(20.0, "kpc"), "units": UNITS}
+    x = jnp.asarray([300.0, 0.0, 0.0])
+
+    def phi(**c):
+        nfw = gp.NFWPotential(**kw, **c)
+        return float(
+            gp.ops.FarField(nfw, l_max=0, r_max=u.Q(200, "kpc")).potential(x, T0)
+        )
+
+    constants = ImmutableMap({**default_constants, "G": G2})
+    assert phi(constants=constants) == pytest.approx(2 * phi(), rel=1e-14)
 
 
 def test_center_and_time() -> None:

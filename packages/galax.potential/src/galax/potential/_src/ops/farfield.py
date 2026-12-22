@@ -115,16 +115,16 @@ class FarField(AbstractPotential):
     `galax.potential.harmonic.angular_grid` in angle. Build it inside a traced
     function to differentiate through the source's parameters.
 
-    It equals the source's potential outside ``r_max`` only if all of the
-    source's mass lies inside ``r_max``. For an unbounded profile, such as NFW
-    or Hernquist, the mass beyond ``r_max`` is left out, and the field is that
-    of the source truncated at ``r_max``. Inside ``r_max`` the expansion is not
-    the source's potential, and it diverges at the centre. The mass inside
-    ``1e-6 r_max`` is left out: for an NFW cusp with ``r_max`` up to 100 times
-    its scale radius, less than :math:`2 \times 10^{-9}` of the mass inside
-    ``r_max``. A point mass, such as `galax.potential.KeplerPotential`, has no
-    density away from its centre, so its far field here is zero; use
-    `FarField.from_particles` for point masses.
+    Outside ``r_max`` it converges to the source's potential as ``l_max``
+    grows, if all of the source's mass lies inside ``r_max``. For an unbounded
+    profile, such as NFW or Hernquist, the mass beyond ``r_max`` is left out,
+    and the field is that of the source truncated at ``r_max``. Inside
+    ``r_max`` the expansion is not the source's potential, and it diverges at
+    the centre. The mass inside ``1e-6 r_max`` is left out: for an NFW cusp
+    with ``r_max`` up to 100 times its scale radius, less than :math:`2 \times
+    10^{-9}` of the mass inside ``r_max``. A point mass, such as
+    `galax.potential.KeplerPotential`, has no density away from its centre, so
+    its far field here is zero; use `FarField.from_particles` for point masses.
 
     The quadrature must resolve the source's density out to ``r_max``. The
     angular grid limits a flattened source: a layer of half-thickness
@@ -229,8 +229,9 @@ class FarField(AbstractPotential):
         The moments are :math:`A_{lm} = \sum_i m_i |x_i - c|^l
         Y_l^m(\widehat{x_i - c})`. It returns the evaluated
         `galax.potential.MultipoleOuterPotential`, translated to the centre,
-        since there is no source potential to keep. It equals the particles'
-        potential outside the sphere about the centre that holds them all.
+        since there is no source potential to keep. Outside the sphere about the
+        centre that holds all the particles, it converges to their potential as
+        ``l_max`` grows.
 
         Parameters
         ----------

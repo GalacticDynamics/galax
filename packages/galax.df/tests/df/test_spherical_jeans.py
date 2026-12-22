@@ -96,6 +96,29 @@ def test_density_in_other_units() -> None:
     )
 
 
+def test_time_dependent_models() -> None:
+    """A time-dependent potential and tracer, the tracer in another unit system."""
+    t = u.Q(2.0, "Gyr")
+    m = gp.params.Linear(slope=u.Q(M / 10, "Msun/Gyr"), point_value=u.Q(M, "Msun"))
+    r_s = gp.params.Linear(slope=u.Q(1.0, "kpc/Gyr"), point_value=u.Q(2.0, "kpc"))
+    usys = u.unitsystem("pc", "yr", "Msun", "rad")
+    pot = gp.HernquistPotential(m_tot=m, r_s=A, units="galactic")
+    tracer = gp.PlummerDensity(m_tot=u.Q(M, "Msun"), r_s=r_s, units=usys)
+    r = u.Q(X * A, "kpc")
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, r, t, beta=0.5, density=tracer
+    )
+    # The same models frozen at t: m = 1.2 M and r_s = 4 kpc.
+    pot_t = gp.HernquistPotential(m_tot=1.2 * M, r_s=A, units="galactic")
+    tracer_t = gp.PlummerDensity(m_tot=M, r_s=4.0, units="galactic")
+    want = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot_t, r, T, beta=0.5, density=tracer_t
+    )
+    np.testing.assert_allclose(
+        u.ustrip("km/s", got), u.ustrip("km/s", want), rtol=1e-12
+    )
+
+
 def test_quantity_in_and_out() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
     got = gdf.spherical_jeans.radial_velocity_dispersion(pot, u.Q(A * 1000, "pc"), T)
@@ -103,6 +126,9 @@ def test_quantity_in_and_out() -> None:
     want = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
     assert jnp.shape(got) == ()
     np.testing.assert_allclose(u.ustrip(pot.units["velocity"], got), want, rtol=1e-14)
+    # Only r decides: a bare r with a Quantity t gives a bare array.
+    bare = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(A), T)
+    assert not u.quantity.is_any_quantity(bare)
 
 
 def test_jit_and_vmap() -> None:

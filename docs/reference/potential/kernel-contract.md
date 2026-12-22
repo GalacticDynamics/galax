@@ -232,7 +232,7 @@ by one factor and every `G m` by another, so ratios such as `r / r_s` stay the
 same. Ratios far outside 0.01 to 100, such as `r / r_s = 1e8`, can lose float32
 accuracy in any unit system. So can a few kernels inside that range: the
 `d2potential_dr2` of Zhao with `gamma = 1` near the centre, Long-Murali's
-`density` and `laplacian` beyond about 3 `a` for `b = 0.25 a` and `c = 0.15 a`,
+`density` and `laplacian` beyond about 3 `a` for `b = 0.24 a` and `c = 0.14 a`,
 and closer in for thinner bars, the rotating bar of Monari et al. at large
 `Omega t`, and the `density` of the Gaussian potentials and of PowerLawCutoff
 from about 9 scale radii out, where their `exp` factor underflows float32 before
@@ -240,7 +240,14 @@ the result does. These densities fall off like a Gaussian in `r`, which the note
 does not count, so near the edge of the budget their `density` and `laplacian`
 leave float32's range from about 5 scale radii out. The match is relative, so it
 can also fail where a result crosses zero, as the logarithmic potential does at
-`r^2 + r_s^2 = 1`.
+`r^2 + r_s^2 = 1`. The `gradient` of Burkert, of the Gaussian potentials and of
+StoneOstriker15 is off by up to 6e-4 at radii around 1e-18, where the small
+offset that keeps the norm differentiable at the origin is no longer small.
+
+The tests pass the parameters as arguments of the jitted function. When the
+parameters are constants closed over by `jit`, XLA can fold the arithmetic into
+another order, so near the edge of the budget a result can overflow. Plummer's
+`density` does this with `G = 1e-13`.
 
 An axis ratio has no unit, so the notes don't count it. The kernels form
 `z / q`, so a small `q` acts like a longer length and a large `q` like a shorter

@@ -1715,13 +1715,14 @@ def test_axis_inside_foci_central_point_mass():
     Kepler and MW2022 plus a 4e6 Msun black hole, at R = 0, 2e-12 and 2e-9,
     against mpmath (Kepler's Phi exact, MW2022's in float64): lam_max and
     nu_max to 1e-13, lam_min = D2, and the jacfwd and jacrev of lam_max
-    and nu_max equal to 1e-9 of each entry. On Kepler's last row
-    lam_max - D2 ~ 1.7e-6, so F's roundoff moves the root by ~1 ulp of D2
-    and the tangent by up to ~5e-10 of itself; jacfwd and jacrev split there
-    by 1.7e-10 on Linux CI (measured). On the third row the z and v_z
-    tangents match central differences (h = 1e-4) to 1e-5. The fifth row
-    (v_z = 0) is its own nu turning point, nu_max = z^2. Kepler with
-    L_z != 0 at R = 3e-8 to 1e-4: all three limits to 1e-13.
+    and nu_max equal to 1e-9 of each entry plus 1e-12 of each output's
+    largest entry. On Kepler's second and last rows lam_max - D2 is 1.2e-6
+    and 1.7e-6: a 1-ulp move of the root there shifts the z, v_R and v_z
+    tangents by up to 8e-10 of themselves, and jacfwd and jacrev split by
+    1.7e-10 on d/dD2 (measured on Linux CI and macOS). On the third row the
+    z and v_z tangents match central differences (h = 1e-4) to 1e-5. The
+    fifth row (v_z = 0) is its own nu turning point, nu_max = z^2. Kepler
+    with L_z != 0 at R = 3e-8 to 1e-4: all three limits to 1e-13.
     """
     kep = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
     bh = gp.KeplerPotential(m_tot=u.Q(4e6, "Msun"), units="galactic")
@@ -2205,8 +2206,7 @@ def test_limits_independent_of_units():
     its largest entry. lam_min - D2 is known to 1 ulp in ~350 there, and
     the tangent follows the float64 root: it sits 1e-3 of its largest entry
     from mpmath's. Measured: jacfwd and jacrev split by 2.4e-12 of it, and
-    jit and eager differ by under 3e-9. So SI's is not kpc's
-    scaled to 1e-6.
+    jit and eager differ by under 3e-9. So SI's is not kpc's scaled to 1e-6.
     """
     units = [("kpc", 1.0, 1.0), ("SI", 3.0856775814913673e19, 977.792221e3),
              ("Gpc", 1e-6, 1.0), ("AU", 2.0626480624709636e8, 1.0)]  # fmt: skip

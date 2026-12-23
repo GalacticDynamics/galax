@@ -1714,12 +1714,12 @@ def test_axis_inside_foci_central_point_mass():
 
     Kepler and MW2022 plus a 4e6 Msun black hole, at R = 0, 2e-12 and 2e-9,
     against mpmath (Kepler's Phi exact, MW2022's in float64): lam_max and
-    nu_max to 1e-13, lam_min = D2, and lam_max's jacfwd = jacrev to 1e-9
-    of its largest entry: on two rows lam_max - D2 ~ 1e-6, known to 1 ulp
-    in ~1e9, and the tangent follows that float64 root (split measured
-    3e-13 on macOS, 8e-11 on Linux CI). On the third row the z and v_z
-    tangents of lam_max and nu_max match central
-    differences (h = 1e-4) to 1e-5. The fifth row (v_z = 0) is its own nu
+    nu_max to 1e-13, lam_min = D2, and the jacfwd and jacrev of lam_max
+    and nu_max equal to 1e-9 of each entry. On the last row lam_max - D2
+    ~ 1.7e-6, so F's roundoff at the root moves the tangent by up to ~6e-10
+    of itself (eps |F's terms| / |F'|); jacfwd and jacrev split there by
+    8e-11 on Linux CI (measured). On the third row the z and v_z tangents
+    match central differences (h = 1e-4) to 1e-5. The fifth row (v_z = 0) is its own nu
     turning point, nu_max = z^2. Kepler with L_z != 0 at R = 3e-8 to 1e-4:
     all three limits to 1e-13.
     """
@@ -1764,17 +1764,17 @@ def test_axis_inside_foci_central_point_mass():
         np.testing.assert_allclose(lim.lam_max, lmax, rtol=1e-13, atol=0)
         np.testing.assert_allclose(lim.nu_max, numax, rtol=1e-13, atol=0)
         w7s = jnp.concat([w6s, jnp.full((len(w6s), 1), 4.0)], axis=1)
-        _jac_both(_limit_row(pot), w7s, floor=1e-9)
 
         def lmax_numax(w, p=pot):
             lim, _ = _live_limits(p, w[:6], w[6])
-            return jnp.stack([lim.lam_max, lim.nu_max])
+            out = jnp.stack([lim.lam_max, lim.nu_max])
+            return out, out
 
-        w7, f = w7s[2], jax.jit(lmax_numax)
-        g = jax.jit(jax.jacrev(lmax_numax))(w7)
+        _, Jr, _ = _jac_both(lmax_numax, w7s, rtol=1e-9)
+        w7, f = w7s[2], jax.jit(lambda w, g=lmax_numax: g(w)[0])
         for i in (2, 5):  # z, v_z
             cd = (f(w7.at[i].add(1e-4)) - f(w7.at[i].add(-1e-4))) / 2e-4
-            np.testing.assert_allclose(g[:, i], cd, rtol=1e-5)
+            np.testing.assert_allclose(Jr[2, :, i], cd, rtol=1e-5)
 
     # Kepler with L_z != 0 next to the axis (the tube lam_min root)
     w6s = jnp.asarray(
@@ -2204,9 +2204,8 @@ def test_limits_independent_of_units():
     The lane's lam_min tangent: jacfwd = jacrev in kpc and SI, to 1e-8 of
     its largest entry. lam_min - D2 is known to 1 ulp in ~350 there, and
     the tangent follows the float64 root: it sits 1e-3 of its largest entry
-    from mpmath's. Measured: jacfwd and jacrev split by 2.4e-12 of it (before
-    galax#1176 by 7.9e-13 jitted and vmapped, as here, and 1.9e-9 jitted
-    alone), and jit and eager differ by under 3e-9. So SI's is not kpc's
+    from mpmath's. Measured: jacfwd and jacrev split by 2.4e-12 of it, and
+    jit and eager differ by under 3e-9. So SI's is not kpc's
     scaled to 1e-6.
     """
     units = [("kpc", 1.0, 1.0), ("SI", 3.0856775814913673e19, 977.792221e3),

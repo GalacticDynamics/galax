@@ -136,6 +136,22 @@ def test_potential_matches_mpmath(name, r_in_rs):
     np.testing.assert_allclose(got, want, rtol=1e-12)
 
 
+@pytest.mark.parametrize(
+    ("name", "q1", "q2", "axis"),
+    [("axisymmetricgaussian", 1.0, 3.0, 2), ("triaxialgaussian", 3.0, 1.0, 1)],
+)
+def test_prolate_gaussian_cut_follows_the_long_axis(name, q1, q2, axis):
+    """The cut of a prolate Gaussian starts at 10 r_s times its largest axis ratio.
+
+    At 12 r_s on the long axis a cut at 10 r_s alone is off by about 2e-4.
+    """
+    p = with_q(name, q1, q2).params(0.0)
+    xyz = np.zeros(3)
+    xyz[axis] = 12 * float(p["r_s"])
+    got = float(getattr(gp, name).potential(p, xyz))
+    np.testing.assert_allclose(got, mp_integral(name, p, xyz), rtol=1e-12)
+
+
 # Below every default (50, and 16 per panel for the NFW), so that each changes
 # the result.
 @pytest.mark.parametrize("order", [6, 10])
@@ -460,8 +476,9 @@ def test_rho0(name):
 # because they allow one unit of float32 round-off; these values are a second
 # line of defence at six points, against a change in how float32 rounds. They
 # were recorded when the triaxial NFW moved to its graded rule and the Gaussians
-# to the form q^2 + (1 - q^2)(1 - s^2) of f_i, which moved some entries by up to
-# 6 ulp from the classes of f5b3911e. The tolerance is 2.4e-7, which is 2 to 4
+# to the form q^2 + (1 - q^2)(1 - s^2) of f_i and to the cut beyond 10 r_s
+# (which applies at 30 r_s), which moved some entries by up to 6 ulp from the
+# classes of f5b3911e. The tolerance is 2.4e-7, which is 2 to 4
 # ulp depending on the entry.
 BASE_FLOAT32 = {
     ("axisymmetricgaussian", 1.0, "z"): [

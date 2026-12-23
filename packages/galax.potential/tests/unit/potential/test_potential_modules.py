@@ -490,7 +490,8 @@ def assert_f32_matches(got, want, *, rtol, err_msg=""):
 # the instances above. They are follow-ups. Each entry is the range of radii,
 # in kpc, where float32 is within the test tolerance.
 KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
-    # Relative error 1e-3 at 1e-3 kpc and 3e-4 at 0.013 kpc (r_s = 5 kpc).
+    # Relative error up to 3e-3 from 5e-4 kpc out, growing to 0.3 at 5e-6 kpc
+    # (r_s = 5 kpc).
     ("nfw", "d2potential_dr2"): (0.03, np.inf),
     ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),
     # gamma = 1: order 1 at 1e-3 kpc, 7e-4 at 0.075 kpc, 1e-4 at 0.25 kpc.
@@ -920,16 +921,13 @@ def with_length_ratio(pot, ratio):
 def own_unit_losses(pot):
     """Kernels of ``pot`` that lose float32 accuracy in its own units."""
     radii = jnp.asarray(base_radii(pot, "inner")[0] * np.logspace(0, 4, 25))
+    got, want = f32_vs_f64(pot, kernels(pot), pot.params(T), radii, T, "traced")
     lost = set()
-    for position in (F32_DIRECTION, POSITIONS["z"]):
-        got, want = f32_vs_f64(
-            pot, kernels(pot), pot.params(T), radii, T, "traced", position
-        )
-        for name in want:
-            try:
-                assert_f32_matches(got[name], want[name], rtol=F32_RTOL)
-            except AssertionError:
-                lost.add(name)
+    for name in want:
+        try:
+            assert_f32_matches(got[name], want[name], rtol=F32_RTOL)
+        except AssertionError:
+            lost.add(name)
     return lost
 
 

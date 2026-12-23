@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
+import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
 from xmmutablemap import ImmutableMap
@@ -110,6 +111,33 @@ def test_particles_off_center() -> None:
     np.testing.assert_array_equal(np.asarray(T), 0.0)
     x = jnp.asarray([5.0, -3.0, 12.0])
     assert float(far.potential(x, T0)) == pytest.approx(-G * M / 10, rel=1e-14)
+
+
+def test_position_inputs() -> None:
+    """Arrays, quantities and coordinax positions give the same expansion."""
+    xyz = np.array([[1.0, 2.0, 0.5], [-1.5, 0.0, 1.0]])
+    c = np.array([0.5, -0.5, 0.25])
+    x = jnp.asarray([10.0, 4.0, -6.0])
+    kinds = {
+        "array": lambda a: jnp.asarray(a),
+        "quantity": lambda a: u.Q(a * 1000, "pc"),
+        "coordinate": lambda a: cx.CartesianPos3D.from_(u.Q(a, "kpc")),
+    }
+    m = u.Q([M, 2 * M], "Msun")
+    got = {
+        k: float(gp.ops.FarField.from_particles(
+            f(xyz), m, l_max=3, units=UNITS, center=f(c)
+        ).potential(x, T0))
+        for k, f in kinds.items()
+    }  # fmt: skip
+    assert got["quantity"] == pytest.approx(got["array"], rel=1e-14)
+    assert got["coordinate"] == pytest.approx(got["array"], rel=1e-14)
+    kw = {"l_max": 2, "r_max": u.Q(ABC[0], "kpc")}
+    src = Ellipsoid(offset=tuple(c))
+    fars = [gp.ops.FarField(src, center=f(c), **kw) for f in kinds.values()]
+    phi = [float(far.potential(x, T0)) for far in fars]
+    assert phi[1] == pytest.approx(phi[0], rel=1e-14)
+    assert phi[2] == pytest.approx(phi[0], rel=1e-14)
 
 
 def test_particles_integer_inputs() -> None:

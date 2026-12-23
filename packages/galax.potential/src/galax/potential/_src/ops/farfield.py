@@ -8,7 +8,9 @@ from jaxtyping import Array
 from typing import Any, cast, final
 
 import jax
+from plum import convert
 
+import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
@@ -27,7 +29,14 @@ from galax.potential._src.utils import gauss_legendre_nodes, ustrip_float
 from galax.potential._src.xfm import TranslatedPotential
 
 _R_MIN = 1e-6
-"""The inner end of the radial quadrature, as a fraction of ``r_max``."""
+"""The inner end of the radial quadrature, as a fraction of `r_max`."""
+
+
+def _strip_position(unit: Any, x: Any, /) -> Any:
+    """Strip a position, an array, a quantity or a coordinax vector, to `unit`."""
+    if isinstance(x, cx.vecs.AbstractPos3D):
+        x = convert(x.vconvert(cx.CartesianPos3D), u.Q)
+    return ustrip_float(unit, x)
 
 
 def _outer_expansion(
@@ -38,23 +47,23 @@ def _outer_expansion(
     units: u.AbstractUnitSystem,
     constants: Any,
 ) -> TranslatedPotential:
-    r"""Build the outer expansion of masses ``w`` at offsets ``d`` from ``c``.
+    r"""Build the outer expansion of masses `w` at offsets `d` from `c`.
 
-    With the moments :math:`A_{lm} = \sum_i w_i\, R_l^m(d_i)` of the regular
-    solid harmonics :math:`R_l^m(d) = r^l Y_l^m(\hat d)`, the potential outside
-    all the offsets is
+    With the moments $A_{lm} = \sum_i w_i\, R_l^m(d_i)$ of the regular solid
+    harmonics $R_l^m(d) = r^l Y_l^m(\hat d)$, the potential outside all the
+    offsets is
 
-    .. math::
+    $$
+    \Phi = -G \sum_{lm} \frac{4\pi \epsilon_m}{2l+1}
+        \frac{\Re A_{lm} \Re Y_l^m + \Im A_{lm} \Im Y_l^m}{r^{l+1}},
+    \qquad \epsilon_0 = 1,\ \epsilon_{m>0} = 2,
+    $$
 
-        \Phi = -G \sum_{lm} \frac{4\pi \epsilon_m}{2l+1}
-            \frac{\Re A_{lm} \Re Y_l^m + \Im A_{lm} \Im Y_l^m}{r^{l+1}},
-        \qquad \epsilon_0 = 1,\ \epsilon_{m>0} = 2,
-
-    which is `MultipoleOuterPotential` with ``m_tot = 1`` and
-    :math:`S_{lm}, T_{lm} = -4\pi\epsilon_m \{\Re, \Im\} A_{lm} / ((2l+1)
-    r_s^l)`. ``r_s`` is the largest :math:`|d_i|`, which keeps every
-    :math:`|S_{lm}|, |T_{lm}|` below :math:`2\sqrt{4\pi} \sum_i |w_i|`, so
-    float32 does not overflow. The potential does not depend on ``r_s``.
+    which is `MultipoleOuterPotential` with `m_tot = 1` and
+    $S_{lm}, T_{lm} = -4\pi\epsilon_m \{\Re, \Im\} A_{lm} / ((2l+1) r_s^l)$.
+    `r_s` is the largest $|d_i|$, which keeps every $|S_{lm}|, |T_{lm}|$ below
+    $2\sqrt{4\pi} \sum_i |w_i|$, so float32 does not overflow. The potential
+    does not depend on `r_s`.
     """
     dtype = jnp.result_type(d, w)
     # no gradient: the potential does not depend on r_s, and the norm's
@@ -84,47 +93,48 @@ class FarField(AbstractPotential):
     r"""The far field of a mass, as an outer multipole expansion.
 
     The exterior multipole moments of the source's density inside the sphere of
-    radius ``r_max`` about the centre :math:`c`,
+    radius `r_max` about the centre $c$,
 
-    .. math::
-
-        A_{lm} = \int_{|x - c| < r_\max} \rho(x)\, |x - c|^l\,
-            Y_l^m(\widehat{x - c})\, d^3x,
+    $$
+    A_{lm} = \int_{|x - c| < r_\max} \rho(x)\, |x - c|^l\,
+        Y_l^m(\widehat{x - c})\, d^3x,
+    $$
 
     give the potential outside that sphere,
 
-    .. math::
+    $$
+    \Phi(x) = -G \sum_{l=0}^{l_\max} \sum_{m=-l}^{l}
+        \frac{4\pi}{2l+1} \frac{A_{lm}^* Y_l^m(\widehat{x - c})}
+        {|x - c|^{l+1}}.
+    $$
 
-        \Phi(x) = -G \sum_{l=0}^{l_\max} \sum_{m=-l}^{l}
-            \frac{4\pi}{2l+1} \frac{A_{lm}^* Y_l^m(\widehat{x - c})}
-            {|x - c|^{l+1}}.
-
-    It is evaluated as a `galax.potential.MultipoleOuterPotential` about
-    :math:`c`, the ``expansion`` field. Add it to a host potential, for example
-    ``host + FarField(bar, ...)``.
+    It is evaluated as a `galax.potential.MultipoleOuterPotential` about $c$,
+    the `expansion` field. Add it to a host potential, for example
+    `host + FarField(bar, ...)`.
 
     The moments are computed once, when the operator is built, from the
-    source's density at time ``t``, by Gauss-Legendre quadrature in
-    :math:`\ln r` on ``[1e-6 r_max, r_max]`` and on the ``(n_theta, n_phi)`` grid of
+    source's density at time `t`, by Gauss-Legendre quadrature in $\ln r$ on
+    $[10^{-6} r_\max, r_\max]$ and on the `(n_theta, n_phi)` grid of
     `galax.potential.harmonic.angular_grid` in angle. Build it inside a traced
     function to differentiate through the source's parameters.
 
-    Outside ``r_max`` it converges to the source's potential as ``l_max``
-    grows, if all of the source's mass lies inside ``r_max``. For an unbounded
-    profile, such as NFW or Hernquist, the mass beyond ``r_max`` is left out,
-    and the field is that of the source truncated at ``r_max``. Inside
-    ``r_max`` the expansion is not the source's potential, and it diverges at
-    the centre. The mass inside ``1e-6 r_max`` is left out: for an NFW cusp
-    with ``r_max`` up to 100 times its scale radius, less than :math:`2 \times
-    10^{-9}` of the mass inside ``r_max``. A point mass, such as
-    `galax.potential.KeplerPotential`, has no density away from its centre, so
-    its far field here is zero; use `FarField.from_particles` for point masses.
+    Outside `r_max` it converges to the source's potential as `l_max` grows, if
+    all of the source's mass lies inside `r_max`. For an unbounded profile, such
+    as NFW or Hernquist, the mass beyond `r_max` is left out, and the field is
+    that of the source truncated at `r_max`. Inside `r_max` the expansion is not
+    the source's potential, and it diverges at the centre. The mass inside
+    $10^{-6} r_\max$ is left out: for an NFW cusp with `r_max` up to 100 times
+    its scale radius, less than $2 \times 10^{-9}$ of the mass inside `r_max`.
+    A point mass, such as `galax.potential.KeplerPotential`, has no density away
+    from its centre, so its far field here is zero; use
+    [`FarField.from_particles`][galax.potential.ops.FarField.from_particles]
+    for point masses.
 
-    The quadrature must resolve the source's density out to ``r_max``. The
-    angular grid limits a flattened source: a layer of half-thickness
-    :math:`b` needs ``n_theta`` several times ``r_max / b``, so a thin disc
-    needs far more than the default. A sharp edge, such as the surface of a
-    uniform body, needs a larger ``n_r`` as well.
+    The quadrature must resolve the source's density out to `r_max`. The angular
+    grid limits a flattened source: a layer of half-thickness $b$ needs
+    `n_theta` several times `r_max / b`, so a thin disc needs far more than the
+    default. A sharp edge, such as the surface of a uniform body, needs a larger
+    `n_r` as well.
 
     Parameters
     ----------
@@ -134,24 +144,24 @@ class FarField(AbstractPotential):
         The highest degree kept.
     r_max : Quantity
         The radius about the centre that holds the source's mass.
-    center : Quantity, optional
-        The expansion centre, a fixed position. Default the origin.
+    center : Array, Quantity or coordinax position, optional
+        The expansion centre, a fixed position, in the source's units if bare.
+        Default the origin.
     t : Quantity, optional
         The time at which the source's density is read. Default 0.
     n_r : int, optional
         The number of radial quadrature nodes. Default 128.
     n_theta, n_phi : int, optional
-        The angular grid. Default ``max(32, 4 l_max + 2)`` each. The source's
-        density inside ``r_max`` need not be band-limited in angle, so this is
-        finer than the :math:`l_\max + 1` nodes in theta and
-        :math:`2 l_\max + 1` in phi that a density band-limited at degree
-        :math:`l_\max` would need.
+        The angular grid. Default `max(32, 4 l_max + 2)` each. The source's
+        density inside `r_max` need not be band-limited in angle, so this is
+        finer than the $l_\max + 1$ nodes in theta and $2 l_\max + 1$ in phi
+        that a density band-limited at degree $l_\max$ would need.
 
     Examples
     --------
-    The far field of a Plummer sphere is its monopole. A Plummer sphere has
-    a fraction :math:`1.5 \times 10^{-6}` of its mass beyond 1000 kpc, which
-    the expansion leaves out:
+    The far field of a Plummer sphere is its monopole. A Plummer sphere has a
+    fraction $1.5 \times 10^{-6}$ of its mass beyond 1000 kpc, which the
+    expansion leaves out:
 
     >>> import unxt as u
     >>> import galax.potential as gp
@@ -193,7 +203,7 @@ class FarField(AbstractPotential):
         s, w_s = gauss_legendre_nodes(n_r, (math.log(_R_MIN), 0.0))
         r = r_max * jnp.exp(s)
         d = r[:, None, None, None] * uvec  # (n_r, n_theta, n_phi, 3)
-        c = jnp.zeros(3) if center is None else ustrip_float(usys["length"], center)
+        c = jnp.zeros(3) if center is None else _strip_position(usys["length"], center)
         t = u.ustrip(AllowValue, usys["time"], t)
         rho = source._density(d + c, t)  # noqa: SLF001
         mass = rho * (w_s * r**3)[:, None, None] * w_ang  # dr = r d(ln r)
@@ -221,25 +231,24 @@ class FarField(AbstractPotential):
     ) -> TranslatedPotential:
         r"""Build the far field of point masses, about a centre.
 
-        The moments are :math:`A_{lm} = \sum_i m_i |x_i - c|^l
-        Y_l^m(\widehat{x_i - c})`. It returns the evaluated
-        `galax.potential.MultipoleOuterPotential`, translated to the centre,
-        since there is no source potential to keep. Outside the sphere about the
-        centre that holds all the particles, it converges to their potential as
-        ``l_max`` grows.
+        The moments are $A_{lm} = \sum_i m_i |x_i - c|^l Y_l^m(\widehat{x_i - c})$.
+        It returns the evaluated `galax.potential.MultipoleOuterPotential`,
+        translated to the centre, since there is no source potential to keep.
+        Outside the sphere about the centre that holds all the particles, it
+        converges to their potential as `l_max` grows.
 
         Parameters
         ----------
-        xyz : Quantity or Array, shape (N, 3)
-            The positions, in ``units`` if bare.
-        m : Quantity or Array, shape (N,)
-            The masses, in ``units`` if bare.
+        xyz : Array, Quantity or coordinax position, shape (N, 3)
+            The positions, in `units` if bare.
+        m : Array or Quantity, shape (N,)
+            The masses, in `units` if bare.
         l_max : int
             The highest degree kept.
         units : unit system
             The unit system of the expansion.
-        center : Quantity, optional
-            The expansion centre. Default the origin.
+        center : Array, Quantity or coordinax position, optional
+            The expansion centre, in `units` if bare. Default the origin.
         constants : Mapping, optional
             Physical constants (default from `default_constants`).
 
@@ -259,11 +268,11 @@ class FarField(AbstractPotential):
 
         """
         usys = u.unitsystem(units)
-        xyz = ustrip_float(usys["length"], xyz)
+        xyz = _strip_position(usys["length"], xyz)
         c = (
             jnp.zeros_like(xyz[0])
             if center is None
-            else ustrip_float(usys["length"], center)
+            else _strip_position(usys["length"], center)
         )
         m = ustrip_float(usys["mass"], m)
         return _outer_expansion(xyz - c, m, l_max, c, usys, constants)

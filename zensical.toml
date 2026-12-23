@@ -22,6 +22,7 @@ nav = [
     "tutorials/integrate-a-field.md",
     "tutorials/density-of-a-potential.md",
     "tutorials/star-cluster-in-a-tide.md",
+    "tutorials/orbits-with-a-far-field.md",
     "tutorials/build-your-own-parameter.md",
     "tutorials/the-orbit-of-draco.md",
     "tutorials/velocity-dispersion-of-a-tracer.md",
@@ -35,6 +36,7 @@ nav = [
     "how-to/define-a-density.md",
     "how-to/add-a-tidal-field.md",
     "how-to/choose-a-quadrature-order.md",
+    "how-to/add-a-far-field.md",
     "how-to/summarize-an-orbit.md",
     "how-to/variational-equations.md",
     "how-to/fixed-step-orbit-hessians.md",
@@ -44,6 +46,7 @@ nav = [
   { "Explanation" = [
     "explanation/index.md",
     "explanation/precision.md",
+    "explanation/tidal-and-far-field-expansions.md",
     "explanation/what-an-orbit-holds.md",
     "explanation/spherical-jeans-equation.md",
     "explanation/how-the-milky-way-models-were-fit.md",
@@ -63,6 +66,7 @@ nav = [
     "reference/api/orbits/summaries.md",
     "reference/api/orbits/dynamical-friction.md",
     "reference/api/potential/mass-models.md",
+    "reference/api/potential/ops.md",
     { "Potential kernel modules" = [
       "reference/api/potential/harmonicoscillator.md",
       "reference/api/potential/henonheiles.md",

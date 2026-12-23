@@ -24,7 +24,10 @@ function or class, look in the [reference](../reference/index.md).
 6. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
    a cluster's own frame under its host's tide, and check it against the full
    calculation.
-7. [Build your own parameter](build-your-own-parameter.md): give a halo a mass
+7. [Orbits around a flattened galaxy, with its far field](orbits-with-a-far-field.md):
+   replace a galaxy's stars by their far field, see where it works, and
+   integrate orbits in it.
+8. [Build your own parameter](build-your-own-parameter.md): give a halo a mass
    that grows, first with a function and then with a class of your own, and
    watch a star's orbit shrink in it.
 8. [The orbit of Draco](the-orbit-of-draco.md): integrate the orbit of a Milky

@@ -131,6 +131,23 @@ def test_model_radii_in_any_unit() -> None:
     )
 
 
+def test_potential_in_other_length_unit() -> None:
+    """Model radii in kpc on a potential in pc, in float64 and float32."""
+    usys = u.unitsystem("pc", "Myr", "Msun", "rad")
+    pot_pc = gp.PlummerPotential(m_tot=u.Q(M, "Msun"), r_s=u.Q(A, "kpc"), units=usys)
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    om = an.OsipkovMerritt(u.Q(A, "kpc"))
+    r = u.Q(X * A, "kpc")
+    f = gdf.spherical_jeans.radial_velocity_dispersion
+    want = u.ustrip("km/s", f(pot, r, T, beta=om))
+    np.testing.assert_allclose(
+        u.ustrip("km/s", f(pot_pc, r, T, beta=om)), want, rtol=1e-12
+    )
+    r32 = u.Q(jnp.asarray(X * A * 1000, dtype=jnp.float32), "pc")
+    got32 = f(pot_pc, r32, u.Q(jnp.float32(0), "Myr"), beta=om)
+    np.testing.assert_allclose(u.ustrip("km/s", got32), want, rtol=2e-6)
+
+
 def test_order() -> None:
     """Far inside the scale radius the default order misses RTOL; 256 meets it."""
     pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
@@ -292,8 +309,15 @@ def test_float32_gradients() -> None:
 )
 @pytest.mark.parametrize(
     "beta",
-    [-0.5, 0.0, 1.0, ANISOTROPIC["OsipkovMerritt"][0], ANISOTROPIC["BaesVanHese"][0]],
-    ids=["-0.5", "0", "1", "OM", "BvH"],
+    [
+        -0.5,
+        0.0,
+        1.0,
+        ANISOTROPIC["OsipkovMerritt"][0],
+        ANISOTROPIC["BaesVanHese"][0],
+        an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=A, delta=2.0),
+    ],
+    ids=["-0.5", "0", "1", "OM", "BvH", "BvH-sharp"],
 )
 def test_float32(pot: gp.AbstractPotential, beta: object) -> None:
     """Float32 inputs give a float32 result, to float32 precision."""

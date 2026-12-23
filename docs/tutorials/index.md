@@ -50,3 +50,4 @@ one at a time. These are still to come:
   has spherical-spline potentials and SCF coefficients from a density function.
 - Diffusion of orbits and the phase spiral, once `galax` has stochastic
   integration.
+- The velocity dispersion of a tracer in a halo, with `galax.df`.

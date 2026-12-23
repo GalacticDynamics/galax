@@ -37,12 +37,6 @@ function or class, look in the [reference](../reference/index.md).
   `ScanAdjoint`, saving every k-th step with `saveat=`, and Hessians with
   respect to the initial conditions.
 
-## Equilibrium models
-
-- [How to choose an anisotropy model](choose-an-anisotropy-model.md): constant,
-  Osipkov-Merritt, Cuddeford and Baes-Van Hese anisotropies in the spherical
-  Jeans equation, and a model of your own.
-
 ## Interoperability
 
 - [How to load an EXP expansion](load-an-exp-expansion.md): a spherical
@@ -60,3 +54,7 @@ function or class, look in the [reference](../reference/index.md).
 - How to choose the solve options for streams, once the `galax.streams` guides
   are written.
 - How to compute actions and angles.
+- How to choose an anisotropy model for the spherical Jeans equation.
+- How to use a tracer density that differs from the potential's own in the Jeans
+  equation.
+- How to fit Jeans model parameters with gradients.

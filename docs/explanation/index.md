@@ -23,6 +23,8 @@ the [reference](../reference/index.md).
 - Transforms and symmetry.
 - Stream solve options.
 - Action-angle methods.
+- The spherical Jeans equation: its convergence condition and its accuracy
+  limits.
 - How the Milky Way models were fit, for `MilkyWayPotential` and
   `MilkyWayPotential2022`.
 - The conventions `galax` follows.

@@ -6,8 +6,6 @@ __all__ = [
     "Constant",
     "Cuddeford",
     "OsipkovMerritt",
-    "beta",
-    "log_jeans_factor",
 ]
 
 from typing import Any
@@ -19,6 +17,8 @@ from plum import dispatch
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
+
+from . import api  # noqa: F401  # the abstract functions, defined first
 
 
 def _number(x: Any) -> Any:
@@ -36,20 +36,18 @@ def _check(ok: Any, msg: str) -> None:
         raise ValueError(msg)
 
 
-def _bare(x: Any) -> Any:
-    return u.ustrip(AllowValue, u.unit_of(x), x)
-
-
 def _in_unit_of(r: Any, *radii: Any) -> tuple[Any, ...]:
     """`r` and the model's radii as bare arrays in the unit of `r`.
 
-    A bare `r` leaves the radii as they are, so they must be bare too, in the
-    same units.
+    `r` and the radii must be all Quantities or all bare, in the same units.
     """
     unit = u.unit_of(r)
     if unit is None:
         return (r, *radii)
-    return tuple(u.ustrip(AllowValue, unit, x) for x in (r, *radii))
+    if any(u.unit_of(x) is None for x in radii):
+        msg = "a Quantity r needs the model's radii as Quantities too"
+        raise ValueError(msg)
+    return tuple(u.ustrip(unit, x) for x in (r, *radii))
 
 
 class AbstractAnisotropy(eqx.Module):
@@ -64,7 +62,34 @@ class AbstractAnisotropy(eqx.Module):
     `beta.dispatch` and `log_jeans_factor.dispatch`.
 
     Radii are Quantities, or arrays in the units of the potential they are used
-    with.
+    with; other parameters are numbers. The constructors check the parameter
+    ranges when the values are concrete. Under `jax.jit` and `jax.vmap` they
+    can't, so a model built there, or a number passed as `beta` to
+    `galax.df.spherical_jeans.radial_velocity_dispersion`, is not checked.
+
+    Examples
+    --------
+    A model with $\beta(r) = \beta_\infty r / (r + r_a)$, for which
+    $\ln g = 2 \beta_\infty \ln(r + r_a)$:
+
+    >>> import jax.numpy as jnp
+    >>> import galax.df as gdf
+
+    >>> class Ramp(gdf.anisotropy.AbstractAnisotropy):
+    ...     beta_inf: float
+    ...     r_a: float
+
+    >>> @gdf.anisotropy.beta.dispatch
+    ... def _(model: Ramp, r, /):
+    ...     return model.beta_inf * r / (r + model.r_a)
+
+    >>> @gdf.anisotropy.log_jeans_factor.dispatch
+    ... def _(model: Ramp, r, /):
+    ...     return 2 * model.beta_inf * jnp.log(r + model.r_a)
+
+    >>> gdf.anisotropy.beta(Ramp(beta_inf=0.5, r_a=2.0), 2.0)
+    0.25
+
     """
 
 
@@ -107,7 +132,7 @@ class OsipkovMerritt(AbstractAnisotropy):
     """The anisotropy radius, $r_a > 0$."""
 
     def __check_init__(self) -> None:
-        _check(_bare(self.r_a) > 0, "OsipkovMerritt needs r_a > 0")
+        _check(self.r_a > 0, "OsipkovMerritt needs r_a > 0")
 
 
 class Cuddeford(AbstractAnisotropy):
@@ -136,7 +161,7 @@ class Cuddeford(AbstractAnisotropy):
 
     def __check_init__(self) -> None:
         _check(self.beta_0 <= 1, "Cuddeford needs beta_0 <= 1")
-        _check(_bare(self.r_a) > 0, "Cuddeford needs r_a > 0")
+        _check(self.r_a > 0, "Cuddeford needs r_a > 0")
 
 
 class BaesVanHese(AbstractAnisotropy):
@@ -175,21 +200,30 @@ class BaesVanHese(AbstractAnisotropy):
     def __check_init__(self) -> None:
         _check(self.beta_0 <= 1, "BaesVanHese needs beta_0 <= 1")
         _check(self.beta_inf <= 1, "BaesVanHese needs beta_inf <= 1")
-        _check(_bare(self.r_a) > 0, "BaesVanHese needs r_a > 0")
+        _check(self.r_a > 0, "BaesVanHese needs r_a > 0")
         _check(self.delta > 0, "BaesVanHese needs delta > 0")
 
 
 # ===================================================================
-# The anisotropy
+# The anisotropy and the log of the integrating factor
+#
+# OsipkovMerritt and Cuddeford are cases of the Baes & Van Hese form. All three
+# work in log space, with t = 2 delta ln(r / r_a), so that x = e^t, and r^2 in
+# float32, can't overflow at the last quadrature node.
 
 
-@dispatch.abstract
-def beta(model: AbstractAnisotropy, r: Any, /) -> Any:
-    r"""Return the anisotropy $\beta(r)$ of `model` at radius `r`.
+def _t(r: Any, r_a: Any, delta: Any) -> Any:
+    return 2 * delta * (jnp.log(r) - jnp.log(r_a))
 
-    `r` is a Quantity, or an array in the units of the model's radii. The
-    result is a bare array.
-    """
+
+def _bvh_beta(beta_0: Any, beta_inf: Any, t: Any) -> Any:
+    """(beta_0 + beta_inf x) / (1 + x), as beta_0 + (beta_inf - beta_0) x/(1+x)."""
+    return beta_0 + (beta_inf - beta_0) * jax.nn.sigmoid(t)
+
+
+def _bvh_lng(beta_0: Any, beta_inf: Any, delta: Any, r: Any, t: Any) -> Any:
+    """2 beta_0 ln r + ((beta_inf - beta_0) / delta) ln(1 + x)."""
+    return 2 * beta_0 * jnp.log(r) + (beta_inf - beta_0) / delta * jnp.logaddexp(0, t)
 
 
 @dispatch
@@ -200,62 +234,41 @@ def beta(model: Constant, r: Any, /) -> Any:
 @dispatch
 def beta(model: OsipkovMerritt, r: Any, /) -> Any:
     r, r_a = _in_unit_of(r, model.r_a)
-    return r**2 / (r**2 + r_a**2)
+    return _bvh_beta(0.0, 1.0, _t(r, r_a, 1.0))
 
 
 @dispatch
 def beta(model: Cuddeford, r: Any, /) -> Any:
     r, r_a = _in_unit_of(r, model.r_a)
-    return (model.beta_0 * r_a**2 + r**2) / (r_a**2 + r**2)
+    return _bvh_beta(model.beta_0, 1.0, _t(r, r_a, 1.0))
 
 
 @dispatch
 def beta(model: BaesVanHese, r: Any, /) -> Any:
     r, r_a = _in_unit_of(r, model.r_a)
-    x = (r / r_a) ** (2 * model.delta)
-    return (model.beta_0 + model.beta_inf * x) / (1 + x)
-
-
-# ===================================================================
-# The log of the integrating factor
-
-
-@dispatch.abstract
-def log_jeans_factor(model: AbstractAnisotropy, r: Any, /) -> Any:
-    r"""Return the log of the Jeans integrating factor of `model` at radius `r`.
-
-    $g(r) = \exp \int 2 \beta(r) / r \, dr$, so that the spherical Jeans
-    equation reads $d(g \nu \sigma_r^2)/dr = -g \nu \, d\Phi/dr$. $\ln g$ is
-    defined up to an additive constant, which depends on the length unit, so
-    only its differences are meaningful.
-
-    `r` is a Quantity, or an array in the units of the model's radii. The
-    result is a bare array.
-    """
+    return _bvh_beta(model.beta_0, model.beta_inf, _t(r, r_a, model.delta))
 
 
 @dispatch
 def log_jeans_factor(model: Constant, r: Any, /) -> Any:
-    (r,) = _in_unit_of(r)
-    return 2 * model.beta * jnp.log(r)
+    return 2 * model.beta * jnp.log(u.ustrip(AllowValue, u.unit_of(r), r))
 
 
 @dispatch
 def log_jeans_factor(model: OsipkovMerritt, r: Any, /) -> Any:
     r, r_a = _in_unit_of(r, model.r_a)
-    return jnp.log(r**2 + r_a**2)
+    return _bvh_lng(0.0, 1.0, 1.0, r, _t(r, r_a, 1.0))
 
 
 @dispatch
 def log_jeans_factor(model: Cuddeford, r: Any, /) -> Any:
     r, r_a = _in_unit_of(r, model.r_a)
-    return 2 * model.beta_0 * jnp.log(r) + (1 - model.beta_0) * jnp.log(r**2 + r_a**2)
+    return _bvh_lng(model.beta_0, 1.0, 1.0, r, _t(r, r_a, 1.0))
 
 
 @dispatch
 def log_jeans_factor(model: BaesVanHese, r: Any, /) -> Any:
     r, r_a = _in_unit_of(r, model.r_a)
-    x = (r / r_a) ** (2 * model.delta)
-    return 2 * model.beta_0 * jnp.log(r) + (
-        (model.beta_inf - model.beta_0) / model.delta
-    ) * jnp.log1p(x)
+    return _bvh_lng(
+        model.beta_0, model.beta_inf, model.delta, r, _t(r, r_a, model.delta)
+    )

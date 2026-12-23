@@ -35,6 +35,5 @@ from ._src.anisotropy import (
     Constant,
     Cuddeford,
     OsipkovMerritt,
-    beta,
-    log_jeans_factor,
 )
+from ._src.api import beta, log_jeans_factor

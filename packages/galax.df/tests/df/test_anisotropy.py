@@ -82,8 +82,35 @@ def test_quantities() -> None:
     lng = an.log_jeans_factor(om, u.Q(R, "kpc"))
     assert not u.quantity.is_any_quantity(lng)
     assert an.Constant(u.Q(0.3, "")).beta == 0.3
+    np.testing.assert_allclose(
+        jnp.diff(an.log_jeans_factor(an.Constant(0.3), u.Q(R, "kpc"))),
+        jnp.diff(an.log_jeans_factor(an.Constant(0.3), R)),
+        rtol=1e-14,
+    )
     with pytest.raises(ValueError, match="convertible"):
         an.beta(om, R)  # a bare r with a Quantity r_a
+    with pytest.raises(ValueError, match="radii as Quantities"):
+        an.beta(an.OsipkovMerritt(2.0), u.Q(2000.0, "pc"))  # and the reverse
+
+
+def test_shape() -> None:
+    """Beta has the shape of r for every model, Constant included."""
+    for model in MODELS:
+        assert an.beta(model, R).shape == R.shape
+        assert an.log_jeans_factor(model, R).shape == R.shape
+
+
+def test_no_overflow() -> None:
+    """Large radii and a sharp transition stay finite, in float32 too."""
+    r32 = jnp.asarray([1e-3, 1.0, 1e4, 1e15], dtype=jnp.float32)
+    for model in [
+        an.OsipkovMerritt(1.0),
+        an.Cuddeford(beta_0=-0.5, r_a=1.0),
+        an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=1.0, delta=30.0),
+    ]:
+        for r in (r32, r32.astype(jnp.float64)):
+            assert jnp.isfinite(an.beta(model, r)).all()
+            assert jnp.isfinite(an.log_jeans_factor(model, r)).all()
 
 
 @pytest.mark.parametrize(
@@ -105,8 +132,17 @@ def test_invalid_parameters(build) -> None:
         build()
 
 
+def test_boundary_and_array_parameters() -> None:
+    """Beta = 1 is allowed; an array parameter must hold everywhere."""
+    an.Constant(1.0)
+    an.Cuddeford(beta_0=1.0, r_a=1.0)
+    an.BaesVanHese(beta_0=1.0, beta_inf=1.0, r_a=1.0, delta=1.0)
+    with pytest.raises(ValueError, match="needs"):
+        an.OsipkovMerritt(jnp.array([1.0, -1.0]))
+
+
 def test_checks_skip_traced_values() -> None:
-    """Under jit the parameters are traced, so the constructor cannot check them."""
+    """Under jit and vmap the parameters are traced, so they can't be checked."""
     assert jax.jit(lambda b: an.Constant(b).beta)(1.5) == 1.5
     betas = jax.vmap(lambda ra: an.beta(an.OsipkovMerritt(ra), 1.0))(R)
     np.testing.assert_allclose(betas, 1 / (1 + R**2), rtol=1e-14)

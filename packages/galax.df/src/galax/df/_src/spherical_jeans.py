@@ -13,7 +13,8 @@ import unxt as u
 from unxt.quantity import AllowValue
 
 import galax.potential as gp
-from .anisotropy import AbstractAnisotropy, Constant, log_jeans_factor
+from .anisotropy import AbstractAnisotropy, Constant
+from .api import log_jeans_factor
 from galax.potential.utils import gauss_legendre, ustrip_float
 
 _POWER: Final = 4.0
@@ -33,7 +34,7 @@ def radial_velocity_dispersion(
     t: Any,
     /,
     *,
-    beta: Any | AbstractAnisotropy = 0.0,
+    beta: Any = 0.0,
     density: gp.AbstractPotential | gp.AbstractDensity | None = None,
     order: int = 96,
 ) -> Any:
@@ -95,8 +96,9 @@ def radial_velocity_dispersion(
         broadcasts against `r`.
     beta
         The velocity anisotropy: a model from `galax.df.anisotropy`, or a
-        scalar $\beta \leq 1$ for `Constant(beta)`. The model's radii are
-        Quantities or arrays in the units of `potential`.
+        scalar $\beta \leq 1$ for `Constant(beta)`, which is not range-checked
+        here because the function is jitted. The model's radii are Quantities
+        or arrays in the units of `potential`.
     density
         The tracer density $\nu$: a potential or a density. Its normalization
         does not matter, but it must be positive at `r`. The default `None`
@@ -106,7 +108,9 @@ def radial_velocity_dispersion(
         The order of the Gauss-Legendre rule. At the default, 96, the tests
         hold $\sigma_r$ for a Hernquist model with $\beta = 0$ and a Plummer
         model with $\beta$ of $-0.5$, $0$, $0.5$, $0.9$ and $1$ to a relative
-        error below $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii.
+        error below $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii, as
+        they do a Plummer model with `OsipkovMerritt`, `Cuddeford` and
+        `BaesVanHese` anisotropies.
 
     Returns
     -------

@@ -37,6 +37,12 @@ function or class, look in the [reference](../reference/index.md).
   `ScanAdjoint`, saving every k-th step with `saveat=`, and Hessians with
   respect to the initial conditions.
 
+## Equilibrium models
+
+- [How to choose an anisotropy model](choose-an-anisotropy-model.md): constant,
+  Osipkov-Merritt, Cuddeford and Baes-Van Hese anisotropies in the spherical
+  Jeans equation, and a model of your own.
+
 ## Interoperability
 
 - [How to load an EXP expansion](load-an-exp-expansion.md): a spherical

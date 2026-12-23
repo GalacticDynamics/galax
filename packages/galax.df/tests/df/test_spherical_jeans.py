@@ -10,7 +10,11 @@ with $x = r/a$:
   $z = y / (1+y)$, in the Jeans integral gives
   $\sigma_r^2 = \frac{(1+x^2)^{5/2}}{2 x^{2\beta}}
   B_{z_0}^{1}(1+\beta, 3-\beta)$, an incomplete beta function from
-  $z_0 = x^2/(1+x^2)$ to 1.
+  $z_0 = x^2/(1+x^2)$ to 1;
+- Plummer with an anisotropy model: the Jeans integral
+  $\sigma_r^2 = (1+x^2)^{5/2} \int_x^\infty \frac{g(x')}{g(x)}
+  \frac{x'}{(1+x'^2)^4} \, dx'$ by mpmath quadrature, with $\ln g$ written
+  out in mpmath.
 """
 
 import functools as ft
@@ -51,6 +55,32 @@ def plummer_ref(x: float, beta: float) -> float:
     return float(mp.sqrt((1 + x**2) ** mp.mpf(2.5) / (2 * x ** (2 * beta)) * integral))
 
 
+@mp.workdps(50)
+def plummer_model_ref(x: float, lng) -> float:
+    """Return the Plummer Jeans integral for ``lng``, ln g of x' in units of a."""
+    x = mp.mpf(x)
+
+    def f(y: mp.mpf) -> mp.mpf:
+        return mp.exp(lng(y) - lng(x)) * y / (1 + y**2) ** 4
+
+    return float(mp.sqrt((1 + x**2) ** mp.mpf(2.5) * mp.quad(f, [x, x + 1, mp.inf])))
+
+
+an = gdf.anisotropy
+ANISOTROPIC = {
+    "OsipkovMerritt": (an.OsipkovMerritt(A), lambda y: mp.log(y**2 + 1)),
+    "Cuddeford": (
+        an.Cuddeford(beta_0=-0.5, r_a=2 * A),
+        lambda y: -mp.log(y) + mp.mpf(1.5) * mp.log(y**2 + 4),
+    ),
+    "BaesVanHese": (
+        an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=A, delta=0.75),
+        lambda y: mp.mpf(-0.6) * mp.log(y)
+        + mp.mpf(0.8) / mp.mpf(0.75) * mp.log(1 + y ** mp.mpf(1.5)),
+    ),
+}
+
+
 def unit_speed(pot: gp.AbstractPotential) -> float:
     r"""$\sqrt{G M / a}$ in the velocity unit of ``pot``."""
     gm_a = pot.constants["G"] * u.Q(M, "Msun") / u.Q(A, "kpc")
@@ -72,6 +102,33 @@ def test_plummer_anisotropic(beta: float) -> None:
     )
     want = unit_speed(pot) * np.array([plummer_ref(x, beta) for x in X])
     np.testing.assert_allclose(got, want, rtol=RTOL)
+
+
+@pytest.mark.parametrize("name", ANISOTROPIC)
+def test_plummer_anisotropy_models(name: str) -> None:
+    model, lng = ANISOTROPIC[name]
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    got = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(X * A), 0.0, beta=model
+    )
+    want = unit_speed(pot) * np.array([plummer_model_ref(x, lng) for x in X])
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+
+
+def test_model_radii_in_any_unit() -> None:
+    """An anisotropy radius and beta given as Quantities."""
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    f = ft.partial(gdf.spherical_jeans.radial_velocity_dispersion, pot)
+    r = jnp.asarray(X * A)
+    np.testing.assert_allclose(
+        f(r, 0.0, beta=an.OsipkovMerritt(u.Q(A * 1000, "pc"))),
+        f(r, 0.0, beta=an.OsipkovMerritt(A)),
+        rtol=1e-14,
+    )
+    got = f(u.Q(X * A, "kpc"), T, beta=u.Q(0.3, ""))
+    np.testing.assert_allclose(
+        u.ustrip(pot.units["velocity"], got), f(r, 0.0, beta=0.3), rtol=1e-14
+    )
 
 
 def test_order() -> None:
@@ -178,6 +235,37 @@ def test_grad_matches_finite_differences() -> None:
     np.testing.assert_allclose(jax.grad(_sigma_of_params)(p), fd, rtol=1e-8)
 
 
+def _sigma_of_bvh(p: jax.Array) -> jax.Array:
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    model = an.BaesVanHese(beta_0=p[0], beta_inf=p[1], r_a=p[2], delta=p[3])
+    return gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, jnp.asarray(A), 0.0, beta=model
+    )
+
+
+def test_grad_wrt_anisotropy_parameters() -> None:
+    """jax.grad against central differences in each BaesVanHese parameter."""
+    p = jnp.asarray([-0.3, 0.5, A, 0.75])
+    h = 1e-5 * jnp.abs(p)
+    fd = jnp.asarray(
+        [
+            (_sigma_of_bvh(p.at[i].add(h[i])) - _sigma_of_bvh(p.at[i].add(-h[i])))
+            / (2 * h[i])
+            for i in range(4)
+        ]
+    )
+    np.testing.assert_allclose(jax.grad(_sigma_of_bvh)(p), fd, rtol=1e-8)
+
+
+def test_vmap_over_models() -> None:
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    r_a = jnp.asarray([0.5, 1.0, 2.0]) * A
+    f = ft.partial(gdf.spherical_jeans.radial_velocity_dispersion, pot, jnp.asarray(A))
+    got = jax.vmap(lambda ra: f(0.0, beta=an.OsipkovMerritt(ra)))(r_a)
+    want = jnp.asarray([f(0.0, beta=an.OsipkovMerritt(ra)) for ra in r_a])
+    np.testing.assert_allclose(got, want, rtol=1e-14)
+
+
 def test_float32_gradients() -> None:
     """The documented float32 gradient limit: NFW is finite, Hernquist is NaN.
 
@@ -202,8 +290,12 @@ def test_float32_gradients() -> None:
         gp.NFWPotential(m=M, r_s=A, units="galactic"),
     ],
 )
-@pytest.mark.parametrize("beta", [-0.5, 0.0, 1.0])
-def test_float32(pot: gp.AbstractPotential, beta: float) -> None:
+@pytest.mark.parametrize(
+    "beta",
+    [-0.5, 0.0, 1.0, ANISOTROPIC["OsipkovMerritt"][0], ANISOTROPIC["BaesVanHese"][0]],
+    ids=["-0.5", "0", "1", "OM", "BvH"],
+)
+def test_float32(pot: gp.AbstractPotential, beta: object) -> None:
     """Float32 inputs give a float32 result, to float32 precision."""
     r = jnp.asarray(X * A)
     got = gdf.spherical_jeans.radial_velocity_dispersion(
@@ -239,9 +331,12 @@ def test_mixed_precision(r_dtype: type, t_dtype: type) -> None:
 
 def test_time_broadcasts_against_r() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=A, units="galactic")
+    r = jnp.asarray([1.0, 2.0, 4.0])
     got = gdf.spherical_jeans.radial_velocity_dispersion(
-        pot, jnp.asarray(A), jnp.zeros(4)
+        pot, r[:, None], jnp.zeros(4), beta=an.OsipkovMerritt(A)
     )
-    want = gdf.spherical_jeans.radial_velocity_dispersion(pot, jnp.asarray(A), 0.0)
-    assert got.shape == (4,)
-    np.testing.assert_allclose(got, want, rtol=1e-14)
+    want = gdf.spherical_jeans.radial_velocity_dispersion(
+        pot, r, 0.0, beta=an.OsipkovMerritt(A)
+    )
+    assert got.shape == (3, 4)
+    np.testing.assert_allclose(got, jnp.broadcast_to(want[:, None], (3, 4)), rtol=1e-14)

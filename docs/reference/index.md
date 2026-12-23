@@ -11,6 +11,9 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 - [`galax.df.spherical_jeans`](api/df/spherical-jeans.md): velocity moments from
   the spherical Jeans equation, `radial_velocity_dispersion`.
+- [`galax.df.anisotropy`](api/df/anisotropy.md): velocity anisotropy models for
+  the Jeans equation, `Constant`, `OsipkovMerritt`, `Cuddeford` and
+  `BaesVanHese`.
 
 ## Orbits
 

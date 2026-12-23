@@ -1,0 +1,112 @@
+"""`galax.df.anisotropy`: the models, `beta` and `log_jeans_factor`."""
+
+import jax
+import numpy as np
+import pytest
+
+import quaxed.numpy as jnp
+import unxt as u
+
+import galax.df as gdf
+
+an = gdf.anisotropy
+R = jnp.logspace(-2, 2, 17)
+
+MODELS = [
+    an.Constant(-0.5),
+    an.Constant(0.7),
+    an.OsipkovMerritt(1.5),
+    an.Cuddeford(beta_0=-0.5, r_a=2.0),
+    an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=1.0, delta=0.75),
+]
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_log_jeans_factor_derivative(model: an.AbstractAnisotropy) -> None:
+    """D ln g / dr = 2 beta / r, the definition of the integrating factor."""
+    dlng = jax.vmap(jax.grad(lambda r: an.log_jeans_factor(model, r)))(R)
+    np.testing.assert_allclose(dlng, 2 * an.beta(model, R) / R, rtol=1e-13)
+
+
+def test_special_cases() -> None:
+    """The special cases: OM, Cuddeford and Constant within the larger models.
+
+    OM is Cuddeford with beta_0 = 0, Cuddeford is BvH with beta_inf = delta = 1,
+    and Constant is the large-r_a limit of Cuddeford.
+    """
+    pairs = [
+        (an.OsipkovMerritt(1.5), an.Cuddeford(beta_0=0.0, r_a=1.5)),
+        (
+            an.Cuddeford(beta_0=-0.5, r_a=2.0),
+            an.BaesVanHese(beta_0=-0.5, beta_inf=1.0, r_a=2.0, delta=1.0),
+        ),
+    ]
+    for a, b in pairs:
+        np.testing.assert_allclose(an.beta(a, R), an.beta(b, R), rtol=1e-14)
+        np.testing.assert_allclose(
+            jnp.diff(an.log_jeans_factor(a, R)),
+            jnp.diff(an.log_jeans_factor(b, R)),
+            rtol=1e-13,
+        )
+    big = an.Cuddeford(beta_0=0.3, r_a=1e10)
+    np.testing.assert_allclose(an.beta(big, R), 0.3, rtol=1e-12)
+    np.testing.assert_allclose(
+        jnp.diff(an.log_jeans_factor(big, R)),
+        jnp.diff(an.log_jeans_factor(an.Constant(0.3), R)),
+        rtol=1e-10,
+    )
+
+
+def test_limits() -> None:
+    """Each model's inner and outer anisotropy."""
+    small, large = jnp.asarray(1e-6), jnp.asarray(1e6)
+    bvh = an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=1.0, delta=0.75)
+    for model, inner, outer in [
+        (an.Constant(0.2), 0.2, 0.2),
+        (an.OsipkovMerritt(1.0), 0.0, 1.0),
+        (an.Cuddeford(beta_0=-0.5, r_a=1.0), -0.5, 1.0),
+        (bvh, -0.3, 0.5),
+    ]:
+        assert an.beta(model, small) == pytest.approx(inner, abs=1e-8)
+        assert an.beta(model, large) == pytest.approx(outer, abs=1e-8)
+    assert an.beta(bvh, jnp.asarray(1.0)) == pytest.approx(0.1, rel=1e-14)
+
+
+def test_quantities() -> None:
+    """Radii in any length unit, and a dimensionless beta Quantity."""
+    om = an.OsipkovMerritt(u.Q(2.0, "kpc"))
+    assert an.beta(om, u.Q(2000.0, "pc")) == pytest.approx(0.5, rel=1e-14)
+    np.testing.assert_allclose(
+        an.beta(om, u.Q(R, "kpc")), an.beta(an.OsipkovMerritt(2.0), R), rtol=1e-14
+    )
+    lng = an.log_jeans_factor(om, u.Q(R, "kpc"))
+    assert not u.quantity.is_any_quantity(lng)
+    assert an.Constant(u.Q(0.3, "")).beta == 0.3
+    with pytest.raises(ValueError, match="convertible"):
+        an.beta(om, R)  # a bare r with a Quantity r_a
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: an.Constant(1.5),
+        lambda: an.OsipkovMerritt(0.0),
+        lambda: an.OsipkovMerritt(u.Q(-1.0, "kpc")),
+        lambda: an.Cuddeford(beta_0=1.2, r_a=1.0),
+        lambda: an.Cuddeford(beta_0=0.0, r_a=-1.0),
+        lambda: an.BaesVanHese(beta_0=1.2, beta_inf=0.0, r_a=1.0, delta=1.0),
+        lambda: an.BaesVanHese(beta_0=0.0, beta_inf=1.2, r_a=1.0, delta=1.0),
+        lambda: an.BaesVanHese(beta_0=0.0, beta_inf=0.0, r_a=0.0, delta=1.0),
+        lambda: an.BaesVanHese(beta_0=0.0, beta_inf=0.0, r_a=1.0, delta=0.0),
+    ],
+)
+def test_invalid_parameters(build) -> None:
+    with pytest.raises(ValueError, match="needs"):
+        build()
+
+
+def test_checks_skip_traced_values() -> None:
+    """Under jit the parameters are traced, so the constructor cannot check them."""
+    assert jax.jit(lambda b: an.Constant(b).beta)(1.5) == 1.5
+    betas = jax.vmap(lambda ra: an.beta(an.OsipkovMerritt(ra), 1.0))(R)
+    np.testing.assert_allclose(betas, 1 / (1 + R**2), rtol=1e-14)

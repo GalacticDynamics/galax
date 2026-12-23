@@ -35,6 +35,7 @@ nav = [
     "how-to/variational-equations.md",
     "how-to/fixed-step-orbit-hessians.md",
     "how-to/load-an-exp-expansion.md",
+    "how-to/choose-an-anisotropy-model.md",
   ] },
   { "Explanation" = [
     "explanation/index.md",
@@ -44,6 +45,7 @@ nav = [
   { "Reference" = [
     "reference/index.md",
     "reference/api/df/spherical-jeans.md",
+    "reference/api/df/anisotropy.md",
     "reference/potential/kernel-contract.md",
     "reference/potential/papers.md",
     "reference/api/orbits/summaries.md",

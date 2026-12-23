@@ -253,7 +253,8 @@ w = gc.PhaseSpacePosition(q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"
 assert w.q.shape == (), w.q.shape
 
 # and the heavier portions must NOT have come along
-for absent in ("galax.potential", "galax.dynamics", "diffrax", "optimistix"):
+for absent in ("galax.potential", "galax.df", "galax.dynamics", "diffrax",
+               "optimistix"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("coordinates-only install OK")
@@ -290,8 +291,8 @@ import galax.coordinates  # noqa: F401
 # message, so a user following that message needs it present.
 assert importlib.util.find_spec("unxts.parametric") is not None
 
-# and the dynamics stack must NOT have come along
-for absent in ("galax.dynamics", "diffrax", "optimistix"):
+# and neither galax.df nor the dynamics stack must have come along
+for absent in ("galax.df", "galax.dynamics", "diffrax", "optimistix"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("potential-only install OK")
@@ -356,7 +357,8 @@ res = gaa.isochrone_actions_angles_freqs(
 )
 assert res.actions.shape == (3,), res.actions.shape
 
-for absent in ("galax.dynamics", "galax.interop", "gala", "galpy", "matplotlib"):
+for absent in ("galax.df", "galax.dynamics", "galax.interop", "gala", "galpy",
+               "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("actionangle-only install OK")
@@ -380,7 +382,7 @@ out = field(0.0, jnp.array([1.0, 2.0]))
 assert jnp.allclose(out, jnp.array([-1.0, -2.0])), out
 
 for absent in (
-    "galax.coordinates", "galax.potential", "galax.dynamics",
+    "galax.coordinates", "galax.potential", "galax.df", "galax.dynamics",
     "galax.actionangle", "galax.interop", "gala", "galpy", "matplotlib",
 ):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"

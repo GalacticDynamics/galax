@@ -10,8 +10,10 @@ import jax
 
 import quaxed.numpy as jnp
 import unxt as u
+from unxt.quantity import AllowValue
 
 import galax.potential as gp
+from .anisotropy import AbstractAnisotropy, Constant, log_jeans_factor
 from galax.potential.utils import gauss_legendre, ustrip_float
 
 _POWER: Final = 4.0
@@ -31,19 +33,23 @@ def radial_velocity_dispersion(
     t: Any,
     /,
     *,
-    beta: Any = 0.0,
+    beta: Any | AbstractAnisotropy = 0.0,
     density: gp.AbstractPotential | gp.AbstractDensity | None = None,
     order: int = 96,
 ) -> Any:
     r"""Radial velocity dispersion from the spherical Jeans equation.
 
-    For a tracer of density $\nu$ with constant anisotropy $\beta$ in the
-    potential $\Phi$, the Jeans equation gives
+    For a tracer of density $\nu$ with anisotropy $\beta(r)$ in the potential
+    $\Phi$, the Jeans equation gives
 
     $$
-    \sigma_r^2(r) = \frac{1}{r^{2\beta} \nu(r)}
-        \int_r^\infty r'^{2\beta} \nu(r') \frac{d\Phi}{dr'} \, dr' .
+    \sigma_r^2(r) = \frac{1}{g(r) \nu(r)}
+        \int_r^\infty g(r') \nu(r') \frac{d\Phi}{dr'} \, dr' ,
     $$
+
+    with the integrating factor $g(r) = \exp \int 2 \beta(r) / r \, dr$ from
+    `galax.df.anisotropy.log_jeans_factor`. For a constant $\beta$,
+    $g(r) = r^{2\beta}$.
 
     This assumes spherical symmetry: $\nu$ and $d\Phi/dr$ are evaluated along
     the positive $x$ axis.
@@ -55,7 +61,8 @@ def radial_velocity_dispersion(
     error grows. It also grows at every radius when the integrand falls off
     slowly. For a tracer $\nu \propto r^{-\gamma}$ in a potential with a flat
     rotation curve the integrand falls off as $r'^{2\beta - \gamma - 1}$, so
-    the integral converges only for $\beta < \gamma / 2$. Near that limit,
+    the integral converges only for $\beta < \gamma / 2$, with $\beta$ the
+    anisotropy at large radii. Near that limit,
     for example $\gamma = 2$ with $\beta$ near 1, the default order is not
     accurate, and a higher `order` brings the error back down in float64 only
     slowly. At and beyond the limit $\sigma_r$ is infinite, and the result
@@ -87,7 +94,9 @@ def radial_velocity_dispersion(
         The time, a Quantity or an array in the units of `potential`. It
         broadcasts against `r`.
     beta
-        The constant velocity anisotropy, a scalar with $\beta \leq 1$.
+        The velocity anisotropy: a model from `galax.df.anisotropy`, or a
+        scalar $\beta \leq 1$ for `Constant(beta)`. The model's radii are
+        Quantities or arrays in the units of `potential`.
     density
         The tracer density $\nu$: a potential or a density. Its normalization
         does not matter, but it must be positive at `r`. The default `None`
@@ -119,7 +128,7 @@ def radial_velocity_dispersion(
     >>> sigma.uconvert("km/s")
     Q(193.26389664, 'km / s')
 
-    A tracer with its own density and a radially biased anisotropy:
+    A tracer with its own density and a constant, radially biased anisotropy:
 
     >>> tracer = gp.PlummerDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"),
     ...                            units="galactic")
@@ -128,8 +137,25 @@ def radial_velocity_dispersion(
     ... ).uconvert("km/s")
     Q([218.30054057, 169.16979936], 'km / s')
 
+    The same tracer with isotropic orbits inside 2 kpc and radial orbits
+    outside:
+
+    >>> om = gdf.anisotropy.OsipkovMerritt(u.Q(2, "kpc"))
+    >>> gdf.spherical_jeans.radial_velocity_dispersion(
+    ...     pot, u.Q([1, 5], "kpc"), u.Q(0, "Gyr"), beta=om, density=tracer
+    ... ).uconvert("km/s")
+    Q([205.89866691, 192.31902113], 'km / s')
+
     """
     usys = potential.units
+    if not isinstance(beta, AbstractAnisotropy):
+        beta = Constant(beta)
+    # The model's radii as bare arrays in the potential's length unit.
+    beta = jax.tree.map(
+        lambda x: u.ustrip(AllowValue, usys["length"], x),
+        beta,
+        is_leaf=u.quantity.is_any_quantity,
+    )
     nu_model = potential if density is None else density
     # Positions and times for the tracer, in its own unit system.
     k_r = u.ustrip(nu_model.units["length"], u.Q(1.0, usys["length"]))
@@ -142,6 +168,7 @@ def radial_velocity_dispersion(
     r_, t_ = jnp.broadcast_arrays(r_.astype(dtype), t_.astype(dtype))
 
     nu_r: Any = gp.density(nu_model, _on_x_axis(r_ * k_r), t_ * k_t)
+    lng_r = log_jeans_factor(beta, r_)
 
     def integrand(s: Any) -> Any:
         # s has shape (order,), the result (order, *r_.shape)
@@ -150,8 +177,8 @@ def radial_velocity_dispersion(
         nu: Any = gp.density(nu_model, _on_x_axis(rp * k_r), t_ * k_t)
         grad: Any = gp.gradient(potential, _on_x_axis(rp), t_)
         dphi_dr = grad[..., 0]
-        # dr' r'^{2β} = r^{2β} k (1 - s)^{-(1 + 2βk)} r' ds
-        jac = _POWER * one_minus_s ** -(1 + 2 * beta * _POWER)
+        # g(r') dr' = g(r) exp(ln g(r') - ln g(r)) k r' / (1 - s) ds
+        jac = _POWER / one_minus_s * jnp.exp(log_jeans_factor(beta, rp) - lng_r)
         return jac * (nu / nu_r) * rp * dphi_dr
 
     sigma2 = gauss_legendre(integrand, order, dtype=dtype)

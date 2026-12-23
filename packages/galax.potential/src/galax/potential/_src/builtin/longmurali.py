@@ -36,7 +36,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import ustrip_float, with_r_derivative
+from galax.potential._src.utils import length_unit, ustrip_float, with_r_derivative
 
 
 @final
@@ -277,7 +277,9 @@ def potential(
     ``jax.custom_jvp`` whose position derivative is the analytic gradient
     (``_gradient_impl``), so every autodiff derivative is accurate too.
     """
-    return _potential_jvp(p, xyz)
+    ell = length_unit(p["a"] + p["b"] + p["c"], xyz)
+    scaled = {**p, "a": p["a"] / ell, "b": p["b"] / ell, "c": p["c"] / ell}
+    return _potential_jvp(scaled, xyz / ell[..., None]) / ell  # type: ignore[no-any-return]
 
 
 _potential_jvp = with_r_derivative(

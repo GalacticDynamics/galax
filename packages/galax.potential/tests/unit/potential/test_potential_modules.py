@@ -658,7 +658,12 @@ def base_of(pot):
 # on its own.
 # 3 is the last radius the exp-cutoff family keeps (`EDGE_F32_LOSSES`), and
 # away from HardCutoffNFW's r_t = 4 r_s.
-SPANS = {"inner": (1e-2, 1e-1, 1.0), "outer": (1.0, 3.0, 1e1, 1e2)}
+SPANS = {
+    "inner": (1e-2, 1e-1, 1.0),
+    "outer": (1.0, 3.0, 1e1, 1e2),
+    "dense inner": tuple(np.logspace(-2, 0, 13)),
+    "dense outer": tuple(np.logspace(0, 2, 13)),
+}
 
 
 def base_radii(pot, span):
@@ -783,6 +788,7 @@ EDGE_CI = {
     "nfw",
     "burkert",
     "powerlawcutoff",
+    "stoneostriker15",
     "miyamotonagai",
     "kuzminkutuzov",
     "mn3exponential",
@@ -817,15 +823,29 @@ def test_float32_at_the_note(pot, g, mode):
 
 
 # `safe_sqrt` adds float32's smallest normal number to r**2, which moves r by
-# 6e-4 at r = 3e-18. Its fix is a PR of its own.
-SAFE_SQRT_LOSS = pytest.mark.xfail(
-    strict=True, reason="safe_sqrt's float32 offset at r near 1e-18"
-)
+# 6e-4 at r = 3e-18. These potentials' gradients lose float32 accuracy there,
+# at the corners. Its fix is a PR of its own.
 SAFE_SQRT_LOSSES = {"burkert", "gaussian", "stoneostriker15"}
+
+
+def assert_corners_hold(pot, g, **kw):
+    """`assert_notes_hold` on the corner paths, with the `safe_sqrt` loss.
+
+    The gradients of `SAFE_SQRT_LOSSES` must still fail, so the test notices
+    when the fix lands.
+    """
+    names = list(kernels(pot))
+    if module_name(pot) in SAFE_SQRT_LOSSES:
+        names.remove("gradient")
+        with pytest.raises(AssertionError, match="gradient"):
+            assert_notes_hold(pot, g, "traced", names=["gradient"], corners=True, **kw)
+    assert_notes_hold(pot, g, "traced", names=names, corners=True, **kw)
+
+
 # A CI case for each kernel whose arithmetic the corners changed.
 CORNER_CASES = [
     ("plummer", "low"),
-    pytest.param("burkert", "galactic", marks=SAFE_SQRT_LOSS),
+    ("burkert", "galactic"),
     ("mn3exponential", "galactic"),
     ("kuzminkutuzov", "galactic"),
 ]
@@ -838,21 +858,19 @@ def test_float32_at_the_corners(name, g):
     See `corner_paths`. A sample for CI; `test_float32_at_the_corners_full`
     checks every potential.
     """
-    assert_notes_hold(BY_ID[name], g, "traced", directions=[], corners=True)
+    assert_corners_hold(BY_ID[name], g, directions=[])
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("g", list(G_VALUES))
-def test_float32_at_the_corners_full(request, pot, g):
+def test_float32_at_the_corners_full(pot, g):
     """As `test_float32_at_the_corners`, for every potential."""
-    if module_name(pot) in SAFE_SQRT_LOSSES:
-        request.applymarker(SAFE_SQRT_LOSS)
-    assert_notes_hold(pot, g, "traced", directions=[], corners=True)
+    assert_corners_hold(pot, g, directions=[])
 
 
 # Near the z axis a disc's kernels form higher powers than along the diagonal.
 AXIS_POSITIONS = {
-    "near": jnp.array([1e-3, 2e-3, 1.0]) / np.sqrt(1.000005),
+    "near": jnp.array([6e-4, 8e-4, 1.0]) / np.sqrt(1.000001),  # 1e-3 rad
     "on": jnp.array([0.0, 0.0, 1.0]),
 }
 NOT_SPHERICAL = [
@@ -890,6 +908,89 @@ def test_float32_near_the_axis_full(pot, g, position):
     assert_notes_hold(pot, g, "traced", corners=True, position=AXIS_POSITIONS[position])
 
 
+def with_length_ratio(pot, ratio):
+    """``pot`` with every length but its first set to ``ratio`` times the first."""
+    exps = base_of(pot)[1]
+    first, *others = [k for k, e in exps.items() if e == (1.0, 0.0, 0.0)]
+    kw = {f.name: getattr(pot, f.name) for f in dataclasses.fields(pot) if f.init}
+    length = pot.params(T, ustrip=False)[first]
+    return type(pot)(**kw | dict.fromkeys(others, length * ratio))
+
+
+def own_unit_losses(pot):
+    """Kernels of ``pot`` that lose float32 accuracy in its own units."""
+    radii = jnp.asarray(base_radii(pot, "inner")[0] * np.logspace(0, 4, 25))
+    lost = set()
+    for position in (F32_DIRECTION, POSITIONS["z"]):
+        got, want = f32_vs_f64(
+            pot, kernels(pot), pot.params(T), radii, T, "traced", position
+        )
+        for name in want:
+            try:
+                assert_f32_matches(got[name], want[name], rtol=F32_RTOL)
+            except AssertionError:
+                lost.add(name)
+    return lost
+
+
+# The other lengths of each potential with more than one, as multiples of the
+# first. The notes count powers of the lengths, not of their ratios, so these
+# shapes check that no ordinary ratio uses up the notes' margin. The ratios
+# aren't powers of 10, so HardCutoffNFW's cutoff isn't one of the dense radii,
+# where it would round to either side. The MN3 discs are fitted up to
+# h_z / h_R = 0.5.
+LENGTH_RATIOS = (0.12, 0.3, 1.05, 3.0, 8.0)
+SEVERAL_LENGTHS = {
+    "hardcutoffnfw": LENGTH_RATIOS,
+    "stoneostriker15": LENGTH_RATIOS,
+    "kuzminkutuzov": LENGTH_RATIOS,
+    "longmuralibar": LENGTH_RATIOS,
+    "miyamotonagai": LENGTH_RATIOS,
+    "monarietal2016bar": LENGTH_RATIOS,
+    "satoh": LENGTH_RATIOS,
+    "mn3exponential": LENGTH_RATIOS[:2],
+    "mn3sech2": LENGTH_RATIOS[:2],
+}
+
+
+def assert_notes_hold_at_ratio(name, ratio, g):
+    pot = with_length_ratio(BY_ID[name], ratio)
+    lost = own_unit_losses(pot)
+    if name in SAFE_SQRT_LOSSES:
+        lost.add("gradient")  # see `assert_corners_hold`
+    names = [n for n in kernels(pot) if n not in lost]
+    assert_notes_hold(
+        pot,
+        g,
+        "traced",
+        names=names,
+        spans=("dense inner", "dense outer"),
+        corners=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "ratio"), [("longmuralibar", 1.05), ("stoneostriker15", 1.05)]
+)
+def test_float32_at_other_length_ratios(name, ratio):
+    """The notes hold for other ratios of a potential's lengths.
+
+    Kernels that already lose float32 accuracy in the potential's own units at
+    that shape are left out: that loss doesn't depend on the unit system.
+    """
+    assert_notes_hold_at_ratio(name, ratio, "galactic")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("g", ["galactic", "low"])
+@pytest.mark.parametrize(
+    ("name", "ratio"), [(n, r) for n, rs in SEVERAL_LENGTHS.items() for r in rs]
+)
+def test_float32_at_other_length_ratios_full(name, ratio, g):
+    """As `test_float32_at_other_length_ratios`, for every shape."""
+    assert_notes_hold_at_ratio(name, ratio, g)
+
+
 def assert_fits_dtype_agrees(pot, fns, direction, s, log_g, span, start):
     """`fits_dtype` says ``pot`` fits at the edge ``s``, and not just past it."""
     for step, fit in ((s, True), (s + 0.01, False)):
@@ -921,7 +1022,7 @@ def assert_notes_hold(
     g,
     mode,
     directions=DIRECTIONS,
-    spans=SPANS,
+    spans=("inner", "outer"),
     names=None,
     *,
     position=F32_DIRECTION,
@@ -1298,7 +1399,13 @@ def kk_unscaled(p, xyz):
             {"r_s": 3.0, "q1": 0.8, "q2": 0.6},
         ),
     ],
-    ids=["miyamotonagai", "kuzminkutuzov", "kuzmin", "satoh", "triaxialhernquist"],
+    ids=[
+        "miyamotonagai",
+        "kuzminkutuzov",
+        "kuzmin",
+        "satoh",
+        "triaxialhernquist",
+    ],
 )
 def test_scaled_kernels_keep_their_parameter_gradients(module, unscaled, params):
     """The scale the kernels compute in carries no parameter gradient.

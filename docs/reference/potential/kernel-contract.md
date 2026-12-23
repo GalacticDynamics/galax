@@ -225,24 +225,29 @@ masses share one budget. The tests check every note at the edge of its budget,
 along 8 directions of lengths and `G m`, over radii from 0.01 to 1 and from 1 to
 100 scale lengths, with `G` galactic and at both ends of its range. A narrower
 range of radii leaves room for more extreme parameters, so each end is checked
-on its own.
+on its own. A potential with more than one length is also checked with its other
+lengths at 0.12 to 8 times its first, and the MN3 discs up to `h_z = 0.3 h_R`,
+inside the range they are fitted for. A kernel that already loses float32
+accuracy at that shape in the potential's own units is left out of that check.
 
 A note describes what a change of units does. Changing units scales every length
 by one factor and every `G m` by another, so ratios such as `r / r_s` stay the
 same. Ratios far outside 0.01 to 100, such as `r / r_s = 1e8`, can lose float32
 accuracy in any unit system. So can a few kernels inside that range: the
-`d2potential_dr2` of Zhao with `gamma = 1` near the centre, Long-Murali's
-`density` and `laplacian` beyond about 3 `a` for `b = 0.24 a` and `c = 0.14 a`,
-and closer in for thinner bars, the rotating bar of Monari et al. at large
-`Omega t`, and the `density` of the Gaussian potentials and of PowerLawCutoff
-from about 9 scale radii out, where their `exp` factor underflows float32 before
-the result does. These densities fall off like a Gaussian in `r`, which the note
-does not count, so near the edge of the budget their `density` and `laplacian`
-leave float32's range from about 5 scale radii out. The match is relative, so it
-can also fail where a result crosses zero, as the logarithmic potential does at
-`r^2 + r_s^2 = 1`. The `gradient` of Burkert, of `GaussianPotential` and of
-StoneOstriker15 is off by up to 1e-3 at radii around 1e-18, where the small
-offset that keeps the norm differentiable at the origin is no longer small.
+`d2potential_dr2` of NFW and HardCutoffNFW inside about 0.006 `r_s`, with a
+relative error of 1e-3 at 2e-4 `r_s`, and of Zhao with `gamma = 1` near the
+centre, Long-Murali's `density` and `laplacian` beyond about 3 `a` for
+`b = 0.24 a` and `c = 0.14 a`, and at other distances for other shapes, the
+rotating bar of Monari et al. at large `Omega t`, and the `density` of the
+Gaussian potentials and of PowerLawCutoff from about 9 scale radii out, where
+their `exp` factor underflows float32 before the result does. These densities
+fall off like a Gaussian in `r`, which the note does not count, so near the edge
+of the budget their `density` and `laplacian` leave float32's range from about 5
+scale radii out. The match is relative, so it can also fail where a result
+crosses zero, as the logarithmic potential does at `r^2 + r_s^2 = 1`. The
+`gradient` of Burkert, of `GaussianPotential` and of StoneOstriker15 is off by
+up to 1e-3 at radii around 1e-18, where the small offset that keeps the norm
+differentiable at the origin is no longer small.
 
 The tests also check the kernels at the corners of the budget, where the lengths
 or `G m` take all of it, with the parameters passed as arguments of the jitted

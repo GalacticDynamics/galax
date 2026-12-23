@@ -40,7 +40,9 @@ nav = [
     "explanation/index.md",
     "explanation/precision.md",
     "explanation/what-an-orbit-holds.md",
-    "explanation/exp-expansions.md",
+    { "Interoperability" = [
+      "explanation/exp-conventions.md",
+    ] },
   ] },
   { "Reference" = [
     "reference/index.md",

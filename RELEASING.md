@@ -95,9 +95,6 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
   `pip install galax` still gets it through `galax.dynamics`. The direct
   dependency is added after `galax.df`'s first release. Since `galax.dynamics`
   depends on it, publish `galax.df` no later than `galax.dynamics`.
-- **The root `galax` names `galax.interop.expcode` in its `interop-expcode`,
-  `interop-all` and `all` extras**, so `pip install "galax[all]"` fails until
-  `galax.interop.expcode` is on PyPI. Publish it no later than the root.
 - **The dispatch has no idempotency check**, so re-running it re-dispatches
   every package. Harmless while the workflows only build; add one when
   publishing is enabled.

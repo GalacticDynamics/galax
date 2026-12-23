@@ -18,7 +18,7 @@ the two differ, and by how much. For the steps to load a file, see
 EXP's spherical basis (`SLGridSph`) is a set of radial functions $u_{nl}(r)$,
 the Sturm-Liouville eigenfunctions of a spherical model. EXP tabulates them once
 and keeps the table in an HDF5 basis cache. The cache stores each eigenfunction
-`ef` and eigenvalue `ev` relative to the model's potential $\Phi_0$, and EXP
+`ef`, divided by the model's potential $\Phi_0$, and its eigenvalue `ev`. EXP
 builds the basis at each knot as
 
 $$
@@ -48,19 +48,19 @@ the stored coefficient, $N_{lm} = \sqrt{(2l+1)(l-m)!/(4\pi(l+m)!)}$, and
 $c_m = \sqrt{2}$ for $m > 0$ and 1 for $m = 0$. $P_l^m$ carries the
 Condon-Shortley phase.
 
-galax's `SphericalBasisPotential` uses
-$Y_l^m = N_{lm} P_l^m(\cos\theta)
-e^{im\phi}$, with the same normalisation and
-phase. The loader therefore sets its cosine and sine coefficients to
+galax's `SphericalBasisPotential` uses the spherical harmonics
+$Y_l^m = N_{lm} P_l^m(\cos\theta) e^{im\phi}$, with the same normalisation and
+phase. The loader therefore sets their cosine and sine coefficients to
 $S_{nlm} = c_m a_{lmn}$ and $T_{nlm} = c_m b_{lmn}$, scales the knot radii by
-$s$, and scales the basis by $G/s$. Nothing is refitted: the potential is built
-from EXP's own tables.
+$s$, and scales the basis by $G/s$. The loader does not refit anything; it
+builds the potential from EXP's own tables.
 
 ## Between and beyond the knots
 
-EXP interpolates the basis linearly between knots, in its mapped radius $\xi$.
-It also interpolates the model's potential linearly in $r$, and the loader does
-the same when it reads $\Phi_0$ at the knots. galax fits a cubic spline in
+Between knots, EXP interpolates the eigenfunction table and the model's
+potential at the knots separately, each linearly in its mapped radius $\xi$, and
+multiplies them. It reads the model's potential at the knots by linear
+interpolation in $r$, and the loader does the same. galax fits a cubic spline in
 $\ln r$ through the same knot values, so galax and EXP agree at the knots and
 differ slightly between them. The spline is least accurate where the knots are
 far apart in $\ln r$. For EXP's default mapping (`cmap = 1`) that is near both
@@ -85,13 +85,12 @@ $10^{10}\,M_\odot$ with $G = 1$, that is 4.71483 Myr.
 from the file's `time` scale when there is one, then from a velocity scale, and
 computes it from $G$ only when neither is recorded.
 
-pyEXP records the scales in the `Units` table. EXP's N-body code writes `"none"`
-for each scale, and then you pass `length=` and `mass=` to `exp_units`. Units
-passed to `load_spherical` must be the run's: the loader refuses a length unit
-that differs from the recorded one, and a time unit that differs from the one a
-recorded time, velocity or mass scale fixes. A unit system with the wrong scales
-would relabel the numbers without converting them, so the loader raises an error
-instead.
+pyEXP records the scales in the `Units` table, and EXP's N-body code writes
+`"none"` for each of them. When the file records a scale, units passed to
+`load_spherical` must agree with it. A unit system with other scales would
+relabel the numbers without converting them, so the loader raises an error. When
+the file records no scales, the loader cannot check them, and the units you pass
+define the run.
 
 ## Snapshots and time
 
@@ -111,11 +110,11 @@ depend on time.
 
 Because the potential is linear in time within each interval, its time
 derivative is the slope of that interval. A float32 time can round to just
-outside the run: in float32, 0.7 rounds down and 100.3 rounds up. A time that
-lies outside an end by less than 4 float32 epsilons times the largest snapshot
-time is moved onto that end. The move keeps the derivative with respect to time,
-so `jax.grad` in $t$ at an end snapshot gives the slope of the end interval, not
-NaN.
+outside the run. For a run from $t = 0.7$ to $100.3$, both ends do: in float32,
+0.7 rounds down and 100.3 rounds up. A time that lies outside an end by less
+than 4 float32 epsilons times the largest snapshot time is moved onto that end.
+The move keeps the derivative with respect to time, so `jax.grad` in $t$ at an
+end snapshot gives the slope of the end interval, not NaN.
 
 ## The expansion centre
 
@@ -145,8 +144,9 @@ the coefficients of a lower $m$, and the GPU code uses the azimuthal angle
 $(m/2)\phi$. galax evaluates each term with its own coefficients and angle. When
 the file records `EVEN_M` and keeps terms with $m \geq 2$, the loader warns that
 its result differs from EXP's. The bug was reported as
-[EXP#232](https://github.com/EXP-code/EXP/issues/232) and fixed after v7.10.1 by
-[EXP#233](https://github.com/EXP-code/EXP/pull/233).
+[EXP#232](https://github.com/EXP-code/EXP/issues/232) and fixed on EXP's
+development branch by [EXP#233](https://github.com/EXP-code/EXP/pull/233), which
+is not in a release yet.
 
 ## How closely galax matches EXP
 
@@ -160,16 +160,17 @@ the sample of points:
 | The float64 result, loaded and evaluated in float32                | 1e-6      | 1e-4         |
 
 Most of the difference from pyEXP comes from EXP's side: it interpolates the
-basis linearly between knots and takes the force from a three-point derivative,
-where galax differentiates the spline. The comparison with pyEXP runs only where
-pyEXP is installed, which it is not in CI. The SCF bound depends on the number
-of knots in the cache and grows towards the ends of the table.
+eigenfunctions and $\Phi_0$ linearly between knots and takes the force from a
+three-point derivative, where galax differentiates the spline. The comparison
+with pyEXP runs only where pyEXP is installed, which it is not in CI. The SCF
+bound depends on the number of knots in the cache and grows towards the ends of
+the table.
 
-## What is not read
+## Bases the loader cannot tell apart
 
-The loader reads only spherical `SLGridSph` expansions in EXP's current HDF5
-layouts. It refuses EXP's native binary files and older HDF5 layouts with an
-error that says how to convert them. It refuses the N-body code's Bessel basis
-and pyEXP's field bases, and rotating snapshots. pyEXP's `N1` and `N2`, which
-limit the radial orders pyEXP evaluates, are not recorded in its files, so they
-are not applied. Cylindrical (disk) expansions are not supported yet.
+The loader refuses coefficients that name the N-body code's Bessel basis or one
+of pyEXP's field bases. pyEXP writes no basis name for the coefficients it
+computes, so coefficients from its Bessel basis load without an error. Pass only
+coefficients made with the cache's own basis. pyEXP's `N1` and `N2`, which limit
+the radial orders it evaluates, are not recorded in its files, so the loader
+does not apply them.

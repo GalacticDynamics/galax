@@ -82,6 +82,7 @@ def test_quantities() -> None:
     lng = an.log_jeans_factor(om, u.Q(R, "kpc"))
     assert not u.quantity.is_any_quantity(lng)
     assert an.Constant(u.Q(0.3, "")).beta == 0.3
+    assert not u.quantity.is_any_quantity(an.Constant(u.Q(0.3, "")).beta)
     np.testing.assert_allclose(
         jnp.diff(an.log_jeans_factor(an.Constant(0.3), u.Q(R, "kpc"))),
         jnp.diff(an.log_jeans_factor(an.Constant(0.3), R)),
@@ -98,6 +99,13 @@ def test_shape() -> None:
     for model in MODELS:
         assert an.beta(model, R).shape == R.shape
         assert an.log_jeans_factor(model, R).shape == R.shape
+
+
+def test_batched_parameters_broadcast() -> None:
+    """Array parameters broadcast against r the same way for every model."""
+    r = jnp.ones((3, 1))
+    assert an.beta(an.Constant(jnp.array([0.1, 0.2])), r).shape == (3, 2)
+    assert an.beta(an.OsipkovMerritt(jnp.array([1.0, 2.0])), r).shape == (3, 2)
 
 
 def test_no_overflow() -> None:

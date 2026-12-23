@@ -108,9 +108,13 @@ def radial_velocity_dispersion(
         The order of the Gauss-Legendre rule. At the default, 96, the tests
         hold $\sigma_r$ for a Hernquist model with $\beta = 0$ and a Plummer
         model with $\beta$ of $-0.5$, $0$, $0.5$, $0.9$ and $1$ to a relative
-        error below $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii, as
-        they do a Plummer model with `OsipkovMerritt`, `Cuddeford` and
-        `BaesVanHese` anisotropies.
+        error below $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii.
+        They do the same for a Plummer model with `OsipkovMerritt(a)`,
+        `Cuddeford(-0.5, 2a)` and `BaesVanHese(-0.3, 0.5, a, 0.75)`, with $a$
+        the scale radius. A sharp transition (large $\delta$) far outside $r$
+        needs a higher `order`: `BaesVanHese(-0.3, 0.5, a, 5)` has an error
+        near $10^{-5}$ at $r = 10^{-3} a$ at the default, and needs 256 for
+        $10^{-10}$.
 
     Returns
     -------

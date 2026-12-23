@@ -36,18 +36,18 @@ def _check(ok: Any, msg: str) -> None:
         raise ValueError(msg)
 
 
-def _in_unit_of(r: Any, *radii: Any) -> tuple[Any, ...]:
-    """`r` and the model's radii as bare arrays in the unit of `r`.
+def _in_unit_of(r: Any, r_a: Any) -> tuple[Any, Any]:
+    """`r` and `r_a` as bare arrays in the unit of `r`.
 
-    `r` and the radii must be all Quantities or all bare, in the same units.
+    They must be both Quantities or both bare, in the same units.
     """
     unit = u.unit_of(r)
     if unit is None:
-        return (r, *radii)
-    if any(u.unit_of(x) is None for x in radii):
+        return r, r_a
+    if u.unit_of(r_a) is None:
         msg = "a Quantity r needs the model's radii as Quantities too"
         raise ValueError(msg)
-    return tuple(u.ustrip(unit, x) for x in (r, *radii))
+    return u.ustrip(unit, r), u.ustrip(unit, r_a)
 
 
 class AbstractAnisotropy(eqx.Module):
@@ -209,11 +209,12 @@ class BaesVanHese(AbstractAnisotropy):
 #
 # OsipkovMerritt and Cuddeford are cases of the Baes & Van Hese form. All three
 # work in log space, with t = 2 delta ln(r / r_a), so that x = e^t, and r^2 in
-# float32, can't overflow at the last quadrature node.
+# float32, can't overflow at the last quadrature node. ln g drops the constant
+# (beta_inf - beta_0) ln 2 / delta, which would swamp float32 at small delta.
 
 
 def _t(r: Any, r_a: Any, delta: Any) -> Any:
-    return 2 * delta * (jnp.log(r) - jnp.log(r_a))
+    return 2 * delta * jnp.log(r / r_a)
 
 
 def _bvh_beta(beta_0: Any, beta_inf: Any, t: Any) -> Any:
@@ -222,13 +223,23 @@ def _bvh_beta(beta_0: Any, beta_inf: Any, t: Any) -> Any:
 
 
 def _bvh_lng(beta_0: Any, beta_inf: Any, delta: Any, r: Any, t: Any) -> Any:
-    """2 beta_0 ln r + ((beta_inf - beta_0) / delta) ln(1 + x)."""
-    return 2 * beta_0 * jnp.log(r) + (beta_inf - beta_0) / delta * jnp.logaddexp(0, t)
+    """2 beta_0 ln r + ((beta_inf - beta_0) / delta) ln((1 + x) / 2)."""
+    # ln((1 + e^t) / 2): log1p(expm1(t) / 2) is accurate at small |t|, and
+    # logaddexp is finite, with an exact gradient, at large |t|. The inner where
+    # keeps expm1 finite in the branch that is not taken.
+    small = jnp.abs(t) < 1
+    ln_half_1px = jnp.where(
+        small,
+        jnp.log1p(jnp.expm1(jnp.where(small, t, 0.0)) / 2),
+        jnp.logaddexp(0, t) - jnp.log(2.0),
+    )
+    return 2 * beta_0 * jnp.log(r) + (beta_inf - beta_0) / delta * ln_half_1px
 
 
 @dispatch
 def beta(model: Constant, r: Any, /) -> Any:
-    return jnp.broadcast_to(model.beta, jnp.shape(r))
+    shape = jnp.broadcast_shapes(jnp.shape(model.beta), jnp.shape(r))
+    return jnp.broadcast_to(model.beta, shape)
 
 
 @dispatch

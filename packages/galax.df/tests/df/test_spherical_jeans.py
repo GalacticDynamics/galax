@@ -316,8 +316,9 @@ def test_float32_gradients() -> None:
         ANISOTROPIC["OsipkovMerritt"][0],
         ANISOTROPIC["BaesVanHese"][0],
         an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=A, delta=2.0),
+        an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=A, delta=0.01),
     ],
-    ids=["-0.5", "0", "1", "OM", "BvH", "BvH-sharp"],
+    ids=["-0.5", "0", "1", "OM", "BvH", "BvH-sharp", "BvH-gentle"],
 )
 def test_float32(pot: gp.AbstractPotential, beta: object) -> None:
     """Float32 inputs give a float32 result, to float32 precision."""

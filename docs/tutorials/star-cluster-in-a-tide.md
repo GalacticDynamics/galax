@@ -239,8 +239,9 @@ positive entries squeeze it across.
 ## A moving centre
 
 The centre moves, so the tide has to follow it. A
-`galax.potential.params.TimeDependentTranslationParameter` built from the saved
-path gives the centre at any time between the first and last save:
+[`galax.potential.params.TimeDependentTranslationParameter`][galax.potential.params.TimeDependentTranslationParameter]
+built from the saved path gives the centre at any time between the first and
+last save:
 
 ```pycon
 >>> center = gp.params.TimeDependentTranslationParameter.from_(ts, path, units=host.units)

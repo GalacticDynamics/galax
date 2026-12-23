@@ -2,8 +2,9 @@
 
 The focal distance follows gala's ``get_staeckel_fudge_delta``
 (https://github.com/adrn/gala/pull/649). The array core is in
-`_staeckel_prolate` (prolate coordinates, integrals of motion, F(tau)) and
-`_staeckel_limits` (turning points, tangents, Taylor coefficients).
+`_staeckel_prolate` (prolate coordinates, integrals of motion, F(tau)),
+`_staeckel_limits` (turning points, tangents, Taylor coefficients) and
+`_staeckel_aaf` (the quadrature: actions, frequencies and angles).
 """
 
 __all__: list[str] = []
@@ -15,12 +16,16 @@ from typing import Any
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 from plum import dispatch
 
 import unxt as u
 
 import galax.coordinates as gc
-from ._parse import parse_qpt, parse_w
+from ._parse import _ustrip, parse_qpt, parse_w, wrap_result
+from ._staeckel_aaf import phi_rz, staeckel_aaf
+from ._utils import safe_sqrt
+from .result import ActionsAnglesFrequencies
 from galax.potential import AbstractPotential, SpatialSymmetry
 
 
@@ -122,3 +127,80 @@ def staeckel_fudge_delta(
     """Focal distance of a phase-space coordinate or orbit."""
     q, _, t = parse_w(pot, w)
     return u.Q(_delta(pot, q, t), pot.units["length"])
+
+
+# Declared symmetries with rotation about z; NONE (undeclared) runs too.
+_AXISYMMETRIC = frozenset(
+    {
+        SpatialSymmetry.NONE,
+        SpatialSymmetry.SPHERICAL,
+        SpatialSymmetry.ZROTATION,
+        SpatialSymmetry.ZROTATION_ZREFLECTION,
+    }
+)
+
+
+@jax.jit
+def _flat(
+    pot: Any, w6: Array, delta: Array, t: Array, phi_inf: Array | None
+) -> tuple[Array, Array, Array]:
+    """`staeckel_aaf` of a flat batch, with Delta <= 0 sent to 1e-4 r."""
+    r = safe_sqrt(jnp.sum(w6[:, :3] ** 2, axis=-1))
+    fallback = jnp.isfinite(delta) & (delta <= 0)  # NaN and +-inf stay: NaN out
+    delta = jnp.where(fallback, 1e-4 * r, delta)
+    phiz = phi_rz(jax.tree.map(jax.lax.stop_gradient, pot))
+    return staeckel_aaf(phi_rz(pot), phiz, w6, delta * delta, t, phi_inf)
+
+
+def _aaf(
+    pot: AbstractPotential, q: Array, p: Array, t: Array, delta: Any, phi_inf: Any
+) -> tuple[Array, Array, Array]:
+    """Batched `_flat` on bare arrays in ``pot.units``; ``q``, ``p`` (..., 3)."""
+    if pot.spatial_symmetry not in _AXISYMMETRIC:  # static
+        msg = (
+            "the Staeckel fudge needs a potential symmetric under rotation about z;"
+            f" {type(pot).__name__} declares {pot.spatial_symmetry!r}"
+        )
+        raise ValueError(msg)
+    usys = pot.units
+    delta = _ustrip(usys, "length", delta)
+    if phi_inf is not None:
+        phi_inf = _ustrip(usys, "specific energy", phi_inf)
+    batch = jnp.broadcast_shapes(t.shape, delta.shape)
+    n = int(np.prod(batch))
+    w6 = jnp.broadcast_to(jnp.concat([q, p], axis=-1), (*batch, 6)).reshape(n, 6)
+    flat = [jnp.broadcast_to(x, batch).reshape(n) for x in (delta, t)]
+    pinf = None if phi_inf is None else jnp.broadcast_to(phi_inf, batch).reshape(n)
+    out = _flat(pot, w6, *flat, pinf)
+    return tuple(x.reshape(*batch, 3) for x in out)
+
+
+@dispatch
+def staeckel_fudge(
+    pot: AbstractPotential,
+    q: Any,
+    p: Any,
+    t: Any,
+    delta: Any,
+    /,
+    *,
+    phi_inf: Any = None,
+) -> ActionsAnglesFrequencies:
+    """Actions, angles and frequencies from positions, velocities and time."""
+    q, p, t, as_quantity = parse_qpt(pot, q, p, t)
+    as_quantity = as_quantity or isinstance(delta, u.AbstractQuantity)
+    return wrap_result(*_aaf(pot, q, p, t, delta, phi_inf), pot, as_quantity)
+
+
+@dispatch
+def staeckel_fudge(
+    pot: AbstractPotential,
+    w: gc.AbstractPhaseSpaceCoordinate,
+    delta: Any,
+    /,
+    *,
+    phi_inf: Any = None,
+) -> ActionsAnglesFrequencies:
+    """Actions, angles and frequencies of a phase-space coordinate or orbit."""
+    q, p, t = parse_w(pot, w)
+    return wrap_result(*_aaf(pot, q, p, t, delta, phi_inf), pot, as_quantity=True)

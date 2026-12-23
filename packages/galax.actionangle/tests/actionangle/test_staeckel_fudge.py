@@ -1,0 +1,367 @@
+"""Tests for `galax.actionangle.staeckel_fudge` and its quadrature."""
+
+import functools as ft
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+
+import unxt as u
+
+import galax.actionangle as ga
+import galax.potential as gp
+from ._fudge_mp import fudge_mp, kk_phi_mp
+from ._helpers import ISO, _kk, _vc, integrate, kk_delta
+from galax.actionangle._src._staeckel_aaf import phi_rz, staeckel_aaf
+from galax.actionangle._src._utils import G_in_units
+
+KK = _kk()
+KK_DELTA = kk_delta(KK)  # sqrt(8): KK is a Staeckel potential with this Delta
+
+
+def _wrap(x):
+    """Angle differences into [-pi, pi)."""
+    return (np.asarray(x) + np.pi) % (2 * np.pi) - np.pi
+
+
+@ft.cache
+def _kk_mp_phi():
+    t = u.Q(0.0, "Myr")
+    GM = float(G_in_units(KK)) * float(KK.m_tot(t, ustrip="Msun"))
+    return kk_phi_mp(GM, float(KK.a(t, ustrip="kpc")), float(KK.c(t, ustrip="kpc")))
+
+
+def _circ(R, z_kick=0.0, e=0.0):
+    """In-plane point at R with v_phi = v_c (1 + e) and v_z = z_kick."""
+    vc = float(_vc(_phi2(KK), R))
+    return [R, 0.0, 0.0, 0.0, vc * (1 + e), z_kick]
+
+
+def _phi2(pot):
+    return lambda R, z: phi_rz(pot)(R, z, jnp.zeros_like(R))
+
+
+# (x, y, z, vx, vy, vz) in kpc and kpc/Myr
+KK_LANES = {
+    "generic": [8.0, 0.5, 1.2, 0.03, 0.18, 0.05],
+    "inner": [3.0, -1.0, -2.0, -0.1, 0.12, 0.2],
+    "retrograde_down": [3.0, -1.0, -2.0, -0.1, -0.12, -0.2],
+    "outer": [12.0, 0.0, 0.3, 0.01, 0.15, 0.02],
+    "near_planar": [8.0, 0.0, 0.0, 0.0, 0.2, 1e-4],
+    "near_circular": None,  # _circ(8, 0.02, 1e-4), filled in below
+    "near_axis": [0.3, 0.0, 4.0, 0.0, 0.02, 0.05],
+    "near_focus": [2.0, 0.0, 2.5, 0.0, 0.05, 0.0],
+}
+KK_LANES["near_circular"] = _circ(8.0, 0.02, 1e-4)
+
+
+@ft.cache
+def _kk_batch():
+    """`staeckel_fudge` on all KK lanes in one call (bare arrays)."""
+    w = np.asarray(list(KK_LANES.values()))
+    res = ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA)
+    return {k: tuple(np.asarray(x[i]) for x in res) for i, k in enumerate(KK_LANES)}
+
+
+@pytest.mark.parametrize("lane", list(KK_LANES))
+def test_kk_matches_mpmath(lane):
+    """KK at its own Delta: J_R, J_z and Omega against mpmath to rtol 1e-8.
+
+    KK is a Staeckel potential in these coordinates, so the fudge's
+    integrals are its exact actions (Sanders & Binney 2016, sec. 4.3.1). The
+    reference evaluates them in mpmath from their definitions, with
+    frequencies from central differences of the actions (`_fudge_mp`).
+    """
+    J, _, Om = _kk_batch()[lane]
+    ref = fudge_mp(_kk_mp_phi(), KK_LANES[lane], KK_DELTA**2)
+    got = np.array([J[0], J[2], *Om])
+    np.testing.assert_allclose(got, ref, rtol=1e-8, atol=0)
+    assert J[1] == pytest.approx(np.cross(KK_LANES[lane][:3], KK_LANES[lane][3:])[2])
+
+
+def _phi_disk_masses(R, z, t):
+    """MN disk plus two Plummer masses on the z axis at z = +-1 (G = 1)."""
+    disk = -1.0 / jnp.sqrt(R * R + (1.0 + jnp.sqrt(z * z + 0.01)) ** 2)
+    up = -0.5 / jnp.sqrt(R * R + (z - 1.0) ** 2 + 0.04)
+    return disk + up - 0.5 / jnp.sqrt(R * R + (z + 1.0) ** 2 + 0.04)
+
+
+def _phi_disk_masses_mp(R, z):
+    import mpmath as mp
+
+    disk = -1 / mp.sqrt(R * R + (1 + mp.sqrt(z * z + mp.mpf("0.01"))) ** 2)
+    up = -mp.mpf("0.5") / mp.sqrt(R * R + (z - 1) ** 2 + mp.mpf("0.04"))
+    return disk + up - mp.mpf("0.5") / mp.sqrt(R * R + (z + 1) ** 2 + mp.mpf("0.04"))
+
+
+# Orbits around one of the two masses (I3 < 0: they never reach the plane),
+# and one that crosses. D2 = 0.5.
+NUMIN_LANES = {
+    "above": [0.2, 0.0, 1.0, 0.1, 0.3, 0.1],
+    "above_down": [0.1, 0.1, 0.9, 0.05, 0.2, -0.2],
+    "below": [0.2, 0.0, -1.05, 0.1, 0.3, 0.1],
+    "crossing": [0.5, 0.0, 0.3, 0.1, 0.4, 0.6],
+}
+
+
+@ft.cache
+def _numin_batch():
+    w = jnp.asarray(list(NUMIN_LANES.values()))
+    n = len(w)
+    out = jax.jit(
+        lambda w: staeckel_aaf(
+            _phi_disk_masses, _phi_disk_masses, w, jnp.full(n, 0.5), jnp.zeros(n)
+        )
+    )(w)
+    return {k: tuple(np.asarray(x[i]) for x in out) for i, k in enumerate(NUMIN_LANES)}
+
+
+@pytest.mark.parametrize("lane", list(NUMIN_LANES))
+def test_nu_min_matches_mpmath(lane):
+    """Orbits that do not reach the plane: J_z over [nu_min, nu_max], to 1e-8.
+
+    The disk plus two Plummer masses on the z axis has orbits around each
+    mass with I3 < 0. Their nu range is [nu_min, nu_max], covered once per
+    z period, so J_z = (1/pi) int p dnu. Checked against the mpmath fudge,
+    with a plane-crossing lane in the same batch.
+    """
+    J, _, Om = _numin_batch()[lane]
+    ref = fudge_mp(_phi_disk_masses_mp, NUMIN_LANES[lane], 0.5)
+    np.testing.assert_allclose(np.array([J[0], J[2], *Om]), ref, rtol=1e-8, atol=0)
+
+
+# Isochrone lanes, kpc and kpc/Myr. Radial orbits (pericentre inside the
+# fallback Delta) are left out: see `staeckel_fudge`'s notes.
+ISO_LANES = {
+    "generic": [8.0, 0.5, 1.2, 0.03, 0.18, 0.05],
+    "inner": [3.0, -1.0, -2.0, -0.1, 0.12, 0.2],
+    "retrograde_down": [3.0, -1.0, -2.0, -0.1, -0.12, -0.2],
+    "plane_up": [8.0, 0.0, 0.0, 0.0, 0.2, 0.03],
+    "plane_down": [8.0, 0.0, 0.0, 0.0, 0.2, -0.03],
+    "planar": [8.0, 0.0, 0.0, 0.05, 0.2, 0.0],
+    "planar_retrograde": [8.0, 0.0, 0.0, 0.05, -0.2, 0.0],
+    "meridional": [8.0, 0.0, 1.0, 0.05, 0.0, 0.1],
+    "meridional_down": [8.0, 0.0, 1.0, 0.05, 0.0, -0.1],
+    "axis": [0.0, 0.0, 5.0, 0.1, 0.0, 0.0],
+}
+
+
+@ft.cache
+def _iso_batch():
+    w = np.asarray(list(ISO_LANES.values()))
+    q, p = u.Q(w[:, :3], "kpc"), u.Q(w[:, 3:], "kpc/Myr")
+    t = u.Q(0.0, "Myr")
+    return ga.staeckel_fudge(ISO, q, p, t, u.Q(0.0, "kpc")), (
+        ga.isochrone_actions_angles_freqs(ISO, q, p, t)
+    )
+
+
+@pytest.mark.parametrize("i", range(len(ISO_LANES)), ids=list(ISO_LANES))
+def test_isochrone_fallback(i):
+    """Delta = 0 (the 1e-4 r fallback) against the exact isochrone.
+
+    Actions and frequencies to rtol 1e-6 (of the largest action), angles to
+    1e-6 rad, with the isochrone's conventions on its undefined angles:
+    theta_z by its psi = pi/2 rule on planar orbits, and theta_phi the
+    ascending node's longitude at L_z = 0. The bound is set by the
+    fallback's Delta.
+    """
+    got, ex = _iso_batch()
+    J, Jx = (np.asarray(r.actions[i].value) for r in (got, ex))
+    np.testing.assert_allclose(J, Jx, rtol=0, atol=1e-6 * np.abs(Jx).max())
+    Om, Omx = (np.asarray(r.freqs[i].value) for r in (got, ex))
+    np.testing.assert_allclose(Om, Omx, rtol=0, atol=1e-6 * np.abs(Omx).max())
+    dth = _wrap(np.asarray(got.angles[i].value) - np.asarray(ex.angles[i].value))
+    np.testing.assert_array_less(np.abs(dth), 1e-6)
+
+
+def test_isochrone_circular_theta_r():
+    """theta_R = 0 on a circular orbit, as the isochrone's, with zero gradient."""
+    R = 8.0
+    vc = float(_vc(_phi2(ISO), R))
+    q, p = jnp.asarray([R, 0.0, 0.0]), jnp.asarray([0.0, vc, 0.02])
+
+    def th_r(p):
+        return ga.staeckel_fudge(ISO, q, p, 0.0, 0.0).angles[0]
+
+    assert float(th_r(p)) == 0.0
+    np.testing.assert_array_equal(jax.grad(th_r)(p), 0.0)
+
+
+def test_kk_angles_along_orbit():
+    """theta(t) - theta(0) - Omega t stays within 1e-6 rad along a KK orbit."""
+    w = np.asarray(KK_LANES["generic"])
+    q, p, t = integrate(KK, w[:3], w[3:], 2000.0, n=50)
+    res = ga.staeckel_fudge(KK, q, p, t, KK_DELTA)
+    th, Om = np.asarray(res.angles), np.asarray(res.freqs)
+    np.testing.assert_allclose(Om, Om[:1], rtol=1e-9)
+    drift = _wrap(th - th[:1] - Om[:1] * t[:, None])
+    np.testing.assert_array_less(np.abs(drift), 1e-6)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_nonfinite_delta_gives_nan(bad):
+    """A non-finite Delta gives NaN for everything but J_phi = L_z."""
+    w = np.asarray(KK_LANES["generic"])
+    res = ga.staeckel_fudge(KK, w[:3], w[3:], 0.0, bad)
+    J = np.asarray(res.actions)
+    assert np.isnan(J[[0, 2]]).all()
+    assert J[1] == pytest.approx(w[0] * w[4] - w[1] * w[3])
+    assert np.isnan(np.asarray(res.angles)).all()
+    assert np.isnan(np.asarray(res.freqs)).all()
+
+
+def test_nonpositive_delta_is_the_fallback():
+    """Delta <= 0 is exactly Delta = 1e-4 r (gala's near-spherical fallback)."""
+    w = np.asarray(KK_LANES["generic"])
+    r = np.linalg.norm(w[:3])
+    a = ga.staeckel_fudge(KK, w[:3], w[3:], 0.0, jnp.asarray([0.0, -1.0, 1e-4 * r]))
+    for x in (a.actions, a.angles, a.freqs):
+        np.testing.assert_array_equal(x[0], x[2])
+        np.testing.assert_array_equal(x[1], x[2])
+
+
+def test_unbound_gives_nan():
+    """An unbound point gives NaN for everything but J_phi."""
+    res = ga.staeckel_fudge(
+        KK, jnp.asarray([8.0, 0, 1]), jnp.asarray([0, 2.0, 0]), 0, 3
+    )
+    assert np.isnan(np.asarray(res.actions)[[0, 2]]).all()
+    assert np.isnan(np.asarray(res.freqs)).all()
+
+
+def test_non_axisymmetric_symmetry_raises():
+    """A potential declaring a symmetry without z-rotation raises ValueError."""
+    pot = gp.TriaxialHernquistPotential(
+        m_tot=u.Q(1e11, "Msun"), r_s=u.Q(5.0, "kpc"), q1=0.9, q2=0.8, units="galactic"
+    )
+    assert pot.spatial_symmetry == gp.SpatialSymmetry.PLANE_REFLECTION
+    with pytest.raises(ValueError, match="rotation about z"):
+        ga.staeckel_fudge(pot, jnp.ones(3), jnp.ones(3), 0.0, 1.0)
+
+
+def test_quantities_and_w_overload():
+    """Quantity in, Quantity out; the (pot, w) overload agrees bitwise."""
+    import galax.coordinates as gc
+
+    w = np.asarray(KK_LANES["generic"])
+    q, p = u.Q(w[:3], "kpc"), u.Q(w[3:], "kpc/Myr")
+    t, d = u.Q(0.0, "Myr"), u.Q(KK_DELTA, "kpc")
+    a = ga.staeckel_fudge(KK, q, p, t, d)
+    b = ga.staeckel_fudge(KK, gc.PhaseSpaceCoordinate(q=q, p=p, t=t), d)
+    assert str(a.actions.unit) == "kpc2 / Myr"
+    assert str(a.angles.unit) == "rad"
+    for x, y in zip(a, b, strict=True):
+        np.testing.assert_array_equal(x.value, y.value)
+
+
+def _aaf_rows(pot, w6s, delta):
+    """J_R, J_z, Omega and (cos, sin) of the angles, flat, of a batch."""
+    res = ga.staeckel_fudge(pot, w6s[:, :3], w6s[:, 3:], 0.0, delta)
+    th = res.angles
+    return jnp.concat(
+        [res.actions[:, ::2], res.freqs, jnp.cos(th), jnp.sin(th)], axis=-1
+    )
+
+
+GRAD_LANES = ["generic", "inner", "near_planar", "near_circular", "near_axis"]
+
+
+def test_gradients_match_finite_differences():
+    """Jacfwd = jacrev, and both match central differences, in (w6, Delta).
+
+    On generic, near-planar, near-circular and near-axis KK lanes. The
+    differences step 1e-6 of each input's scale (|q|, |v|, Delta).
+    """
+    w6s = jnp.asarray([KK_LANES[k] for k in GRAD_LANES])
+    n = len(w6s)
+    d = jnp.full(n, KK_DELTA)
+
+    def f(x):  # x: (n, 7) = (w6, Delta)
+        return _aaf_rows(KK, x[:, :6], x[:, 6])
+
+    x0 = jnp.concat([w6s, d[:, None]], axis=-1)
+    Jf = np.asarray(jax.jit(jax.jacfwd(f))(x0))
+    Jr = np.asarray(jax.jit(jax.jacrev(f))(x0))
+    # lane i's outputs depend on lane i's inputs only
+    Jf = np.stack([Jf[i, :, i] for i in range(n)])
+    Jr = np.stack([Jr[i, :, i] for i in range(n)])
+    assert np.isfinite(Jf).all()
+    assert np.isfinite(Jr).all()
+    scale = np.abs(Jf).max(axis=2, keepdims=True)
+    np.testing.assert_array_less(np.abs(Jf - Jr), 1e-9 * scale + 1e-300)
+
+    # all perturbed lanes in one batch: (n, 7 inputs, +-)
+    q = np.linalg.norm(np.asarray(w6s[:, :3]), axis=1)
+    v = np.linalg.norm(np.asarray(w6s[:, 3:]), axis=1)
+    h = 1e-6 * np.stack([q, q, q, v, v, v, np.asarray(d)], axis=1)
+    xs = np.repeat(np.asarray(x0)[:, None, None], 7, axis=1).repeat(2, axis=2)
+    for k in range(7):
+        xs[:, k, 0, k] += h[:, k]
+        xs[:, k, 1, k] -= h[:, k]
+    out = np.asarray(jax.jit(f)(jnp.asarray(xs.reshape(-1, 7)))).reshape(n, 7, 2, -1)
+    fd = ((out[:, :, 0] - out[:, :, 1]) / (2 * h[:, :, None])).transpose(0, 2, 1)
+    np.testing.assert_array_less(np.abs(Jf - fd), 1e-5 * scale + 1e-300)
+
+
+def test_gradient_wrt_potential_parameter():
+    """d/dm_tot of the KK actions: jacfwd = jacrev = central differences."""
+    w = jnp.asarray(KK_LANES["generic"])
+
+    def f(m):
+        pot = gp.KuzminKutuzovPotential(
+            m_tot=m, a=u.Q(3.0, "kpc"), c=u.Q(1.0, "kpc"), units="galactic"
+        )
+        return _aaf_rows(pot, w[None], jnp.asarray([KK_DELTA]))[0]
+
+    m0 = 1e11
+    gf = np.asarray(jax.jit(jax.jacfwd(f))(m0))
+    gr = np.asarray(jax.jit(jax.jacrev(f))(m0))
+    h = 1e-6 * m0
+    fd = (np.asarray(f(m0 + h)) - np.asarray(f(m0 - h))) / (2 * h)
+    s = np.abs(gf).max()
+    np.testing.assert_array_less(np.abs(gf - gr), 1e-9 * s)
+    np.testing.assert_array_less(np.abs(gf - fd), 1e-5 * s)
+
+
+def _hole_pot():
+    """MN disk plus a 4e6 Msun point mass at the centre."""
+    return gp.CompositePotential(
+        disk=gp.MiyamotoNagaiPotential(
+            m_tot=u.Q(6e10, "Msun"),
+            a=u.Q(3.0, "kpc"),
+            b=u.Q(0.3, "kpc"),
+            units="galactic",
+        ),
+        bh=gp.KeplerPotential(m_tot=u.Q(4e6, "Msun"), units="galactic"),
+    )
+
+
+EDGE_LANES = {  # (pot, w6, delta)
+    "shell": (KK, _circ(8.0), KK_DELTA),
+    "planar": (KK, [8.0, 0.0, 0.0, 0.05, 0.2, 0.0], KK_DELTA),
+    "lz0": (KK, [8.0, 0.0, 1.0, 0.05, 0.0, 0.1], KK_DELTA),
+    "axis": (KK, [0.0, 0.0, 4.0, 0.05, 0.0, 0.02], KK_DELTA),
+    "axis_hole": (_hole_pot(), [0.0, 0.0, 1.0, 0.0, 0.0, 0.1], 2.0),
+    "unbound": (KK, [8.0, 0.0, 1.0, 0.0, 2.0, 0.0], KK_DELTA),
+    "nan_delta": (KK, KK_LANES["generic"], np.nan),
+}
+
+
+@pytest.mark.parametrize("lane", list(EDGE_LANES))
+def test_edge_lanes_finite_gradients(lane):
+    """Values (bar NaN by design) and gradients are finite on edge lanes."""
+    pot, w, delta = EDGE_LANES[lane]
+    w = jnp.asarray([w])
+
+    def f(w6):
+        return _aaf_rows(pot, w6, jnp.asarray([delta]))
+
+    val = np.asarray(f(w))
+    if lane in ("unbound", "nan_delta"):
+        assert np.isnan(val).all()
+    else:
+        assert np.isfinite(val).all()
+    assert np.isfinite(np.asarray(jax.jacfwd(f)(w))).all()
+    assert np.isfinite(np.asarray(jax.jacrev(f)(w))).all()

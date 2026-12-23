@@ -64,6 +64,8 @@ test = [
   # Test-only: no `src/` module imports it. The `_src/api.py` and `_src/o2gf.py`
   # doctests and the tests integrate orbits with it to feed the estimators.
   "galax.dynamics",
+  # 30-digit references for the Staeckel-fudge quadrature tests.
+  "mpmath>=1.3",
   "optional-dependencies>=0.4.0",
   "pytest>=8.3",
   "pytest-arraydiff>=0.6.1",

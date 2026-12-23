@@ -14,7 +14,7 @@ __all__: list[str] = []
 
 from collections.abc import Callable
 from jaxtyping import Array
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import jax
 import jax.numpy as jnp
@@ -1075,26 +1075,68 @@ def _coeffs(F: Fset, x: Array) -> Array:
     return jnp.stack([d2 / 2, d3 / 6, d4 / 24, u2 / 2, u4 / 24, d1])
 
 
+def chunked_lanes(
+    f: Callable[..., Any], cand: Array, xs: tuple[Any, ...], base: Any, size: int | None
+) -> Any:
+    """Return ``base`` with ``f`` applied to the lanes where ``cand`` is True.
+
+    ``xs`` and ``base`` are pytrees with the batch as the leading axis, and
+    ``f`` maps one chunk of ``xs`` (leading axis ``size``) to one of ``base``.
+    The candidates are gathered in order into chunks of ``size`` lanes
+    (default max(16, N // 16)); one `jax.lax.scan` runs over the chunks, and
+    a `jax.lax.cond` per chunk runs ``f`` only if it holds a candidate. The
+    results are scattered back. The cost so follows the number of
+    candidates, with no cliff, and ``f`` is compiled once. Under an outer
+    ``vmap`` the conds become selects and every chunk runs.
+    """
+    N = cand.shape[0]
+    if N == 0:  # static: no chunk to gather into
+        return base
+    K = max(16, N // 16) if size is None else size
+    n_ch = -(-N // K)
+    n_cand = jnp.sum(cand)
+    idx = jnp.nonzero(cand, size=n_ch * K, fill_value=N)[0].reshape(n_ch, K)
+    # a chunk with no candidate: NaN, and False for the flags
+    empty = jax.tree.map(
+        lambda b: jnp.full((K, *b.shape[1:]), b.dtype != bool and jnp.nan, b.dtype),
+        base,
+    )
+
+    def chunk(_: None, ks: tuple[Array, Array]) -> tuple[None, Any]:
+        k, ix = ks
+
+        def run(_: None) -> Any:
+            return f(*jax.tree.map(lambda x: x.at[ix].get(mode="clip"), xs))
+
+        return None, jax.lax.cond(k * K < n_cand, run, lambda _: empty, None)
+
+    _, out = jax.lax.scan(chunk, None, (jnp.arange(n_ch), idx))
+    flat = idx.reshape(-1)
+    return jax.tree.map(
+        lambda a, x: a.at[flat].set(x.reshape(-1, *x.shape[2:]), mode="drop"),
+        base,
+        out,
+    )
+
+
 def taylor_coeffs_batch(
-    phi: Callable[[Array, Array], Array],
+    phi: Callable[..., Array],
     w6: Array,
     D2: Array,
     lim: Limits,
     size: int | None = None,
     *,
     shell: bool = False,
+    t: Array | None = None,
 ) -> Taylor:
     """`taylor_coeffs` on a batch, computed only on the lanes that may use it.
 
     ``w6`` is (N, 6), ``D2`` and the ``lim`` fields (N,): the batch is the
     leading axis, and the live F of each lane is rebuilt here from
-    (``phi``, ``w6``, ``D2``), as the pipeline builds it. The candidates
-    (near-shell, or nu_max < NEAR_PLANAR D2) are gathered in order into
-    chunks of ``size`` lanes (default max(16, N // 16)); one `jax.lax.scan`
-    runs over the chunks, and a `jax.lax.cond` per chunk computes it only if
-    it holds a candidate. The coefficients are scattered back. The cost so
-    follows the number of candidates, with no cliff, and the nest is
-    compiled once. The result on a candidate
+    (``phi``, ``w6``, ``D2``), as the pipeline builds it. With ``t`` (N,),
+    ``phi`` is called as ``phi(R, z, t)`` with each lane's time. The
+    candidates (near-shell, or nu_max < NEAR_PLANAR D2) go through
+    `chunked_lanes` (chunks of ``size``). The result on a candidate
     lane is `taylor_coeffs`' value and derivative; on the other lanes the
     coefficients are NaN and the flags False (m is always set).
 
@@ -1113,50 +1155,26 @@ def taylor_coeffs_batch(
     correct, but without the saving. Call it on the flat batch.
     """
     N = w6.shape[0]
-    K = max(16, N // 16) if size is None else size
-    n_ch = -(-N // K)
     m, near_l, near_n, _ = jax.vmap(_candidates)(lim, D2)
-    cand = near_l | near_n
-    n_cand = jnp.sum(cand)
-
-    def nan_taylor(n: int) -> Taylor:
-        nans, false = jnp.full(n, jnp.nan, m.dtype), jnp.zeros(n, bool)
-        return Taylor(false, nans, nans, nans, nans, false, nans, nans, nans, nans)
-
+    nans, false = jnp.full(N, jnp.nan, m.dtype), jnp.zeros(N, bool)
     # the other lanes: the input limits and their midpoint
-    base = nan_taylor(N)._replace(m=m, lam_min=lim.lam_min, lam_max=lim.lam_max)
-    if N == 0:  # static: no chunk to gather into
-        return base
+    base = Taylor(
+        false, m, nans, nans, nans, false, nans, nans, lim.lam_min, lim.lam_max
+    )
+    ts = jnp.zeros(N, m.dtype) if t is None else t
 
     # Rematerialised in reverse mode: the cond's linearisation otherwise keeps
     # its branches' residuals of the 4th-order nest.
     @jax.checkpoint
-    def one(w: Array, d2: Array, lim1: Limits) -> Taylor:
-        iom = integrals_of_motion(phi, w, d2)
-        F = make_F(phi, iom)
+    def one(w: Array, d2: Array, t1: Array, lim1: Limits) -> Taylor:
+        ph = phi if t is None else (lambda R, z: phi(R, z, t1))
+        iom = integrals_of_motion(ph, w, d2)
+        F = make_F(ph, iom)
         if shell:
             dsh = _double_tangent(F, F, lim1)  # F'' is stop-gradiented there
             lim1 = lim1._replace(lam_min=lim1.lam_min + dsh, lam_max=lim1.lam_max + dsh)
         return taylor_coeffs(F, lim1, iom)
 
-    idx = jnp.nonzero(cand, size=n_ch * K, fill_value=N)[0].reshape(n_ch, K)
-
-    def chunk(_: None, xs: tuple[Array, Array]) -> tuple[None, Taylor]:
-        k, ix = xs
-
-        def take(x: Array) -> Array:
-            return x.at[ix].get(mode="clip")
-
-        def run(_: None) -> Taylor:
-            t: Taylor = jax.vmap(one)(take(w6), take(D2), jax.tree.map(take, lim))
-            return t
-
-        empty = nan_taylor(K)
-        return None, jax.lax.cond(k * K < n_cand, run, lambda _: empty, None)
-
-    _, ts = jax.lax.scan(chunk, None, (jnp.arange(n_ch), idx))
-    flat = idx.reshape(-1)
-    return Taylor._make(
-        a.at[flat].set(x.reshape(-1), mode="drop")
-        for a, x in zip(base, ts, strict=True)
+    return chunked_lanes(  # type: ignore[no-any-return]
+        jax.vmap(one), near_l | near_n, (w6, D2, ts, lim), base, size
     )

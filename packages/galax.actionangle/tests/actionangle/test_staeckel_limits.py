@@ -1716,13 +1716,12 @@ def test_axis_inside_foci_central_point_mass():
     against mpmath (Kepler's Phi exact, MW2022's in float64): lam_max and
     nu_max to 1e-13, lam_min = D2, and the jacfwd and jacrev of lam_max
     and nu_max equal to 1e-9 of each entry plus 1e-12 of each output's
-    largest entry. On Kepler's second and last rows lam_max - D2 is 1.2e-6
-    and 1.7e-6: a 1-ulp move of the root there shifts the z, v_R and v_z
-    tangents by up to 8e-10 of themselves, and jacfwd and jacrev split by
-    1.7e-10 on d/dD2 (measured on Linux CI and macOS). On the third row the
-    z and v_z tangents match central differences (h = 1e-4) to 1e-5. The
-    fifth row (v_z = 0) is its own nu turning point, nu_max = z^2. Kepler
-    with L_z != 0 at R = 3e-8 to 1e-4: all three limits to 1e-13.
+    largest entry. The rtol is for Kepler's last row (lam_max - D2 =
+    1.7e-6), where the jacfwd and jacrev of lam_max alone split by 1.7e-10
+    on d/dD2 (measured on Linux CI and macOS). On the third row the z and
+    v_z tangents match central differences (h = 1e-4) to 1e-5. The fifth
+    row (v_z = 0) is its own nu turning point, nu_max = z^2. Kepler with
+    L_z != 0 at R = 3e-8 to 1e-4: all three limits to 1e-13.
     """
     kep = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
     bh = gp.KeplerPotential(m_tot=u.Q(4e6, "Msun"), units="galactic")

@@ -6,10 +6,11 @@ description:
 
 # Orbits around a flattened galaxy, with its far field
 
-Far from a galaxy, its pull is close to that of a point mass. Closer in, its
-shape matters: a flattened galaxy pulls harder along its long axis than along
-its short one. The far field keeps that shape as a short series of multipoles,
-and it is accurate everywhere outside a sphere that holds the galaxy's mass.
+Far from a galaxy, its pull is close to that of a point mass. Closer in, but
+still outside it, its shape matters: a flattened galaxy pulls harder along its
+long axis than along its short one. The far field keeps that shape as a short
+series of multipoles, and it is accurate everywhere outside a sphere that holds
+the galaxy's mass.
 
 In this tutorial we will build the far field of a flattened galaxy with
 [`FarField`][galax.potential.ops.FarField], see where it works, integrate orbits

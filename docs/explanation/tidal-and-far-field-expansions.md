@@ -61,13 +61,11 @@ $$
 
 of the monopole, because each degree of $1/|x - x'|$ is bounded by
 $(r'/r)^l / r$. So the error falls by a factor $a / r$ for each degree you add,
-and it falls fastest far from the mass. galax's tests check this bound. For 40
-particles within 4.8 kpc of their centre, `l_max=6` matches the direct sum to a
-relative $10^{-6}$ at five random points, all beyond 45 kpc, where the bound
-gives $1.8 \times 10^{-7}$.
+and it falls fastest far from the mass.
 
-Inside $a$ the series does not converge, and it diverges at the centre. Adding
-degrees there makes the result worse.
+Inside $a$ the series is not the potential, and it diverges at the centre.
+Adding degrees there helps only up to a point, and past it the result gets
+worse, soonest near the centre.
 
 ### From a density
 

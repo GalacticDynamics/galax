@@ -193,6 +193,9 @@ as an inner multipole expansion:
 >>> shell = gp.CompositePotential(far=far6, inner=inner)
 ```
 
+`galax.potential.MultipolePotential` can hold both tables in one potential, if
+you want a single object for the shell.
+
 The far field alone leaves out the satellite, and the inner expansion alone
 leaves out the bar. The plot shows the relative error of each, and of their sum,
 along the line from the bar to the satellite, against the bar plus the

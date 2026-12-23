@@ -22,11 +22,11 @@ describes where each one converges.
 `TidalExpansion` gets its page when its docstring moves to Markdown. Until then,
 [How to add a tidal field](../../../how-to/add-a-tidal-field.md) covers it.
 
-The relative error of each operator for a flattened mass at the origin, a
-triaxial Gaussian with $r_s = 2$ kpc, along the $x$ axis. Both expansions go to
-degree 4. `FarField` holds the mass inside 16 kpc, the dashed line, and is
-accurate outside it. `TidalExpansion` expands about $x = 30$ kpc, the dotted
-line, and is accurate near it:
+The plot shows the relative error of each operator for a flattened mass at the
+origin, a triaxial Gaussian with $r_s = 2$ kpc, along the $x$ axis. Both
+expansions go to degree 4. `FarField` holds the mass inside 16 kpc, the dashed
+line, and is accurate outside it. `TidalExpansion` expands about $x = 30$ kpc,
+the dotted line, and is accurate near it:
 
 ```python exec="on" html="on" session="reference-potential-ops"
 import io

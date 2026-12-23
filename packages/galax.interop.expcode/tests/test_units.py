@@ -1,0 +1,67 @@
+"""`exp_units`: an EXP run's unit system, from its file or from arguments."""
+
+import pytest
+
+import unxt as u
+
+import galax.interop.expcode as gxe
+
+G_GALACTIC = 4.498502151469554e-12  # kpc3 / (Msun Myr2)
+
+
+def _G_in(usys: u.AbstractUnitSystem) -> float:
+    """Return the gravitational constant in `usys`'s units."""
+    G = u.Q(G_GALACTIC, "kpc3 / (Msun Myr2)")
+    unit = usys["length"] ** 3 / (usys["mass"] * usys["time"] ** 2)
+    return float(u.ustrip(unit, G))
+
+
+def test_units_from_file(make_run) -> None:
+    units = [("length", "kpc", 1), ("mass", "Msun", 1e10), ("time", "none", 1)]
+    run = make_run(units=[*units, ("G", "none", 1)])
+    usys = gxe.exp_units(run.coefs)
+    assert usys["length"] == u.unit("kpc")
+    assert usys["mass"] == u.unit("1e10 Msun")
+    assert _G_in(usys) == pytest.approx(1, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("length", "vel", "expected", "c"),
+    [
+        ("kpc", "km/s", "kpc s / km", 1),  # a pyEXP user's kpc, Msun, km/s
+        # EXP's own names (`expui/UnitValidator.cc`)
+        ("kpc", "c", "kpc s / km", 299792.458),
+        ("ly", "cmm/s", "lyr s / cm", 1),
+    ],
+)
+def test_units_velocity(make_run, length, vel, expected, c) -> None:
+    """A recorded velocity fixes the time unit with the length."""
+    units = [("length", length, 1), ("mass", "Msun", 1), ("velocity", vel, 1)]
+    usys = gxe.exp_units(make_run(units=[*units, ("G", "mixed", 4.30091e-6)]).coefs)
+    expected = u.unit(expected).to("Myr") / c
+    assert usys["time"].to("Myr") == pytest.approx(expected, rel=1e-12)
+
+
+def test_units_conflict(make_run) -> None:
+    run = make_run(units=[("length", "kpc", 1), ("mass", "Msun", 1e10)])
+    with pytest.raises(ValueError, match="do not pass them as well"):
+        gxe.exp_units(run.coefs, length=u.Q(1, "kpc"), mass=u.Q(1, "Msun"))
+
+
+def test_units_partly_in_file(make_run) -> None:
+    """A file that records the length but not the mass, with G = 0.5."""
+    run = make_run(units=[("length", "kpc", 1), ("mass", "none", 1), ("G", "", 0.5)])
+    with pytest.raises(ValueError, match=r"mass=\.\.\."):
+        gxe.exp_units(run.coefs)
+    usys = gxe.exp_units(run.coefs, mass=u.Q(1e10, "Msun"))
+    assert usys["length"] == u.unit("kpc")
+    assert _G_in(usys) == pytest.approx(0.5, rel=1e-12)
+
+
+def test_units_unknown(make_run) -> None:
+    """EXP's N-body code writes "none": the scales must then be given."""
+    run = make_run(units=[("length", "none", 1), ("mass", "none", 1)])
+    with pytest.raises(ValueError, match="length and mass scales are"):
+        gxe.exp_units(run.coefs)
+    usys = gxe.exp_units(run.coefs, length=u.Q(2, "kpc"), mass=u.Q(1, "Msun"))
+    assert _G_in(usys) == pytest.approx(1, rel=1e-12)

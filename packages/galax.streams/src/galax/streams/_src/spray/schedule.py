@@ -48,11 +48,15 @@ class Uniform(eqx.Module):
             1 if self.n_release == 1 else self.steps_per_release * (self.n_release - 1)
         )
 
-    def lattice(self) -> Array:
-        """Lattice points ``t1 - (n_steps - k) * h``, the last exactly ``t1``."""
+    def _time_at(self, k: ArrayLike) -> Array:
+        """Time ``t1 - (n_steps - k) * h`` at lattice index ``k``, any real."""
         n = self.n_steps()
         h = jnp.asarray(self.t_age, dtype=float) / n
-        return jnp.asarray(self.t1, dtype=float) - (n - jnp.arange(n + 1)) * h
+        return jnp.asarray(self.t1, dtype=float) - (n - k) * h
+
+    def lattice(self) -> Array:
+        """Lattice points ``t1 - (n_steps - k) * h``, the last exactly ``t1``."""
+        return self._time_at(jnp.arange(self.n_steps() + 1))
 
     def release_index(self) -> Array:
         """Lattice index of each release."""

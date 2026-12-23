@@ -92,17 +92,17 @@ def make_track(
     w_today: Array,
     schedule: Uniform,
     solver: dfxtra.DiffEqSolver,
-    ws: Array,
+    orbit: tuple[Array, Array, Array],
     wrt: Callable[..., Any] | None,
 ) -> ProgenitorTrack:
     """Return the progenitor's track from ``w_today`` at ``schedule.t1``.
 
     The knots are the progenitor's states on the lattice for a fixed-step
-    ``solver`` (``ws``, from `progenitor_states` with ``solver``, not solved
-    again), else ``max(20 n_release, 2**14)`` uniform knots. ``theta`` is
-    the inexact array leaves under what ``wrt(w_today, pot, schedule)``
-    returns (every inexact leaf for `None`), plus the schedule's inexact
-    leaves always, raveled; the sensitivity is
+    ``solver`` (``orbit``, the ``(q, p, ok)`` of `progenitor_states` with
+    ``solver``, not solved again), else ``max(20 n_release, 2**14)`` uniform
+    knots. ``theta`` is the inexact array leaves under what
+    ``wrt(w_today, pot, schedule)`` returns (every inexact leaf for `None`),
+    plus the schedule's inexact leaves always, raveled; the sensitivity is
     `jax.jacfwd` of the knots with a `diffrax.ForwardMode` copy of
     ``solver``. Knots and sensitivity are constants (`stop_gradient`).
     """
@@ -132,17 +132,16 @@ def make_track(
     def knot_schedule(sched: Uniform) -> Uniform:
         return sched if is_lattice(solver) else Uniform(sched.t_age, n, 1, sched.t1)
 
-    def knots(th: Array) -> Array:
+    def knots(th: Array) -> tuple[Array, Array]:
         w, p, sched = eqx.combine(unravel(th), static)
-        return progenitor_states(p, w, knot_schedule(sched), fwd)
+        return progenitor_states(p, w, knot_schedule(sched), fwd)[:2]
 
     th0 = sg(theta)
-    w = sg(ws if is_lattice(solver) else knots(th0))
-    S = sg(jax.jacfwd(knots)(th0))  # (n, 6, len(theta))
+    # The knots need no NaN guard: unless ``ok``, every release state is NaN.
+    x, v = sg(orbit[:2] if is_lattice(solver) else knots(th0))
+    Sx, Sv = sg(jax.jacfwd(knots)(th0))  # (n, 3, len(theta)) each
     ks = knot_schedule(schedule)
     dt = jnp.asarray(ks.t_age, dtype=float) / ks.n_steps()
     # Over zero time every knot is ``w_today``, read at t0: any dt but 0 works.
     dt = jnp.where(dt == 0, 1.0, dt)
-    return ProgenitorTrack(
-        theta, ks.lattice()[0], dt, w[:, :3], w[:, 3:], S[:, :3], S[:, 3:]
-    )
+    return ProgenitorTrack(theta, ks.lattice()[0], dt, x, v, Sx, Sv)

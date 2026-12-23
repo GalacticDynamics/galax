@@ -25,11 +25,12 @@ from .test_spray_whole_stream import (
     adaptive,
     plummer,
     release_ics,
+    table,
 )
 from galax.streams._src.spray.df import sample_releases
 from galax.streams._src.spray.fields import _CopiesField
 from galax.streams._src.spray.simulator import evolve_per_particle
-from galax.streams._src.spray.solve import host_terms, progenitor_states
+from galax.streams._src.spray.solve import _states_at, host_terms, progenitor_states
 
 gsp = gs.spray
 LOOPS = [lstrat.VMap, lstrat.Scan]
@@ -179,8 +180,7 @@ def test_copies_deep_release() -> None:
 
     df = gsp.Fardal2015DF()
     sched = gsp.Uniform(jnp.asarray(300.0), 6, 10)
-    ws = progenitor_states(HOST, W_TODAY, sched, LEAP)
-    wr = ws[sched.release_index()]
+    wr = table(HOST, sched, LEAP)[sched.release_index()]
     xl, _, xt, _ = sample_releases(
         df, KEY, HOST, sched.release_times(), wr[:, :3], wr[:, 3:], jnp.full(6, m)
     )
@@ -315,7 +315,7 @@ def test_bad_progenitor_is_nan_and_cheap(monkeypatch, host, w_today) -> None:
 
     monkeypatch.setattr("galax.streams._src.spray.solve.host_terms", counted)
     solver, sched = adaptive(1e-10, 10_000), gsp.Uniform(jnp.asarray(300.0), 4, 5)
-    run = jax.jit(lambda p, w: progenitor_states(p, w, sched, solver))
+    run = jax.jit(lambda p, w: _states_at(*progenitor_states(p, w, sched, solver), ...))
     COUNT.clear()
     assert jnp.all(jnp.isfinite(run(HOST, W_TODAY)))
     jax.effects_barrier()
@@ -339,4 +339,4 @@ def test_infinite_potential_is_not_bad() -> None:
     assert jnp.isinf(gp.potential(host, W_TODAY[:3], 0.0))
     sched = gsp.Uniform(jnp.asarray(300.0), 4, 5)
     for solver in (LEAP, adaptive(1e-8, 10_000)):
-        assert jnp.all(jnp.isfinite(progenitor_states(host, W_TODAY, sched, solver)))
+        assert jnp.all(jnp.isfinite(table(host, sched, solver)))

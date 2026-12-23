@@ -35,6 +35,7 @@ from .df import AbstractKinematicDF, Chen2024DF, sample_releases
 from .fields import _CopiesField, _TrackField, _WholeStreamField
 from .schedule import Times, Uniform
 from .solve import (
+    _states_at,
     default_solver,
     host_terms,
     is_lattice,
@@ -327,11 +328,11 @@ def simulate(
         )
         raise ValueError(msg)
     psolver = sim.solver if sim.progenitor_solver is None else sim.progenitor_solver
-    ws = progenitor_states(pot, w_today, schedule, psolver)
-    idx = schedule.release_index()
+    orbit = progenitor_states(pot, w_today, schedule, psolver)
     ts = schedule.release_times()
     Ms = jnp.broadcast_to(jnp.asarray(Msat, dtype=float), ts.shape)
-    xl, vl, xt, vt = sample_releases(sim.df, key, pot, ts, ws[idx, :3], ws[idx, 3:], Ms)
+    wr = _states_at(*orbit, schedule.release_index())
+    xl, vl, xt, vt = sample_releases(sim.df, key, pot, ts, wr[:, :3], wr[:, 3:], Ms)
     pp = sim.progenitor_potential
     if pp is not None and not isinstance(pp, gp.AbstractPotential):
         if jnp.ndim(Msat) != 0:
@@ -348,7 +349,7 @@ def simulate(
         pp,
         schedule,
         w_today,
-        ws,
+        orbit,
         jnp.concat([xl, vl], axis=-1),
         jnp.concat([xt, vt], axis=-1),
     )
@@ -380,7 +381,7 @@ def evolve_whole_stream(
     terms: Any,
     solver: dfxtra.DiffEqSolver,
     w0: Array,
-    grids: Array,
+    grids: Array | Uniform,
     active: Array,
     gate: Callable[[dfx.AbstractTerm], Any] | None = None,
 ) -> Array:
@@ -390,7 +391,8 @@ def evolve_whole_stream(
     ``active[s]`` (S, R - 1) moving and the rest frozen. ``gate`` goes to
     `solve_on`. A fixed-step solve is one segment with every tracer in
     ``active``: its ``gate``, `_Gate`, freezes each row until its release, not
-    ``active``. If ``w0`` is not finite
+    ``active``; its grid may be a `Uniform` whose leaves have a leading axis
+    of 1. If ``w0`` is not finite
     or a segment fails, every row comes out NaN. After that, an adaptive
     solver's later segments span zero time: a NaN state would make it run to
     ``max_steps``.
@@ -399,7 +401,7 @@ def evolve_whole_stream(
     adaptive = not is_lattice(solver)
 
     def segment(
-        carry: tuple[Any, Array], xs: tuple[Array, Array]
+        carry: tuple[Any, Array], xs: tuple[Any, Array]
     ) -> tuple[tuple[Any, Array], None]:
         y, failed = carry
         grid, on = xs
@@ -454,13 +456,14 @@ def evolve_per_particle(
     solver: dfxtra.DiffEqSolver,
     w0: Array,
     i0: Array,
-    lattice: Array,
+    lattice: Array | Uniform,
     loop: type[lstrat.Scan | lstrat.VMap],
     batch_size: int | None = None,
 ) -> Array:
     """Evolve each ``w0[i, j]`` (..., 6) alone, from ``lattice[i0[i]]`` to the end.
 
-    A fixed-step solve steps over the whole ``lattice`` (static shapes), with
+    ``lattice`` is the grid, an array or a `Uniform` lattice. A fixed-step
+    solve steps over the whole ``lattice`` (static shapes), with
     no-op steps up to index ``i0[i]``, so each particle takes exactly the
     lattice steps from there. Every particle takes the same steps, so each
     chunk of releases (`PerParticle`) is one solve with ``terms`` acting on
@@ -477,9 +480,10 @@ def evolve_per_particle(
     a bad point never grinds to ``max_steps``.
     """
     split = isinstance(solver.solver, gf.Leapfrog)
-    ok = jnp.all(jnp.isfinite(lattice))
+    grid = lattice.lattice() if isinstance(lattice, Uniform) else lattice
+    ok = jnp.all(jnp.isfinite(grid))
 
-    def solve(w: Array, ts: Array, **kw: Any) -> Array:
+    def solve(w: Array, ts: Array | Uniform, **kw: Any) -> Array:
         y: Any = (w[..., :3], w[..., 3:]) if split else w
         y = solve_on(solver, terms, y, ts, **kw)
         return jnp.concat(y, axis=-1) if split else y
@@ -501,11 +505,11 @@ def evolve_per_particle(
         size = (batch_size or 1) if loop is lstrat.Scan else i0.shape[0]
         return jnp.where(ok, _chunked(chunk, w0, i0, size), jnp.nan)
 
-    lattice = jnp.where(ok, lattice, 0.0)
+    grid = jnp.where(ok, grid, 0.0)
 
     def one(w: Array, i: Array) -> Array:
-        t0 = jnp.where(jnp.all(jnp.isfinite(w)), lattice[i], lattice[-1])
-        return solve(w, jnp.stack([t0, lattice[-1]]))
+        t0 = jnp.where(jnp.all(jnp.isfinite(w)), grid[i], grid[-1])
+        return solve(w, jnp.stack([t0, grid[-1]]))
 
     pair = jax.vmap(one, in_axes=(0, None))
     if loop is lstrat.Scan:
@@ -563,7 +567,7 @@ def _evolve(
     prog_pot: gp.AbstractPotential | None,
     schedule: Uniform | Times,
     w_today: Array,  # noqa: ARG001
-    ws: Array,
+    orbit: tuple[Array, Array, Array],
     lead0: Array,
     trail0: Array,
 ) -> tuple[Array, Array, Array]:
@@ -589,13 +593,16 @@ def _evolve(
         idx = schedule.release_index()
         first = jnp.concat([jnp.zeros(1, dtype=idx.dtype), idx, idx])
         gate = lambda x: _Gate(x, first)
-        grids, on = schedule.grid()[None], jnp.ones((1, n), dtype=bool)
+        grid = schedule if isinstance(schedule, Uniform) else schedule.grid()
+        # One segment: the grid with a leading axis for the scan over segments.
+        grids = jax.tree.map(lambda x: jnp.asarray(x)[None], grid)
+        on = jnp.ones((1, n), dtype=bool)
     else:
         grids, on = _segments(schedule.release_times(), schedule.t1)
     w = evolve_whole_stream(
         terms,
         sim.solver,
-        jnp.concat([ws[:1], lead0, trail0]),  # the progenitor at min(ts)
+        jnp.concat([_states_at(*orbit, 0)[None], lead0, trail0]),  # at min(ts)
         grids,
         jnp.concat([on, on], axis=1),
         gate,
@@ -611,7 +618,7 @@ def _evolve(
     prog_pot: gp.AbstractPotential | None,
     schedule: Uniform | Times,
     w_today: Array,
-    ws: Array,
+    orbit: tuple[Array, Array, Array],
     lead0: Array,
     trail0: Array,
 ) -> tuple[Array, Array, Array]:
@@ -621,27 +628,29 @@ def _evolve(
         terms = host_terms(pot, sim.solver)
     elif isinstance(mode.progenitor, Copies):  # rows [particle, copy]
         terms = _CopiesField(pot, prog_pot).terms(sim.solver)
-        w0 = jnp.stack([w0, jnp.broadcast_to(ws[idx, None], w0.shape)], axis=2)
+        wr = _states_at(*orbit, idx)[:, None]
+        w0 = jnp.stack([w0, jnp.broadcast_to(wr, w0.shape)], axis=2)
     else:  # one row about the shared track
         psolver = sim.progenitor_solver
         psolver = sim.solver if psolver is None else psolver
         # With `Times`, the knots are on its uniform lattice, so theta holds
         # that schedule's t_age and t1, not every release time.
         ksched = schedule.uniform() if isinstance(schedule, Times) else schedule
-        kws = ws
+        korbit = orbit
         if isinstance(schedule, Times) and is_lattice(psolver):
-            kws = progenitor_states(pot, w_today, ksched, psolver)
-        track = make_track(pot, w_today, ksched, psolver, kws, mode.progenitor.wrt)
+            korbit = progenitor_states(pot, w_today, ksched, psolver)
+        track = make_track(pot, w_today, ksched, psolver, korbit, mode.progenitor.wrt)
         terms = _TrackField(pot, prog_pot, track).terms(sim.solver)
         w0 = w0[:, :, None]
     # A fixed-step solve steps on the grid (for `Times`, the merged grid, like
     # `WholeStream`): a copy then takes the progenitor's own steps.
+    grid = schedule if isinstance(schedule, Uniform) else schedule.grid()
     w = evolve_per_particle(
-        terms, sim.solver, w0, idx, schedule.grid(), mode.loop, mode.batch_size
+        terms, sim.solver, w0, idx, grid, mode.loop, mode.batch_size
     )
     if prog_pot is not None:
         w = w[:, :, 0]
-    return w[:, 0], w[:, 1], ws[-1]
+    return w[:, 0], w[:, 1], _states_at(*orbit, -1)
 
 
 def to_mockstream(result: SprayResult, units: Any, /) -> MockStream:

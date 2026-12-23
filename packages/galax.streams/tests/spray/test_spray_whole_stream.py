@@ -19,7 +19,7 @@ from ..optional_deps import OptDeps
 from galax.streams._src.spray.df import sample_releases
 from galax.streams._src.spray.fields import _CopiesField, _WholeStreamField
 from galax.streams._src.spray.simulator import evolve_whole_stream
-from galax.streams._src.spray.solve import progenitor_states, solve_on
+from galax.streams._src.spray.solve import _states_at, progenitor_states, solve_on
 
 gsp = gs.spray
 USYS = u.unitsystem("galactic")
@@ -52,9 +52,14 @@ def adaptive(tol: float, max_steps: int, adjoint=None) -> dfxtra.DiffEqSolver:
     )
 
 
+def table(pot, sched, solver):
+    """Return the progenitor's states ``(M, 6)`` on the grid, NaN unless ok."""
+    return _states_at(*progenitor_states(pot, W_TODAY, sched, solver), ...)
+
+
 def release_ics(sched, solver=LEAP, pot=HOST, df=gsp.Fardal2015DF()):  # noqa: B008
     """Return the release states the simulator samples (same key and orbit)."""
-    ws = progenitor_states(pot, W_TODAY, sched, solver)
+    ws = table(pot, sched, solver)
     idx = sched.release_index()
     ts = sched.release_times()
     Ms = jnp.broadcast_to(MSAT, ts.shape)
@@ -369,7 +374,7 @@ def test_failed_segment_is_nan_and_cheap() -> None:
     run to ``max_steps``.
     """
     solver = adaptive(1e-10, 30)
-    ws = progenitor_states(HOST, W_TODAY, gsp.Uniform(jnp.asarray(1.0), 2), LEAP)
+    ws = table(HOST, gsp.Uniform(jnp.asarray(1.0), 2), LEAP)
     w0 = jnp.stack([ws[0], ws[0] + jnp.asarray([0.1, 0, 0, 0, 5e-3, 0])])
     field = _WholeStreamField(HOST, plummer(MSAT))
     terms = field.terms(solver)
@@ -408,7 +413,7 @@ def test_nan_start_is_nan_and_cheap() -> None:
     Every segment would otherwise run from NaN to ``max_steps``.
     """
     solver = adaptive(1e-10, 30)
-    ws = progenitor_states(HOST, W_TODAY, gsp.Uniform(jnp.asarray(1.0), 2), LEAP)
+    ws = table(HOST, gsp.Uniform(jnp.asarray(1.0), 2), LEAP)
     w0 = jnp.stack([ws[0], ws[0] + jnp.asarray([0.1, 0, 0, 0, 5e-3, 0])])
     terms = _Counted(_WholeStreamField(HOST, plummer(MSAT))).terms(solver)
     ends = jnp.arange(0.0, 7.0)

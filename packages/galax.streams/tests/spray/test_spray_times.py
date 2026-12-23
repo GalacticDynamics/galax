@@ -25,6 +25,7 @@ from .test_spray_whole_stream import (
     adaptive,
     plummer,
     release_ics,
+    table,
 )
 from galax.streams._src.spray.fields import _CopiesField
 from galax.streams._src.spray.simulator import _evolve
@@ -259,14 +260,16 @@ def test_times_unsorted(solver) -> None:
     perm = jnp.asarray([3, 0, 4, 2, 1])
     sched, schedp = gsp.Times(TS, 30, T1), gsp.Times(TS[perm], 30, T1)
     ws, lead0, trail0 = release_ics(sched, solver)
-    wsp = progenitor_states(HOST, W_TODAY, schedp, solver)
+    wsp = table(HOST, schedp, solver)
     np.testing.assert_allclose(
         wsp[schedp.release_index()], ws[sched.release_index()][perm], atol=1e-13
     )
     sim = make_sim(solver=solver)
     args = (sim, HOST, plummer(MSAT))
-    out = _evolve(sim.mode, *args, sched, W_TODAY, ws, lead0, trail0)
-    outp = _evolve(sim.mode, *args, schedp, W_TODAY, wsp, lead0[perm], trail0[perm])
+    prog = progenitor_states(HOST, W_TODAY, sched, solver)
+    progp = progenitor_states(HOST, W_TODAY, schedp, solver)
+    out = _evolve(sim.mode, *args, sched, W_TODAY, prog, lead0, trail0)
+    outp = _evolve(sim.mode, *args, schedp, W_TODAY, progp, lead0[perm], trail0[perm])
     np.testing.assert_allclose(outp[0], out[0][perm], rtol=0, atol=1e-12)
     np.testing.assert_allclose(outp[1], out[1][perm], rtol=0, atol=1e-12)
     np.testing.assert_allclose(outp[2], out[2], rtol=0, atol=1e-12)

@@ -156,8 +156,9 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
     `ActionsAnglesFrequencies`
         Actions (J_R, J_φ = L_z, J_z), angles (θ_R, θ_φ, θ_z) in [0, 2π) and
         frequencies (Ω_R, Ω_φ, Ω_z), each of shape (..., 3). Quantities if
-        any input is one, and always for ``w``. Unbound and invalid points
-        give NaN for all but J_φ.
+        any input is one, and always for ``w``. Unbound and invalid points,
+        and orbits held on the z axis inside the foci, give NaN for all but
+        J_φ.
 
     Notes
     -----
@@ -180,7 +181,9 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       crossing the focal segment, and its J_z and Ω_z are those of that
       family: with Δ = 0 a near-radial isochrone orbit with pericentre
       inside 1e-4 r is not reproduced. Where |L_z| is so small that ν_max
-      rounds to Δ², Ω_φ and θ_φ are those of L_z = 0.
+      rounds to Δ², Ω_φ and θ_φ are those of L_z = 0. An orbit held on the
+      z axis inside the foci (R = 0 and v_R = 0) keeps λ = Δ², and its
+      frequencies are undefined in these coordinates: it gives NaN.
     - jit and vmap work. Pass one flat batch rather than an outer `jax.vmap`:
       the near-shell, near-planar and ν_min passes are computed on the
       lanes that need them, which an outer vmap undoes.

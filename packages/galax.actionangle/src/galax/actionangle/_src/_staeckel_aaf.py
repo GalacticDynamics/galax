@@ -41,10 +41,10 @@ from ._staeckel_limits import (
     find_limits,
     taylor_coeffs_batch,
 )
-from ._staeckel_prolate import IOM, Fset, integrals_of_motion, make_F
+from ._staeckel_prolate import IOM, SAFE_W6, Fset, integrals_of_motion, make_F
 from ._utils import chandrupatla, mod_2pi, safe_sqrt
 
-N_GL: Final = 24  # Gauss-Legendre nodes per branch (set by the accuracy tests)
+N_GL: Final = 32  # Gauss-Legendre nodes per branch: the mpmath tests need 32
 _X, _W = (jnp.asarray(a / 2) for a in np.polynomial.legendre.leggauss(N_GL))
 _X = _X + 0.5  # nodes and weights on [0, 1]
 _PI: Final = jnp.pi
@@ -59,17 +59,19 @@ def _integrals(
     th_end: Array,
     s_amp: Array | float,
 ) -> Array:
-    """(I0, I1, I2, I3)(th_end): the integrals over theta in [0, th_end].
+    """(I0, I1, I2, I3)(th_end): the integrals over theta from 0 to th_end.
 
     I0 = int p dtau, I1 = int dtau / (p (tau - D2)), I2 = int dtau / (p (tau
     - D2) tau) and I3 = int dtau / (p (tau - D2)^2), the last minus its
     near-focus part s_amp sin(theta / 2) / (D2 - tau) (s_amp = 0: none).
-    ``th_end`` can carry a leading axis. A node with Qr <= 0 or non-finite
-    contributes 0, as in gala and agama.
+    ``th_end`` can carry a leading axis, and is signed: the integrands are
+    even in theta, so the integrals are odd in it. A node with Qr <= 0 or
+    non-finite contributes 0, as in gala and agama.
     """
     th = th_end[..., None] * _X
     wt = th_end[..., None] * _W
-    sn2, cs2 = jnp.sin(th / 2) ** 2, jnp.cos(th / 2) ** 2
+    s = jnp.sin(jnp.abs(th) / 2)  # sqrt(sn2), with a finite slope at th = 0
+    sn2, cs2 = s * s, jnp.cos(th / 2) ** 2
     w = hi - lo
     tau = lo * cs2 + hi * sn2  # accurate near both ends
     Qr = Qr_of(tau, sn2, cs2)
@@ -85,31 +87,71 @@ def _integrals(
             P / (rt * atmd),
             sgn * tau * rt,
             sgn * rt,
-            tau * rt / atmd - s_amp * jnp.sqrt(sn2) / atmd,
+            tau * rt / atmd - s_amp * s / atmd,
         ]
     )
     return jnp.sum(jnp.where(ok, v, 0.0) * wt, axis=-1)
 
 
 def _qr(
-    F_of: Callable[[Array], Array], lo: Array, hi: Array
+    F_of: Callable[[Array], Array],
+    dF_of: Callable[[Array], Array],
+    lo: Array,
+    hi: Array,
 ) -> Callable[[Array, Array, Array], Array]:
-    """Return the generic Qr = F tau / ((tau - lo)(hi - tau)) at the nodes."""
+    """Return the generic Qr = F tau / ((tau - lo)(hi - tau)) at the nodes.
+
+    Within 1e-8 w of an end it is the limit there, F'(lo) lo / w (lo = 0:
+    F(0) / w) or -F'(hi) hi / w, where F/(tau - end) cancels: finite values
+    and tangents at a turning point. The full-range nodes stay clear of it.
+    """
     w = hi - lo
+    ws = jnp.where(w > 0, w, 1.0)
+    q_lo = jnp.where(lo > 0, dF_of(lo) * lo, F_of(lo)) / ws
+    q_hi = -dF_of(hi) * hi / ws
 
     def Qr(tau: Array, sn2: Array, cs2: Array) -> Array:
         den = w * w * sn2 * cs2  # (tau - lo)(hi - tau), 0 on a shell or planar lane
-        ok = den != 0
-        return jnp.where(ok, F_of(tau) * tau / jnp.where(ok, den, 1.0), jnp.nan)
+        ok = (den != 0) & (jnp.minimum(sn2, cs2) >= 1e-8)
+        q = F_of(tau) * tau / jnp.where(ok, den, 1.0)
+        q_end = jnp.where(w > 0, jnp.where(sn2 <= cs2, q_lo, q_hi), jnp.nan)
+        return jnp.where(ok, q, q_end)
 
     return Qr
 
 
-def _theta(tau: Array, lo: Array, hi: Array) -> Array:
-    """Theta of the phase point: 2 atan2(sqrt(tau - lo), sqrt(hi - tau))."""
-    return 2 * jnp.arctan2(
-        safe_sqrt(jnp.maximum(tau - lo, 0.0)), safe_sqrt(jnp.maximum(hi - tau, 0.0))
+def _theta(
+    Qr: Callable[[Array, Array, Array], Array],
+    tau: Array,
+    uvq: Array,
+    lo: Array,
+    hi: Array,
+) -> Array:
+    """Signed theta of the phase point, in (-pi, pi], smooth at the ends.
+
+    tau = lo cos^2(theta / 2) + hi sin^2(theta / 2), and theta has the sign
+    of tau-dot. sin(theta) = 2 sqrt((tau - lo)(hi - tau)) / w is formed as
+    2 uvq / (w sqrt(Qr(tau))), with ``uvq`` = tau-dot (lam - |nu|) / sqrt(8)
+    on the lambda branch and sigma sigma-dot (lam - |nu|) / sqrt(2) on the nu
+    branch (F(tau) = uvq^2 Qr / ((tau - lo)(hi - tau)) at the phase point):
+    linear in the velocities at a turning point and at z = 0, where a square
+    root of tau - lo or hi - tau has an infinite slope.
+    """
+    w = hi - lo
+    ws = jnp.where(w > 0, w, 1.0)
+    sn2 = jnp.clip((tau - lo) / ws, 0.0, 1.0)
+    cs2 = jnp.clip((hi - tau) / ws, 0.0, 1.0)
+    q = Qr(tau, sn2, cs2)
+    q = jnp.where(jnp.isfinite(q) & (q > 0), q, 1.0)
+    # w = 0 (shell or planar branch): theta = 0, off arctan2(0, 0), whose
+    # partials are 0/0 even when masked
+    deg = ~(w > 0)
+    th = jnp.arctan2(
+        jnp.where(deg, 0.0, 2 * uvq / jnp.sqrt(q)),
+        jnp.where(deg, 1.0, hi + lo - 2 * tau),
     )
+    # at tau = hi with tau-dot = -0, arctan2 gives -pi: the same point as pi
+    return jnp.where(th == -_PI, th + 2 * _PI, th)
 
 
 def _lane(
@@ -124,8 +166,13 @@ def _lane(
     shell: Array,
     planar: Array,
     crossing: Array,
-) -> tuple[Array, Array, Array]:
-    """(J, theta, Omega) of one lane, (R, phi, z) order, from its final limits."""
+) -> tuple[Array, Array, Array, Array]:
+    """(J, theta, Omega, ok) of one lane, (R, phi, z) order, from its final limits.
+
+    ``ok`` is False where Omega is undefined (det = 0: an orbit held on the
+    axis inside the foci, whose lambda stays at D2); the outputs are then
+    finite placeholders, for NaN-free gradients once masked.
+    """
     iom: IOM = integrals_of_motion(phi, w6, D2)
     F: Fset = make_F(phi, iom)
     Lz = iom.Lz
@@ -135,7 +182,8 @@ def _lane(
     ser_l, ser_n = tay.use_l | shell, (tay.use_n | planar) & crossing
     m, c2, c3, c4 = (jnp.where(ser_l, c, 0.0) for c in (tay.m, tay.c2, tay.c3, tay.c4))
     F2, F4 = (jnp.where(ser_n, c, 0.0) for c in (tay.F2, tay.F4))
-    Ql_gen, Qn_gen = _qr(F.F_lam, lmin, lmax), _qr(F.F_nu, nmin, nmax)
+    Ql_gen = _qr(F.F_lam, F.dF_lam, lmin, lmax)
+    Qn_gen = _qr(F.F_nu, F.dF_nu, nmin, nmax)
 
     def Ql(tau: Array, sn2: Array, cs2: Array) -> Array:
         x, w = tau - m, lmax - lmin
@@ -154,14 +202,21 @@ def _lane(
     s_amp = jnp.where(sing, jnp.sqrt(2 / A_) * nmax, 0.0)
     amp = jnp.where(sing, 2 * jnp.sqrt(2 * nmax / A_ / dmn_), 0.0)
 
-    def sing_int(tau_e: Array) -> Array:  # its integral from 0 to tau_e
-        return amp * (
-            jnp.arctan(safe_sqrt(nmax / dmn_))
-            - jnp.arctan(safe_sqrt(jnp.maximum(nmax - tau_e, 0.0) / dmn_))
-        )
+    def sing_int(th_e: Array | float) -> Array:  # its integral from 0 to tau(th_e)
+        # nu_min = 0 on these lanes, so sqrt(nu_max - tau) = sqrt(nu_max)
+        # cos(th / 2): smooth at the turning point, where a sqrt of
+        # nu_max - tau has an infinite slope
+        # (odd in th_e, as `_integrals`)
+        c = safe_sqrt(nmax / dmn_)
+        d = jnp.arctan(c) - jnp.arctan(c * jnp.cos(th_e / 2))
+        return amp * jnp.sign(th_e) * d
 
-    th_l = jnp.where(shell, 0.0, _theta(iom.lam, lmin, lmax))
-    th_n = jnp.where(planar, 0.0, _theta(iom.absnu, nmin, nmax))
+    lmn = iom.lam - iom.absnu
+    uv_l = iom.lamdot * lmn / jnp.sqrt(8.0)
+    uv_n = iom.sigma * iom.sigdot * lmn / jnp.sqrt(2.0)
+    th_l = _theta(Ql, iom.lam, uv_l, lmin, lmax)
+    th_n = _theta(Qn, iom.absnu, uv_n, nmin, nmax)
+    th_l, th_n = jnp.where(shell, 0.0, th_l), jnp.where(planar, 0.0, th_n)
     Il, Sl = _integrals(Ql, lmin, lmax, D2, jnp.stack([_PI, th_l]), 0.0).T
     In, Sn = _integrals(Qn, nmin, nmax, D2, jnp.stack([_PI, th_n]), s_amp).T
 
@@ -170,9 +225,11 @@ def _lane(
     cz = jnp.where(crossing, 2.0, 1.0)
     Jr, Jz = Il[0] / _PI, cz * In[0] / _PI
     dJr = jnp.stack([Il[1], -Il[2], -Lz * Il[3]]) / (4 * _PI)
-    dJz = cz * jnp.stack([In[1], -In[2], -Lz * (In[3] + sing_int(nmax))]) / (4 * _PI)
+    dJz = cz * jnp.stack([In[1], -In[2], -Lz * (In[3] + sing_int(_PI))]) / (4 * _PI)
 
     det = dJr[0] * dJz[1] - dJr[1] * dJz[0]
+    ok = jnp.isfinite(det) & (det != 0)
+    det = jnp.where(ok, det, 1.0)
     Om = jnp.stack(
         [
             dJz[1] / det,
@@ -183,8 +240,6 @@ def _lane(
     dI3dJ = jnp.stack([-dJz[0], -(dJr[0] * dJz[2] - dJr[2] * dJz[0]), dJr[0]]) / det
 
     # Angles (Sanders A3, A10-A12)
-    sl = jnp.where(iom.lamdot >= 0, 1.0, -1.0)
-    sn = jnp.where(iom.sigma * iom.sigdot >= 0, 1.0, -1.0)
     # phi, and on the axis the azimuth of v_xy (the C++'s v_R = |v_xy|)
     x, y, z, vx, vy, vz = w6
     R2 = x * x + y * y
@@ -192,9 +247,9 @@ def _lane(
     px, py = jnp.where(ax, vx, x), jnp.where(ax, vy, y)
     pz = (px == 0) & (py == 0)
     phi_ = jnp.arctan2(jnp.where(pz, 0.0, py), jnp.where(pz, 1.0, px))
-    dSdE = (sl * Sl[1] + sn * Sn[1]) / 4
-    dSdI3 = -(sl * Sl[2] + sn * Sn[2]) / 4
-    dSdLz = phi_ - Lz * (sl * Sl[3] + sn * (Sn[3] + sing_int(iom.absnu))) / 4
+    dSdE = (Sl[1] + Sn[1]) / 4
+    dSdI3 = -(Sl[2] + Sn[2]) / 4
+    dSdLz = phi_ - Lz * (Sl[3] + Sn[3] + sing_int(th_n)) / 4
     # theta_z = 0 where z crosses the plane upwards
     add_z = jnp.where(crossing & (iom.sigdot < 0), _PI, 0.0)
     # L_z = 0: theta_phi is the longitude of the ascending node, phi or phi +
@@ -212,7 +267,7 @@ def _lane(
     th = th.at[2].set(jnp.where(planar, sg(th[2]) + _PI / 2, th[2]))
 
     J = jnp.stack([Jr, Lz, Jz])
-    return J, mod_2pi(th), Om
+    return J, mod_2pi(th), Om, ok
 
 
 def _limits(
@@ -320,29 +375,41 @@ def staeckel_aaf(
         size,
     )
 
-    J, th, Om = jax.vmap(
-        lambda w, d, t_, lo, hi, nlo, nhi, ty, sh, pl, cr: _lane(
-            lambda R, z: phi(R, z, t_), w, d, lo, hi, nlo, nhi, ty, sh, pl, cr
-        )
-    )(
-        w6,
-        D2,
-        t,
-        tay.lam_min,
-        tay.lam_max,
-        nmin,
-        lim.nu_max,
-        tay,
-        lim.shell,
-        lim.planar,
-        crossing,
-    )
+    # Lanes without finite limits (unbound, invalid), and orbits held on the
+    # axis inside the foci (lambda stays at D2, so Omega is undefined), run on
+    # a finite placeholder, so that their masked outputs pass zero, not NaN,
+    # back in reverse mode.
     bad = ~(
         jnp.isfinite(tay.lam_min)
         & jnp.isfinite(tay.lam_max)
         & jnp.isfinite(lim.nu_max)
         & jnp.isfinite(nmin)
-    )[:, None]
+        & (tay.lam_max > D2)
+    )
+
+    def keep(x: Array, safe: float) -> Array:
+        return jnp.where(bad, safe, x)
+
+    J, th, Om, ok = jax.vmap(
+        lambda w, d, t_, lo, hi, nlo, nhi, ty, sh, pl, cr: _lane(
+            lambda R, z: phi(R, z, t_), w, d, lo, hi, nlo, nhi, ty, sh, pl, cr
+        )
+    )(
+        jnp.where(bad[:, None], jnp.asarray(SAFE_W6, w6.dtype), w6),
+        keep(D2, 1.0),
+        t,
+        keep(tay.lam_min, 1.5),
+        keep(tay.lam_max, 2.5),
+        keep(nmin, 0.0),
+        keep(lim.nu_max, 0.5),
+        tay._replace(use_l=tay.use_l & ~bad, use_n=tay.use_n & ~bad),
+        lim.shell & ~bad,
+        lim.planar & ~bad,
+        crossing | bad,
+    )
+    bad = (bad | ~ok)[:, None]
     nan = jnp.nan
     J = jnp.where(bad, J.at[:, 0].set(nan).at[:, 2].set(nan), J)
+    # J_phi = L_z from the input: invalid lanes ran on a safe placeholder
+    J = J.at[:, 1].set(w6[:, 0] * w6[:, 4] - w6[:, 1] * w6[:, 3])
     return J, jnp.where(bad, nan, th), jnp.where(bad, nan, Om)

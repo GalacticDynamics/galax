@@ -61,7 +61,10 @@ def _kk_batch():
     """`staeckel_fudge` on all KK lanes in one call (bare arrays)."""
     w = np.asarray(list(KK_LANES.values()))
     res = ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA)
-    return {k: tuple(np.asarray(x[i]) for x in res) for i, k in enumerate(KK_LANES)}
+    return {
+        k: tuple(np.asarray(x[i]) for x in (res.actions, res.angles, res.freqs))
+        for i, k in enumerate(KK_LANES)
+    }
 
 
 @pytest.mark.parametrize("lane", list(KK_LANES))
@@ -177,16 +180,33 @@ def test_isochrone_fallback(i):
 
 
 def test_isochrone_circular_theta_r():
-    """theta_R = 0 on a circular orbit, as the isochrone's, with zero gradient."""
+    """theta_R next to and on a circular orbit, as the isochrone's.
+
+    At pericentre (|v| just above v_c) theta_R = 0 and its gradient is the
+    isochrone's to 1e-6. On an inclined circular orbit theta_R = 0 with zero
+    gradient, the isochrone's convention.
+    """
     R = 8.0
     vc = float(_vc(_phi2(ISO), R))
-    q, p = jnp.asarray([R, 0.0, 0.0]), jnp.asarray([0.0, vc, 0.02])
+    q = jnp.asarray([R, 0.0, 0.0])
 
-    def th_r(p):
-        return ga.staeckel_fudge(ISO, q, p, 0.0, 0.0).angles[0]
+    def th_r(p, fn):
+        return fn(p).angles[0]
 
-    assert float(th_r(p)) == 0.0
-    np.testing.assert_array_equal(jax.grad(th_r)(p), 0.0)
+    def fudge(p):
+        return ga.staeckel_fudge(ISO, q, p, 0.0, 0.0)
+
+    def exact(p):
+        return ga.isochrone_actions_angles_freqs(ISO, q, p, 0.0)
+
+    p = jnp.asarray([0.0, vc, 0.02])
+    assert float(th_r(p, fudge)) == 0.0
+    np.testing.assert_allclose(
+        jax.grad(th_r)(p, fudge), jax.grad(th_r)(p, exact), rtol=1e-6, atol=1e-6
+    )
+    p = vc * jnp.asarray([0.0, np.cos(0.3), np.sin(0.3)])
+    assert float(th_r(p, fudge)) == 0.0
+    np.testing.assert_array_equal(jax.grad(th_r)(p, fudge), 0.0)
 
 
 def test_kk_angles_along_orbit():
@@ -195,7 +215,7 @@ def test_kk_angles_along_orbit():
     q, p, t = integrate(KK, w[:3], w[3:], 2000.0, n=50)
     res = ga.staeckel_fudge(KK, q, p, t, KK_DELTA)
     th, Om = np.asarray(res.angles), np.asarray(res.freqs)
-    np.testing.assert_allclose(Om, Om[:1], rtol=1e-9)
+    np.testing.assert_allclose(Om, np.broadcast_to(Om[0], Om.shape), rtol=1e-9)
     drift = _wrap(th - th[:1] - Om[:1] * t[:, None])
     np.testing.assert_array_less(np.abs(drift), 1e-6)
 
@@ -252,8 +272,10 @@ def test_quantities_and_w_overload():
     b = ga.staeckel_fudge(KK, gc.PhaseSpaceCoordinate(q=q, p=p, t=t), d)
     assert str(a.actions.unit) == "kpc2 / Myr"
     assert str(a.angles.unit) == "rad"
-    for x, y in zip(a, b, strict=True):
-        np.testing.assert_array_equal(x.value, y.value)
+    for f in ("actions", "angles", "freqs"):
+        x, y = getattr(a, f), getattr(b, f)
+        assert x.unit == y.unit
+        np.testing.assert_array_equal(u.ustrip(x.unit, x), u.ustrip(y.unit, y))
 
 
 def _aaf_rows(pot, w6s, delta):
@@ -269,10 +291,17 @@ GRAD_LANES = ["generic", "inner", "near_planar", "near_circular", "near_axis"]
 
 
 def test_gradients_match_finite_differences():
-    """Jacfwd = jacrev, and both match central differences, in (w6, Delta).
+    """Jacfwd = jacrev, and both match finite differences, in (w6, Delta).
 
     On generic, near-planar, near-circular and near-axis KK lanes. The
-    differences step 1e-6 of each input's scale (|q|, |v|, Delta).
+    five-point differences step 1e-5 of each input's scale (|q|, |v|,
+    Delta), and match to 3e-5 of each output's largest entry plus 1e-9:
+    Omega_R on the near-circular lane carries round-off of 2e-11, and
+    near-planar z moves within 1e-3 of the plane.
+    jacfwd = jacrev to 1e-9 of each output's largest entry, and to 1e-6 on
+    the near-circular lane (e = 1e-4): there Omega_R's derivatives go
+    through the near-shell quartic in F, and jacfwd and jacrev split by up
+    to 7e-8 (measured for e from 1e-3 to 1e-5).
     """
     w6s = jnp.asarray([KK_LANES[k] for k in GRAD_LANES])
     n = len(w6s)
@@ -289,20 +318,24 @@ def test_gradients_match_finite_differences():
     Jr = np.stack([Jr[i, :, i] for i in range(n)])
     assert np.isfinite(Jf).all()
     assert np.isfinite(Jr).all()
-    scale = np.abs(Jf).max(axis=2, keepdims=True)
-    np.testing.assert_array_less(np.abs(Jf - Jr), 1e-9 * scale + 1e-300)
+    scale = np.broadcast_to(np.abs(Jf).max(axis=2, keepdims=True), Jf.shape)
+    rtol = np.where(np.asarray(GRAD_LANES) == "near_circular", 1e-6, 1e-9)
+    np.testing.assert_array_less(np.abs(Jf - Jr), rtol[:, None, None] * scale + 1e-300)
 
     # all perturbed lanes in one batch: (n, 7 inputs, +-)
     q = np.linalg.norm(np.asarray(w6s[:, :3]), axis=1)
     v = np.linalg.norm(np.asarray(w6s[:, 3:]), axis=1)
-    h = 1e-6 * np.stack([q, q, q, v, v, v, np.asarray(d)], axis=1)
-    xs = np.repeat(np.asarray(x0)[:, None, None], 7, axis=1).repeat(2, axis=2)
+    h = 1e-5 * np.stack([q, q, q, v, v, v, np.asarray(d)], axis=1)
+    steps = np.array([2.0, 1.0, -1.0, -2.0])
+    xs = np.repeat(np.asarray(x0)[:, None, None], 7, axis=1).repeat(4, axis=2)
     for k in range(7):
-        xs[:, k, 0, k] += h[:, k]
-        xs[:, k, 1, k] -= h[:, k]
-    out = np.asarray(jax.jit(f)(jnp.asarray(xs.reshape(-1, 7)))).reshape(n, 7, 2, -1)
-    fd = ((out[:, :, 0] - out[:, :, 1]) / (2 * h[:, :, None])).transpose(0, 2, 1)
-    np.testing.assert_array_less(np.abs(Jf - fd), 1e-5 * scale + 1e-300)
+        xs[:, k, :, k] += steps * h[:, k, None]
+    out = np.asarray(jax.jit(f)(jnp.asarray(xs.reshape(-1, 7)))).reshape(n, 7, 4, -1)
+    fd = (-out[:, :, 0] + 8 * out[:, :, 1] - 8 * out[:, :, 2] + out[:, :, 3]) / (
+        12 * h[:, :, None]
+    )
+    fd = fd.transpose(0, 2, 1)
+    np.testing.assert_array_less(np.abs(Jf - fd), 3e-5 * scale + 1e-9)
 
 
 def test_gradient_wrt_potential_parameter():
@@ -349,19 +382,53 @@ EDGE_LANES = {  # (pot, w6, delta)
 }
 
 
+NAN_LANES = ("axis_hole", "unbound", "nan_delta")
+
+
 @pytest.mark.parametrize("lane", list(EDGE_LANES))
 def test_edge_lanes_finite_gradients(lane):
-    """Values (bar NaN by design) and gradients are finite on edge lanes."""
+    """Edge lanes, each batched with a generic lane: finite gradients.
+
+    The NaN lanes (an orbit held on the axis inside the foci, unbound, NaN
+    Delta) give NaN for all but J_phi, whose gradient stays finite, and
+    they leave the generic lane's gradients finite and independent of them.
+    """
     pot, w, delta = EDGE_LANES[lane]
-    w = jnp.asarray([w])
+    w6s = jnp.asarray([KK_LANES["generic"], w])
+    d = jnp.asarray([KK_DELTA, delta])
 
     def f(w6):
-        return _aaf_rows(pot, w6, jnp.asarray([delta]))
+        res = ga.staeckel_fudge(pot, w6[:, :3], w6[:, 3:], 0.0, d)
+        return jnp.concat([res.actions, res.angles, res.freqs], axis=-1)
 
-    val = np.asarray(f(w))
-    if lane in ("unbound", "nan_delta"):
-        assert np.isnan(val).all()
+    val = np.asarray(f(w6s))
+    assert np.isfinite(val[0]).all()
+    if lane in NAN_LANES:
+        assert np.isnan(np.delete(val[1], 1)).all()
     else:
-        assert np.isfinite(val).all()
-    assert np.isfinite(np.asarray(jax.jacfwd(f)(w))).all()
-    assert np.isfinite(np.asarray(jax.jacrev(f)(w))).all()
+        assert np.isfinite(val[1]).all()
+    for jac in (jax.jacfwd, jax.jacrev):
+        J = np.asarray(jac(f)(w6s))  # (lane, output, lane, input)
+        assert np.isfinite(J[0, :, 0]).all()
+        assert (J[0, :, 1] == 0).all()
+        if lane in NAN_LANES:
+            assert np.isfinite(J[1, 1, 1]).all()  # J_phi
+        else:
+            assert np.isfinite(J[1, :, 1]).all()
+
+
+def test_nan_lanes_keep_parameter_gradients():
+    """A NaN lane in the batch leaves d/dm_tot of the others finite."""
+    lanes = [EDGE_LANES[k] for k in NAN_LANES]
+    w6s = jnp.asarray([KK_LANES["generic"]] + [w for _, w, _ in lanes])
+    d = jnp.asarray([KK_DELTA] + [delta for _, _, delta in lanes])
+
+    def f(m):
+        pot = gp.KuzminKutuzovPotential(
+            m_tot=m, a=u.Q(3.0, "kpc"), c=u.Q(1.0, "kpc"), units="galactic"
+        )
+        res = ga.staeckel_fudge(pot, w6s[:, :3], w6s[:, 3:], 0.0, d)
+        return jnp.concat([res.actions[0], res.angles[0], res.freqs[0]])
+
+    assert np.isfinite(np.asarray(jax.jacfwd(f)(1e11))).all()
+    assert np.isfinite(np.asarray(jax.jacrev(f)(1e11))).all()

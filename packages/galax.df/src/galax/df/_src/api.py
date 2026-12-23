@@ -39,8 +39,8 @@ def log_jeans_factor(model: "AbstractAnisotropy", r: Any, /) -> Any:
 
     $g(r) = \exp \int 2 \beta(r) / r \, dr$, so that the spherical Jeans
     equation reads $d(g \nu \sigma_r^2)/dr = -g \nu \, d\Phi/dr$. $\ln g$ is
-    defined up to an additive constant, which depends on the length unit, so
-    only its differences are meaningful.
+    defined up to an additive constant, which depends on the model (and, for
+    `Constant`, on the length unit), so only its differences are meaningful.
 
     `r` is a Quantity, or an array in the units of the model's radii. The
     result is a bare array.

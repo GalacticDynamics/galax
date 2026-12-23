@@ -67,7 +67,9 @@ def radial_velocity_dispersion(
     for example $\gamma = 2$ with $\beta$ near 1, the default order is not
     accurate, and a higher `order` brings the error back down in float64 only
     slowly. At and beyond the limit $\sigma_r$ is infinite, and the result
-    grows with `order` instead of converging.
+    grows with `order` instead of converging. For a model whose $\beta$ nears
+    its outer value only far outside $r$ that growth can be too small to see,
+    so check $\beta < \gamma / 2$ at large radii directly.
 
     The result has the precision of `r` and `t`, unless the potential,
     `density` or `beta` holds a float64 array. The quadrature nodes are in the

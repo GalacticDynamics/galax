@@ -8,7 +8,7 @@ __all__ = [
     "OsipkovMerritt",
 ]
 
-from typing import Any
+from typing import Any, ClassVar
 
 import equinox as eqx
 import jax
@@ -134,6 +134,11 @@ class OsipkovMerritt(AbstractAnisotropy):
     r_a: Any
     """The anisotropy radius, $r_a > 0$."""
 
+    # OsipkovMerritt as a case of BaesVanHese
+    beta_0: ClassVar[float] = 0.0
+    beta_inf: ClassVar[float] = 1.0
+    delta: ClassVar[float] = 1.0
+
     def __check_init__(self) -> None:
         _check(self.r_a > 0, "OsipkovMerritt needs r_a > 0")
 
@@ -161,6 +166,10 @@ class Cuddeford(AbstractAnisotropy):
 
     r_a: Any
     """The anisotropy radius, $r_a > 0$."""
+
+    # Cuddeford as a case of BaesVanHese
+    beta_inf: ClassVar[float] = 1.0
+    delta: ClassVar[float] = 1.0
 
     def __check_init__(self) -> None:
         _check(self.beta_0 <= 1, "Cuddeford needs beta_0 <= 1")
@@ -221,13 +230,8 @@ _BvHForm = OsipkovMerritt | Cuddeford | BaesVanHese
 def _bvh(model: _BvHForm, r: Any) -> tuple[Any, Any, Any, Any]:
     """`(beta_0, beta_inf, delta, t)` of `model` at `r`."""
     r, r_a = _in_unit_of(r, model.r_a)
-    delta = getattr(model, "delta", 1.0)
-    return (
-        getattr(model, "beta_0", 0.0),
-        getattr(model, "beta_inf", 1.0),
-        delta,
-        2 * delta * jnp.log(r / r_a),
-    )
+    t = 2 * model.delta * jnp.log(r / r_a)
+    return model.beta_0, model.beta_inf, model.delta, t
 
 
 @dispatch

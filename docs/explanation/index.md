@@ -14,6 +14,10 @@ the [reference](../reference/index.md).
   arrays are shaped, and how the pericenter, apocenter, eccentricity, maximum
   height and period are estimated from its samples.
 
+- [EXP expansions in galax](exp-expansions.md): how `galax.interop.expcode` maps
+  EXP's spherical expansions onto galax potentials, and how closely the result
+  matches EXP.
+
 ## Not yet written
 
 - Potential parameters as callables of time.

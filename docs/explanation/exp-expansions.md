@@ -1,0 +1,175 @@
+---
+description:
+  How galax.interop.expcode maps EXP's spherical basis-function expansions onto
+  galax potentials, and how closely the result matches EXP.
+---
+
+# EXP expansions in galax
+
+[EXP](https://github.com/EXP-code/EXP) represents a simulated halo or galaxy as
+a basis-function expansion. `galax.interop.expcode.load_spherical` reads a
+spherical expansion from EXP's files and returns an ordinary galax potential,
+evaluated in JAX. This page explains how EXP's conventions map onto galax, where
+the two differ, and by how much. For the steps to load a file, see
+[How to load an EXP expansion](../how-to/load-an-exp-expansion.md).
+
+## The three files
+
+EXP's spherical basis (`SLGridSph`) is a set of radial functions $u_{nl}(r)$,
+the Sturm-Liouville eigenfunctions of a spherical model. EXP tabulates them once
+and keeps the table in an HDF5 basis cache. The cache stores each eigenfunction
+`ef` and eigenvalue `ev` relative to the model's potential $\Phi_0$, and EXP
+builds the basis at each knot as
+
+$$
+u_{nl}(r_i) = \mathrm{ef}_l[n, i] \, \Phi_0(r_i) / \sqrt{\mathrm{ev}_l[n]}
+$$
+
+(`SLGridSph::get_pot` in `exputil/SLGridMP2.cc`). So the loader needs the model
+file too, to read $\Phi_0$. The cache records only the path the model had when
+the cache was built, so the loader compares file names and warns when they
+differ.
+
+The coefficients are in a third file, written by EXP's N-body code or by pyEXP.
+It holds one group of complex coefficients per saved time, with the time, the
+expansion centre and a rotation matrix as attributes.
+
+## From EXP's expansion to galax's
+
+EXP evaluates the expansion (`Spherical::sph_eval` in `expui/BiorthBasis.cc`) as
+
+$$
+\Phi(x) = \frac{G}{s} \sum_{lmn} N_{lm} c_m P_l^m(\cos\theta)
+    [a_{lmn} \cos m\phi + b_{lmn} \sin m\phi] \, u_{nl}(r / s),
+$$
+
+at $x$ minus the snapshot's centre. Here $s$ is the file's `scale`, $a + ib$ is
+the stored coefficient, $N_{lm} = \sqrt{(2l+1)(l-m)!/(4\pi(l+m)!)}$, and
+$c_m = \sqrt{2}$ for $m > 0$ and 1 for $m = 0$. $P_l^m$ carries the
+Condon-Shortley phase.
+
+galax's `SphericalBasisPotential` uses
+$Y_l^m = N_{lm} P_l^m(\cos\theta)
+e^{im\phi}$, with the same normalisation and
+phase. The loader therefore sets its cosine and sine coefficients to
+$S_{nlm} = c_m a_{lmn}$ and $T_{nlm} = c_m b_{lmn}$, scales the knot radii by
+$s$, and scales the basis by $G/s$. Nothing is refitted: the potential is built
+from EXP's own tables.
+
+## Between and beyond the knots
+
+EXP interpolates the basis linearly between knots, in its mapped radius $\xi$.
+It also interpolates the model's potential linearly in $r$, and the loader does
+the same when it reads $\Phi_0$ at the knots. galax fits a cubic spline in
+$\ln r$ through the same knot values, so galax and EXP agree at the knots and
+differ slightly between them. The spline is least accurate where the knots are
+far apart in $\ln r$. For EXP's default mapping (`cmap = 1`) that is near both
+ends of the table; for `cmap = 0` it is near the inner end; for `cmap = 2` the
+knots are uniform in $\ln r$.
+
+Past the outermost knot, at $s$ times the cache's `rmax`, galax continues each
+term as $r^{-(l+1)}$, the vacuum solution. EXP's N-body code switches to the
+same continuation at `rmax` itself, which is the same radius only when $s = 1$.
+pyEXP extrapolates the table linearly in $\xi$ instead. Inside the innermost
+knot galax continues each term as $r^l$, and pyEXP again extrapolates linearly.
+Orbits that stay within the table see none of these differences.
+
+## Units
+
+EXP works in units where the gravitational constant is a fixed number: 1, unless
+the coefficient file's `Units` table records another value. A length and a mass
+scale then fix the time unit as $\sqrt{g L^3 / (G M)}$, with $g$ the run's value
+of the constant and $G$ its physical value. For a run in kpc and
+$10^{10}\,M_\odot$ with $G = 1$, that is 4.71483 Myr.
+`galax.interop.expcode.exp_units` builds this unit system. It takes the time
+from the file's `time` scale when there is one, then from a velocity scale, and
+computes it from $G$ only when neither is recorded.
+
+pyEXP records the scales in the `Units` table. EXP's N-body code writes `"none"`
+for each scale, and then you pass `length=` and `mass=` to `exp_units`. Units
+passed to `load_spherical` must be the run's: the loader refuses a length unit
+that differs from the recorded one, and a time unit that differs from the one a
+recorded time, velocity or mass scale fixes. A unit system with the wrong scales
+would relabel the numbers without converting them, so the loader raises an error
+instead.
+
+## Snapshots and time
+
+The loader reads the snapshot groups the way pyEXP does (`SphCoefs` in
+`expui/Coefficients.cc`). It reads groups up to the file's `count`, so groups
+left over from an unfinished write are ignored. It rounds each time to 8
+decimals, sorts the snapshots by time, and keeps the later group when two have
+the same rounded time. `snapshots=` then picks among them by position in that
+time order.
+
+With several snapshots, the coefficients and the centre are linear in time
+between the snapshot times, as in pyEXP's `AllTimeAccel`. Outside the first and
+last snapshot times the potential is NaN, where pyEXP raises an error. NaN keeps
+the potential usable under `jax.jit` and `jax.vmap`, and makes an orbit that
+runs past the simulation easy to spot. With one snapshot the potential does not
+depend on time.
+
+Because the potential is linear in time within each interval, its time
+derivative is the slope of that interval. A float32 time can round to just
+outside the run: in float32, 0.7 rounds down and 100.3 rounds up. A time that
+lies outside an end by less than 4 float32 epsilons times the largest snapshot
+time is moved onto that end. The move keeps the derivative with respect to time,
+so `jax.grad` in $t$ at an end snapshot gives the slope of the end interval, not
+NaN.
+
+## The expansion centre
+
+Each snapshot records the expansion centre, and EXP evaluates the expansion at
+$x$ minus that centre. When any centre is non-zero, the loader wraps the
+`SphericalBasisPotential` in a `TranslatedPotential` whose translation is the
+centre, linear in time like the coefficients. When every centre is zero it
+returns the `SphericalBasisPotential` alone. A missing centre is taken as zero,
+as in EXP.
+
+Snapshots also carry a `Rotation` matrix. The loader accepts only the identity
+and raises `NotImplementedError` for any other. Rotating expansions need a
+time-dependent rotation in `galax.potential`, which does not exist yet.
+
+## Basis flags
+
+The basis flags `NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` and `M0_ONLY` make EXP skip
+terms when it evaluates an expansion, although their coefficients are still in
+the file. EXP's N-body code saves the basis configuration in the coefficient
+file's `config` attribute, so the loader reads the flags from it and drops the
+same terms. pyEXP's coefficient files do not record the flags. For coefficients
+made with pyEXP from a basis with these flags, the loader keeps those terms.
+
+`EVEN_M` is a special case. In EXP up to v7.10.1, the terms with even $m \geq 2$
+are evaluated wrongly. The CPU code (pyEXP, and N-body runs without a GPU) uses
+the coefficients of a lower $m$, and the GPU code uses the azimuthal angle
+$(m/2)\phi$. galax evaluates each term with its own coefficients and angle. When
+the file records `EVEN_M` and keeps terms with $m \geq 2$, the loader warns that
+its result differs from EXP's. The bug was reported as
+[EXP#232](https://github.com/EXP-code/EXP/issues/232) and fixed after v7.10.1 by
+[EXP#233](https://github.com/EXP-code/EXP/pull/233).
+
+## How closely galax matches EXP
+
+The package's tests bound the differences, each relative to the largest value on
+the sample of points:
+
+| Compared with                                                      | Potential | Acceleration |
+| ------------------------------------------------------------------ | --------- | ------------ |
+| A Hernquist SCF potential, for a 400-knot cache, $0.05 < r/s < 20$ | 5e-6      | 2e-5         |
+| pyEXP itself, two unit systems with a moving centre                | 1e-5      | 5e-4         |
+| The float64 result, loaded and evaluated in float32                | 1e-6      | 1e-4         |
+
+Most of the difference from pyEXP comes from EXP's side: it interpolates the
+basis linearly between knots and takes the force from a three-point derivative,
+where galax differentiates the spline. The comparison with pyEXP runs only where
+pyEXP is installed, which it is not in CI. The SCF bound depends on the number
+of knots in the cache and grows towards the ends of the table.
+
+## What is not read
+
+The loader reads only spherical `SLGridSph` expansions in EXP's current HDF5
+layouts. It refuses EXP's native binary files and older HDF5 layouts with an
+error that says how to convert them. It refuses the N-body code's Bessel basis
+and pyEXP's field bases, and rotating snapshots. pyEXP's `N1` and `N2`, which
+limit the radial orders pyEXP evaluates, are not recorded in its files, so they
+are not applied. Cylindrical (disk) expansions are not supported yet.

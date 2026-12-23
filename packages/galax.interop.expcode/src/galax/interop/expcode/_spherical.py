@@ -201,12 +201,12 @@ def load_spherical(
     `Spherical::computeAccel` in `expui/BiorthBasis.cc`) is
 
     $$
-    \Phi(x) = \frac{G}{s} \sum_{lmn} N_{lm} c_m P_l^m(\cos\theta)
+    \Phi(x) = \frac{g}{s} \sum_{lmn} N_{lm} c_m P_l^m(\cos\theta)
         [a_{lmn} \cos m\phi + b_{lmn} \sin m\phi] \, u_{nl}(r / s)
     $$
 
     evaluated at $x - x_c$, with $x_c$ the snapshot's `Center`. Here $s$ is the
-    file's `scale`, $G$ its `Units` value (1 by default),
+    file's `scale`, $g$ its `Units` value of $G$ (1 by default),
     $N_{lm} = \sqrt{(2l+1)(l-m)!/(4\pi(l+m)!)}$, $c_m = \sqrt{2}$ for $m > 0$
     and 1 for $m = 0$ (`factorial` in `Spherical::initialize`), $P_l^m$ has the
     Condon-Shortley phase (`BiorthBasis::legendre_R`), and $a + ib$ is the
@@ -215,7 +215,7 @@ def load_spherical(
     galax's $Y_l^m = N_{lm} P_l^m(\cos\theta) e^{im\phi}$ has the same
     normalisation and phase, so the coefficients map as $S_{nlm} = c_m a_{lmn}$
     and $T_{nlm} = c_m b_{lmn}$, the knots as $r_i \to s r_i$, and the basis as
-    $u_{nl} \to (G/s) u_{nl}$.
+    $u_{nl} \to (g/s) u_{nl}$.
 
     The basis flags `NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` and `M0_ONLY` make
     EXP skip terms when it evaluates the expansion, though their coefficients

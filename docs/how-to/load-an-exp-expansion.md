@@ -316,9 +316,12 @@ which makes the potential cheaper to evaluate. Radial orders count from 0, so
 - Basis flags (`NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M`, `M0_ONLY`) are applied only
   when the file records them, which files from pyEXP do not. With `EVEN_M`, EXP
   up to v7.10.1 evaluates some terms differently from galax, and the loader
-  warns.
+  warns when the file records the flag.
+- pyEXP writes no basis name for the coefficients it computes, so coefficients
+  from its Bessel basis load without an error. Pass only coefficients made with
+  the cache's own basis.
 - Cylindrical (disk) expansions are not supported yet.
 
 [EXP expansions in galax](../explanation/exp-conventions.md) explains the
-rotation and basis-flag limits, how the loader maps EXP's conventions, and how
-closely the result matches EXP.
+rotation, basis-flag and basis-name limits, how the loader maps EXP's
+conventions, and how closely the result matches EXP.

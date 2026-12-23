@@ -1048,10 +1048,9 @@ def test_mosaic_kernel_matches_pallas_call(dtype, fn_kind) -> None:
     rng = np.random.default_rng(7)
     s, _ = massive(nb)
     q = jnp.asarray(rng.normal(size=(L, na, 3)), dtype)
-    si = jnp.asarray(
-        np.where(rng.uniform(size=(L, na)) < 0.5, -1, rng.integers(0, nb, (L, na))),
-        jnp.int32,
-    )
+    si = np.where(rng.uniform(size=(L, na)) < 0.5, -1, rng.integers(0, nb, (L, na)))
+    si[0] = np.arange(na)  # self-gravity-like: a strict subrange of exact tiles
+    si = jnp.asarray(si, jnp.int32)
     ok = jnp.ones((L, na), jnp.int32).at[1, 5].set(0)
     a = (*jnp.moveaxis(q, -1, 0), jnp.full((L, na), 0.05, dtype), si, ok)
     b = tuple(x.astype(dtype)[None] for x in (*s.q.T, s.m, s.h))  # shared: L = 1

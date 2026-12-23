@@ -490,7 +490,7 @@ def assert_f32_matches(got, want, *, rtol, err_msg=""):
 # the instances above. They are follow-ups. Each entry is the range of radii,
 # in kpc, where float32 is within the test tolerance.
 KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
-    # Relative error up to 3e-3 from 5e-4 kpc out, growing to 0.3 at 5e-6 kpc
+    # Relative error up to 1e-2 from 5e-4 kpc out, and of order 1 at 5e-6 kpc
     # (r_s = 5 kpc).
     ("nfw", "d2potential_dr2"): (0.03, np.inf),
     ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),

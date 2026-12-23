@@ -33,7 +33,8 @@ We start with the imports, and turn on 64-bit floats:
 ## The galaxy
 
 Our galaxy has a triaxial Gaussian of $3 \times 10^{10}\,M_\odot$ for its stars,
-3 kpc long, 1.8 kpc wide and 0.9 kpc thick, in a dark-matter halo:
+with standard deviations of 3, 1.8 and 0.9 kpc along its axes, in a dark-matter
+halo:
 
 ```pycon
 >>> stars = gp.TriaxialGaussianPotential(
@@ -101,8 +102,10 @@ point it is off by about 1%:
 
 The plot shows the relative error of the far field along the long axis, for four
 degrees. Outside `r_max`, the dashed line, each degree brings the error down,
-and most quickly far from the stars. Inside `r_max` the expansion is not the
-stars' potential, and near the centre it is far off whatever the degree:
+and most quickly far from the stars. Far out, the `l_max = 8` curve levels off
+at a few times $10^{-9}$; part of that is the stars' mass beyond `r_max`, which
+the far field leaves out. Inside `r_max` the expansion is not the stars'
+potential, and near the centre it is far off whatever the degree:
 
 ```python exec="on" html="on" session="orbits-with-a-far-field"
 import io
@@ -196,8 +199,9 @@ monopole galaxy the star has drifted by more than 1 kpc:
 (True, True)
 ```
 
-The left panel shows the orbit seen from above. The right panel shows how far
-the far-field and monopole orbits are from the full one over time:
+The left panel shows the orbit seen from above, with `r_max` as the dashed
+circle. The right panel shows how far the far-field and monopole orbits are from
+the full one over time:
 
 ```python exec="on" html="on" session="orbits-with-a-far-field"
 import jax.numpy as jnp

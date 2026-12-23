@@ -17,7 +17,7 @@ describes where each one converges.
 | Name                          | Description                                               |
 | ----------------------------- | --------------------------------------------------------- |
 | [`FarField`](ops/FarField.md) | The far field of a mass, as an outer multipole expansion. |
-| `TidalExpansion`              | A potential's Taylor expansion about a point.             |
+| `TidalExpansion`              | The Taylor expansion of a potential about a centre.       |
 
 `TidalExpansion` gets its page when its docstring moves to Markdown. Until then,
 [How to add a tidal field](../../../how-to/add-a-tidal-field.md) covers it.

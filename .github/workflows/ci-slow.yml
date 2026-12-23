@@ -2,8 +2,8 @@ name: CI slow
 permissions:
   contents: read
 
-# `ci.yml` runs `packages/` with `-m "not slow"`, so nothing else runs their
-# slow tests. This does:
+# `ci.yml` runs `packages`, `docs` and `tests/{unit,integration}` with
+# `-m "not slow"`, so nothing else runs their slow tests. This does:
 #   - every night at 05:00 UTC, if `main` got a commit in the last 26 hours
 #     (wider than a day, so a run up to two hours late still sees the last
 #     night's merges);
@@ -73,20 +73,23 @@ jobs:
       # gala and skip without it.
       - name: Install the project
         run: uv sync --locked --extra all --group test
-      - name: Run the slow tests of each package
+      - name: Run the slow tests
         # One pytest process per package, since streams alone needs about
-        # 2 GB. Exit code 5 (no tests collected) is expected for packages
-        # with no slow tests; any other non-zero code fails the run, after the
-        # remaining packages have run.
+        # 2 GB, and one per other path `ci.yml` runs with `-m "not slow"`
+        # (`tests/smoke` and `tests/repo` run without `-m` on every PR). Exit
+        # code 5 (no tests collected) is expected for a target with no slow
+        # tests; any other non-zero code fails the run, after the remaining
+        # targets have run.
         run: |
           failed=()
-          for dir in packages/*/; do
-            pkg=$(basename "$dir")
-            echo "::group::$pkg"
-            uv run --no-sync pytest "packages/$pkg" -m slow || [ $? -eq 5 ] ||
-              failed+=("$pkg")
+          ran=0
+          for target in packages/*/ docs tests/unit tests/integration; do
+            echo "::group::$target"
+            uv run --no-sync pytest "$target" -m slow && ran=1 ||
+              [ $? -eq 5 ] || failed+=("$target")
             echo "::endgroup::"
           done
+          (( ran || ${#failed[@]} )) || failed+=("no slow test ran: marker renamed?")
           if (( ${#failed[@]} )); then
             echo "::error::Slow tests failed: ${failed[*]}"
             exit 1

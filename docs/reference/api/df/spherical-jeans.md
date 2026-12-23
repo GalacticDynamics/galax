@@ -10,7 +10,8 @@ description:
 potential from the Jeans equation. The tracer's density can be the potential's
 own or another density, and its velocity anisotropy is a number or a model from
 [`galax.df.anisotropy`](anisotropy.md). The integral runs out to infinity by
-fixed-order quadrature, so the functions jit, vmap and differentiate.
+fixed-order quadrature, so `radial_velocity_dispersion` jits, vmaps and
+differentiates.
 
 | Name                                                                          | Description                                                   |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------- |

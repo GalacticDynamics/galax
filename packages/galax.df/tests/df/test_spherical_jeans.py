@@ -158,6 +158,24 @@ def test_order() -> None:
     np.testing.assert_allclose(f(jnp.asarray(x * A), 0.0, order=256), want, rtol=RTOL)
 
 
+def test_order_sharp_transition() -> None:
+    """A sharp BaesVanHese transition far outside r needs order 256 for RTOL."""
+    model = an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=A, delta=5.0)
+    lng = lambda y: mp.mpf(-0.6) * mp.log(y) + mp.mpf(0.16) * mp.log(1 + y**10)
+    pot = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
+    want = unit_speed(pot) * np.array([plummer_model_ref(x, lng) for x in X])
+    f = ft.partial(
+        gdf.spherical_jeans.radial_velocity_dispersion,
+        pot,
+        jnp.asarray(X * A),
+        0.0,
+        beta=model,
+    )
+    err = abs(f()[0] / want[0] - 1)  # X[0] = 1e-3
+    assert RTOL < err < 1e-4
+    np.testing.assert_allclose(f(order=256), want, rtol=RTOL)
+
+
 def test_plummer_beta_one_elementary() -> None:
     """The incomplete-beta reference at beta = 1, against its elementary form."""
     for x in (1e-3, 1.0, 1e3):

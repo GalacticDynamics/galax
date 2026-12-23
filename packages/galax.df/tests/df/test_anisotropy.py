@@ -88,7 +88,7 @@ def test_quantities() -> None:
         jnp.diff(an.log_jeans_factor(an.Constant(0.3), R)),
         rtol=1e-14,
     )
-    with pytest.raises(ValueError, match="convertible"):
+    with pytest.raises(ValueError, match="radii bare"):
         an.beta(om, R)  # a bare r with a Quantity r_a
     with pytest.raises(ValueError, match="radii as Quantities"):
         an.beta(an.OsipkovMerritt(2.0), u.Q(2000.0, "pc"))  # and the reverse
@@ -116,9 +116,11 @@ def test_no_overflow() -> None:
         an.Cuddeford(beta_0=-0.5, r_a=1.0),
         an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=1.0, delta=30.0),
     ]:
+        dlng = jax.vmap(jax.grad(lambda r, m=model: an.log_jeans_factor(m, r)))
         for r in (r32, r32.astype(jnp.float64)):
             assert jnp.isfinite(an.beta(model, r)).all()
             assert jnp.isfinite(an.log_jeans_factor(model, r)).all()
+            assert jnp.isfinite(dlng(r)).all()
 
 
 @pytest.mark.parametrize(

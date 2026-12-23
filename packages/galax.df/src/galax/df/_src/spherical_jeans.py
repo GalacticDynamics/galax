@@ -113,7 +113,7 @@ def radial_velocity_dispersion(
         `Cuddeford(-0.5, 2a)` and `BaesVanHese(-0.3, 0.5, a, 0.75)`, with $a$
         the scale radius. A sharp transition (large $\delta$) far outside $r$
         needs a higher `order`: `BaesVanHese(-0.3, 0.5, a, 5)` has an error
-        near $10^{-5}$ at $r = 10^{-3} a$ at the default, and needs 256 for
+        below $10^{-4}$ at $r = 10^{-3} a$ at the default, and needs 256 for
         $10^{-10}$.
 
     Returns

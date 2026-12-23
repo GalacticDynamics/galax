@@ -125,8 +125,9 @@ def test_adaptive_auto_max_steps() -> None:
         adjoint=dfx.RecursiveCheckpointAdjoint(),
     )
     assert solver.max_steps == "auto"
-    ws = progenitor_states(POT, W0, SCHED, solver)
-    ref = progenitor_states(POT, W0, SCHED, dataclasses.replace(solver, max_steps=4096))
+    ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
+    other = dataclasses.replace(solver, max_steps=4096)
+    ref = _states_at(*progenitor_states(POT, W0, SCHED, other), ...)
     np.testing.assert_array_equal(ws, ref)
 
 

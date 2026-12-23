@@ -1,5 +1,7 @@
 """Tests for `SpraySimulator` in per-particle mode with progenitor copies."""
 
+import math
+
 import diffrax as dfx
 import equinox as eqx
 import jax
@@ -27,9 +29,10 @@ from .test_spray_whole_stream import (
     release_ics,
     table,
 )
+from galax.streams._src.spray import simulator as sim_mod
 from galax.streams._src.spray.df import sample_releases
 from galax.streams._src.spray.fields import _CopiesField
-from galax.streams._src.spray.simulator import evolve_per_particle
+from galax.streams._src.spray.simulator import _bands, evolve_per_particle
 from galax.streams._src.spray.solve import _states_at, host_terms, progenitor_states
 
 gsp = gs.spray
@@ -340,3 +343,120 @@ def test_infinite_potential_is_not_bad() -> None:
     sched = gsp.Uniform(jnp.asarray(300.0), 4, 5)
     for solver in (LEAP, adaptive(1e-8, 10_000)):
         assert jnp.all(jnp.isfinite(table(host, sched, solver)))
+
+
+# --- Static bands ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("size", [1, 7, 64, 101])
+def test_bands_cover_and_shrink(size) -> None:
+    """The bands hold each release once and solve fewer steps than one band."""
+    index = tuple(range(0, 5 * 101, 5))
+    n_steps = 500
+    bands = _bands(index, size, n_steps)
+    firsts, stops = [a for a, _, _ in bands], [b for _, b, _ in bands]
+    assert firsts[0] == 0
+    assert stops[-1] == 101
+    assert stops[:-1] == firsts[1:]
+    n_chunks = math.ceil(101 / size)
+    assert len(bands) <= math.ceil(math.log2(n_chunks)) + 1
+    for first, stop, start in bands:
+        assert first % size == 0
+        assert stop > first
+        assert start <= min(index[first], n_steps - 1)
+    if n_chunks >= 8:
+        steps = sum((n_steps - g) * (b - a) for a, b, g in bands)
+        assert steps <= 0.75 * 101 * n_steps
+
+
+_BAND_CASES = [
+    ("copies-vmap", gsp.Copies(), lstrat.VMap, None),
+    ("copies-scan1", gsp.Copies(), lstrat.Scan, 1),
+    ("copies-scan7", gsp.Copies(), lstrat.Scan, 7),
+    ("copies-scan200", gsp.Copies(), lstrat.Scan, 200),
+    ("track-scan7", gsp.SharedTrack(), lstrat.Scan, 7),
+    ("none-scan1", None, lstrat.Scan, 1),
+]
+
+
+def _band_sim(progenitor, loop, batch_size) -> gsp.SpraySimulator:
+    return gsp.SpraySimulator(
+        gsp.Fardal2015DF(),
+        gsp.PerParticle(progenitor or gsp.Copies(), loop, batch_size),
+        progenitor_potential=None if progenitor is None else plummer,
+    )
+
+
+def _band_runs(progenitor, loop, batch_size):
+    """Return ``(value, grad)`` of the stream, in bands and in one band."""
+    sim = _band_sim(progenitor, loop, batch_size)
+
+    def f(w, mass, t_age):
+        host = gp.NFWPotential(m=mass, r_s=15.0, units=USYS)
+        r = sim(KEY, host, w, MSAT, gsp.Uniform(t_age, 12, 4))
+        return jnp.concat([r.lead, r.trail])
+
+    x = (W_TODAY, jnp.asarray(1e12), jnp.asarray(300.0))
+
+    def run():
+        value = jax.jit(f)(*x)
+        grad = jax.jit(jax.grad(lambda *a: jnp.sum(f(*a)[:, :3]), argnums=(0, 1, 2)))(
+            *x
+        )
+        return value, grad
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("progenitor", "loop", "batch_size"),
+    [c[1:] for c in _BAND_CASES],
+    ids=[c[0] for c in _BAND_CASES],
+)
+def test_bands_match_whole_grid(monkeypatch, progenitor, loop, batch_size) -> None:
+    """Bands change which steps are skipped, not the stream or its gradients."""
+    run = _band_runs(progenitor, loop, batch_size)
+    jax.clear_caches()
+    value, grad = run()
+    one_band = lambda index, _size, _n_steps: ((0, len(index), 0),)
+    monkeypatch.setattr(sim_mod, "_bands", one_band)
+    jax.clear_caches()
+    want_value, want_grad = _band_runs(progenitor, loop, batch_size)()
+    assert jnp.all(jnp.isfinite(value))
+    np.testing.assert_array_equal(value, want_value)
+    for g, w in zip(grad, want_grad, strict=True):
+        assert jnp.all(jnp.isfinite(g))
+        np.testing.assert_allclose(
+            g, w, rtol=1e-12, atol=1e-12 * float(jnp.max(jnp.abs(w)))
+        )
+
+
+def test_bands_edge_cases() -> None:
+    """One release; the release at ``t1`` alone in a band; NaN lattice or state."""
+    sim = _band_sim(gsp.Copies(), lstrat.Scan, 1)
+    one = sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(300.0), 1))
+    assert jnp.all(jnp.isfinite(jnp.concat([one.lead, one.trail])))
+
+    # Releases at lattice indices 0, 1, 2 = ``n_steps``: with one release per
+    # chunk the last is alone in the second band, solved from index 1.
+    assert _bands((0, 1, 2), 1, 2) == ((0, 2, 0), (2, 3, 1))
+    sched = gsp.Uniform(jnp.asarray(300.0), 3, 1)
+    res = sim(KEY, HOST, W_TODAY, MSAT, sched)
+    assert jnp.all(jnp.isfinite(jnp.concat([res.lead, res.trail])))
+
+    for loop, size in ((lstrat.Scan, 1), (lstrat.VMap, None)):
+        nan = _band_sim(gsp.Copies(), loop, size)(
+            KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(jnp.nan), 12, 4)
+        )
+        assert jnp.all(jnp.isnan(jnp.concat([nan.lead, nan.trail])))
+
+    # A NaN release state blanks only its own rows, in every band.
+    terms, w0, idx, lattice = _copies_setup()
+    index = tuple(int(i) for i in idx)
+    good = evolve_per_particle(terms, LEAP, w0, idx, lattice, lstrat.Scan, 1, index)
+    bad = evolve_per_particle(
+        terms, LEAP, w0.at[3, 0, 0].set(jnp.nan), idx, lattice, lstrat.Scan, 1, index
+    )
+    assert jnp.all(jnp.isnan(bad[3, 0, 0]))
+    keep = jnp.ones(5, bool).at[3].set(False)
+    np.testing.assert_array_equal(bad[keep], good[keep])

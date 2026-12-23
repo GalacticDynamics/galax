@@ -113,6 +113,7 @@ def _solve(
     gate: Callable[[dfx.AbstractTerm], Any] | None = None,
     *,
     reverse: bool = False,
+    start: int = 0,
 ) -> Any:
     """Solve and return ``ys``; NaN for a failed solve instead of raising.
 
@@ -121,7 +122,9 @@ def _solve(
     (`_IndexTime`), so equal or NaN times never make diffrax raise. The terms
     still see physical times. ``gate`` (fixed steps only) wraps each
     index-time term, so it sees the step index ``k``. ``reverse`` solves from
-    the grid's last point to its first.
+    the grid's last point to its first. ``start`` (static, fixed steps) begins
+    at grid index ``start``: a tail of the grid, with no sliced array and with
+    ``gate`` still seeing the grid's own step indices.
 
     An adaptive solve over zero time takes no steps, so diffrax drops the
     tangents of its times. Each saved state (at ``saveat.ts``, else at the end)
@@ -144,11 +147,11 @@ def _solve(
         # Integer index times are exact, so these are the grid's steps. Index
         # time always runs forward; `_IndexTime` reads a reversed grid back to
         # front.
-        t0, t1 = 0.0, float(m - 1)
+        t0, t1 = float(start), float(m - 1)
         kw: dict[str, Any] = {
             "dt0": 1.0,
             "stepsize_controller": dfx.ConstantStepSize(),
-            "max_steps": m - 1,
+            "max_steps": m - 1 - start,
         }
     else:
         ts: Array = step_ts  # type: ignore[assignment]  # adaptive: an array
@@ -200,17 +203,21 @@ def solve_on(
     args: Any = None,
     gate: Callable[[dfx.AbstractTerm], Any] | None = None,
     reverse: bool = False,
+    start: int = 0,
 ) -> Any:
     """Return the final state after solving along ``step_ts``.
 
     A fixed-step solver takes exactly the steps of ``step_ts`` (an array or a
     `Uniform` lattice); ``gate`` wraps each of its terms in index time
     (`_solve`). An adaptive one runs from ``step_ts[0]`` to ``step_ts[-1]``.
-    ``reverse`` runs from the last point to the first. ``args`` go to the
+    ``reverse`` runs from the last point to the first. ``start`` (fixed steps,
+    static, below the last index) runs from that grid index. ``args`` go to the
     terms. A failed solve returns NaN, it never raises.
     """
     saveat = dfx.SaveAt(t1=True)
-    ys = _solve(solver, terms, y0, step_ts, saveat, args, gate, reverse=reverse)
+    ys = _solve(
+        solver, terms, y0, step_ts, saveat, args, gate, reverse=reverse, start=start
+    )
     return jax.tree.map(lambda y: y[0], ys)
 
 

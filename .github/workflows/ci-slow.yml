@@ -1,0 +1,93 @@
+name: CI slow
+permissions:
+  contents: read
+
+# `ci.yml` runs `packages/` with `-m "not slow"`, so nothing else runs their
+# slow tests. This does:
+#   - every night at 05:00 UTC, if `main` got a commit in the last 26 hours
+#     (wider than a day, so a run up to two hours late still sees the last
+#     night's merges);
+#   - every Sunday at 05:00 UTC, whatever `main` did;
+#   - on every push to an open pull request that carries the `run-slow-tests`
+#     label, and when the label is added;
+#   - on demand, with `workflow_dispatch`, once the file is on `main`.
+# A red run is the whole signal: it opens no issue and posts no comment. It
+# uses no secret, and a pull request from a fork gets a read-only token.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * *" # 05:00 UTC
+  pull_request:
+    types: [labeled, synchronize]
+
+jobs:
+  gate:
+    name: Decide whether to run
+    # Adding an unrelated label to a labelled pull request runs nothing.
+    if: >-
+      github.event_name != 'pull_request' || (github.event.pull_request.state ==
+      'open' && contains(github.event.pull_request.labels.*.name,
+      'run-slow-tests') && (github.event.action != 'labeled' ||
+      github.event.label.name == 'run-slow-tests'))
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=true
+          # Sundays run whatever main did (`date +%u` is 7); other nights only
+          # if main got a commit.
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%u)" != 7 ]; then
+            since=$(date -u -d "26 hours ago" +%Y-%m-%dT%H:%M:%SZ)
+            n=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&since=$since&per_page=1" --jq length)
+            [ "$n" -gt 0 ] || run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  slow:
+    name: Slow tests
+    needs: [gate]
+    if: needs.gate.outputs.run == 'true'
+    # On the job, so a run the gate skips joins no group and cancels nothing.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04 # not ubuntu-latest, see `checks` in ci.yml
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          # The default turns the cache on for hosted runners, and a nightly
+          # cache save would crowd out the ones `ci.yml` relies on.
+          enable-cache: false
+      - name: "Set up Python"
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: ".python-version"
+      # Every extra, as `smoke` does: the streams slow tests compare against
+      # gala and skip without it.
+      - name: Install the project
+        run: uv sync --locked --extra all --group test
+      - name: Run the slow tests of each package
+        # One pytest process per package, since streams alone needs about
+        # 2 GB. Exit code 5 (no tests collected) is expected for packages
+        # with no slow tests; any other non-zero code fails the run, after the
+        # remaining packages have run.
+        run: |
+          failed=()
+          for dir in packages/*/; do
+            pkg=$(basename "$dir")
+            echo "::group::$pkg"
+            uv run --no-sync pytest "packages/$pkg" -m slow || [ $? -eq 5 ] ||
+              failed+=("$pkg")
+            echo "::endgroup::"
+          done
+          if (( ${#failed[@]} )); then
+            echo "::error::Slow tests failed: ${failed[*]}"
+            exit 1
+          fi

@@ -1,9 +1,10 @@
 # Functions of a potential
 
 These functions take a potential and a position, or a phase-space point, and
-return a quantity: the potential, its gradient, density, Hessian and so on. Each
-one accepts raw arrays, `unxt` quantities and `coordinax` vectors. The methods
-of a potential call these functions.
+return a quantity: the potential, its gradient, density, Hessian and so on. The
+functions of a position accept raw arrays, `unxt` quantities and `coordinax`
+vectors; `potential_energy` and `total_energy` take a phase-space point. The
+methods of a potential call these functions.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

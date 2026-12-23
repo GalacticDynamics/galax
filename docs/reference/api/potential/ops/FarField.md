@@ -5,8 +5,5 @@
 <!-- prettier-ignore-start -->
 ::: galax.potential.ops.FarField
     options:
-      members:
-        - from_particles
-        - source
-        - expansion
+      members: ["from_particles", "source", "expansion"]
 <!-- prettier-ignore-end -->

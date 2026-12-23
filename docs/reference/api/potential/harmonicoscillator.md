@@ -2,4 +2,8 @@
 
 # galax.potential.harmonicoscillator
 
+<!-- prettier-ignore-start -->
 ::: galax.potential.harmonicoscillator
+    options:
+      members: ["density", "gradient", "hessian", "laplacian", "potential"]
+<!-- prettier-ignore-end -->

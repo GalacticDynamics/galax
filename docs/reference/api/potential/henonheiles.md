@@ -2,4 +2,8 @@
 
 # galax.potential.henonheiles
 
+<!-- prettier-ignore-start -->
 ::: galax.potential.henonheiles
+    options:
+      members: ["density", "gradient", "hessian", "laplacian", "potential"]
+<!-- prettier-ignore-end -->

@@ -2,10 +2,11 @@
 #
 # `scripts/gen_api_pages.py` reads this file. Each package lists the modules
 # whose `__all__` objects get a page each (top level first, so a re-exported
-# object takes its top-level name), the kernel modules that get one page as a
-# module, and its areas. Every public name is a member of exactly one area; the
-# area `index` is the package's hub. `tests/repo/test_api_pages.py` fails when
-# a name is missing, doubled, or its page is out of date.
+# object takes its top-level name), and its areas. A public submodule that is
+# not in `modules` is a kernel module and gets one page as a module. Every
+# public name is a member of exactly one area; the area `index` is the
+# package's hub. `tests/repo/test_api_pages.py` fails when a name is missing,
+# doubled, or its page is out of date.
 #
 # `galax.potential.utils`, `.dataclasses` and `.custom_types` are helpers for
 # package authors and are not in `galax.potential.__all__`, so they get no pages.
@@ -22,39 +23,6 @@ modules = [
   "galax.potential.harmonic",
   "galax.potential.multipole_profile",
   "galax.potential.scf",
-]
-kernel_modules = [
-  "galax.potential.axisymmetricgaussian",
-  "galax.potential.burkert",
-  "galax.potential.gaussian",
-  "galax.potential.gnfw",
-  "galax.potential.hardcutoffnfw",
-  "galax.potential.harmonicoscillator",
-  "galax.potential.henonheiles",
-  "galax.potential.hernquist",
-  "galax.potential.isochrone",
-  "galax.potential.jaffe",
-  "galax.potential.kepler",
-  "galax.potential.kuzmin",
-  "galax.potential.kuzminkutuzov",
-  "galax.potential.leesutotriaxialnfw",
-  "galax.potential.lmj09logarithmic",
-  "galax.potential.logarithmic",
-  "galax.potential.longmuralibar",
-  "galax.potential.miyamotonagai",
-  "galax.potential.mn3exponential",
-  "galax.potential.mn3sech2",
-  "galax.potential.monarietal2016bar",
-  "galax.potential.nfw",
-  "galax.potential.null",
-  "galax.potential.plummer",
-  "galax.potential.powerlawcutoff",
-  "galax.potential.satoh",
-  "galax.potential.stoneostriker15",
-  "galax.potential.triaxialgaussian",
-  "galax.potential.triaxialhernquist",
-  "galax.potential.triaxialnfw",
-  "galax.potential.zhao",
 ]
 
 [package."galax.potential".areas.index]

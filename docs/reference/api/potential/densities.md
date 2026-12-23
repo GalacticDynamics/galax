@@ -1,6 +1,6 @@
 # Densities
 
-Densities that stand on their own, without a potential. Those with a potential
+These densities stand on their own, without a potential. Those with a potential
 of the same name match that potential's density, which `DensityOf` returns.
 
 <!-- api-table:start -->

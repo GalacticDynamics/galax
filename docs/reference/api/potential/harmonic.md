@@ -1,7 +1,7 @@
 # Spherical harmonics
 
-Real spherical harmonics, and the angular grids, coefficient fits and radial
-splines that the multipole expansions are built from.
+This module has the real spherical harmonics, and the angular grids, coefficient
+fits and radial splines that the multipole expansions are built from.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

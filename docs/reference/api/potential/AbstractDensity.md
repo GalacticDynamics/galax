@@ -6,7 +6,5 @@
 ::: galax.potential.AbstractDensity
     options:
       inherited_members: true
-      members:
-        - density
-        - _density
+      members: ["density", "_density"]
 <!-- prettier-ignore-end -->

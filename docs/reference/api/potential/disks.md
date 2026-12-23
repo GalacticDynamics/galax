@@ -1,7 +1,8 @@
 # Disk potentials
 
-Axisymmetric potentials of flattened disks, from the Kuzmin and Miyamoto-Nagai
-models to the three-component fits to exponential and sech² disks.
+This page lists the axisymmetric potentials of flattened disks, from the Kuzmin
+and Miyamoto-Nagai models to the three-component fits to exponential and sech²
+disks.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

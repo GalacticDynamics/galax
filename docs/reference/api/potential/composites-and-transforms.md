@@ -1,7 +1,7 @@
 # Composites and transforms
 
-Potentials made from other potentials: sums of components, and potentials moved,
-rotated or reshaped by a transform.
+These potentials are made from other potentials: sums of components, and
+potentials moved, rotated or reshaped by a transform.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

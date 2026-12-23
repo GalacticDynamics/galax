@@ -2,4 +2,8 @@
 
 # galax.potential.lmj09logarithmic
 
+<!-- prettier-ignore-start -->
 ::: galax.potential.lmj09logarithmic
+    options:
+      members: ["density", "gradient", "hessian", "laplacian", "potential"]
+<!-- prettier-ignore-end -->

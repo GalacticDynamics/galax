@@ -2,4 +2,8 @@
 
 # galax.potential.triaxialhernquist
 
+<!-- prettier-ignore-start -->
 ::: galax.potential.triaxialhernquist
+    options:
+      members: ["density", "gradient", "hessian", "laplacian", "potential"]
+<!-- prettier-ignore-end -->

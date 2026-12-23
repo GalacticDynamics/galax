@@ -2,4 +2,8 @@
 
 # galax.potential.mn3sech2
 
+<!-- prettier-ignore-start -->
 ::: galax.potential.mn3sech2
+    options:
+      members: ["density", "gradient", "hessian", "laplacian", "potential"]
+<!-- prettier-ignore-end -->

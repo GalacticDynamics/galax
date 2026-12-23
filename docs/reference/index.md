@@ -29,7 +29,7 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 ## Potentials
 
 - [`galax.potential`](api/potential/index.md): the hub, with links to every page
-  about potentials, the area pages, and a page for each public object.
+  about potentials and to the area pages, which link each object's page.
 - [Kernel module contract](potential/kernel-contract.md): the plain-function
   modules next to each potential class.
 - [Potentials from papers](potential/papers.md): `galax.potential.papers`.

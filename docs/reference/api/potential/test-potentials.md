@@ -1,7 +1,7 @@
 # Potentials for tests and teaching
 
-Simple potentials for checking code and for teaching: the harmonic oscillator,
-the Hénon-Heiles potential and a potential that is zero everywhere.
+These simple potentials are for checking code and for teaching: the harmonic
+oscillator, the Hénon-Heiles potential and a potential that is zero everywhere.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

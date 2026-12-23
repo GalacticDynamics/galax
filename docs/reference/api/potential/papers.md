@@ -1,8 +1,8 @@
 # Paper functions
 
-Potentials set up as in a published paper. Each function is named for the
-paper's DOI; the [table of papers](../../potential/papers.md) gives the
-citations.
+These functions set up potentials as in a published paper. Each function is
+named for the paper's DOI; the [table of papers](../../potential/papers.md)
+gives the citations.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

@@ -5,9 +5,5 @@
 <!-- prettier-ignore-start -->
 ::: galax.potential.DensityOf
     options:
-      members:
-        - potential
-        - units
-        - spatial_symmetry
-        - time_symmetry
+      members: ["potential", "units", "spatial_symmetry", "time_symmetry"]
 <!-- prettier-ignore-end -->

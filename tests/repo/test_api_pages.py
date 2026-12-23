@@ -31,7 +31,7 @@ _FAKE_INIT = '''
 
     from .sub import Shared
 
-    __all__ = ["Md", "Rst", "Linker", "Shared", "sub"]
+    __all__ = ["Md", "Rst", "Linker", "Shared", "sub", "kern", "rkern"]
 
 
     class Md:
@@ -47,6 +47,9 @@ _FAKE_INIT = '''
 
     class Linker:
         """Links to [`Rst`][fakepkg.Rst]."""
+
+
+    from . import kern, rkern
 '''
 
 _FAKE_SUB = '''
@@ -60,25 +63,58 @@ _FAKE_SUB = '''
 '''
 
 
+_FAKE_KERN = '''
+    """A kernel module next to [`Shared`][fakepkg.Shared]."""
+
+    from .sub import Shared
+
+    __all__ = ["Shared", "h", "f"]
+
+
+    def f():
+        """A Markdown function."""
+
+
+    if True:
+
+        def h():
+            """Defined in an indented block."""
+
+
+    UNLISTED = 1
+'''
+
+_FAKE_RKERN = '''
+    """A kernel module whose function is still reST."""
+
+    __all__ = ["g"]
+
+
+    def g():
+        """See :func:`print`."""
+'''
+
+
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
     pkg = tmp_path / "src" / "fakepkg"
     pkg.mkdir(parents=True)
     (pkg / "__init__.py").write_text(textwrap.dedent(_FAKE_INIT))
     (pkg / "sub.py").write_text(textwrap.dedent(_FAKE_SUB))
+    (pkg / "kern.py").write_text(textwrap.dedent(_FAKE_KERN))
+    (pkg / "rkern.py").write_text(textwrap.dedent(_FAKE_RKERN))
     monkeypatch.syspath_prepend(str(tmp_path / "src"))
     yield {
         "name": "fakepkg",
         "docs_dir": "reference/api/fake",
         "modules": ["fakepkg", "fakepkg.sub"],
-        "kernel_modules": [],
-        "exclude": [],
         "areas": {
             "things": {
                 "title": "Things",
                 "members": ["fakepkg.Md", "fakepkg.Rst", "fakepkg.Linker"],
             },
             "common": {"title": "Common", "members": ["fakepkg.Shared"]},
+            "index": {"title": "Fake", "members": ["fakepkg.kern", "fakepkg.rkern"]},
         },
         "options": {},
     }
@@ -97,6 +133,8 @@ def test_reexport_gets_one_page(fake):
         "fakepkg.Md",
         "fakepkg.Rst",
         "fakepkg.Shared",
+        "fakepkg.kern",
+        "fakepkg.rkern",
     ]
 
 
@@ -108,7 +146,19 @@ def test_page_path_follows_the_dotted_name(fake):
 
 
 def test_ready_needs_ready_link_targets(fake):
-    assert gen.ready(gen.collect(fake)) == {"fakepkg.Md", "fakepkg.Shared"}
+    assert gen.ready(gen.collect(fake)) == {
+        "fakepkg.Md",
+        "fakepkg.Shared",
+        "fakepkg.kern",
+    }
+
+
+def test_kernel_module_page_leaves_out_objects_with_their_own_page(fake, tmp_path):
+    docs = tmp_path / "docs"
+    gen.sync(_config(fake), docs, check=False)
+    page = (docs / "reference/api/fake/kern.md").read_text()
+    assert "::: fakepkg.kern" in page
+    assert 'members: ["h", "f"]' in page
 
 
 def test_ready_row_links_and_unready_row_is_plain_code(fake):
@@ -124,7 +174,7 @@ def test_object_page_renders_once_with_options():
     page = gen.object_page("fakepkg.Md", {"members": ["a"]})
     assert page.splitlines()[0] == gen.GENERATED
     assert page.count("::: fakepkg.Md") == 1
-    assert "      members:\n        - a" in page
+    assert '      members: ["a"]' in page
 
 
 def test_sync_writes_pages_and_tables(fake, tmp_path):

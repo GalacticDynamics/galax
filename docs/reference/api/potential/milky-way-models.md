@@ -1,7 +1,8 @@
 # Milky Way models
 
-Ready-made models of the Milky Way. Each is a composite with a disk, a bulge and
-a halo, and the two `MilkyWayPotential` models also have a nucleus.
+This page lists ready-made models of the Milky Way. Each is a composite with a
+disk, a bulge and a halo, and the two `MilkyWayPotential` models also have a
+nucleus.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

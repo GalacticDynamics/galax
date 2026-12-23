@@ -1,8 +1,9 @@
 # Expansions
 
-Potentials built from series: multipole expansions inside, outside and between
-shells, multipole expansions of a density, self-consistent-field (SCF)
-expansions and spherical basis expansions, with the functions that build them.
+These potentials are built from series: multipole expansions inside a radius,
+outside it, or both, multipole expansions of a density, self-consistent-field
+(SCF) expansions and spherical basis expansions, with the functions that build
+them.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

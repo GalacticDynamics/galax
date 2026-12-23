@@ -18,6 +18,7 @@ Usage:
 import argparse
 import importlib
 import inspect
+import json
 import re
 import sys
 import tomllib
@@ -42,8 +43,6 @@ def load_config(path: Path = CONFIG, /) -> dict:
     config = tomllib.loads(path.read_text(encoding="utf-8"))
     for name, pkg in config["package"].items():
         pkg["name"] = name
-        pkg.setdefault("kernel_modules", [])
-        pkg.setdefault("exclude", [])
         pkg.setdefault("options", {})
     return config
 
@@ -52,7 +51,8 @@ def collect(pkg: dict, /) -> dict[str, object]:
     """Map each public object's canonical name to the object.
 
     An object reached through two modules keeps the name from the first module
-    in `modules`. Kernel modules map to the module itself.
+    in `modules`. A public submodule that is not in `modules` is a kernel
+    module: it gets one page, as a module.
     """
     objects: dict[str, object] = {}
     seen: set[int] = set()
@@ -60,13 +60,19 @@ def collect(pkg: dict, /) -> dict[str, object]:
         module = importlib.import_module(modname)
         for attr in module.__all__:
             obj = getattr(module, attr)
-            if isinstance(obj, types.ModuleType) or id(obj) in seen:
-                continue
-            seen.add(id(obj))
-            objects[f"{modname}.{attr}"] = obj
-    for modname in pkg["kernel_modules"]:
-        objects[modname] = importlib.import_module(modname)
+            if isinstance(obj, types.ModuleType):
+                if obj.__name__ not in pkg["modules"]:
+                    objects[obj.__name__] = obj
+            elif id(obj) not in seen:
+                seen.add(id(obj))
+                objects[f"{modname}.{attr}"] = obj
     return objects
+
+
+def module_members(module: types.ModuleType, objects: dict[str, object], /) -> list:
+    """Return the names a kernel module's page renders: those without a page."""
+    own = {id(o) for o in objects.values()}
+    return [a for a in module.__all__ if id(getattr(module, a)) not in own]
 
 
 def page_path(name: str, pkg: dict, /) -> Path:
@@ -75,9 +81,13 @@ def page_path(name: str, pkg: dict, /) -> Path:
     return Path(pkg["docs_dir"]) / f"{relative}.md"
 
 
-def _source(obj: object) -> str | None:
+def _sources(obj: object, objects: dict[str, object]) -> list[str] | None:
+    """Return the sources of what `obj`'s page renders, or None if unreadable."""
+    parts = [obj]
+    if isinstance(obj, types.ModuleType):
+        parts += [getattr(obj, a) for a in module_members(obj, objects)]
     try:
-        return inspect.getsource(obj)  # type: ignore[arg-type]
+        return [inspect.getsource(p) for p in parts]  # type: ignore[arg-type]
     except (OSError, TypeError):
         return None
 
@@ -97,11 +107,11 @@ def ready(objects: dict[str, object], /) -> set[str]:
     A name is ready when its source has no reST markup and each galax object
     its docstrings link to is ready.
     """
-    sources = {name: _source(obj) for name, obj in objects.items()}
+    sources = {name: _sources(obj, objects) for name, obj in objects.items()}
     links = {
-        name: _AUTOREF.findall(src)
-        for name, src in sources.items()
-        if src is not None and count_markers(src) == 0
+        name: _AUTOREF.findall("\n".join(srcs))
+        for name, srcs in sources.items()
+        if srcs is not None and not any(map(count_markers, srcs))
     }
     names = set(objects)
     # A link into galax, or into the package itself, must reach a ready name;
@@ -126,14 +136,9 @@ def object_page(name: str, options: dict | None, /) -> str:
     """Return the page of one object."""
     block = f"::: {name}\n"
     if options:
+        # JSON values are YAML flow values.
         lines = ["    options:"]
-        for key, value in options.items():
-            if isinstance(value, list):
-                lines.append(f"      {key}:")
-                lines.extend(f"        - {v}" for v in value)
-            else:
-                text = str(value).lower() if isinstance(value, bool) else value
-                lines.append(f"      {key}: {text}")
+        lines += [f"      {k}: {json.dumps(v)}" for k, v in options.items()]
         block = (
             "<!-- prettier-ignore-start -->\n"
             + block
@@ -144,8 +149,7 @@ def object_page(name: str, options: dict | None, /) -> str:
 
 
 def _summary(obj: object) -> str:
-    doc = inspect.getdoc(obj) or ""
-    return doc.strip().splitlines()[0].replace("|", "\\|") if doc.strip() else ""
+    return (inspect.getdoc(obj) or "").partition("\n")[0].replace("|", "\\|")
 
 
 def area_table(
@@ -173,16 +177,6 @@ def problems(config: dict, /) -> list[str]:
         found += [
             f"{n}: not a public object" for n in sorted(set(placed) - set(objects))
         ]
-        known = set(pkg["modules"]) | set(pkg["kernel_modules"]) | set(pkg["exclude"])
-        for modname in pkg["modules"]:
-            module = importlib.import_module(modname)
-            for attr in module.__all__:
-                sub = getattr(module, attr)
-                if isinstance(sub, types.ModuleType) and sub.__name__ not in known:
-                    found.append(
-                        f"{sub.__name__}: public submodule not in modules, "
-                        "kernel_modules or exclude"
-                    )
         paths = [page_path(n, pkg) for n in placed]
         paths += [Path(pkg["docs_dir"]) / f"{slug}.md" for slug in pkg["areas"]]
         by_lower: dict[str, set[str]] = {}
@@ -214,10 +208,12 @@ def _wanted(pkg: dict, docs: Path, report: list[str], /) -> dict[Path, str]:
     """Return the text each object page and area page of `pkg` should have."""
     objects = collect(pkg)
     good = ready(objects)
-    wanted = {
-        docs / page_path(name, pkg): object_page(name, pkg["options"].get(name))
-        for name in sorted(good)
-    }
+    wanted = {}
+    for name in sorted(good):
+        options = dict(pkg["options"].get(name, {}))
+        if isinstance(objects[name], types.ModuleType):
+            options.setdefault("members", module_members(objects[name], objects))
+        wanted[docs / page_path(name, pkg)] = object_page(name, options)
     for slug, area in pkg["areas"].items():
         path = docs / pkg["docs_dir"] / f"{slug}.md"
         table = area_table(area["members"], objects, good, pkg)

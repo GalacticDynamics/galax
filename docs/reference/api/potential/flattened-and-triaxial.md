@@ -1,7 +1,7 @@
 # Flattened and triaxial potentials
 
-Halo potentials that are flattened along one axis or triaxial, and logarithmic
-potentials with flattening.
+This page lists halo potentials that are flattened along one axis or triaxial,
+and logarithmic potentials with flattening.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

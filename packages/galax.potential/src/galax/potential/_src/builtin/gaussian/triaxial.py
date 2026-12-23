@@ -107,11 +107,12 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     form for the spherical case and of a 40-digit integration for :math:`q_1 =
     0.2`, :math:`q_2 = 0.1`. The figures from :math:`100 r_s` out are test
     tolerances; the one inside :math:`30 r_s` is a measurement. The cut is
-    looser for a prolate model: with an axis ratio of 3 we measured errors of
-    the potential within 3e-14 in the far field, and with 5 up to 4e-12. The cut
-    costs time at every radius: on a CPU in float64 the potential is up to 4
-    times slower than with the plain order-50 rule of earlier versions, and the
-    gradient and Hessian up to 3 times.
+    looser for a prolate model: with an axis ratio of 3 we measured errors
+    within 3e-14 in the far field, and with 5 up to 4e-12 in the potential,
+    1e-10 in the gradient and 3e-9 in the Hessian. The cut costs time at every
+    radius: on a CPU in float64 the potential is up to 4 times slower than with
+    the plain order-50 rule of earlier versions, and the gradient and Hessian up
+    to 3 times.
 
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.

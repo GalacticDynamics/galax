@@ -228,27 +228,29 @@ def test_gaussian_density_integrates_to_the_mass(name):
 # ---------------------------------------------------------------------------
 # Asymptotic limits, the centre and strong flattening, against analytic values.
 #
-# The error at each point is bounded by 1.5 times the error that the classes of
-# the commit before the kernels (f5b3911e) had at the same point, plus one unit
-# of round-off of the dtype, in float64 and in float32, except where a note
-# below says otherwise. So the bounds say that the round-off did not get worse
-# than in the old code (a kernel under jax.vmap can differ from the class by a
-# few ulp, from XLA). The unit of round-off is larger than some old float32
-# errors, so a bound can let through an error that is about 1.5 to 81 times the
-# old one (the most where the old error is far below one unit, as for the
+# The error at each point is bounded by 1.5 times the error that the classes
+# of the commit before the kernels (f5b3911e) had at the same point, plus one
+# unit of round-off of the dtype (its machine epsilon: 2.2e-16 in float64,
+# 1.2e-7 in float32), in float64 and in float32, except where a note below
+# says otherwise. So the bounds say that the round-off did not get worse than
+# in the old code (a kernel under jax.vmap can differ from the class by a few
+# ulp, from XLA). The unit of round-off is larger than some old float32
+# errors, so a bound can let through an error that is about 1.5 to 81 times
+# the old one (the most where the old error is far below one unit, as for the
 # flattened NFW potential at 1 r_s). The float32 values stored further down
-# catch part of that, at a few points. The flattened bounds of the Gaussians are
-# large (1e-7 at the centre of a q = 0.1 model): that is the order-50 quadrature
-# of an integrand that narrows at small q, and the old code had it too. The
-# graded rule of the triaxial NFW resolves it, so the flattened float64 bounds
-# of the NFW are its own errors plus two to four units of round-off. Its
-# gradient and Hessian at 1e-3 r_s of the flattened model, which the old code
-# did not resolve, are bounded by their own errors plus two units of round-off.
-# Where these rules leave less than two units of round-off above the error of
-# the current code in the potential, gradient or Hessian, the bound is that
-# error plus two units, so that a change in the order XLA sums the nodes on
-# another platform still passes. Each bound is the largest error of the
-# Gaussians, or of the NFW, over the points below, with the centre apart.
+# catch part of that, at a few points. The flattened bounds of the Gaussians
+# are large (1e-7 at the centre of a q = 0.1 model): that is the order-50
+# quadrature of an integrand that narrows at small q, and the old code had it
+# too. The graded rule of the triaxial NFW resolves it, so the flattened
+# float64 bounds of the NFW are its own errors plus two to four units of
+# round-off. Its gradient and Hessian at 1e-3 r_s of the flattened model,
+# which the old code did not resolve, are bounded by their own errors plus two
+# units of round-off. Where these rules leave less than one unit of round-off
+# above the error of the current code in the potential, gradient or Hessian,
+# the bound is that error plus one unit, so that a change in the order XLA
+# sums the nodes on another platform still passes. Each bound is the largest
+# error of the Gaussians, or of the NFW, over the points below, with the
+# centre apart.
 
 FLAT = {  # strongly flattened axis ratios (q1, q2)
     "axisymmetricgaussian": (1.0, 0.1),
@@ -379,7 +381,7 @@ def reference(name, group, r, d):
         phi, grad, hess = mp_spherical(name, p, xyz)
     elif name in GAUSSIANS and (r, d) == POINTS[0]:
         # The flattened Gaussians' gradient near the centre is limited by the
-        # quadrature (1.6e-6 to 1e-5 at 1e-3 r_s), so it is not tested there.
+        # quadrature (6e-6 to 1e-5 at 1e-3 r_s), so it is not tested there.
         phi, grad, hess = mp_integral(name, p, xyz), None, None
     else:
         phi, grad, hess = mp_integral(name, p, xyz, derivatives=True)

@@ -220,6 +220,9 @@ NFW and Hernquist among them, return NaN for `laplacian(p, 0)` there.
 
 ## The modules
 
+The table of [kernel modules](../api/potential/index.md#kernel-modules) on the
+`galax.potential` page links each module to its page once that page exists.
+
 ### Spherical
 
 `burkert`, `gaussian`, `gnfw`, `hardcutoffnfw`, `hernquist`, `isochrone`,

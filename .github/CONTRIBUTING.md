@@ -263,7 +263,7 @@ Every package has these pages:
 | Page                                                                                                                     | Required                                                                                                       |
 | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | the hub, `reference/api/<package>/index.md`: what the package is for, links to all its pages, its "Not yet written" list | always                                                                                                         |
-| a page for every public class and function, and an area page for every public area                                       | always; they are generated                                                                                     |
+| a page for every public class and function, and an area page for every public area                                       | always; the object pages and the area tables are generated                                                     |
 | a runnable `Examples` section in every public docstring                                                                  | always                                                                                                         |
 | a tutorial that uses the package's main entry point                                                                      | for the packages a new reader reaches for directly: potential, orbits, streams, actionangle, nbody, df, fields |
 | a how-to guide for each task worth naming                                                                                | for every package with a task a user would search for                                                          |
@@ -288,7 +288,11 @@ name is in no area or a page is out of date. An object gets its page once its
 docstrings have no reST left and every object it links to has a page; until then
 its area table lists it as code. Write each area page's introduction by hand,
 above the table markers; the script only rewrites the table. Object pages and
-kernel-module pages are not in `nav`; area pages and the hub are.
+kernel-module pages are not in `nav`; area pages and the hub are, so add a new
+area page to `nav` in `zensical.toml`. A public submodule whose objects should
+each get a page, like `galax.potential.params`, goes in the package's `modules`
+list in `scripts/api_pages.toml`; any other public submodule is a kernel module
+and gets one page.
 
 A new function in `galax.potential.papers` also gets a row in
 [Potentials from papers](../docs/reference/potential/papers.md). A new kernel

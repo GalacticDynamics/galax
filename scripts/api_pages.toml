@@ -1,0 +1,313 @@
+# Which reference page each public name of a package lands on.
+#
+# `scripts/gen_api_pages.py` reads this file. Each package lists the modules
+# whose `__all__` objects get a page each (top level first, so a re-exported
+# object takes its top-level name), the kernel modules that get one page as a
+# module, and its areas. Every public name is a member of exactly one area; the
+# area `index` is the package's hub. `tests/repo/test_api_pages.py` fails when
+# a name is missing, doubled, or its page is out of date.
+#
+# `galax.potential.utils`, `.dataclasses` and `.custom_types` are helpers for
+# package authors and are not in `galax.potential.__all__`, so they get no pages.
+
+[package."galax.potential"]
+docs_dir = "reference/api/potential"
+modules = [
+  "galax.potential",
+  "galax.potential.ops",
+  "galax.potential.params",
+  "galax.potential.papers",
+  "galax.potential.io",
+  "galax.potential.plot",
+  "galax.potential.harmonic",
+  "galax.potential.multipole_profile",
+  "galax.potential.scf",
+]
+kernel_modules = [
+  "galax.potential.axisymmetricgaussian",
+  "galax.potential.burkert",
+  "galax.potential.gaussian",
+  "galax.potential.gnfw",
+  "galax.potential.hardcutoffnfw",
+  "galax.potential.harmonicoscillator",
+  "galax.potential.henonheiles",
+  "galax.potential.hernquist",
+  "galax.potential.isochrone",
+  "galax.potential.jaffe",
+  "galax.potential.kepler",
+  "galax.potential.kuzmin",
+  "galax.potential.kuzminkutuzov",
+  "galax.potential.leesutotriaxialnfw",
+  "galax.potential.lmj09logarithmic",
+  "galax.potential.logarithmic",
+  "galax.potential.longmuralibar",
+  "galax.potential.miyamotonagai",
+  "galax.potential.mn3exponential",
+  "galax.potential.mn3sech2",
+  "galax.potential.monarietal2016bar",
+  "galax.potential.nfw",
+  "galax.potential.null",
+  "galax.potential.plummer",
+  "galax.potential.powerlawcutoff",
+  "galax.potential.satoh",
+  "galax.potential.stoneostriker15",
+  "galax.potential.triaxialgaussian",
+  "galax.potential.triaxialhernquist",
+  "galax.potential.triaxialnfw",
+  "galax.potential.zhao",
+]
+
+[package."galax.potential".areas.index]
+title = "galax.potential"
+members = [
+  "galax.potential.axisymmetricgaussian",
+  "galax.potential.burkert",
+  "galax.potential.gaussian",
+  "galax.potential.gnfw",
+  "galax.potential.hardcutoffnfw",
+  "galax.potential.harmonicoscillator",
+  "galax.potential.henonheiles",
+  "galax.potential.hernquist",
+  "galax.potential.isochrone",
+  "galax.potential.jaffe",
+  "galax.potential.kepler",
+  "galax.potential.kuzmin",
+  "galax.potential.kuzminkutuzov",
+  "galax.potential.leesutotriaxialnfw",
+  "galax.potential.lmj09logarithmic",
+  "galax.potential.logarithmic",
+  "galax.potential.longmuralibar",
+  "galax.potential.miyamotonagai",
+  "galax.potential.mn3exponential",
+  "galax.potential.mn3sech2",
+  "galax.potential.monarietal2016bar",
+  "galax.potential.nfw",
+  "galax.potential.null",
+  "galax.potential.plummer",
+  "galax.potential.powerlawcutoff",
+  "galax.potential.satoh",
+  "galax.potential.stoneostriker15",
+  "galax.potential.triaxialgaussian",
+  "galax.potential.triaxialhernquist",
+  "galax.potential.triaxialnfw",
+  "galax.potential.zhao",
+]
+
+[package."galax.potential".areas.mass-models]
+title = "Mass models and densities"
+members = [
+  "galax.potential.AbstractMassModel",
+  "galax.potential.AbstractDensity",
+  "galax.potential.AbstractSingleDensity",
+  "galax.potential.AbstractPotential",
+  "galax.potential.AbstractSinglePotential",
+  "galax.potential.AbstractCompositePotential",
+  "galax.potential.DensityOf",
+  "galax.potential.SpatialSymmetry",
+  "galax.potential.TimeSymmetry",
+]
+
+[package."galax.potential".areas.functions]
+title = "Functions of a potential"
+members = [
+  "galax.potential.potential",
+  "galax.potential.gradient",
+  "galax.potential.laplacian",
+  "galax.potential.density",
+  "galax.potential.hessian",
+  "galax.potential.acceleration",
+  "galax.potential.tidal_tensor",
+  "galax.potential.local_circular_velocity",
+  "galax.potential.spherical_mass_enclosed",
+  "galax.potential.potential_energy",
+  "galax.potential.total_energy",
+  "galax.potential.dpotential_dr",
+  "galax.potential.d2potential_dr2",
+]
+
+[package."galax.potential".areas.spherical]
+title = "Spherical potentials"
+members = [
+  "galax.potential.BurkertPotential",
+  "galax.potential.GaussianPotential",
+  "galax.potential.HernquistPotential",
+  "galax.potential.IsochronePotential",
+  "galax.potential.JaffePotential",
+  "galax.potential.KeplerPotential",
+  "galax.potential.NFWPotential",
+  "galax.potential.HardCutoffNFWPotential",
+  "galax.potential.gNFWPotential",
+  "galax.potential.PlummerPotential",
+  "galax.potential.PowerLawCutoffPotential",
+  "galax.potential.StoneOstriker15Potential",
+  "galax.potential.ZhaoPotential",
+]
+
+[package."galax.potential".areas.disks]
+title = "Disk potentials"
+members = [
+  "galax.potential.KuzminPotential",
+  "galax.potential.KuzminKutuzovPotential",
+  "galax.potential.MiyamotoNagaiPotential",
+  "galax.potential.MN3ExponentialPotential",
+  "galax.potential.MN3Sech2Potential",
+  "galax.potential.SatohPotential",
+]
+
+[package."galax.potential".areas.bars]
+title = "Bar potentials"
+members = [
+  "galax.potential.LongMuraliBarPotential",
+  "galax.potential.MonariEtAl2016BarPotential",
+]
+
+[package."galax.potential".areas.flattened-and-triaxial]
+title = "Flattened and triaxial potentials"
+members = [
+  "galax.potential.AxisymmetricGaussianPotential",
+  "galax.potential.TriaxialGaussianPotential",
+  "galax.potential.TriaxialNFWPotential",
+  "galax.potential.LeeSutoTriaxialNFWPotential",
+  "galax.potential.TriaxialHernquistPotential",
+  "galax.potential.LogarithmicPotential",
+  "galax.potential.LMJ09LogarithmicPotential",
+  "galax.potential.flattened_gnfw_halo",
+]
+
+[package."galax.potential".areas.test-potentials]
+title = "Potentials for tests and teaching"
+members = [
+  "galax.potential.HarmonicOscillatorPotential",
+  "galax.potential.HenonHeilesPotential",
+  "galax.potential.NullPotential",
+]
+
+[package."galax.potential".areas.expansions]
+title = "Expansions"
+members = [
+  "galax.potential.AbstractMultipolePotential",
+  "galax.potential.MultipoleInnerPotential",
+  "galax.potential.MultipoleOuterPotential",
+  "galax.potential.MultipolePotential",
+  "galax.potential.AbstractMultipoleProfilePotential",
+  "galax.potential.MultipoleProfilePotential",
+  "galax.potential.SCFPotential",
+  "galax.potential.SphericalBasisPotential",
+  "galax.potential.AbstractSphericalHarmonicExpansionPotential",
+  "galax.potential.AbstractRadialBasisExpansionPotential",
+  "galax.potential.multipole_profile.build_expansion",
+  "galax.potential.multipole_profile.expansion_density",
+  "galax.potential.multipole_profile.expansion_potential",
+  "galax.potential.scf.compute_coeffs_discrete",
+  "galax.potential.scf.phi_nl",
+  "galax.potential.scf.rho_nl",
+]
+
+[package."galax.potential".areas.densities]
+title = "Densities"
+members = [
+  "galax.potential.BurkertDensity",
+  "galax.potential.CoredTruncatedIsothermalDensity",
+  "galax.potential.GaussianDensity",
+  "galax.potential.gNFWDensity",
+  "galax.potential.HardCutoffNFWDensity",
+  "galax.potential.HernquistDensity",
+  "galax.potential.IsochroneDensity",
+  "galax.potential.JaffeDensity",
+  "galax.potential.NFWDensity",
+  "galax.potential.PlummerDensity",
+  "galax.potential.PowerLawCutoffDensity",
+  "galax.potential.ZhaoDensity",
+]
+
+[package."galax.potential".areas.milky-way-models]
+title = "Milky Way models"
+members = [
+  "galax.potential.AbstractPreCompositedPotential",
+  "galax.potential.BovyMWPotential2014",
+  "galax.potential.LM10Potential",
+  "galax.potential.MilkyWayPotential",
+  "galax.potential.MilkyWayPotential2022",
+]
+
+[package."galax.potential".areas.composites-and-transforms]
+title = "Composites and transforms"
+members = [
+  "galax.potential.CompositePotential",
+  "galax.potential.AbstractTransformedPotential",
+  "galax.potential.TransformedPotential",
+  "galax.potential.TranslatedPotential",
+  "galax.potential.FlattenedInThePotential",
+  "galax.potential.TriaxialInThePotential",
+]
+
+[package."galax.potential".areas.ops]
+title = "Operators on potentials"
+members = ["galax.potential.ops.TidalExpansion"]
+
+[package."galax.potential".areas.params]
+title = "Parameters"
+members = [
+  "galax.potential.params.ParameterField",
+  "galax.potential.params.AbstractParameter",
+  "galax.potential.params.ParameterCallable",
+  "galax.potential.params.Constant",
+  "galax.potential.params.Linear",
+  "galax.potential.params.Integrated",
+  "galax.potential.params.QuinticRamp",
+  "galax.potential.params.LogisticRamp",
+  "galax.potential.params.PiecewiseConstant",
+  "galax.potential.params.Custom",
+  "galax.potential.params.TimeDependentTranslationParameter",
+  "galax.potential.params.AbstractParamObjsAttribute",
+  "galax.potential.params.ParamObjsAttribute",
+  "galax.potential.params.CompositeParamObjsAttribute",
+  "galax.potential.params.eval_params",
+]
+
+[package."galax.potential".areas.io]
+title = "Converting potentials"
+members = [
+  "galax.potential.io.convert_potential",
+  "galax.potential.io.AbstractInteroperableLibrary",
+  "galax.potential.io.GalaxLibrary",
+  "galax.potential.io.GalaLibrary",
+  "galax.potential.io.GalpyLibrary",
+]
+
+[package."galax.potential".areas.plot]
+title = "Plotting"
+members = [
+  "galax.potential.plot.plot_density_contours",
+  "galax.potential.plot.plot_potential_contours",
+]
+
+[package."galax.potential".areas.harmonic]
+title = "Spherical harmonics"
+members = [
+  "galax.potential.harmonic.angular_grid",
+  "galax.potential.harmonic.asymptotic_coeffs",
+  "galax.potential.harmonic.default_angular_resolution",
+  "galax.potential.harmonic.eval_log_spline",
+  "galax.potential.harmonic.eval_log_spline_asympt",
+  "galax.potential.harmonic.fit_log_spline",
+  "galax.potential.harmonic.harmonic_coeffs",
+  "galax.potential.harmonic.lm_keys",
+  "galax.potential.harmonic.real_ylm",
+  "galax.potential.harmonic.solve_poisson_lm",
+]
+
+[package."galax.potential".areas.papers]
+title = "Potentials from papers"
+members = [
+  "galax.potential.papers.doi_10_1093_mnras_stad551",
+  "galax.potential.papers.doi_10_1093_mnrasl_slac046",
+  "galax.potential.papers.doi_10_1111_j_1365_2966_2007_12746_x",
+]
+
+[package."galax.potential".options."galax.potential.AbstractDensity"]
+inherited_members = true
+members = ["density", "_density"]
+
+[package."galax.potential".options."galax.potential.DensityOf"]
+members = ["potential", "units", "spatial_symmetry", "time_symmetry"]

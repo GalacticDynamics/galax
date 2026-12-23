@@ -1,8 +1,9 @@
 # Parameters
 
 Potential parameters are callables of time. This page lists the parameter
-classes, from a constant to ramps and your own functions, and the helpers that
-evaluate every parameter of a potential at once.
+classes, from a constant to ramps and your own functions, `eval_params`, which
+evaluates every parameter of a potential at once, and the mappings that hold a
+potential's parameter fields.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

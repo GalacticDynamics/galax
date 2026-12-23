@@ -47,5 +47,5 @@ Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
 `galax.streams`, `galax.interop.gala`, `galax.orbits` (all but its summaries and
 dynamical friction), `galax.actionangle`, `galax.dynamics` and
 `galax.interop.expcode`. `galax.potential` objects get their pages as their
-docstrings move to Markdown; the [hub](api/potential/index.md) lists which are
-still to come.
+docstrings move to Markdown; each area page of the [hub](api/potential/index.md)
+lists which are still to come.

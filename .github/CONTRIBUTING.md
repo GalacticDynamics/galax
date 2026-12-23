@@ -290,6 +290,12 @@ its area table lists it as code. Write each area page's introduction by hand,
 above the table markers; the script only rewrites the table. Object pages and
 kernel-module pages are not in `nav`; area pages and the hub are.
 
+A new function in `galax.potential.papers` also gets a row in
+[Potentials from papers](../docs/reference/potential/papers.md). A new kernel
+module gets its own module docstring; the rules that all kernel modules share
+stay in the
+[kernel module contract](../docs/reference/potential/kernel-contract.md).
+
 ### Rules for every page
 
 - Keep each page to one of the four kinds, and let the title show which: a

@@ -26,7 +26,6 @@ modules = [
 ]
 
 [package."galax.potential".areas.index]
-title = "galax.potential"
 members = [
   "galax.potential.axisymmetricgaussian",
   "galax.potential.burkert",
@@ -62,7 +61,6 @@ members = [
 ]
 
 [package."galax.potential".areas.mass-models]
-title = "Mass models and densities"
 members = [
   "galax.potential.AbstractMassModel",
   "galax.potential.AbstractDensity",
@@ -76,7 +74,6 @@ members = [
 ]
 
 [package."galax.potential".areas.functions]
-title = "Functions of a potential"
 members = [
   "galax.potential.potential",
   "galax.potential.gradient",
@@ -94,7 +91,6 @@ members = [
 ]
 
 [package."galax.potential".areas.spherical]
-title = "Spherical potentials"
 members = [
   "galax.potential.BurkertPotential",
   "galax.potential.GaussianPotential",
@@ -112,7 +108,6 @@ members = [
 ]
 
 [package."galax.potential".areas.disks]
-title = "Disk potentials"
 members = [
   "galax.potential.KuzminPotential",
   "galax.potential.KuzminKutuzovPotential",
@@ -123,14 +118,12 @@ members = [
 ]
 
 [package."galax.potential".areas.bars]
-title = "Bar potentials"
 members = [
   "galax.potential.LongMuraliBarPotential",
   "galax.potential.MonariEtAl2016BarPotential",
 ]
 
 [package."galax.potential".areas.flattened-and-triaxial]
-title = "Flattened and triaxial potentials"
 members = [
   "galax.potential.AxisymmetricGaussianPotential",
   "galax.potential.TriaxialGaussianPotential",
@@ -143,7 +136,6 @@ members = [
 ]
 
 [package."galax.potential".areas.test-potentials]
-title = "Potentials for tests and teaching"
 members = [
   "galax.potential.HarmonicOscillatorPotential",
   "galax.potential.HenonHeilesPotential",
@@ -151,7 +143,6 @@ members = [
 ]
 
 [package."galax.potential".areas.expansions]
-title = "Expansions"
 members = [
   "galax.potential.AbstractMultipolePotential",
   "galax.potential.MultipoleInnerPotential",
@@ -172,7 +163,6 @@ members = [
 ]
 
 [package."galax.potential".areas.densities]
-title = "Densities"
 members = [
   "galax.potential.BurkertDensity",
   "galax.potential.CoredTruncatedIsothermalDensity",
@@ -189,7 +179,6 @@ members = [
 ]
 
 [package."galax.potential".areas.milky-way-models]
-title = "Milky Way models"
 members = [
   "galax.potential.AbstractPreCompositedPotential",
   "galax.potential.BovyMWPotential2014",
@@ -199,7 +188,6 @@ members = [
 ]
 
 [package."galax.potential".areas.composites-and-transforms]
-title = "Composites and transforms"
 members = [
   "galax.potential.CompositePotential",
   "galax.potential.AbstractTransformedPotential",
@@ -210,11 +198,9 @@ members = [
 ]
 
 [package."galax.potential".areas.ops]
-title = "Operators"
 members = ["galax.potential.ops.FarField", "galax.potential.ops.TidalExpansion"]
 
 [package."galax.potential".areas.params]
-title = "Parameters"
 members = [
   "galax.potential.params.ParameterField",
   "galax.potential.params.AbstractParameter",
@@ -234,7 +220,6 @@ members = [
 ]
 
 [package."galax.potential".areas.io]
-title = "Converting potentials"
 members = [
   "galax.potential.io.convert_potential",
   "galax.potential.io.AbstractInteroperableLibrary",
@@ -244,14 +229,12 @@ members = [
 ]
 
 [package."galax.potential".areas.plot]
-title = "Plotting"
 members = [
   "galax.potential.plot.plot_density_contours",
   "galax.potential.plot.plot_potential_contours",
 ]
 
 [package."galax.potential".areas.harmonic]
-title = "Spherical harmonics"
 members = [
   "galax.potential.harmonic.angular_grid",
   "galax.potential.harmonic.asymptotic_coeffs",
@@ -266,7 +249,6 @@ members = [
 ]
 
 [package."galax.potential".areas.papers]
-title = "Paper functions"
 members = [
   "galax.potential.papers.doi_10_1093_mnras_stad551",
   "galax.potential.papers.doi_10_1093_mnrasl_slac046",

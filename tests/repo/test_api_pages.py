@@ -110,11 +110,10 @@ def fake(tmp_path, monkeypatch):
         "modules": ["fakepkg", "fakepkg.sub"],
         "areas": {
             "things": {
-                "title": "Things",
                 "members": ["fakepkg.Md", "fakepkg.Rst", "fakepkg.Linker"],
             },
-            "common": {"title": "Common", "members": ["fakepkg.Shared"]},
-            "index": {"title": "Fake", "members": ["fakepkg.kern", "fakepkg.rkern"]},
+            "common": {"members": ["fakepkg.Shared"]},
+            "index": {"members": ["fakepkg.kern", "fakepkg.rkern"]},
         },
         "options": {},
     }
@@ -124,6 +123,16 @@ def fake(tmp_path, monkeypatch):
 
 def _config(pkg):
     return {"package": {pkg["name"]: pkg}}
+
+
+def _docs(tmp_path, pkg):
+    """Write each area page with an intro and empty table markers."""
+    docs = tmp_path / "docs"
+    for slug in pkg["areas"]:
+        path = docs / pkg["docs_dir"] / f"{slug}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"# {slug}\n\nIntro.\n\n{gen.TABLE_START}\n{gen.TABLE_END}\n")
+    return docs
 
 
 def test_reexport_gets_one_page(fake):
@@ -154,7 +163,7 @@ def test_ready_needs_ready_link_targets(fake):
 
 
 def test_kernel_module_page_leaves_out_objects_with_their_own_page(fake, tmp_path):
-    docs = tmp_path / "docs"
+    docs = _docs(tmp_path, fake)
     gen.sync(_config(fake), docs, check=False)
     page = (docs / "reference/api/fake/kern.md").read_text()
     assert "::: fakepkg.kern" in page
@@ -178,19 +187,19 @@ def test_object_page_renders_once_with_options():
 
 
 def test_sync_writes_pages_and_tables(fake, tmp_path):
-    docs = tmp_path / "docs"
+    docs = _docs(tmp_path, fake)
     gen.sync(_config(fake), docs, check=False)
     assert (docs / "reference/api/fake/Md.md").read_text().startswith(gen.GENERATED)
     assert not (docs / "reference/api/fake/Rst.md").exists()
     things = (docs / "reference/api/fake/things.md").read_text()
-    assert things.startswith("# Things\n")
+    assert things.startswith("# things\n\nIntro.\n")
     assert gen.TABLE_START in things
     assert gen.TABLE_END in things
     assert gen.sync(_config(fake), docs, check=True) == []
 
 
 def test_area_table_is_kept_from_prettier(fake, tmp_path):
-    docs = tmp_path / "docs"
+    docs = _docs(tmp_path, fake)
     gen.sync(_config(fake), docs, check=False)
     things = (docs / "reference/api/fake/things.md").read_text()
     block = things.split(gen.TABLE_START, 1)[1].split(gen.TABLE_END, 1)[0]
@@ -198,17 +207,15 @@ def test_area_table_is_kept_from_prettier(fake, tmp_path):
     assert block.strip().endswith("<!-- prettier-ignore-end -->")
 
 
-def test_area_intro_is_kept(fake, tmp_path):
+def test_missing_area_page_is_reported_not_written(fake, tmp_path):
     docs = tmp_path / "docs"
-    gen.sync(_config(fake), docs, check=False)
-    things = docs / "reference/api/fake/things.md"
-    things.write_text(things.read_text().replace("# Things\n", "# Things\n\nIntro.\n"))
-    gen.sync(_config(fake), docs, check=False)
-    assert "Intro." in things.read_text()
+    report = gen.sync(_config(fake), docs, check=False)
+    assert any("things.md" in line and "missing" in line for line in report)
+    assert not (docs / "reference/api/fake/things.md").exists()
 
 
 def test_stale_generated_page_is_reported(fake, tmp_path):
-    docs = tmp_path / "docs"
+    docs = _docs(tmp_path, fake)
     gen.sync(_config(fake), docs, check=False)
     stale = docs / "reference/api/fake/Gone.md"
     stale.write_text(gen.GENERATED + "\n\n# fakepkg.Gone\n")
@@ -218,7 +225,7 @@ def test_stale_generated_page_is_reported(fake, tmp_path):
 
 
 def test_hand_written_page_is_kept(fake, tmp_path):
-    docs = tmp_path / "docs"
+    docs = _docs(tmp_path, fake)
     gen.sync(_config(fake), docs, check=False)
     mine = docs / "reference/api/fake/notes.md"
     mine.write_text("# Notes\n")

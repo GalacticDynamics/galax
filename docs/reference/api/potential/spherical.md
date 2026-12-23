@@ -2,7 +2,7 @@
 
 Spherical potentials depend only on the distance from their centre. Each has a
 kernel module named after it, listed on the [hub](index.md), whose plain
-functions take a parameter dictionary and a radius.
+functions take a parameter dictionary and a position or a radius.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

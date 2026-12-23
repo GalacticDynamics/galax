@@ -4,10 +4,10 @@
 Each public object of a package gets its own page, `docs/<docs_dir>/<path>.md`,
 holding a title and one mkdocstrings block. Each area page gets a table of its
 members between two marker comments; the rest of the area page is written by
-hand and kept. An object gets its page once it is ready: its source has no reST
-markup, and every galax object it links to is ready too, so the strict build
-never meets a link to a page that does not exist. Until then its area table
-lists it as plain code.
+hand, and a missing area page is reported, not written. An object gets its page
+once it is ready: its source has no reST markup, and every galax object it links
+to is ready too, so the strict build never meets a link to a page that does not
+exist. Until then its area table lists it as plain code.
 
 Usage:
 
@@ -190,13 +190,11 @@ def problems(config: dict, /) -> list[str]:
     return found
 
 
-def _area_text(path: Path, title: str, table: str) -> str | None:
-    """Return the area page with `table` in place, or None if its markers are gone."""
+def _area_text(path: Path, table: str) -> str | None:
+    """Return the area page with `table` in place, or None without the markers."""
     # prettier would realign the table and the check would then fail.
     table = f"<!-- prettier-ignore-start -->\n{table}\n<!-- prettier-ignore-end -->"
-    if not path.exists():
-        return f"# {title}\n\n{TABLE_START}\n{table}\n{TABLE_END}\n"
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
     if TABLE_START not in text or TABLE_END not in text:
         return None
     head, rest = text.split(TABLE_START, 1)
@@ -217,9 +215,12 @@ def _wanted(pkg: dict, docs: Path, report: list[str], /) -> dict[Path, str]:
     for slug, area in pkg["areas"].items():
         path = docs / pkg["docs_dir"] / f"{slug}.md"
         table = area_table(area["members"], objects, good, pkg)
-        text = _area_text(path, area["title"], table)
+        text = _area_text(path, table)
         if text is None:
-            report.append(f"{path}: area page without {TABLE_START} / {TABLE_END}")
+            report.append(
+                f"{path}: area page missing, or without {TABLE_START} / {TABLE_END};"
+                " write its title and intro above the two markers"
+            )
         else:
             wanted[path] = text
     return wanted

@@ -119,26 +119,28 @@ def _cpp_reference(phi, w6, D2):
         zt = np.sqrt(lam_ * nu_ / D2)
         return (E * tau - I - Phi(Rt, zt) * mult) * (tau - D2) - Lz**2 / 2 * tau
 
-    ref = {"E": E, "Lz": Lz, "I3": I3, "flam": flam, "fnu": fnu, "lam": lam}
+    ref = {"E": E, "Lz": Lz, "I_lam": I3 - fnu, "I_nu": I3 - flam, "lam": lam}
+    ref["I_size"] = abs(I3) + abs(fnu) + abs(flam)  # the C++ differences' terms
     ref |= {"absnu": absnu, "lamdot": lamdot, "nudot": nudot}
     return ref, f_tau
 
 
-# I3: the Cartesian kinetic term equals the C++ cylindrical one (MN to
-# 1e-14; KK measured 1.1e-14)
-@pytest.mark.parametrize(
-    ("pot", "rtol_I3"), [(_kk(), 1e-12), (_mn(), 1e-14)], ids=["kk", "mn"]
-)
-def test_F_vanishes_consistency(pot, rtol_I3):
+# I_lam, I_nu: the direct forms and the Cartesian kinetic term equal the C++
+# differences of I_3, f_lambda and f_nu, to 2e-15 of the size of their terms
+# (measured up to 3.5e-16 jitted, KK and MN)
+@pytest.mark.parametrize("pot", [_kk(), _mn()], ids=["kk", "mn"])
+def test_F_vanishes_consistency(pot):
     phi = _phi(pot)
     iom_fn = jax.jit(lambda w: integrals_of_motion(phi, w, D2))
     for w6 in _w6s(12):
         iom = iom_fn(w6)
         F = make_F(phi, iom)
         ref, f_tau = _cpp_reference(phi, w6, D2)
-        for k in ("E", "Lz", "I3", "flam", "fnu", "lam", "absnu", "lamdot"):
-            rtol = rtol_I3 if k == "I3" else 1e-12
-            np.testing.assert_allclose(getattr(iom, k), ref[k], rtol=rtol, err_msg=k)
+        for k in ("E", "Lz", "lam", "absnu", "lamdot"):
+            np.testing.assert_allclose(getattr(iom, k), ref[k], rtol=1e-12, err_msg=k)
+        for k in ("I_lam", "I_nu"):
+            atol = 2e-15 * ref["I_size"]
+            np.testing.assert_allclose(getattr(iom, k), ref[k], rtol=0, atol=atol)
         # sigma-dot = nudot / (2 sqrt|nu|)
         np.testing.assert_allclose(
             iom.sigdot, ref["nudot"] / (2 * np.sqrt(ref["absnu"])), rtol=1e-12
@@ -151,7 +153,7 @@ def test_F_vanishes_consistency(pot, rtol_I3):
         np.testing.assert_allclose(
             F.F_lam(iom.lam), f_tau(lam), rtol=0, atol=1e-12 * scale
         )
-        scale_n = abs(ref["E"]) * nu * D2 + ref["Lz"] ** 2 * nu + abs(ref["I3"]) * D2
+        scale_n = abs(ref["E"]) * nu * D2 + ref["Lz"] ** 2 * nu + abs(ref["I_nu"]) * D2
         np.testing.assert_allclose(
             F.F_nu(iom.absnu), f_tau(nu), rtol=0, atol=1e-12 * scale_n
         )
@@ -279,10 +281,7 @@ def test_dF_limits_and_fd():
 
     # lambda side, tau = D2
     lim_l = (
-        E * D2
-        - Lz**2 / 2
-        - (iom.I3 - iom.fnu)
-        - (D2 - nu) * phi(jnp.asarray(0.0), iom.sigma)
+        E * D2 - Lz**2 / 2 - iom.I_lam - (D2 - nu) * phi(jnp.asarray(0.0), iom.sigma)
     )
     np.testing.assert_allclose(F.dF_lam(jnp.asarray(D2)), lim_l, rtol=1e-14)
     np.testing.assert_allclose(F.dF_lam(jnp.asarray(D2 * (1 + 1e-9))), lim_l, rtol=1e-6)
@@ -291,7 +290,7 @@ def test_dF_limits_and_fd():
     lim_n = (
         E * D2
         - Lz**2 / 2
-        - (iom.I3 - iom.flam)
+        - iom.I_nu
         - (D2 - lam) * phi(jnp.asarray(0.0), jnp.sqrt(iom.lam))
     )
     np.testing.assert_allclose(F.dF_nu(jnp.asarray(D2)), lim_n, rtol=1e-14)
@@ -348,19 +347,20 @@ def test_dF_limit_sites_grad_nan_free():
     assert np.all(np.isfinite(vals))
 
 
+@pytest.mark.parametrize("name", ["I_lam", "I_nu"])
 @pytest.mark.parametrize("pot", [_kk(), _mn()], ids=["kk", "mn"])
-def test_I3_grad_on_axis_matches_fd(pot):
-    """dI3/dw at R = 0: AD (jacrev) against central differences."""
+def test_I_grad_on_axis_matches_fd(pot, name):
+    """dI/dw at R = 0: AD (jacrev) against central differences."""
     phi = _phi(pot)
 
-    def I3(w):
-        return integrals_of_motion(phi, w, D2).I3
+    def iom_I(w):
+        return getattr(integrals_of_motion(phi, w, D2), name)
 
-    g = jax.jacrev(I3)(AXIS_W6)
+    g = jax.jacrev(iom_I)(AXIS_W6)
     h = 1e-6
     fd = np.array(
         [
-            (I3(AXIS_W6.at[i].add(h)) - I3(AXIS_W6.at[i].add(-h))) / (2 * h)
+            (iom_I(AXIS_W6.at[i].add(h)) - iom_I(AXIS_W6.at[i].add(-h))) / (2 * h)
             for i in range(6)
         ]
     )
@@ -382,8 +382,7 @@ def test_kk_closed_form_F_and_staeckel_constant():
         iom = integrals_of_motion(phi, w6, D2)
         F = make_F(phi, iom)
         E, Lz, lam, nu = (float(getattr(iom, k)) for k in ("E", "Lz", "lam", "absnu"))
-        I_lam = float(iom.I3 - iom.fnu)
-        I_nu = float(iom.I3 - iom.flam)
+        I_lam, I_nu = float(iom.I_lam), float(iom.I_nu)
         scale = abs(E) * lam * (lam - D2) + Lz**2 * lam + abs(I_lam) * D2
         # Staeckel constant: the two branches share one F(tau).
         np.testing.assert_allclose(
@@ -431,7 +430,7 @@ def test_iom_flags_degenerate_scales():
 
     def f(w, d2):
         iom = integrals_of_motion(phi, w, d2)
-        return jnp.stack([iom.E, iom.I3, iom.lam, iom.absnu]), iom.valid
+        return jnp.stack([iom.E, iom.I_lam, iom.I_nu, iom.lam, iom.absnu]), iom.valid
 
     J, valid = jax.vmap(jax.jacrev(f, has_aux=True))(w6s, D2s)
     np.testing.assert_array_equal(valid, valid_ref)

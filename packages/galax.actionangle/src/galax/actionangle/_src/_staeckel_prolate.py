@@ -39,17 +39,16 @@ def _off_axis(
     """``phi`` with R moved to r0 = OFF_AXIS min(Delta, 1) where it is smaller.
 
     On the z-axis at z = 0 the core would evaluate Phi at the origin (the
-    phase point, Phi(rho, 0) with rho = 0 inside the foci, the lambda-side
-    limit of F'(D2) at z = 0, F's branches at tau = D2 or u = 0 there), where
-    a cuspy Phi (NFW, MW2022's halo) has NaN derivatives; in reverse mode
-    even a masked lane's NaN poisons the rest. r0 is at most 1e-30 in the
-    potential's length units, so it changes Phi below roundoff for a
-    potential with a length scale near unit length. The cap matters for a
-    large Delta: OFF_AXIS Delta reaches 1e-5 r at the HUGE_D2 bound, and
-    near the axis that moves a Kepler Phi by 5e-11. A scale-free Phi (Kepler)
-    still sees the floor where R or rho is below r0, and it diverges there
-    anyway. R's own tangent on the axis is 0 (`_sqrt0`), so gradients are
-    unchanged.
+    phase point, the lambda-side limit of F'(D2) at z = 0, F's branches at
+    tau = D2 or u = 0 there), where a cuspy Phi (NFW, MW2022's halo) has NaN
+    derivatives; in reverse mode even a masked lane's NaN poisons the rest.
+    r0 is at most 1e-30 in the potential's length units, so it changes Phi
+    below roundoff for a potential with a length scale near unit length. The
+    cap matters for a large Delta: OFF_AXIS Delta reaches 1e-5 r at the
+    HUGE_D2 bound, and near the axis that moves a Kepler Phi by 5e-11. A
+    scale-free Phi (Kepler) still sees the floor where R or rho is below r0,
+    and it diverges there anyway. R's own tangent on the axis is 0
+    (`_sqrt0`), so gradients are unchanged.
     """
     r0 = OFF_AXIS * jnp.sqrt(jnp.where(D2 < 1, D2, 1.0))
     return lambda R, z: phi(jnp.where(r0 < R, R, r0), z)
@@ -102,9 +101,8 @@ class IOM(NamedTuple):
 
     E: Array
     Lz: Array
-    I3: Array
-    flam: Array
-    fnu: Array
+    I_lam: Array  # F's I, lambda branch
+    I_nu: Array  # F's I, nu branch
     lamdot: Array
     sigdot: Array
     lam: Array
@@ -138,10 +136,19 @@ MAX_R2 = 1e100
 def integrals_of_motion(
     phi: Callable[[Array, Array], Array], w6: Array, D2: Array
 ) -> IOM:
-    """E, L_z, I_3 and f_lambda, f_nu as in the C++, at one point ``w6``.
+    """E, L_z and the I of F on each branch, at one point ``w6``.
+
+    F's I is I_3 - f_nu on the lambda branch and I_3 - f_lambda on the nu
+    branch (C++). Both are formed directly, as Phi |nu| + K and Phi lambda +
+    K: the C++ I_3, f_lambda and f_nu each carry lambda Phi(rho, 0), Phi in
+    the plane, which cancels in the differences. Inside the foci on the z
+    axis rho is 0, so that term is Phi at the centre: here at the
+    `_off_axis` floor, where a central point mass makes it large enough
+    that the differences would keep no digits. K is the C++ kinetic term
+    of I_3.
 
     lambda-dot and sigma-dot come from one ``jax.jvp`` of `prolsph`. R = 0
-    takes the C++ convention v_R = |v_xy| (NaN-free); I_3 is written in
+    takes the C++ convention v_R = |v_xy| (NaN-free); K is written in
     Cartesian velocities so its (x, y) gradient is right on the axis.
 
     A non-finite ``w6`` or ``D2``, ``D2 <= 0`` (the pipeline Delta at the
@@ -180,13 +187,11 @@ def integrals_of_motion(
 
     p, dp = jax.jvp(lambda R_, z_: prolsph(R_, z_, D2), (R, z), (vR, vz))
     Phi = phi(R, z)
-    Phi0 = phi(p.rho, jnp.zeros_like(z))
     E = Phi + 0.5 * (vx * vx + vy * vy + vz * vz)
-    flam = -p.lam * Phi0
-    fnu = flam + Phi * (p.lam - p.absnu)
-    # C++: (z v_phi)^2 + (R v_z - z v_R)^2. With v_R^2 + v_phi^2 = |v_xy|^2 and
-    # R v_R = x v_x + y v_y this is smooth in (x, y), also through R = 0.
-    I3 = p.lam * (Phi - Phi0) + 0.5 * (
+    # C++: ((z v_phi)^2 + (R v_z - z v_R)^2 + v_z^2 D2) / 2. With
+    # v_R^2 + v_phi^2 = |v_xy|^2 and R v_R = x v_x + y v_y this is smooth in
+    # (x, y), also through R = 0.
+    K = 0.5 * (
         z * z * (vx * vx + vy * vy)
         - 2 * z * vz * (x * vx + y * vy)
         + R2 * vz * vz
@@ -195,9 +200,8 @@ def integrals_of_motion(
     return IOM(
         E,
         Lz,
-        I3,
-        flam,
-        fnu,
+        Phi * p.absnu + K,
+        Phi * p.lam + K,
         dp.lam,
         dp.sigma,
         p.lam,
@@ -318,7 +322,6 @@ def make_F(phi: Callable[[Array, Array], Array], iom: IOM) -> Fset:  # noqa: C90
     Delta = jnp.sqrt(D2)
     sdmn = safe_sqrt(iom.dmn)
     sqlam = jnp.sqrt(iom.lam)
-    I_lam, I_nu = iom.I3 - iom.fnu, iom.I3 - iom.flam
     # Phi on the axis at tau = D2 of each branch, for F'(D2)'s limits: once
     Phi_lam_D2 = phi(jnp.zeros_like(iom.sigma), iom.sigma)
     Phi_nu_D2 = phi(jnp.zeros_like(sqlam), sqlam)
@@ -326,12 +329,12 @@ def make_F(phi: Callable[[Array, Array], Array], iom: IOM) -> Fset:  # noqa: C90
     def lam_coords(t: Array) -> tuple[Array, Array, Array, Array]:
         R = _sqrt0(t - D2) * sdmn / Delta
         z = safe_sqrt(t) * iom.sigma / Delta  # t = 0 is valid (off-branch)
-        return R, z, t - iom.absnu, jnp.broadcast_to(I_lam, t.shape)
+        return R, z, t - iom.absnu, jnp.broadcast_to(iom.I_lam, t.shape)
 
     def nu_coords(u: Array) -> tuple[Array, Array, Array, Array]:
         R = iom.rho * _sqrt0(D2 - u * u) / Delta
         z = sqlam * u / Delta
-        return R, z, u * u - iom.lam, jnp.broadcast_to(I_nu, u.shape)
+        return R, z, u * u - iom.lam, jnp.broadcast_to(iom.I_nu, u.shape)
 
     def lane_coords(tau: Array) -> tuple[Array, Array, Array, Array]:
         tau = jnp.asarray(tau)
@@ -371,7 +374,7 @@ def make_F(phi: Callable[[Array, Array], Array], iom: IOM) -> Fset:  # noqa: C90
         at = tau == D2  # sqrt(tau - D2): use the lambda-side limit
         t = jnp.where(ok & ~at, tau, 2 * D2)
         d = derivs(F_lam, t, 1)[1]
-        lim = iom.E * D2 - iom.Lz**2 / 2 - I_lam - (D2 - iom.absnu) * Phi_lam_D2
+        lim = iom.E * D2 - iom.Lz**2 / 2 - iom.I_lam - (D2 - iom.absnu) * Phi_lam_D2
         return jnp.where(ok, jnp.where(at, lim, d), jnp.nan)
 
     def d2F_lam(tau: Array) -> Array:
@@ -390,7 +393,7 @@ def make_F(phi: Callable[[Array, Array], Array], iom: IOM) -> Fset:  # noqa: C90
         u_ev = jnp.where(at0, 0.0, u)
         _, Fu, Fuu = derivs(F_nu_u, u_ev, 2)
         d = jnp.where(at0, Fuu / 2, Fu / (2 * u))  # u = 0: F'(tau) = F_uu(0)/2
-        lim = iom.E * D2 - iom.Lz**2 / 2 - I_nu - (D2 - iom.lam) * Phi_nu_D2
+        lim = iom.E * D2 - iom.Lz**2 / 2 - iom.I_nu - (D2 - iom.lam) * Phi_nu_D2
         return jnp.where(ok, jnp.where(atD, lim, d), jnp.nan)
 
     def lane_terms(tau: Array) -> tuple[Array, Array, Array]:

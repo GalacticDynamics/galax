@@ -233,8 +233,9 @@ def find_limits(Fz: Fset, iom: IOM, phi_inf: Array) -> Limits:
 
     A lambda lane without a valid bracket returns NaN (the point is then
     masked); unlike the C++, the MINIMUM_RANGE collapse keeps that NaN. An
-    invalid point (``iom.valid`` False) or a non-finite E + I3 + L_z (C++:
-    ``isfinite(E + I3 + Lz)``) returns NaN for all three limits, flags False.
+    invalid point (``iom.valid`` False) or a non-finite E + I_lam + I_nu +
+    L_z (C++: ``isfinite(E + I3 + Lz)``) returns NaN for all three limits,
+    flags False.
     """
     D2, lam, absnu, E = iom.D2, iom.lam, iom.absnu, iom.E
     # L_z^2, not L_z, decides L_z = 0: an L_z that squares to 0 (|L_z| below
@@ -277,21 +278,13 @@ def find_limits(Fz: Fset, iom: IOM, phi_inf: Array) -> Limits:
     eps = jnp.finfo(lam.dtype).eps  # type: ignore[no-untyped-call]
     # At lam = D2 (the axis inside the foci) F'(D2) is O(v_R^2), and with a
     # small v_R it is a sum of terms that cancel: `dF_lam`'s limit E D2 -
-    # L_z^2/2 - (I_3 - f_nu) - (D2 - |nu|) Phi(0, sigma). I_3 and f_nu each
-    # carry lam Phi(rho, 0), Phi at the centre here: it cancels in I_3 - f_nu
-    # but sets the roundoff, and it can dwarf the other terms. Within
-    # SNAP_NOISE x eps of the size of these terms F' is set to 0, so the
-    # edge sides below and the nudge do not follow its sign, which changes
-    # with jit, the batch and the AD mode.
+    # L_z^2/2 - I_lam - (D2 - |nu|) Phi(0, sigma). S_D2 is 3/4 to 5/2 times
+    # the size of their parts (Phi D2 and T D2 in E D2, Phi |nu| and K in
+    # I_lam), with Phi4[2] for Phi. Within SNAP_NOISE x eps of S_D2 F' is set
+    # to 0, so the edge sides below and the nudge do not follow its sign,
+    # which changes with jit, the batch and the AD mode.
     at_D2 = ~(lam > D2)
-    S_D2 = (
-        jnp.abs(E * D2)
-        + jnp.abs(iom.I3)
-        + jnp.abs(iom.fnu)
-        + jnp.abs(iom.flam)
-        + jnp.abs(Phi4[2] * mult4[2])
-        + Lz2 / 2
-    )
+    S_D2 = jnp.abs(E * D2) + jnp.abs(iom.I_lam) + 3 * jnp.abs(Phi4[2]) * D2 + Lz2 / 2
     dfl = jnp.where(at_D2 & (jnp.abs(dfl) <= SNAP_NOISE * eps * S_D2), 0.0, dfl)
     flat = dfl == 0
     dx = safe_div(-fl, dfl)
@@ -770,7 +763,7 @@ def find_limits(Fz: Fset, iom: IOM, phi_inf: Array) -> Limits:
     # MINIMUM_RANGE (both) is the whole extent of a fixed-Delta core orbit
     # (r <~ 1e-5 Delta); far from the foci the planar test is gala's.
     # Positive form for shell: NaN stays NaN.
-    ok = iom.valid & jnp.isfinite(E + iom.I3 + iom.Lz)
+    ok = iom.valid & jnp.isfinite(E + iom.I_lam + iom.I_nu + iom.Lz)
     planar = ok & ~(nu_max > nu_tiny)
     shell = ok & (lam_max - lam_min <= (lam - D2) * MINIMUM_RANGE)
     lam_min = jnp.where(shell, lam, lam_min)

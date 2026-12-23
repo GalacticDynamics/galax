@@ -1668,7 +1668,7 @@ def test_axis_lz0_inside_foci_lam_max():
     (measured 4e-10; F's roundoff near D2 limits f = 1.001), lam_min = D2
     pinned; f = 0.5 stays inside the foci (lam_max = D2, shell). MN and NFW
     at D2 = 0.25 (the audit repros) against mpmath to 1e-12. Hernquist at
-    D2 = 1e6: the values against mpmath; at z = 999 jacfwd = jacrev and the
+    D2 = 1e6, z = 999: lam_max against mpmath, jacfwd = jacrev, and the
     z, v_z and D2 tangents against mpmath central differences to 1e-6.
     """
     pot = _kk()
@@ -1695,10 +1695,6 @@ def test_axis_lz0_inside_foci_lam_max():
          2.0858244810666755),
         (_nfw(), [0, 0, -0.05, 0, 0, 0.2321470551386121], 0.25, 9.423453619130255),
         (hern, [0, 0, 999.0, 0, 0, 0.00899400614742016], 1e6, 1205302.5378224468),
-        # F'(D2) = -2.1e-11 by roundoff: 16 times the roundoff of the terms
-        # left after I_3 - f_nu cancels their lam Phi(0, 0)
-        (hern, [0, 0, 831.129945041045, 0, 0, 0.01830386526917468], 1e6,
-         1220947.9004422508),
     ]  # fmt: skip
     for p, w6, d2, ref in cases:
         lim = _limits_fn(p)(jnp.asarray([w6], dtype=float), jnp.full(1, d2))
@@ -1711,6 +1707,88 @@ def test_axis_lz0_inside_foci_lam_max():
     cd = [2952.881377, 53050739.53, -0.15083246]  # mpmath d/dz, d/dv_z, d/dD2
     for J in (Jf, Jr):
         np.testing.assert_allclose(J[0, 0, [2, 5, 6]], cd, rtol=1e-6)
+
+
+def test_axis_inside_foci_central_point_mass():
+    """A central point mass, on or next to the axis inside the foci (D2 = 4).
+
+    Kepler and MW2022 plus a 4e6 Msun black hole, at R = 0, 2e-12 and 2e-9,
+    against mpmath (Kepler's Phi exact, MW2022's in float64): lam_max and
+    nu_max to 1e-13, lam_min = D2, and lam_max's jacfwd = jacrev to 1e-9
+    of its largest entry: on two rows lam_max - D2 ~ 1e-6, known to 1 ulp
+    in ~1e9, and the tangent follows that float64 root (split measured
+    3e-13 on macOS, 8e-11 on Linux CI). On the third row the z and v_z
+    tangents of lam_max and nu_max match central
+    differences (h = 1e-4) to 1e-5. The fifth row (v_z = 0) is its own nu
+    turning point, nu_max = z^2. Kepler with L_z != 0 at R = 3e-8 to 1e-4:
+    all three limits to 1e-13.
+    """
+    kep = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    bh = gp.KeplerPotential(m_tot=u.Q(4e6, "Msun"), units="galactic")
+    mwbh = gp.CompositePotential(mw=gp.MilkyWayPotential2022(), bh=bh)
+    w6s = jnp.asarray(
+        [
+            [0, 0, -0.25, 0, 0, -0.06],
+            [0, 0, 0.39, 3e-3, 0, 0.045],
+            [0, 0, 1.03, -0.014, 0, -0.067],
+            [0, 0, 1.43, 0.14, 0, -0.024],
+            [0, 0, 1.35, -0.02, 0, 0],
+            [2e-12, 0, 1.78, 0.029, 0, 0.009],
+            [2e-12, 0, -0.64, 0.31, 0, -0.096],
+            [2e-9, 0, -0.96, -9.3e-4, 0, 0.117],
+        ]
+    )
+    refs = [  # (pot, mpmath lam_max, mpmath nu_max) per row
+        (
+            kep,
+            [4.0, 4.000001186864332, 4.00047803652646, 4.133882686330078,
+             4.00218969938514, 4.01058277699876, 4.062428972895598,
+             4.000001716039335],
+            [0.06262522949620347, 0.15236737629758884, 1.0718870107548113,
+             2.0484190287941852, 1.8225, 3.169402999392743, 0.41493873066906106,
+             0.949124182284183],
+        ),
+        (
+            mwbh,
+            [4.0, 4.000059904478019, 4.009155332820181, 5.831838515486585,
+             4.026248561487717, 4.0803019275673815, 16.085706562537638,
+             4.000040475938343],
+            [0.07065246894932545, 0.16310613168338056, 1.215984213642783,
+             2.066176185053493, 1.8225, 3.1748917783397927, 0.5077260693064083,
+             1.3984686290347612],
+        ),
+    ]  # fmt: skip
+    for pot, lmax, numax in refs:
+        lim = _limits_fn(pot)(w6s, jnp.full(len(w6s), 4.0))
+        np.testing.assert_array_equal(lim.lam_min, 4.0)
+        np.testing.assert_allclose(lim.lam_max, lmax, rtol=1e-13, atol=0)
+        np.testing.assert_allclose(lim.nu_max, numax, rtol=1e-13, atol=0)
+        w7s = jnp.concat([w6s, jnp.full((len(w6s), 1), 4.0)], axis=1)
+        _jac_both(_limit_row(pot), w7s, floor=1e-9)
+
+        def lmax_numax(w, p=pot):
+            lim, _ = _live_limits(p, w[:6], w[6])
+            return jnp.stack([lim.lam_max, lim.nu_max])
+
+        w7, f = w7s[2], jax.jit(lmax_numax)
+        g = jax.jit(jax.jacrev(lmax_numax))(w7)
+        for i in (2, 5):  # z, v_z
+            cd = (f(w7.at[i].add(1e-4)) - f(w7.at[i].add(-1e-4))) / 2e-4
+            np.testing.assert_allclose(g[:, i], cd, rtol=1e-5)
+
+    # Kepler with L_z != 0 next to the axis (the tube lam_min root)
+    w6s = jnp.asarray(
+        [[1e-6, 0, 1.03, 0.01, 1e-4, -0.067], [1e-4, 0, -0.5, 0.02, 3e-3, 0.03],
+         [3e-8, 0, 1.7, -3e-3, 2e-5, 0.01]]
+    )  # fmt: skip
+    lim = _limits_fn(kep)(w6s, jnp.full(len(w6s), 4.0))
+    refs = [
+        (lim.lam_min, [4.0, 4.0000000002347065, 4.0]),
+        (lim.lam_max, [4.000243878993006, 4.000113701276506, 4.000098396372928]),
+        (lim.nu_max, [1.0718879003750355, 0.2502502671962154, 2.8910923540693143]),
+    ]
+    for got, ref in refs:
+        np.testing.assert_allclose(got, ref, rtol=1e-13, atol=0)
 
 
 @pytest.mark.parametrize("name", ["kk", "mn", "nfw"])
@@ -2123,9 +2201,13 @@ def test_limits_independent_of_units():
     analytic potential on 40 mixed lanes: SI, Gpc and AU equal kpc to 2e-5
     of the extent (lambda; measured 8e-6, 1 ulp) and 3e-13 D2 (nu_max;
     measured up to 1.1e-13 D2 on one lane on Linux and Windows CI).
-    The lane's lam_min tangent: jacfwd = jacrev in kpc and SI. (SI's is not
-    kpc's scaled to 1e-6: lam_min - D2 is known to 1 ulp in ~350 there, and
-    F' at the root moves with it.)
+    The lane's lam_min tangent: jacfwd = jacrev in kpc and SI, to 1e-8 of
+    its largest entry. lam_min - D2 is known to 1 ulp in ~350 there, and
+    the tangent follows the float64 root: it sits 1e-3 of its largest entry
+    from mpmath's. Measured: jacfwd and jacrev split by 2.4e-12 of it (before
+    galax#1176 by 7.9e-13 jitted and vmapped, as here, and 1.9e-9 jitted
+    alone), and jit and eager differ by under 3e-9. So SI's is not kpc's
+    scaled to 1e-6.
     """
     units = [("kpc", 1.0, 1.0), ("SI", 3.0856775814913673e19, 977.792221e3),
              ("Gpc", 1e-6, 1.0), ("AU", 2.0626480624709636e8, 1.0)]  # fmt: skip
@@ -2192,7 +2274,7 @@ def test_limits_independent_of_units():
 
     for _, L, V in units[:2]:
         s = np.array([L, L, L, V, V, V])
-        _jac_both(lmin_fn(L, V), jnp.asarray([w * s]))  # asserts jacfwd = jacrev
+        _jac_both(lmin_fn(L, V), jnp.asarray([w * s]), floor=1e-8)
 
 
 def _phi_hole(R, z):

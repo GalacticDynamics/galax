@@ -139,6 +139,15 @@ def test_sync_writes_pages_and_tables(fake, tmp_path):
     assert gen.sync(_config(fake), docs, check=True) == []
 
 
+def test_area_table_is_kept_from_prettier(fake, tmp_path):
+    docs = tmp_path / "docs"
+    gen.sync(_config(fake), docs, check=False)
+    things = (docs / "reference/api/fake/things.md").read_text()
+    block = things.split(gen.TABLE_START, 1)[1].split(gen.TABLE_END, 1)[0]
+    assert block.strip().startswith("<!-- prettier-ignore-start -->")
+    assert block.strip().endswith("<!-- prettier-ignore-end -->")
+
+
 def test_area_intro_is_kept(fake, tmp_path):
     docs = tmp_path / "docs"
     gen.sync(_config(fake), docs, check=False)

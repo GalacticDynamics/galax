@@ -198,6 +198,8 @@ def problems(config: dict, /) -> list[str]:
 
 def _area_text(path: Path, title: str, table: str) -> str | None:
     """Return the area page with `table` in place, or None if its markers are gone."""
+    # prettier would realign the table and the check would then fail.
+    table = f"<!-- prettier-ignore-start -->\n{table}\n<!-- prettier-ignore-end -->"
     if not path.exists():
         return f"# {title}\n\n{TABLE_START}\n{table}\n{TABLE_END}\n"
     text = path.read_text(encoding="utf-8")

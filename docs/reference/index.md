@@ -28,23 +28,11 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 ## Potentials
 
+- [`galax.potential`](api/potential/index.md): the hub, with links to every page
+  about potentials, the area pages, and a page for each public object.
 - [Kernel module contract](potential/kernel-contract.md): the plain-function
   modules next to each potential class.
 - [Potentials from papers](potential/papers.md): `galax.potential.papers`.
-- [Mass models and densities](api/potential/mass-models.md):
-  `AbstractMassModel`, `AbstractDensity`, `DensityOf`, `SpatialSymmetry` and
-  `TimeSymmetry`.
-- [Operators](api/potential/ops.md): `galax.potential.ops`, with a page for
-  [`FarField`](api/potential/ops/FarField.md).
-- Potential kernel modules, one page each:
-  [`harmonicoscillator`](api/potential/harmonicoscillator.md),
-  [`henonheiles`](api/potential/henonheiles.md),
-  [`lmj09logarithmic`](api/potential/lmj09logarithmic.md),
-  [`logarithmic`](api/potential/logarithmic.md),
-  [`mn3exponential`](api/potential/mn3exponential.md),
-  [`mn3sech2`](api/potential/mn3sech2.md), [`null`](api/potential/null.md) and
-  [`triaxialhernquist`](api/potential/triaxialhernquist.md). The other kernel
-  modules get theirs when `galax.potential` moves to Markdown docstrings.
 
 ## General
 
@@ -52,10 +40,12 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 ## Not yet written
 
-The API reference is generated from the docstrings, one page per public module.
+The API reference is generated from the docstrings, one page per public object.
 It is added package by package, as each package's docstrings move from reST to
 Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
 `galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`,
 `galax.streams`, `galax.interop.gala`, `galax.orbits` (all but its summaries and
-dynamical friction), `galax.actionangle`, `galax.dynamics`, `galax.potential`,
-and `galax.interop.expcode`.
+dynamical friction), `galax.actionangle`, `galax.dynamics` and
+`galax.interop.expcode`. `galax.potential` objects get their pages as their
+docstrings move to Markdown; the [hub](api/potential/index.md) lists which are
+still to come.

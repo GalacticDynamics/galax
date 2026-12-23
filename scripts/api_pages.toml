@@ -242,8 +242,8 @@ members = [
 ]
 
 [package."galax.potential".areas.ops]
-title = "Operators on potentials"
-members = ["galax.potential.ops.TidalExpansion"]
+title = "Operators"
+members = ["galax.potential.ops.FarField", "galax.potential.ops.TidalExpansion"]
 
 [package."galax.potential".areas.params]
 title = "Parameters"
@@ -298,7 +298,7 @@ members = [
 ]
 
 [package."galax.potential".areas.papers]
-title = "Potentials from papers"
+title = "Paper functions"
 members = [
   "galax.potential.papers.doi_10_1093_mnras_stad551",
   "galax.potential.papers.doi_10_1093_mnrasl_slac046",
@@ -308,6 +308,9 @@ members = [
 [package."galax.potential".options."galax.potential.AbstractDensity"]
 inherited_members = true
 members = ["density", "_density"]
+
+[package."galax.potential".options."galax.potential.ops.FarField"]
+members = ["from_particles", "source", "expansion"]
 
 [package."galax.potential".options."galax.potential.DensityOf"]
 members = ["potential", "units", "spatial_symmetry", "time_symmetry"]

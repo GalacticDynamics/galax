@@ -16,10 +16,16 @@ import diffraxtra as dfxtra
 import unxt as u
 
 import galax.coordinates as gc
+import galax.fields as gf
 import galax.orbits as go
 import galax.potential as gp
 import galax.streams as gs
+from .test_spray_times import TD_HOST, TD_T1
 from galax.streams._src.spray.schedule import Times, Uniform
+from galax.streams._src.spray.simulator import (
+    evolve_per_particle,
+    evolve_whole_stream,
+)
 from galax.streams._src.spray.solve import (
     _states_at,
     default_solver,
@@ -81,7 +87,7 @@ def test_progenitor_adaptive_matches_evaluate_orbit() -> None:
 
 
 def test_lattice_steps_exact() -> None:
-    """A StepTo solve over a lattice slice reproduces the saved states."""
+    """A fixed-step solve over a lattice slice reproduces the saved states."""
     solver = default_solver()
     ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
     lattice = SCHED.lattice()
@@ -246,7 +252,7 @@ _SCHEDULES = {
     file_format="text",
     reference_dir="reference/time_map",
     write_kwargs={"fmt": "%.17e"},  # every bit of a float64
-    rtol=1e-13,
+    rtol=1e-10,  # see reference/README.md
     atol=1e-15,
 )
 @pytest.mark.parametrize("solver", [LEAP, TSIT], ids=["leapfrog", "tsit5"])
@@ -260,3 +266,74 @@ def test_time_map_matches_base(mode, schedule, solver) -> np.ndarray:
     table it replaces, so `Tsit5`'s stage times are unchanged too.
     """
     return np.asarray(_run(*_MODES[mode], solver, _SCHEDULES[schedule]))
+
+
+# --- The `Uniform` map against its own lattice array ---------------------
+
+
+def _grid(grid, sched):
+    """``sched`` itself, or the array ``sched.lattice()``."""
+    return sched if grid == "scalars" else sched.lattice()
+
+
+def _seam(name, solver, w, grid):
+    """Run one solve over ``grid`` from the rows ``w`` in the time-dependent host."""
+    terms = host_terms(TD_HOST, solver)
+    split = isinstance(solver.solver, gf.Leapfrog)
+    w0 = w + 1e-3 * jnp.arange(10.0).reshape(5, 2, 1)  # 5 releases of 2 rows
+    if name == "per_particle":
+        idx = jnp.asarray([0, 3, 6, 9, 12])
+        return evolve_per_particle(terms, solver, w0, idx, grid, lstrat.VMap)
+    if name == "whole_stream":
+        grids = jax.tree.map(lambda x: jnp.asarray(x)[None], grid)
+        active = jnp.ones((1, 9), bool)  # row 0 is the progenitor: 9 tracers
+        return evolve_whole_stream(terms, solver, w0.reshape(10, 6), grids, active)
+    y0 = (w0[..., :3], w0[..., 3:]) if split else w0
+    y = solve_on(solver, terms, y0, grid, reverse=True)
+    return jnp.concat(y, axis=-1) if split else y
+
+
+@pytest.mark.parametrize("seam", ["per_particle", "whole_stream", "reverse"])
+@pytest.mark.parametrize("solver", [LEAP, TSIT], ids=["leapfrog", "tsit5"])
+def test_uniform_map_matches_its_lattice(seam, solver) -> None:
+    """Reading a `Uniform`'s points from its scalars equals reading its array.
+
+    Forward values and the gradients in ``w_today`` and ``t_age`` agree to
+    round-off, in a time-dependent host with ``t1 != 0``. The pinned references
+    check the same map against #1195, on one machine's round-off.
+    """
+
+    def run(grid, w, t_age):
+        return _seam(seam, solver, w, _grid(grid, Uniform(t_age, 4, 5, TD_T1)))
+
+    def both(w, t_age):
+        return run("scalars", w, t_age), run("array", w, t_age)
+
+    t_age = jnp.asarray(300.0)
+    a, b = jax.jit(both)(W_NFW, t_age)
+    assert jnp.all(jnp.isfinite(a))
+    np.testing.assert_allclose(a, b, rtol=1e-13, atol=0)
+    g = [
+        jax.jit(jax.grad(lambda *x, k=k: jnp.sum(run(k, *x)), argnums=(0, 1)))(
+            W_NFW, t_age
+        )
+        for k in ("scalars", "array")
+    ]
+    for x, y in zip(g[0], g[1], strict=True):
+        assert jnp.all(jnp.isfinite(x))
+        np.testing.assert_allclose(
+            x, y, rtol=1e-12, atol=1e-12 * float(jnp.max(jnp.abs(y)))
+        )
+
+
+@pytest.mark.parametrize("solver", [LEAP, TSIT], ids=["leapfrog", "tsit5"])
+def test_reversed_uniform_is_the_reversed_table(solver) -> None:
+    """A reversed `Uniform` solve is the solve over its reversed table.
+
+    The two programs compile apart, a scalar `_time_at(n - k)` against a
+    vectorised lattice, so fused multiply-add may differ by an ulp; a wrong
+    lattice point would be off by a whole step.
+    """
+    sched = Uniform(jnp.asarray(300.0), 4, 5, TD_T1)
+    run = jax.jit(lambda g: _seam("reverse", solver, W_NFW, g))
+    np.testing.assert_allclose(run(sched), run(sched.lattice()), rtol=1e-15, atol=0)

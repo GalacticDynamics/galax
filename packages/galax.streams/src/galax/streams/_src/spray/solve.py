@@ -13,6 +13,7 @@ from jaxtyping import Array
 from typing import Any
 
 import diffrax as dfx
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 
@@ -69,14 +70,19 @@ class _IndexTime(dfx.AbstractTerm):  # type: ignore[misc]
     it is; diffrax's `StepTo` rejects such a step in physical time. A `Uniform`
     ``grid`` computes its points from its scalars, so a step's times carry no
     lattice-sized array (nor, in a gradient, a lattice-sized cotangent).
+    ``reverse`` (a `Uniform` ``grid``) reads the points last to first, so a
+    solve from the last point to the first runs forward in index time, as on
+    the reversed table.
     """
 
     term: dfx.AbstractTerm
     grid: Array | Uniform
+    reverse: bool = eqx.field(default=False, static=True)
 
     def _point(self, k: Array) -> Array:
         if isinstance(self.grid, Uniform):
-            return self.grid._time_at(k)  # noqa: SLF001
+            n = self.grid.n_steps()
+            return self.grid._time_at(n - k if self.reverse else k)  # noqa: SLF001
         return self.grid[k]
 
     def _time(self, s: Array) -> Array:
@@ -131,20 +137,21 @@ def _solve(
         m = _size(step_ts)
         gate = (lambda x: x) if gate is None else gate
         terms = jax.tree.map(
-            lambda x: gate(_IndexTime(x, step_ts)),
+            lambda x: gate(_IndexTime(x, step_ts, reverse)),
             terms,
             is_leaf=lambda x: isinstance(x, dfx.AbstractTerm),
         )
-        # Integer index times are exact, so these are the grid's steps. A
-        # `Uniform` lattice runs back in diffrax's reversed time.
-        t0, t1 = (float(m - 1), 0.0) if reverse else (0.0, float(m - 1))
+        # Integer index times are exact, so these are the grid's steps. Index
+        # time always runs forward; `_IndexTime` reads a reversed grid back to
+        # front.
+        t0, t1 = 0.0, float(m - 1)
         kw: dict[str, Any] = {
-            "dt0": -1.0 if reverse else 1.0,
+            "dt0": 1.0,
             "stepsize_controller": dfx.ConstantStepSize(),
             "max_steps": m - 1,
         }
     else:
-        ts = step_ts.lattice() if isinstance(step_ts, Uniform) else step_ts
+        ts: Array = step_ts  # type: ignore[assignment]  # adaptive: an array
         t0, t1 = (ts[-1], ts[0]) if reverse else (ts[0], ts[-1])
         max_steps = solver.max_steps
         if max_steps == "auto":  # as `DiffEqSolver.__call__` resolves it

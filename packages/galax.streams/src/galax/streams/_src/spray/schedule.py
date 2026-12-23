@@ -49,7 +49,7 @@ class Uniform(eqx.Module):
         )
 
     def _time_at(self, k: ArrayLike) -> Array:
-        """Time ``t1 - (n_steps - k) * h`` at lattice index ``k``, any real."""
+        """Time ``t1 - (n_steps - k) * h`` at the integer lattice index ``k``."""
         n = self.n_steps()
         h = jnp.asarray(self.t_age, dtype=float) / n
         return jnp.asarray(self.t1, dtype=float) - (n - k) * h

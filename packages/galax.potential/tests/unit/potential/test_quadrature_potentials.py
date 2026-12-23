@@ -244,8 +244,11 @@ def test_gaussian_density_integrates_to_the_mass(name):
 # of the NFW are its own errors plus two to four units of round-off. Its
 # gradient and Hessian at 1e-3 r_s of the flattened model, which the old code
 # did not resolve, are bounded by their own errors plus two units of round-off.
-# Each bound is the largest error of the Gaussians, or of the NFW, over the
-# points below, with the centre apart.
+# Where these rules leave less than two units of round-off above the error of
+# the current code in the potential, gradient or Hessian, the bound is that
+# error plus two units, so that a change in the order XLA sums the nodes on
+# another platform still passes. Each bound is the largest error of the
+# Gaussians, or of the NFW, over the points below, with the centre apart.
 
 FLAT = {  # strongly flattened axis ratios (q1, q2)
     "axisymmetricgaussian": (1.0, 0.1),
@@ -275,38 +278,31 @@ BOUND = {
         ("potential", "sph", "f32"): (3.3e-7, 2.7e-7, 4.6e-7),
         ("density", "sph", "f32"): (1.2e-7, 1.5e-7, None),
         ("gradient", "sph", "f32"): (1.7e-7, 3.7e-7, 3.1e-7),
-        ("hessian", "sph", "f32"): (2.5e-7, 3.3e-7, 2.7e-7),
-        ("centre", "flat", "f32"): 2.8e-7,
+        ("hessian", "sph", "f32"): (2.5e-7, 3.3e-7, 2.9e-7),
+        ("centre", "flat", "f32"): 3.6e-7,
         ("potential", "flat", "f32"): (3.8e-7, 2.4e-7, 2.8e-7),
         ("density", "flat", "f32"): (2.5e-7, 5.8e-6, None),
-        ("gradient", "flat", "f32"): (None, 3.5e-7, 2.3e-7),
+        ("gradient", "flat", "f32"): (None, 3.5e-7, 2.6e-7),
         ("hessian", "flat", "f32"): (None, 9.0e-7, 6.2e-7),
     },
-    # The graded rule of the NFW sums 208 nodes rather than 50. Where it is
-    # less accurate than the old code, or where the old code did not resolve
-    # the integral, a bound is its own error plus two units of round-off, so
-    # that a change in the order XLA sums the nodes on another platform still
-    # passes: the centre, the potential at 1 r_s and the gradient at 1e-3 r_s
-    # of the spherical model in float64, the gradient and Hessian at 1e-3 r_s
-    # of the flattened model, and its Hessian at 30 r_s in float32.
     "nfw": {
         ("centre", "sph", "f64"): 9.4e-16,
         ("potential", "sph", "f64"): (4.1e-16, 9.8e-16, 1.4e-14),
         ("density", "sph", "f64"): (8.0e-16, 2.2e-16, 1.2e-15),
         ("gradient", "sph", "f64"): (9.9e-16, 1.7e-15, 6.2e-15),
-        ("hessian", "sph", "f64"): (5.4e-16, 1.9e-15, 9.5e-14),
+        ("hessian", "sph", "f64"): (6.6e-16, 1.9e-15, 9.5e-14),
         ("centre", "flat", "f64"): 1.8e-15,
         ("potential", "flat", "f64"): (1.6e-15, 6.7e-16, 6.7e-16),
         ("density", "flat", "f64"): (5.4e-16, 1.2e-15, 2.2e-16),
         ("gradient", "flat", "f64"): (8.6e-15, 6.7e-16, 6.7e-16),
         ("hessian", "flat", "f64"): (9.4e-16, 8.9e-16, 6.7e-16),
-        ("centre", "sph", "f32"): 1.7e-7,
-        ("potential", "sph", "f32"): (2.9e-7, 2.3e-7, 2.9e-7),
+        ("centre", "sph", "f32"): 2.2e-7,
+        ("potential", "sph", "f32"): (2.9e-7, 2.9e-7, 3.0e-7),
         ("density", "sph", "f32"): (2.5e-7, 2.6e-7, 1.4e-7),
         ("gradient", "sph", "f32"): (3.4e-7, 3.0e-7, 2.9e-7),
-        ("hessian", "sph", "f32"): (4.0e-7, 2.6e-7, 4.3e-7),
+        ("hessian", "sph", "f32"): (4.0e-7, 3.6e-7, 4.3e-7),
         ("centre", "flat", "f32"): 3.0e-7,
-        ("potential", "flat", "f32"): (2.7e-7, 1.2e-7, 1.8e-7),
+        ("potential", "flat", "f32"): (2.7e-7, 1.3e-7, 1.8e-7),
         ("density", "flat", "f32"): (2.9e-7, 3.5e-7, 5.7e-7),
         ("gradient", "flat", "f32"): (2.7e-7, 1.7e-7, 2.2e-7),
         ("hessian", "flat", "f32"): (3.2e-7, 5.3e-7, 5.5e-7),

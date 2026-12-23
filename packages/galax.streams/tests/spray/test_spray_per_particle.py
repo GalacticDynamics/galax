@@ -348,34 +348,45 @@ def test_infinite_potential_is_not_bad() -> None:
 # --- Static bands ---------------------------------------------------------
 
 
+@pytest.mark.parametrize("max_bands", [1, 2, 99], ids=["max1", "max2", "uncapped"])
 @pytest.mark.parametrize("size", [1, 7, 64, 101])
-def test_bands_cover_and_shrink(size) -> None:
-    """The bands hold each release once and solve fewer steps than one band."""
+def test_bands_cover_and_shrink(size, max_bands) -> None:
+    """The bands hold each release once, within the cap, and solve fewer steps."""
     index = tuple(range(0, 5 * 101, 5))
     n_steps = 500
-    bands = _bands(index, size, n_steps)
+    bands = _bands(index, size, n_steps, max_bands)
     firsts, stops = [a for a, _, _ in bands], [b for _, b, _ in bands]
     assert firsts[0] == 0
     assert stops[-1] == 101
     assert stops[:-1] == firsts[1:]
     n_chunks = math.ceil(101 / size)
-    assert len(bands) <= math.ceil(math.log2(n_chunks)) + 1
+    assert len(bands) <= max_bands
+    if max_bands == 99:
+        assert len(bands) <= math.ceil(math.log2(n_chunks)) + 1
     for first, stop, start in bands:
         assert first % size == 0
         assert stop > first
         assert start <= min(index[first], n_steps - 1)
-    if n_chunks >= 8:
-        steps = sum((n_steps - g) * (b - a) for a, b, g in bands)
-        assert steps <= 0.75 * 101 * n_steps
+    steps = sum((n_steps - g) * (b - a) for a, b, g in bands)
+    if max_bands == 1:
+        assert steps == 101 * n_steps
+    elif n_chunks >= 8:
+        assert steps <= (0.75 + 0.01) * 101 * n_steps
 
 
 _BAND_CASES = [
-    ("copies-vmap", gsp.Copies(), lstrat.VMap, None),
-    ("copies-scan1", gsp.Copies(), lstrat.Scan, 1),
-    ("copies-scan7", gsp.Copies(), lstrat.Scan, 7),
-    ("copies-scan200", gsp.Copies(), lstrat.Scan, 200),
-    ("track-scan7", gsp.SharedTrack(), lstrat.Scan, 7),
-    ("none-scan1", None, lstrat.Scan, 1),
+    (f"{name}-{lname}", prog, loop, size)
+    for name, prog in (
+        ("copies", gsp.Copies()),
+        ("track", gsp.SharedTrack()),
+        ("none", None),
+    )
+    for lname, loop, size in (
+        ("vmap", lstrat.VMap, None),
+        ("scan1", lstrat.Scan, 1),
+        ("scan7", lstrat.Scan, 7),
+        ("scan200", lstrat.Scan, 200),
+    )
 ]
 
 
@@ -418,7 +429,7 @@ def test_bands_match_whole_grid(monkeypatch, progenitor, loop, batch_size) -> No
     run = _band_runs(progenitor, loop, batch_size)
     jax.clear_caches()
     value, grad = run()
-    one_band = lambda index, _size, _n_steps: ((0, len(index), 0),)
+    one_band = lambda index, _size, _n_steps, _max: ((0, len(index), 0),)
     monkeypatch.setattr(sim_mod, "_bands", one_band)
     jax.clear_caches()
     want_value, want_grad = _band_runs(progenitor, loop, batch_size)()
@@ -439,7 +450,7 @@ def test_bands_edge_cases() -> None:
 
     # Releases at lattice indices 0, 1, 2 = ``n_steps``: with one release per
     # chunk the last is alone in the second band, solved from index 1.
-    assert _bands((0, 1, 2), 1, 2) == ((0, 2, 0), (2, 3, 1))
+    assert _bands((0, 1, 2), 1, 2, 2) == ((0, 2, 0), (2, 3, 1))
     sched = gsp.Uniform(jnp.asarray(300.0), 3, 1)
     res = sim(KEY, HOST, W_TODAY, MSAT, sched)
     assert jnp.all(jnp.isfinite(jnp.concat([res.lead, res.trail])))
@@ -450,13 +461,16 @@ def test_bands_edge_cases() -> None:
         )
         assert jnp.all(jnp.isnan(jnp.concat([nan.lead, nan.trail])))
 
-    # A NaN release state blanks only its own rows, in every band.
-    terms, w0, idx, lattice = _copies_setup()
+    # A NaN release state blanks only its own rows, with several bands: the
+    # lattice is the `Uniform`, which `_copies_setup` turns into an array.
+    terms, w0, idx, _ = _copies_setup()
+    sched = gsp.Uniform(jnp.asarray(300.0), 5, 8)
     index = tuple(int(i) for i in idx)
-    good = evolve_per_particle(terms, LEAP, w0, idx, lattice, lstrat.Scan, 1, index)
-    bad = evolve_per_particle(
-        terms, LEAP, w0.at[3, 0, 0].set(jnp.nan), idx, lattice, lstrat.Scan, 1, index
+    assert len(_bands(index, 1, sched.n_steps(), 2)) > 1
+    run = lambda w: evolve_per_particle(
+        terms, LEAP, w, idx, sched, lstrat.Scan, 1, index
     )
+    good, bad = run(w0), run(w0.at[3, 0, 0].set(jnp.nan))
     assert jnp.all(jnp.isnan(bad[3, 0, 0]))
     keep = jnp.ones(5, bool).at[3].set(False)
     np.testing.assert_array_equal(bad[keep], good[keep])

@@ -462,6 +462,7 @@ def evolve_per_particle(
     loop: type[lstrat.Scan | lstrat.VMap],
     batch_size: int | None = None,
     release_index: tuple[int, ...] | None = None,
+    max_bands: int = 2,
 ) -> Array:
     """Evolve each ``w0[i, j]`` (..., 6) alone, from ``lattice[i0[i]]`` to the end.
 
@@ -475,12 +476,12 @@ def evolve_per_particle(
     solver solves each particle on its own instead, as its Newton solve over a
     chunk would be dense in the whole chunk. With a `Uniform` ``lattice`` and
     its static ``release_index`` (the releases' lattice indices, increasing),
-    the chunks are grouped in bands (`_bands`), and each band solves only the
-    tail of the lattice from its first release, so the later chunks skip the
-    steps before them. Without ``release_index`` every chunk solves the whole
-    ``lattice``. An adaptive solve takes each particle's own steps from
-    ``lattice[i0[i]]``, vmapped over ``j`` (lead, trail) and over ``i``
-    (`jax.lax.map` for `Scan`).
+    the chunks are grouped in bands (`_bands`, at most ``max_bands`` of them),
+    and each band solves only the tail of the lattice from its first release,
+    so the later chunks skip the steps before them. Without ``release_index``
+    every chunk solves the whole ``lattice``. An adaptive solve takes each
+    particle's own steps from ``lattice[i0[i]]``, vmapped over ``j`` (lead,
+    trail) and over ``i`` (`jax.lax.map` for `Scan`).
 
     A failed adaptive solve gives NaN for its particle only. A non-finite
     ``lattice`` gives NaN for every particle and never raises. An adaptive
@@ -518,7 +519,7 @@ def evolve_per_particle(
         if release_index is None or not isinstance(lattice, Uniform):
             bands = ((0, i0.shape[0], 0),)
         else:
-            bands = _bands(release_index, size, lattice.n_steps())
+            bands = _bands(release_index, size, lattice.n_steps(), max_bands)
         w = jnp.concat(
             [_chunked(chunk(g), w0[a:b], i0[a:b], size) for a, b, g in bands]
         )
@@ -539,7 +540,7 @@ def evolve_per_particle(
 
 
 def _bands(
-    release_index: tuple[int, ...], size: int, n_steps: int
+    release_index: tuple[int, ...], size: int, n_steps: int, max_bands: int
 ) -> tuple[tuple[int, int, int], ...]:
     """Return ``(first, stop, grid_start)`` of each band of chunks of releases.
 
@@ -547,16 +548,18 @@ def _bands(
     ``size`` (``first % size == 0``), and solves the lattice from index
     ``grid_start``, at most its first release's index. The bands halve the
     chunks left, the first taking the larger half, so the first band solves
-    every step and each later one solves about half the lattice before it, in
-    ``O(log(n_chunks))`` bands. No band is a zero-step solve: the release at
+    every step and each later one solves about half the lattice before it; the
+    last of at most ``max_bands`` bands takes every chunk left, as each band
+    is one more solve to compile. No band is a zero-step solve: the release at
     ``n_steps`` is solved from ``n_steps - 1``.
     """
     n = len(release_index)
     firsts = range(0, n, size)
-    bands = []
+    bands: list[tuple[int, int, int]] = []
     c = 0
     while c < len(firsts):
-        take = (len(firsts) - c + 1) // 2
+        rest = len(firsts) - c
+        take = rest if len(bands) == max_bands - 1 else (rest + 1) // 2
         first = firsts[c]
         stop = min(n, first + take * size)
         bands.append((first, stop, min(release_index[first], n_steps - 1)))
@@ -695,8 +698,11 @@ def _evolve(
         if isinstance(schedule, Uniform)
         else None
     )
+    # SharedTrack: each band re-traces the track's rule; at 2 bands compile went
+    # past legacy.
+    bands = 1 if isinstance(mode.progenitor, SharedTrack) else 2
     w = evolve_per_particle(
-        terms, sim.solver, w0, idx, grid, mode.loop, mode.batch_size, index
+        terms, sim.solver, w0, idx, grid, mode.loop, mode.batch_size, index, bands
     )
     if prog_pot is not None:
         w = w[:, :, 0]

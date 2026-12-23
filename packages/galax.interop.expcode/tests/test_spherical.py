@@ -340,7 +340,8 @@ def test_model_potential_linear_in_r(make_run, tmp_path) -> None:
     mr = np.geomspace(1e-4, 1e4, 30)
     rows = "\n".join(f"{float(r)!r} 0 0 {-1 / (1 + float(r))!r}" for r in mr)
     # As in EXP, a header line holding `#` or `!` anywhere is a comment.
-    coarse.write_text(f"coarse Hernquist # r rho M Phi\n{mr.size}\n{rows}\n")
+    header = "coarse Hernquist # r rho M Phi\nG = M = a = 1 ! units\n"
+    coarse.write_text(f"{header}{mr.size}\n{rows}\n")
     # u_nl is the model's potential times the cache's eigenfunctions, so at the
     # knots the two loads differ by the ratio of the interpolated potentials.
     r = run.knots[(run.knots > 0.1) & (run.knots < 100)]

@@ -563,7 +563,8 @@ with h5py.File(path, "w") as f:
 usys = gxe.exp_units(path)
 assert abs(usys["time"].to("Myr") - 4.71483) < 1e-4, usys["time"]
 
-for absent in ("galax.fields", "galax.orbits", "galax.dynamics",
+for absent in ("galax.fields", "galax.orbits", "galax.df", "galax.actionangle",
+               "galax.dynamics",
                "galax.interop.astropy", "galax.interop.gala",
                "galax.interop.galpy", "galax.interop.matplotlib", "gala",
                "galpy", "matplotlib", "pyEXP"):

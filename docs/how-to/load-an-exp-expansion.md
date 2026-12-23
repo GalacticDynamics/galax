@@ -319,6 +319,6 @@ which makes the potential cheaper to evaluate. Radial orders count from 0, so
   warns.
 - Cylindrical (disk) expansions are not supported yet.
 
-[EXP expansions in galax](../explanation/exp-conventions.md) explains these
-limits, how the loader maps EXP's conventions, and how closely the result
-matches EXP.
+[EXP expansions in galax](../explanation/exp-conventions.md) explains the
+rotation and basis-flag limits, how the loader maps EXP's conventions, and how
+closely the result matches EXP.

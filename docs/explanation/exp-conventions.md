@@ -39,21 +39,22 @@ expansion centre and a rotation matrix as attributes.
 EXP evaluates the expansion (`Spherical::sph_eval` in `expui/BiorthBasis.cc`) as
 
 $$
-\Phi(x) = \frac{G}{s} \sum_{lmn} N_{lm} c_m P_l^m(\cos\theta)
+\Phi(x) = \frac{g}{s} \sum_{lmn} N_{lm} c_m P_l^m(\cos\theta)
     [a_{lmn} \cos m\phi + b_{lmn} \sin m\phi] \, u_{nl}(r / s),
 $$
 
-at $x$ minus the snapshot's centre. Here $s$ is the file's `scale`, $a + ib$ is
-the stored coefficient, $N_{lm} = \sqrt{(2l+1)(l-m)!/(4\pi(l+m)!)}$, and
-$c_m = \sqrt{2}$ for $m > 0$ and 1 for $m = 0$. $P_l^m$ carries the
+at $x$ minus the snapshot's centre. Here $g$ is the run's value of the
+gravitational constant (see [Units](#units)), $s$ is the file's `scale`,
+$a + ib$ is the stored coefficient, $N_{lm} = \sqrt{(2l+1)(l-m)!/(4\pi(l+m)!)}$,
+and $c_m = \sqrt{2}$ for $m > 0$ and 1 for $m = 0$. $P_l^m$ carries the
 Condon-Shortley phase.
 
 galax's `SphericalBasisPotential` uses the spherical harmonics
 $Y_l^m = N_{lm} P_l^m(\cos\theta) e^{im\phi}$, with the same normalisation and
 phase. The loader therefore sets their cosine and sine coefficients to
 $S_{nlm} = c_m a_{lmn}$ and $T_{nlm} = c_m b_{lmn}$, scales the knot radii by
-$s$, and scales the basis by $G/s$. The loader does not refit anything; it
-builds the potential from EXP's own tables.
+$s$, and scales the basis by $g/s$. It builds the potential from EXP's own
+tables and fits only the spline through them.
 
 ## Between and beyond the knots
 
@@ -72,7 +73,8 @@ term as $r^{-(l+1)}$, the vacuum solution. EXP's N-body code switches to the
 same continuation at `rmax` itself, which is the same radius only when $s = 1$.
 pyEXP extrapolates the table linearly in $\xi$ instead. Inside the innermost
 knot galax continues each term as $r^l$, and pyEXP again extrapolates linearly.
-Orbits that stay within the table see none of these differences.
+An orbit that stays between the innermost and outermost knots never reaches
+these continuations.
 
 ## Units
 
@@ -80,14 +82,15 @@ EXP works in units where the gravitational constant is a fixed number: 1, unless
 the coefficient file's `Units` table records another value. A length and a mass
 scale then fix the time unit as $\sqrt{g L^3 / (G M)}$, with $g$ the run's value
 of the constant and $G$ its physical value. For a run in kpc and
-$10^{10}\,M_\odot$ with $G = 1$, that is 4.71483 Myr.
+$10^{10}\,M_\odot$ with $g = 1$, that is 4.71483 Myr.
 `galax.interop.expcode.exp_units` builds this unit system. It takes the time
 from the file's `time` scale when there is one, then from a velocity scale, and
-computes it from $G$ only when neither is recorded.
+computes it from $g$ only when neither is recorded.
 
 pyEXP records the scales in the `Units` table, and EXP's N-body code writes
-`"none"` for each of them. When the file records a scale, units passed to
-`load_spherical` must agree with it. A unit system with other scales would
+`"none"` for each of them. When the file records scales, the length unit passed
+to `load_spherical` must be the recorded one, and its time unit the one that the
+recorded time, velocity or mass fixes. A unit system with other scales would
 relabel the numbers without converting them, so the loader raises an error. When
 the file records no scales, the loader cannot check them, and the units you pass
 define the run.
@@ -111,10 +114,10 @@ depend on time.
 Because the potential is linear in time within each interval, its time
 derivative is the slope of that interval. A float32 time can round to just
 outside the run. For a run from $t = 0.7$ to $100.3$, both ends do: in float32,
-0.7 rounds down and 100.3 rounds up. A time that lies outside an end by less
-than 4 float32 epsilons times the largest snapshot time is moved onto that end.
-The move keeps the derivative with respect to time, so `jax.grad` in $t$ at an
-end snapshot gives the slope of the end interval, not NaN.
+0.7 rounds down and 100.3 rounds up. A time that lies outside an end by at most
+4 float32 epsilons times the largest absolute snapshot time is moved onto that
+end. The move keeps the derivative with respect to time, so `jax.grad` in $t$ at
+an end snapshot gives the slope of the end interval, not NaN.
 
 ## The expansion centre
 
@@ -137,10 +140,12 @@ the file. EXP's N-body code saves the basis configuration in the coefficient
 file's `config` attribute, so the loader reads the flags from it and drops the
 same terms. pyEXP's coefficient files do not record the flags. For coefficients
 made with pyEXP from a basis with these flags, the loader keeps those terms.
+pyEXP's `N1` and `N2`, which limit the radial orders it evaluates, are not
+recorded in its files either, so the loader does not apply them.
 
-`EVEN_M` is a special case. In EXP up to v7.10.1, the terms with even $m \geq 2$
-are evaluated wrongly. The CPU code (pyEXP, and N-body runs without a GPU) uses
-the coefficients of a lower $m$, and the GPU code uses the azimuthal angle
+With `EVEN_M`, EXP up to v7.10.1 evaluates the terms with even $m \geq 2$
+wrongly. The CPU code (pyEXP, and N-body runs without a GPU) uses the
+coefficients of a lower $m$, and the GPU code uses the azimuthal angle
 $(m/2)\phi$. galax evaluates each term with its own coefficients and angle. When
 the file records `EVEN_M` and keeps terms with $m \geq 2$, the loader warns that
 its result differs from EXP's. The bug was reported as
@@ -171,6 +176,4 @@ the table.
 The loader refuses coefficients that name the N-body code's Bessel basis or one
 of pyEXP's field bases. pyEXP writes no basis name for the coefficients it
 computes, so coefficients from its Bessel basis load without an error. Pass only
-coefficients made with the cache's own basis. pyEXP's `N1` and `N2`, which limit
-the radial orders it evaluates, are not recorded in its files, so the loader
-does not apply them.
+coefficients made with the cache's own basis.

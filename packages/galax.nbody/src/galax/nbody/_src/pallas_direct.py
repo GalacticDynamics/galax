@@ -159,12 +159,14 @@ class _Launch(NamedTuple):
 
 
 # ---------------------------------------------------------------------------
-# Pair functions. Called on (BA, 1) columns ``a`` and (1, BB) rows ``b`` with
-# global indices ``ia`` (BA, 1) and ``jb`` (1, BB); return a tuple of terms.
-# They must be elementwise in the pair, so swapping sides transposes them.
-# ``exact_tiles(a, bb, n)`` gives the range of ``b`` tiles that may hold a
-# skipped pair for this block of ``a`` (None: all); elsewhere the kernel calls
-# them with ``exact=False``, which skips the masking.
+# Pair functions. Called on targets ``a`` and sources ``b`` with global indices
+# ``ia`` and ``jb`` that broadcast to a (BA, BB) tile (Triton: (BA, 1) columns
+# and (1, BB) rows; Mosaic GPU: full tiles); return a tuple of terms. They must
+# be elementwise in the pair, so swapping sides transposes them.
+# ``exact_tiles(a, bb, n)`` (``a`` as (BA, 1), or (BA,) on Mosaic GPU) gives the
+# range of ``b`` tiles that may hold a skipped pair for this block of ``a``
+# (None: all); elsewhere the kernel calls them with ``exact=False``, which
+# skips the masking.
 # Frozen dataclasses: hashable by value, so jit caches hit.
 
 
@@ -449,7 +451,8 @@ def _pair_body(
 ) -> None:
     """Sum ``fn`` over this program's source tiles and ``store`` each sum.
 
-    ``a_cols``: the targets as column vectors, for ``fn.exact_tiles``; ``a``:
+    ``a_cols``: the targets as vectors along the tile's rows, for
+    ``fn.exact_tiles``; ``a``:
     as ``fn`` takes them. ``load_b(j0)``: the source tile at ``j0`` and its
     indices. ``zeros(dtype)``: one (BA, BB) accumulator.
     """

@@ -143,8 +143,9 @@ class FarField(AbstractPotential):
     n_theta, n_phi : int, optional
         The angular grid. Default ``max(32, 4 l_max + 2)`` each. The source's
         density inside ``r_max`` need not be band-limited in angle, so this is
-        finer than the :math:`l_\max + 1` nodes that degree :math:`l_\max`
-        alone would need.
+        finer than the :math:`l_\max + 1` nodes in theta and
+        :math:`2 l_\max + 1` in phi that a density band-limited at degree
+        :math:`l_\max` would need.
 
     Examples
     --------

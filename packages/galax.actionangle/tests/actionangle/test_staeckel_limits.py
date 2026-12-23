@@ -1717,11 +1717,12 @@ def test_axis_inside_foci_central_point_mass():
     nu_max to 1e-13, lam_min = D2, and the jacfwd and jacrev of lam_max
     and nu_max equal to 1e-9 of each entry plus 1e-12 of each output's
     largest entry. The rtol is for Kepler's last row (lam_max - D2 =
-    1.7e-6), where the jacfwd and jacrev of lam_max alone split by 1.7e-10
-    on d/dD2 (measured on Linux CI and macOS). On the third row the z and
-    v_z tangents match central differences (h = 1e-4) to 1e-5. The fifth
-    row (v_z = 0) is its own nu turning point, nu_max = z^2. Kepler with
-    L_z != 0 at R = 3e-8 to 1e-4: all three limits to 1e-13.
+    1.7e-6). There the jacfwd and jacrev of lam_max alone split by up to
+    2e-10 on d/dD2 on Linux CI, and in the unbatched program on macOS.
+    On the third row the z and v_z tangents match central differences (h =
+    1e-4) to 1e-5. The fifth row (v_z = 0) is its own nu turning point,
+    nu_max = z^2. Kepler with L_z != 0 at R = 3e-8 to 1e-4: all three
+    limits to 1e-13.
     """
     kep = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
     bh = gp.KeplerPotential(m_tot=u.Q(4e6, "Msun"), units="galactic")
@@ -1771,9 +1772,9 @@ def test_axis_inside_foci_central_point_mass():
             return out, out
 
         _, Jr, _ = _jac_both(lmax_numax, w7s, rtol=1e-9)
-        w7, f = w7s[2], jax.jit(lambda w, g=lmax_numax: g(w)[0])
+        w7, f = w7s[2], jax.jit(lmax_numax)
         for i in (2, 5):  # z, v_z
-            cd = (f(w7.at[i].add(1e-4)) - f(w7.at[i].add(-1e-4))) / 2e-4
+            cd = (f(w7.at[i].add(1e-4))[0] - f(w7.at[i].add(-1e-4))[0]) / 2e-4
             np.testing.assert_allclose(Jr[2, :, i], cd, rtol=1e-5)
 
     # Kepler with L_z != 0 next to the axis (the tube lam_min root)

@@ -1715,13 +1715,13 @@ def test_axis_inside_foci_central_point_mass():
     Kepler and MW2022 plus a 4e6 Msun black hole, at R = 0, 2e-12 and 2e-9,
     against mpmath (Kepler's Phi exact, MW2022's in float64): lam_max and
     nu_max to 1e-13, lam_min = D2, and the jacfwd and jacrev of lam_max
-    and nu_max equal to 1e-9 of each entry. On the last row lam_max - D2
-    ~ 1.7e-6, so F's roundoff at the root moves the tangent by up to ~6e-10
-    of itself (eps |F's terms| / |F'|); jacfwd and jacrev split there by
-    8e-11 on Linux CI (measured). On the third row the z and v_z tangents
-    match central differences (h = 1e-4) to 1e-5. The fifth row (v_z = 0) is its own nu
-    turning point, nu_max = z^2. Kepler with L_z != 0 at R = 3e-8 to 1e-4:
-    all three limits to 1e-13.
+    and nu_max equal to 1e-9 of each entry. On Kepler's last row
+    lam_max - D2 ~ 1.7e-6, so F's roundoff moves the root by ~1 ulp of D2
+    and the tangent by up to ~5e-10 of itself; jacfwd and jacrev split there
+    by 1.7e-10 on Linux CI (measured). On the third row the z and v_z
+    tangents match central differences (h = 1e-4) to 1e-5. The fifth row
+    (v_z = 0) is its own nu turning point, nu_max = z^2. Kepler with
+    L_z != 0 at R = 3e-8 to 1e-4: all three limits to 1e-13.
     """
     kep = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
     bh = gp.KeplerPotential(m_tot=u.Q(4e6, "Msun"), units="galactic")

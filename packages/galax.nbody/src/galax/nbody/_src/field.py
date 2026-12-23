@@ -239,7 +239,7 @@ class NBodyField(AbstractOrbitField):
         """
         return nbody_acceleration(self, t, q)
 
-    @dispatch.abstract  # type: ignore[override]
+    @dispatch.abstract
     def __call__(
         self, t: Any, qp: tuple[Any, Any], args: tuple[Any, ...], /
     ) -> tuple[Any, Any]:
@@ -361,7 +361,7 @@ def nbody_acceleration(
     return check(a, h_ok, SOFT_MSG)
 
 
-@NBodyField.__call__.dispatch
+@NBodyField.__call__.dispatch  # type: ignore[attr-defined,misc]
 @jax.jit
 def __call__(
     self: "NBodyField",
@@ -381,7 +381,7 @@ def __call__(
     return v, self.acceleration(t, x).astype(dtype)
 
 
-@AbstractOrbitField.terms.dispatch
+@AbstractOrbitField.terms.dispatch  # type: ignore[attr-defined,misc]
 def terms(
     self: NBodyField, _: dfx.SemiImplicitEuler | gf.Leapfrog, /
 ) -> tuple[dfx.ODETerm, dfx.ODETerm]:

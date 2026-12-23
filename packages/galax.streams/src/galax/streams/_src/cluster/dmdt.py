@@ -331,8 +331,8 @@ class Baumgardt1998MassLossRate(AbstractMassRateField):
 
         # Compute
         r_t = tidal_radius(self.tidal_radius_flag, pot, orbit(tq), mass=Mq)
-        r_t = r_t.uconvert("pc")  # type: ignore[attr-defined]
-        t_relax = relaxation_time(  # type: ignore[attr-defined]
+        r_t = r_t.uconvert("pc")
+        t_relax = relaxation_time(
             self.relaxation_time_flag,
             Mq,
             args["r_hm"],

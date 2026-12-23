@@ -6,7 +6,7 @@ import os
 import warnings
 from pathlib import Path
 
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import plum
 from plum import dispatch
@@ -234,7 +234,7 @@ def _evaluate_orbit(
         return _evaluate_orbit_with_integrator(pot, w0, t, integrator, dense=dense)
 
     solver = DEFAULT_SOLVER if solver is None else solver
-    return cast("Orbit", compute_orbit(pot, w0, t, solver=solver, dense=dense, dt0=dt0))
+    return compute_orbit(pot, w0, t, solver=solver, dense=dense, dt0=dt0)
 
 
 def _evaluate_orbit_with_integrator(

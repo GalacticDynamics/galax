@@ -462,7 +462,7 @@ def _kernel_ab(
     *refs: Any, fn: _Vjp, n_a: int, n_b: int, na: int, nb: int, lc: _Launch
 ) -> None:
     """One VJP per pair: ``A``'s cotangents summed here, ``B``'s added atomically."""
-    from jax.experimental.pallas import triton as pltr
+    import jax.experimental.pallas.triton as pltr
 
     n_ga, n_gb = len(fn.wrt_a), len(fn.wrt_b)
     a_refs, b_refs = refs[:n_a], refs[n_a : n_a + n_b]
@@ -610,7 +610,7 @@ def _out_avals(
 
 
 def _gpu_params(lc: _Launch) -> Any:
-    from jax.experimental.pallas import triton as pltr
+    import jax.experimental.pallas.triton as pltr
 
     return pltr.CompilerParams(num_warps=lc.num_warps, num_stages=lc.num_stages)
 

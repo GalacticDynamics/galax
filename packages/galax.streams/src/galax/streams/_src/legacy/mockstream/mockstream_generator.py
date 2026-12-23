@@ -68,14 +68,14 @@ class _ProgenitorField(AbstractOrbitField):
         return a
 
 
-@AbstractOrbitField.terms.dispatch
+@AbstractOrbitField.terms.dispatch  # type: ignore[attr-defined,misc]
 def terms(
     self: _ProgenitorField, _: dfx.SemiImplicitEuler | gf.Leapfrog, /
 ) -> tuple[dfx.ODETerm, dfx.ODETerm]:
     return (dfx.ODETerm(self.dx_dt), dfx.ODETerm(self.dv_dt))
 
 
-@AbstractOrbitField.__call__.dispatch
+@AbstractOrbitField.__call__.dispatch  # type: ignore[attr-defined,misc]
 def call(
     self: _ProgenitorField, t: Any, qp: tuple[Any, Any], args: object = None, /
 ) -> tuple[gt.SzN, gt.SzN]:

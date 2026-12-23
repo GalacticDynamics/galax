@@ -248,7 +248,7 @@ def _psc_getitem_time_index(
     return Ellipsis if index.ndim < orbit.ndim else index
 
 
-@getitem.dispatch
+@getitem.dispatch  # type: ignore[attr-defined,misc]
 def getitem(self: AbstractOrbit, index: int, /) -> gc.PhaseSpaceCoordinate:
     """Get the orbit at a specific time.
 

@@ -23,7 +23,7 @@ def _check_units(host: gp.AbstractPotential, prog: gp.AbstractPotential | None) 
 
 
 def _grad(pot: gp.AbstractPotential, q: Array, t: Array) -> Array:
-    return gp.gradient(pot, q, t)  # type: ignore[return-value]
+    return gp.gradient(pot, q, t)  # type: ignore[no-any-return]
 
 
 def _terms(acc: Any, vel: Any, solver: dfxtra.DiffEqSolver) -> Any:

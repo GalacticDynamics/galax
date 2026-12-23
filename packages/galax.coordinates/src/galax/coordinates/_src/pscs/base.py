@@ -189,7 +189,7 @@ def _psc_getitem_time_index(_: AbstractPhaseSpaceCoordinate, index: Any, /) -> A
     return index
 
 
-@getitem.dispatch
+@getitem.dispatch  # type: ignore[attr-defined,misc]
 def getitem(
     self: AbstractPhaseSpaceCoordinate, index: Any, /
 ) -> AbstractPhaseSpaceCoordinate:

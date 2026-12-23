@@ -211,7 +211,7 @@ class AbstractCompositePhaseSpaceCoordinate(  # type: ignore[misc,unused-ignore]
     @property
     def shapes(self) -> Mapping[str, gt.Shape]:
         """Get the shapes of the components."""
-        return MappingProxyType({k: v.shape for k, v in field_items(self)})  # type: ignore[attr-defined]
+        return MappingProxyType({k: v.shape for k, v in field_items(self)})
 
 
 #####################################################################

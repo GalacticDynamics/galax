@@ -85,7 +85,7 @@ class MassSolver(AbstractSolver):
 
     @override
     @dispatch.abstract
-    def init(self: "MassSolver", dm_dt: Any, y0: Any, t0: Any, args: Any, /) -> Any:  # type: ignore[override]
+    def init(self: "MassSolver", dm_dt: Any, y0: Any, t0: Any, args: Any, /) -> Any:
         # See dispatches below
         raise NotImplementedError  # pragma: no cover
 
@@ -131,7 +131,7 @@ class MassSolver(AbstractSolver):
 # Init Dispatches
 
 
-@MassSolver.init.dispatch
+@MassSolver.init.dispatch  # type: ignore[attr-defined,misc]
 def init(
     self: MassSolver,
     field: AbstractMassRateField,
@@ -184,7 +184,7 @@ def _for_mass(solver: "MassSolver", y0: Any) -> "MassSolver":
 # Run Dispatches
 
 
-@MassSolver.run.dispatch
+@MassSolver.run.dispatch  # type: ignore[attr-defined,misc]
 def run(
     self: MassSolver,
     field: AbstractMassRateField,
@@ -225,7 +225,7 @@ def run(
 default_saveat = dfx.SaveAt(t1=True)
 
 
-@MassSolver.solve.dispatch
+@MassSolver.solve.dispatch  # type: ignore[attr-defined,misc]
 @eqx.filter_jit
 def solve(
     self: MassSolver,

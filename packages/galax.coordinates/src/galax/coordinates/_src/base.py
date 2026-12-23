@@ -265,7 +265,7 @@ class AbstractPhaseSpaceObject(cx.frames.AbstractCoordinate):  # type: ignore[mi
 
         """
         # TODO: FIXME weird invocation error
-        return getitem.invoke(type(self), type(index))(self, index)
+        return getitem.invoke(type(self), type(index))(self, index)  # type: ignore[attr-defined]
 
     # ==========================================================================
     # Wadler-Lindig API
@@ -542,14 +542,14 @@ def from_(
     if type(obj) is cls:  # pylint: disable=unidiomatic-typecheck
         return obj
 
-    return cls(**dict(field_items(obj)))  # type: ignore[call-overload]
+    return cls(**dict(field_items(obj)))
 
 
 # =========================================================
 # `__getitem__`
 
 
-@getitem.dispatch
+@getitem.dispatch  # type: ignore[attr-defined,misc]
 def getitem(self: AbstractPhaseSpaceObject, index: Any, /) -> AbstractPhaseSpaceObject:
     # Fast path [()]
     if isinstance(index, tuple) and len(index) == 0:

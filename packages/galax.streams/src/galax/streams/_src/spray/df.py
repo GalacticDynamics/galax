@@ -46,7 +46,7 @@ class AbstractKinematicDF(metaclass=abc.ABCMeta):
     # JAX stuff
 
     def tree_flatten(self) -> tuple[dict[str, gt.Sz0], None]:
-        return (dict(field_items(self)), None)  # type: ignore[call-overload]
+        return (dict(field_items(self)), None)
 
     @classmethod
     def tree_unflatten(
@@ -151,7 +151,7 @@ class Fardal2015DF(AbstractKinematicDF):
 
         Omega = angular_speed(x, v)  # angular speed about the origin
         r_tidal = tidal_radius(pot, x, v, mass=Msat, t=t)  # tidal radius
-        v_circ = Omega * r_tidal  # type: ignore[operator] # relative velocity
+        v_circ = Omega * r_tidal  # relative velocity
 
         # unit vectors
         r_hat = cx.vecs.normalize_vector(x)
@@ -161,7 +161,7 @@ class Fardal2015DF(AbstractKinematicDF):
 
         # k vals, a separate draw for each arm (index 0 trailing, 1 leading), as
         # in gala and the agama code of Chen+24.
-        shape = (2, *r_tidal.shape)  # type: ignore[attr-defined]
+        shape = (2, *r_tidal.shape)
         kr_samp = self.kr_bar + jr.normal(key1, shape) * self.sigma_kr
         kvphi_samp = kr_samp * (
             self.kvphi_bar + jr.normal(key2, shape) * self.sigma_kvphi
@@ -245,7 +245,7 @@ class Chen2024DF(AbstractKinematicDF):
             """Position and velocity offsets (along x_new, y_new, z_new)."""
             # "svd": "cholesky" fails on the singular covariance.
             posvel = jr.multivariate_normal(key, self.mean, self.cov, method="svd")
-            Dr = posvel[0] * r_tidal  # type: ignore[operator]
+            Dr = posvel[0] * r_tidal
             # v_esc at |Dr|: Dr < 0 (a 4.6-sigma tail, ~2.4e-6 per draw) would
             # give NaN, and a fixed key repeats it at every parameter point.
             Dv = posvel[3] * jnp.sqrt(2 * GM / jnp.abs(Dr))

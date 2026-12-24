@@ -13,6 +13,9 @@ the [reference](../reference/index.md).
 - [What an orbit holds](what-an-orbit-holds.md): what an `Orbit` stores, how its
   arrays are shaped, and how the pericenter, apocenter, eccentricity, maximum
   height and period are estimated from its samples.
+- [The spherical Jeans equation](spherical-jeans-equation.md): how `galax.df`
+  solves it, which anisotropies a tracer can have, when the solution converges,
+  and how accurate it is.
 
 ## Interoperability
 
@@ -29,8 +32,6 @@ the [reference](../reference/index.md).
 - Transforms and symmetry.
 - Stream solve options.
 - Action-angle methods.
-- The spherical Jeans equation: its convergence condition and its accuracy
-  limits.
 - How the Milky Way models were fit, for `MilkyWayPotential` and
   `MilkyWayPotential2022`.
 - The conventions `galax` follows.

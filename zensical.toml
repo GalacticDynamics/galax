@@ -24,6 +24,7 @@ nav = [
     "tutorials/star-cluster-in-a-tide.md",
     "tutorials/build-your-own-parameter.md",
     "tutorials/the-orbit-of-draco.md",
+    "tutorials/velocity-dispersion-of-a-tracer.md",
   ] },
   { "How-to guides" = [
     "how-to/index.md",
@@ -35,12 +36,14 @@ nav = [
     "how-to/summarize-an-orbit.md",
     "how-to/variational-equations.md",
     "how-to/fixed-step-orbit-hessians.md",
+    "how-to/choose-an-anisotropy-model.md",
     "how-to/load-an-exp-expansion.md",
   ] },
   { "Explanation" = [
     "explanation/index.md",
     "explanation/precision.md",
     "explanation/what-an-orbit-holds.md",
+    "explanation/spherical-jeans-equation.md",
     { "Interoperability" = [
       "explanation/exp-conventions.md",
     ] },

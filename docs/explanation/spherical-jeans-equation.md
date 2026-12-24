@@ -1,0 +1,130 @@
+---
+description:
+  How galax.df solves the spherical Jeans equation, when the solution converges,
+  and how accurate it is.
+---
+
+# The spherical Jeans equation
+
+[`galax.df.spherical_jeans.radial_velocity_dispersion`](../reference/api/df/spherical_jeans/radial_velocity_dispersion.md)
+gives the radial velocity dispersion $\sigma_r$ of a tracer population in a
+spherical potential. This page explains the equation it solves, what the answer
+does and does not tell you, and where its quadrature is accurate.
+
+## The equation
+
+A spherical, steady-state tracer of density $\nu(r)$ with velocity anisotropy
+$\beta(r)$, in a potential $\Phi(r)$, obeys the spherical Jeans equation (Binney
+& Tremaine 2008):
+
+$$
+\frac{d(\nu \sigma_r^2)}{dr} + \frac{2 \beta}{r} \nu \sigma_r^2
+    = -\nu \frac{d\Phi}{dr} .
+$$
+
+It is a first-order linear equation for $\nu \sigma_r^2$. Multiplying by the
+integrating factor $g(r) = \exp \int 2 \beta(r) / r \, dr$ turns the left side
+into $d(g \nu \sigma_r^2)/dr$. With $g \nu \sigma_r^2 \to 0$ at infinity, the
+solution is
+
+$$
+\sigma_r^2(r) = \frac{1}{g(r) \nu(r)}
+    \int_r^\infty g(r') \nu(r') \frac{d\Phi}{dr'} \, dr' .
+$$
+
+Two things drop out. The normalization of $\nu$ cancels, so a density of any
+total mass gives the same $\sigma_r$. And $g$ enters only as the ratio
+$g(r') / g(r)$, so an additive constant in $\ln g$ cancels too. Each model in
+`galax.df.anisotropy` gives $\ln g$ in closed form through `log_jeans_factor`,
+which saves a second, nested integral. For a constant $\beta$,
+$g(r) = r^{2\beta}$.
+
+The tracer and the potential are separate. The potential is the total one, from
+all the mass, and the tracer can be any population in it: the potential's own
+density when you pass no `density`, or stars, globular clusters or satellites
+when you do. The normalization of the `density` you pass does not enter, so if
+the tracer's mass matters, include it in the potential.
+
+## What the answer does not tell you
+
+The Jeans equation gives a $\sigma_r$ for any $\nu$, $\Phi$ and $\beta(r)$ for
+which its integral converges. It does not say whether a distribution function
+exists that has that density and anisotropy and is non-negative everywhere in
+phase space.
+
+One necessary condition is at the centre, proven for a wide class of models. In
+a potential that is finite at the centre, such as the Hernquist and NFW halos in
+these docs, a tracer whose density rises as $r^{-\gamma_0}$ needs
+$\beta(0) \leq \gamma_0 / 2$ (An & Evans 2006). A cored tracer, with
+$\gamma_0 = 0$, can't have radially biased orbits at its centre. Around a
+central point mass, such as a black hole, the bound is different: for
+$\beta(0) \leq 1/2$ it is $\gamma_0 \geq \beta(0) + 1/2$.
+
+The condition is not sufficient, and the potential matters too. A Plummer tracer
+with a scale radius of 2 kpc in a Hernquist halo with a scale radius of 10 kpc
+meets it with isotropic orbits, but the distribution function that Eddington's
+inversion gives for that pair goes negative near the bottom of the potential
+well. The Osipkov-Merritt inversion for the same tracer goes negative in the
+same way. A Hernquist tracer with the same scale radius in the same halo has a
+non-negative distribution function with a constant $\beta$ of $-0.5$, 0 or 0.5,
+and with Osipkov-Merritt orbits for $r_a = 2$ kpc. `galax.df` does not check
+this for you.
+
+## Convergence at large radii
+
+The integral runs to infinity, so it converges only if $g \nu \, d\Phi/dr$ falls
+off fast enough. Far out, $g \propto r^{2\beta}$ with $\beta$ the outer
+anisotropy. For a tracer $\nu \propto r^{-\gamma}$:
+
+- In a potential with a flat rotation curve, $d\Phi/dr \propto 1/r$, the
+  integrand falls as $r^{2\beta - \gamma - 1}$, and the integral converges only
+  for $\beta < \gamma / 2$.
+- In a Keplerian potential, outside all the mass, $d\Phi/dr \propto 1/r^2$, and
+  it converges only for $\beta < (\gamma + 1) / 2$.
+
+Models that are radial far out, `OsipkovMerritt` and `Cuddeford`, have
+$\beta \to 1$. With a flat rotation curve they need $\gamma > 2$. At or beyond
+the limit $\sigma_r$ is infinite, and the quadrature gives a finite number that
+grows with `order` instead of converging. When the outer anisotropy is reached
+only far outside $r$ that growth can be too small to notice, so check the
+condition directly.
+
+## How galax computes the integral
+
+`galax` maps $[r, \infty)$ onto $s \in [0, 1)$ with $r' = r (1 - s)^{-4}$ and
+integrates over $s$ with a Gauss-Legendre rule of fixed order, 96 by default. A
+fixed rule has no data-dependent loop, so the function works under `jax.jit`,
+`jax.vmap` and `jax.grad`, and its gradients are those of the quadrature sum.
+
+The map scales with $r$, so the nodes sit at the same multiples of $r$ at every
+radius. That has two consequences.
+
+- At radii far inside the tracer's or the potential's scale radius, few nodes
+  land near the scale radius, where the integrand changes, and the error grows.
+  A sharp change in $\beta$ far outside $r$ has the same problem.
+- Near the convergence limit the integrand falls off slowly, and a higher order
+  brings the error down only slowly.
+
+In the tested cases with a smooth $\beta$, each a Hernquist or Plummer model in
+its own potential, the default order holds $\sigma_r$ to a relative error below
+$10^{-10}$ from $10^{-3}$ to $10^3$ scale radii. Further in it can take a higher
+order: a Plummer model at $10^{-5}$ scale radii misses it at the default and
+meets it with order 256. A sharp change in $\beta$ far outside $r$ can need a
+higher order inside that range too: a `BaesVanHese` with $\delta = 5$ at
+$10^{-3}$ scale radii meets it with order 256.
+
+## Float32
+
+The last node of the default rule is at $r' \approx 2 \times 10^{15} r$, so the
+density and the potential's gradient must stay finite that far out, and their
+derivatives too for gradients. In float32 some do not. The reference therefore
+recommends the default order in float32, because a higher order moves the last
+node further out, and float64 for gradients. It lists the densities that fail,
+and the [precision page](precision.md) explains how `galax` picks the dtype of a
+result.
+
+## References
+
+- An, J., & Evans, N. W. 2006, ApJ, 642, 752
+- Binney, J., & Tremaine, S. 2008, Galactic Dynamics, 2nd ed. (Princeton
+  University Press)

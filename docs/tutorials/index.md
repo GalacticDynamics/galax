@@ -30,6 +30,9 @@ function or class, look in the [reference](../reference/index.md).
 8. [The orbit of Draco](the-orbit-of-draco.md): integrate the orbit of a Milky
    Way satellite galaxy from its measured position and velocity, and see how its
    measurement errors spread the orbit's pericenter, apocenter and eccentricity.
+9. [The velocity dispersion of a tracer in a halo](velocity-dispersion-of-a-tracer.md):
+   compute the radial velocity dispersion of a halo and of the stars in it with
+   the spherical Jeans equation.
 
 ## Not yet written
 
@@ -51,4 +54,3 @@ one at a time. These are still to come:
   has spherical-spline potentials and SCF coefficients from a density function.
 - Diffusion of orbits and the phase spiral, once `galax` has stochastic
   integration.
-- The velocity dispersion of a tracer in a halo, with `galax.df`.

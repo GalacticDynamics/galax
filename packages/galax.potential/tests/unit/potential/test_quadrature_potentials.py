@@ -641,6 +641,24 @@ def test_class_takes_a_batch_far_out(name):
         np.testing.assert_allclose(g, module.gradient(p, x), rtol=1e-12)
 
 
+@pytest.mark.parametrize("name", CASES)
+def test_class_takes_axis_ratios_that_vary_with_time(name):
+    """A batch of times gives each point its own axis ratios."""
+    q2 = gp.params.Linear(
+        slope=u.Q(-1e-4, "1/Myr"), point_time=u.Q(0, "Myr"), point_value=u.Q(0.6, "")
+    )
+    pot = with_q(name, 0.9, q2)
+    rs = float(CASES[name].params(0.0)["r_s"])
+    xyz = jnp.asarray(DIRECTION) * rs * jnp.asarray([[0.3], [3.0], [30.0]])
+    t = jnp.asarray([0.0, 1000.0, 2000.0])
+    for method in ("potential", "gradient", "hessian"):
+        got = getattr(pot, method)(xyz, t)
+        for i in range(3):
+            np.testing.assert_allclose(
+                got[i], getattr(pot, method)(xyz[i], t[i]), rtol=1e-14, atol=0
+            )
+
+
 # The integral of the triaxial NFW carries its own gradient and Hessian in the
 # position, and differentiates its parameters by autodiff; the Gaussians use
 # autodiff throughout. These check the parameter path, which the tests above do
@@ -676,13 +694,18 @@ def test_parameter_derivatives(name, r_in_rs):
 
 @pytest.mark.parametrize("name", CASES)
 def test_hessian_is_the_same_in_every_autodiff_order(name):
-    """Forward and reverse autodiff give the same Hessian."""
+    """All four orders of forward and reverse autodiff give the same Hessian."""
     module = getattr(gp, name)
     p = with_q(name, *FLAT[name]).params(0.0)
     xyz = np.asarray(DIRECTION) * 30 * float(p["r_s"])
     f = ft.partial(module.potential, p)
     want = module.hessian(p, xyz)
-    for order in (jax.jacrev(jax.jacrev(f)), jax.jacfwd(jax.jacfwd(f))):
+    orders = (
+        jax.jacrev(jax.jacrev(f)),
+        jax.jacfwd(jax.jacfwd(f)),
+        jax.jacrev(jax.jacfwd(f)),
+    )
+    for order in orders:
         np.testing.assert_allclose(order(xyz), want, rtol=1e-14, atol=0)
 
 

@@ -625,7 +625,8 @@ def chandrasekhar_integral(
         )
         f1 = q1**2 + (1 - q1**2) * one_minus_s2
         f2 = q2**2 + (1 - q2**2) * one_minus_s2
-        a = jnp.stack([s2, s2 / f1, s2 / f2], axis=-1)
+        # Axis ratios that vary with time give f1, f2 the batch shape of p.
+        a = jnp.stack(jnp.broadcast_arrays(s2, s2 / f1, s2 / f2), axis=-1)
         return a, w / jnp.sqrt(f1 * f2)
 
     def w_of(a: Array, x: Array, /) -> Any:

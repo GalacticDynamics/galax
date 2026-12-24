@@ -45,6 +45,8 @@ compiles again, and it must be a Python integer, not a traced value. The class
 passes its own `integration_order` field. `density` and `laplacian` do not need
 it.
 
+### Quadrature order
+
 `integration_order` trades accuracy for time. The tables give, for each value,
 the largest relative error of the potential, gradient and Hessian in float64
 that we measured from $10^{-3}$ to $10^4\,r_s$, rounded up, against the closed
@@ -77,6 +79,8 @@ order 40 up the first error column is round-off. The operation count of the
 potential grows in proportion to the order; those of the gradient and the
 Hessian jump between orders 30 and 40. In both timing runs the gradient at order
 30 was slower than at 40.
+[How to choose the quadrature order of a Gaussian potential](../../how-to/choose-a-quadrature-order.md)
+shows how to check an order on your own model.
 
 | `integration_order` | error, spherical and (0.5, 0.3) | error, (0.2, 0.1) | time        | operations    |
 | ------------------- | ------------------------------- | ----------------- | ----------- | ------------- |

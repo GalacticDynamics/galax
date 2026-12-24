@@ -25,6 +25,8 @@ function or class, look in the [reference](../reference/index.md).
   `AbstractDensity` and check the result against a potential.
 - [How to add a tidal field](add-a-tidal-field.md): expand a host about a
   satellite, choose the frame and degrees, and tabulate the tide.
+- [How to choose the quadrature order of a Gaussian potential](choose-a-quadrature-order.md):
+  the error and cost of each `integration_order`, and a check on your own model.
 
 ## Orbits
 

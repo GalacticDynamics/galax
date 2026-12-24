@@ -33,6 +33,7 @@ nav = [
     "how-to/call-potential-functions.md",
     "how-to/define-a-density.md",
     "how-to/add-a-tidal-field.md",
+    "how-to/choose-a-quadrature-order.md",
     "how-to/summarize-an-orbit.md",
     "how-to/variational-equations.md",
     "how-to/fixed-step-orbit-hessians.md",

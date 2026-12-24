@@ -21,6 +21,7 @@ We start with the imports, and turn on 64-bit floats:
 ```pycon
 >>> import jax
 >>> jax.config.update("jax_enable_x64", True)
+>>> import coordinax as cx
 >>> import jax.numpy as jnp
 >>> import numpy as np
 >>> import unxt as u
@@ -81,7 +82,6 @@ units, a quantity or a coordinax position:
 === "Coordinates"
 
     ```pycon
-    >>> import coordinax as cx
     >>> x, t = cx.CartesianPos3D.from_(u.Q([25.0, 0, 0], "kpc")), u.Q(0.0, "Myr")
     >>> phi_far, phi_stars = far.potential(x, t), stars.potential(x, t)
     >>> bool(abs(phi_far / phi_stars - 1) < 1e-4)

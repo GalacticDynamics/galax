@@ -19,6 +19,7 @@ For these examples:
 ```pycon
 >>> import jax
 >>> jax.config.update("jax_enable_x64", True)
+>>> import coordinax as cx
 >>> import jax.numpy as jnp
 >>> import unxt as u
 >>> import galax.potential as gp
@@ -77,7 +78,6 @@ coordinax position:
 === "Coordinates"
 
     ```pycon
-    >>> import coordinax as cx
     >>> far_moved = gp.ops.FarField(
     ...     moved,
     ...     l_max=4,

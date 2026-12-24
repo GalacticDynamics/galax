@@ -17,7 +17,7 @@ differentiates.
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | [`radial_velocity_dispersion`](spherical_jeans/radial_velocity_dispersion.md) | Radial velocity dispersion from the spherical Jeans equation. |
 
-The radial velocity dispersion of a Plummer tracer in a Hernquist halo, for
+The radial velocity dispersion of a Hernquist tracer in a Hernquist halo, for
 three anisotropies:
 
 ```python exec="on" html="on" session="reference-df-spherical-jeans"
@@ -37,7 +37,9 @@ import galax.potential as gp
 pot = gp.HernquistPotential(
     m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"), units="galactic"
 )
-tracer = gp.PlummerDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"), units="galactic")
+tracer = gp.HernquistDensity(
+    m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"), units="galactic"
+)
 r = u.Q(np.geomspace(0.1, 50, 100), "kpc")
 fig, ax = plt.subplots(figsize=(5, 3.5), layout="constrained")
 for label, beta in [

@@ -141,12 +141,12 @@ def radial_velocity_dispersion(
 
     A tracer with its own density and a constant, tangentially biased anisotropy:
 
-    >>> tracer = gp.PlummerDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"),
-    ...                            units="galactic")
+    >>> tracer = gp.HernquistDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"),
+    ...                              units="galactic")
     >>> gdf.spherical_jeans.radial_velocity_dispersion(
     ...     pot, u.Q([1, 5], "kpc"), u.Q(0, "Gyr"), beta=-0.5, density=tracer
     ... ).uconvert("km/s")
-    Q([132.25302113, 135.13962126], 'km / s')
+    Q([118.94867941, 153.64411022], 'km / s')
 
     The same tracer with isotropic orbits inside 2 kpc and radial orbits
     outside:
@@ -155,7 +155,7 @@ def radial_velocity_dispersion(
     >>> gdf.spherical_jeans.radial_velocity_dispersion(
     ...     pot, u.Q([1, 5], "kpc"), u.Q(0, "Gyr"), beta=om, density=tracer
     ... ).uconvert("km/s")
-    Q([205.89866691, 192.31902113], 'km / s')
+    Q([193.67281107, 254.45591366], 'km / s')
 
     """
     usys = potential.units

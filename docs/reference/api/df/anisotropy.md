@@ -25,7 +25,7 @@ your own subclasses `AbstractAnisotropy` and registers both.
 | [`beta`](anisotropy/beta.md)                             | Return the anisotropy $\beta(r)$ of `model` at radius `r`.               |
 | [`log_jeans_factor`](anisotropy/log_jeans_factor.md)     | Return the log of the Jeans integrating factor of `model` at radius `r`. |
 
-The four models, each with an anisotropy radius of 2 kpc:
+The four models, with an anisotropy radius of 2 kpc for the three that have one:
 
 ```python exec="on" html="on" session="reference-df-anisotropy"
 import io

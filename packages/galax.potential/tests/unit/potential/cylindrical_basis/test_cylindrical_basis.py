@@ -92,11 +92,13 @@ _DOCSTRING_WORST = [
     [13.0, 0.0, -10.0625],
     [73.0, 0.0, 0.4375],
     [72.96, 0.0, -1.1253],
+    [73.0, 0.0, 0.5541],
+    [43.0, 0.0, 15.0],
     [4.8e-8, 0.0, -1e-12],
 ]
 DOCSTRING_POINTS = (
     _box_points(300, 80.0, 15.0)
-    .at[:8]
+    .at[:10]
     .set(jnp.array([*_DOCSTRING_WORST, *_NEAR_CENTRE]))
 )
 TUTORIAL_POINTS = (
@@ -118,7 +120,7 @@ GRID_POINTS = (
 # Round-off floor of the force, in kpc/Myr^2: the docs' force bounds are
 # |dF| <= FORCE_ATOL + rtol |F|. Next to the centre, where |F| goes to zero,
 # round-off in the Hermite weights leaves |dF| of order 1e-13.
-FORCE_ATOL = 1e-13
+FORCE_ATOL = 2e-13
 
 
 def _errors(pot, f, x):
@@ -142,7 +144,7 @@ def mn80():
 
 
 def test_matches_miyamoto_nagai(mn80) -> None:
-    """Measured worst: potential 8.9e-7, force 3.0e-5, hessian 3.2e-3."""
+    """Potential within 2e-6, force within 1e-4 and hessian within 1e-2."""
     pot, force, hess, _ = _errors(mn80, _mn, MN_POINTS)
     assert pot < 2e-6
     assert force < 1e-4
@@ -152,8 +154,9 @@ def test_matches_miyamoto_nagai(mn80) -> None:
 def test_tutorial_bounds(mn80) -> None:
     """The tutorial's grid, over the region it plots and over the whole grid.
 
-    Dense maxima for R, |z| < 60 kpc: potential 1.1e-6, force 4.5e-5 (next to
-    the origin). Over the whole grid: 1.35e-5 and 7.9e-4 (at its corner).
+    The bounds are the tutorial's: for R, |z| < 60 kpc the potential within
+    2e-6 and the force within 5e-5; over the whole grid 2e-5 and 1e-3, worst
+    at its corner.
     """
     pot, force, _, _ = _errors(mn80, _mn, TUTORIAL_POINTS)
     assert pot < 2e-6
@@ -176,15 +179,16 @@ def mn40_quintic():
 def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
     """Exact dPhi/dR, dPhi/dz tables on 41 x 81 nodes, against values alone.
 
-    The bounds are the class docstring's, for R < 80 kpc and |z| < 15 kpc.
-    Dense maxima there, biquintic vs bicubic: potential 4.5e-7 vs 2.9e-5,
-    force 7.0e-5 vs 6.7e-4; median hessian 1.4e-4 vs 3.1e-3; worst hessian
-    6.3e-3 vs 1.8e-2, at R ~ 73 kpc. Over the tutorial's region the
-    potential's are 5.9e-6 vs 2.5e-5.
+    The bounds are the class docstring's, for R < 80 kpc and |z| < 15 kpc:
+    biquintic against bicubic, the potential within 5e-7 against 5e-5, the
+    force within 5e-5 against 1e-3 and the median hessian within 2e-4
+    against 5e-3. The worst hessian, near R = 73 kpc, is within 1e-2 against
+    2e-2. Over the tutorial's region the potential is within 1e-5 against
+    5e-5.
     """
     pot, force, worst, hess = _errors(mn40_quintic, _mn, DOCSTRING_POINTS)
     assert pot < 5e-7
-    assert force < 1e-4
+    assert force < 5e-5
     assert hess < 2e-4
     assert worst < 1e-2
     pot, force, worst, hess = _errors(mn40, _mn, DOCSTRING_POINTS)
@@ -270,7 +274,7 @@ def offset_plummer_derivs() -> gp.CylindricalBasisPotential:
 def test_matches_offset_plummer(offset_plummer) -> None:
     """Every m <= 16, cos and sin.
 
-    Measured worst: potential 8.0e-7, force 6.6e-5, hessian 3.1e-3.
+    Potential within 2e-6, force within 2e-4 and hessian within 1e-2.
     """
     x = _random_points(300, (-1.5, 2.2), 20.0)
     pot, force, hess, _ = _errors(offset_plummer, _plummer, x)
@@ -282,7 +286,7 @@ def test_matches_offset_plummer(offset_plummer) -> None:
 def test_derivative_tables_every_m(offset_plummer_derivs) -> None:
     """The biquintic, from exact dPhi/dR and dPhi/dz tables, m <= 16.
 
-    Measured worst: potential 4.0e-7, force 3.1e-5, hessian 3.5e-4.
+    Potential within 1e-6, force within 1e-4 and hessian within 1e-3.
     """
     x = _random_points(300, (-1.5, 2.2), 20.0)
     pot, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
@@ -300,8 +304,8 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
     the mixed derivatives. agama's average of two f_uv estimates, one from a
     cubic spline across the long z cells, made the hessian error there as
     large as the hessian; the estimate across the shorter cell does not.
-    Measured worst hessian 3.3e-4 for the biquintic against 2.0e-3 from the
-    values alone; the force is 2.0e-6 against 6.1e-5.
+    The biquintic's force and hessian are within 5e-6 and 1e-3 there, against
+    2e-4 and 5e-3 from the values alone.
     """
     k = jax.random.split(jax.random.key(9), 3)
     # 300 points, as elsewhere for this fixture, reuse those compiles.
@@ -323,8 +327,7 @@ def test_derivative_tables_next_to_the_axis_at_the_z_ends(
     """The biquintic's hessian next to the axis in the outermost z cells.
 
     There the mixed derivative f_uv of an odd m >= 3 once kept a slope on the
-    axis, and the hessian grew as 1/R, to 0.15 at R = 1.6e-8 kpc. Measured
-    worst now 9.4e-4, against 7.2e-2 with that slope kept.
+    axis, and the hessian grew as 1/R. It is now within 2e-3.
     """
     k = jax.random.split(jax.random.key(13), 3)
     R = 10 ** jax.random.uniform(k[0], (300,), minval=-7.7, maxval=-6.0)
@@ -354,7 +357,7 @@ def test_derivative_tables_even_in_z(mn40_quintic) -> None:
 
 
 def test_outside_the_grid(offset_plummer) -> None:
-    """The exterior multipole: measured worst 9.5e-6 out to 5000 kpc.
+    """The exterior multipole: within 3e-5 of the closed form out to 5000 kpc.
 
     The Plummer mass beyond the grid (r > 200 kpc) is a fraction 4e-5 of the
     total, which no fit to the boundary can know about.
@@ -377,7 +380,7 @@ def test_outside_the_grid(offset_plummer) -> None:
 def test_jump_at_the_grid_boundary(offset_plummer) -> None:
     """The fit is least squares, so the boundary is crossed with a small jump.
 
-    Measured: potential 2.7e-7, force 2.1e-4, relative to the true values.
+    It is within 1e-6 of the potential and 1e-3 of the force.
     """
     pot = lambda q: offset_plummer._potential(q, 0.0)
     for xb in (jnp.array([200.0, 0, 10.0]), jnp.array([50.0, 0, 200.0])):
@@ -404,11 +407,11 @@ def test_force_exactly_on_the_grid_edge(mn80) -> None:
 def test_axis_and_origin(offset_plummer, R: float, z: float) -> None:
     """On and next to the axis, the force and hessian are as good as elsewhere.
 
-    Measured worst over these points: force 1.9e-6, hessian 1.0e-4.
+    The force is within 1e-5 and the hessian within 3e-4 at these points.
 
     Plain autodiff through R = sqrt(x^2 + y^2) loses the m = 1 force and the
     in-plane hessian exactly on the axis, and loses digits as eps / R just off
-    it (0.3 at R = 1e-15); spline slopes that do not vanish as R^m make the
+    it; spline slopes that do not vanish as R^m make the
     hessian grow as 1/R next to it.
     """
     d = jnp.array([np.cos(1.0), np.sin(1.0), 0.0])
@@ -514,11 +517,11 @@ def test_grad_and_vmap_through_the_tables() -> None:
 
 
 def test_float32() -> None:
-    """Tables and positions in float32: measured worst potential error 1.2e-6.
+    """Tables and positions in float32: the potential within 1e-5.
 
     The hessian is not checked: on a grid this fine, spline second derivatives
-    of tables rounded to float32 are off by order one (0.2 on the axis at
-    z = 0.5), whatever the evaluation does.
+    of tables rounded to float32 are off by order one, whatever the
+    evaluation does.
     """
     R = z = _half_grid(80).astype(jnp.float32)
     RR, zz = jnp.meshgrid(R, z, indexing="ij")

@@ -2,10 +2,11 @@
 
 agama builds a ``CylSpline`` from its own Plummer sphere off the origin and
 exports its node tables. galax reads those same tables, so a disagreement
-measures the two interpolation schemes on identical data: agama splines
-``log(-Phi_0)`` and ``Phi_m / Phi_0`` with quintic splines, galax splines each
-harmonic as it is. Beyond the grid both fit an exterior multipole to the
-boundary values; there galax is compared with agama's closed-form Plummer.
+measures the two interpolation schemes on identical data: where ``Phi_0 < 0``
+at every node, as here, agama splines ``log(-Phi_0)`` and ``Phi_m / Phi_0``
+with quintic splines, while galax splines each harmonic as it is. Beyond the
+grid both fit an exterior multipole to the boundary values; there galax is
+compared with agama's closed-form Plummer.
 """
 
 import re
@@ -116,11 +117,10 @@ def _compare(galax_pot, agama_pot, xyz: np.ndarray) -> tuple[float, float]:
 def test_inside_the_grid(pair, which: str) -> None:
     """Same node tables, two interpolants.
 
-    Measured worst over `POINTS` (agama 1.0.161, 40 x 79 nodes, m <= 4): values
-    only 6.5e-5 in the potential and 5.5e-3 in the force; with agama's
-    derivative tables (the biquintic) 5.1e-6 and 5.5e-3. The force is set by
-    the point nearest the axis, (0.1, 0.05, 0.02) kpc, where agama's force is
-    5.5e-3 from the exact Plummer's and galax's under 1.5e-5.
+    Over `POINTS` (40 x 79 nodes, m <= 4) both fits are within 2e-4 of agama
+    in the potential and 1e-2 in the force. The force bound is set by agama's
+    own force error at the point nearest the axis, (0.1, 0.05, 0.02) kpc,
+    where galax is much closer to the exact Plummer.
     """
     _, cyl, values, derivs = pair
     pot, grad = _compare(values if which == "values" else derivs, cyl, POINTS)
@@ -137,9 +137,10 @@ NEAR_AXIS = np.array(
 def test_near_the_axis(pair, which: str, bound: float) -> None:
     """Against agama's closed-form Plummer, in the first cells off the axis.
 
-    Measured worst force: 2.0e-5 from the values, 7.2e-8 with the derivative
-    tables. agama's exports write dPhi/dR = 0 on the axis for m = 1, where the
-    true slope is not zero; used as given, that slope made this 1.0.
+    The potential is within 1e-6, and the force within 1e-4 from the values
+    and 1e-6 with the derivative tables. agama's exports write dPhi/dR = 0 on
+    the axis for m = 1, where the true slope is not zero; used as given, that
+    slope made the force error of order one.
     """
     plummer, _, values, derivs = pair
     pot, grad = _compare(values if which == "values" else derivs, plummer, NEAR_AXIS)
@@ -150,11 +151,10 @@ def test_near_the_axis(pair, which: str, bound: float) -> None:
 def test_outside_the_grid(pair) -> None:
     """The exterior multipole against agama's closed-form Plummer.
 
-    Measured worst: 3.6e-5 in the potential and 3.2e-5 in the force. The
-    Plummer mass beyond the grid (r > 100 kpc) is a fraction 1.5e-4 of the
-    total, which no fit to the boundary can know about. agama's own
-    ``CylSpline`` differs from its Plummer by up to 1.1e-2 in the potential and
-    2.2e-2 in the force at these points.
+    Within 1e-4 in the potential and the force. The Plummer mass beyond the
+    grid (r > 100 kpc) is a fraction 1.5e-4 of the total, which no fit to the
+    boundary can know about. agama's own ``CylSpline`` is further from its
+    Plummer at these points.
     """
     plummer, _, values, _ = pair
     pot, grad = _compare(values, plummer, FAR)

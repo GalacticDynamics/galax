@@ -84,6 +84,12 @@ def test_quantities() -> None:
     assert an.Constant(u.Q(0.3, "")).beta == 0.3
     assert not u.quantity.is_any_quantity(an.Constant(u.Q(0.3, "")).beta)
     assert isinstance(an.Constant(0.5).beta, jax.Array)
+    for model in (
+        an.Cuddeford(beta_0=u.Q(-0.5, ""), r_a=1.0),
+        an.BaesVanHese(u.Q(-0.3, ""), u.Q(0.5, ""), 1.0, u.Q(0.75, "")),
+    ):
+        leaves = jax.tree.leaves(model, is_leaf=u.quantity.is_any_quantity)
+        assert not any(u.quantity.is_any_quantity(x) for x in leaves)
     got = an.beta(an.Constant(0.3), u.Q(R, "kpc"))
     assert not u.quantity.is_any_quantity(got)
     assert got.shape == R.shape

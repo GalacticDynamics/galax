@@ -42,7 +42,7 @@ r = u.Q(np.geomspace(0.1, 50, 100), "kpc")
 fig, ax = plt.subplots(figsize=(5, 3.5), layout="constrained")
 for label, beta in [
     (r"$\beta = 0$", 0.0),
-    (r"$\beta = 0.5$", 0.5),
+    (r"$\beta = -0.5$", -0.5),
     (r"Osipkov-Merritt, $r_a = 2$ kpc", gdf.anisotropy.OsipkovMerritt(u.Q(2, "kpc"))),
 ]:
     sigma = gdf.spherical_jeans.radial_velocity_dispersion(

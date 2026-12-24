@@ -237,7 +237,7 @@ accuracy in any unit system. So can the `d2potential_dr2` of NFW and
 HardCutoffNFW inside about 0.006 `r_s`, where the relative error grows toward
 the centre, to 1e-2 at 1e-4 `r_s` and order 1 at 1e-6 `r_s`. So can a few
 kernels inside that range: the `d2potential_dr2` of Zhao with `gamma = 1` near
-the centre, Long-Murali's `density` and `laplacian` beyond about 3 `a` for
+the centre, Long-Murali's `density` and `laplacian` from about 1.75 `a` for
 `b = 0.24 a` and `c = 0.14 a`, and at other distances for other shapes, the
 rotating bar of Monari et al. at large `Omega t`, and the `density` of the
 Gaussian potentials and of PowerLawCutoff from about 9 scale radii out, where

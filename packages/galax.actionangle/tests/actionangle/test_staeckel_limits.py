@@ -1716,13 +1716,12 @@ def test_axis_inside_foci_central_point_mass():
     against mpmath (Kepler's Phi exact, MW2022's in float64): lam_max and
     nu_max to 1e-13, lam_min = D2, and the jacfwd and jacrev of lam_max
     and nu_max equal to 1e-9 of each entry plus 1e-12 of each output's
-    largest entry. The rtol is for Kepler's last row (lam_max - D2 =
-    1.7e-6). There the jacfwd and jacrev of lam_max alone split by up to
-    2e-10 on d/dD2 on Linux CI, and in the unbatched program on macOS.
-    On the third row the z and v_z tangents match central differences (h =
-    1e-4) to 1e-5. The fifth row (v_z = 0) is its own nu turning point,
-    nu_max = z^2. Kepler with L_z != 0 at R = 3e-8 to 1e-4: all three
-    limits to 1e-13.
+    largest entry. The rtol is for Kepler's last row (R = 2e-9), where the
+    jacfwd and jacrev of lam_max split by up to 2e-10 on d/dD2 on Linux CI
+    (on macOS, only without vmap). On the third row the z and v_z tangents
+    of lam_max and nu_max match central differences (h = 1e-4) to 1e-5.
+    The fifth row (v_z = 0) is its own nu turning point, nu_max = z^2.
+    Kepler with L_z != 0 at R = 3e-8 to 1e-4: all three limits to 1e-13.
     """
     kep = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
     bh = gp.KeplerPotential(m_tot=u.Q(4e6, "Msun"), units="galactic")
@@ -2205,8 +2204,8 @@ def test_limits_independent_of_units():
     The lane's lam_min tangent: jacfwd = jacrev in kpc and SI, to 1e-8 of
     its largest entry. lam_min - D2 is known to 1 ulp in ~350 there, and
     the tangent follows the float64 root: it sits 1e-3 of its largest entry
-    from mpmath's. Measured: jacfwd and jacrev split by 2.4e-12 of it, and
-    jit and eager differ by under 3e-9. So SI's is not kpc's scaled to 1e-6.
+    from mpmath's. jacfwd and jacrev split by up to 3e-12 of it, and jit
+    and eager differ by under 3e-9. So SI's is not kpc's scaled to 1e-6.
     """
     units = [("kpc", 1.0, 1.0), ("SI", 3.0856775814913673e19, 977.792221e3),
              ("Gpc", 1e-6, 1.0), ("AU", 2.0626480624709636e8, 1.0)]  # fmt: skip

@@ -19,17 +19,13 @@ flattened model needs a higher order to reach float64 accuracy.
 
 ## Look up the order
 
-The table gives, for each order, the largest relative error of the potential,
-gradient and Hessian in float64 that we measured from $10^{-3}$ to $10^4\,r_s$,
-rounded up, against the closed form or a 40-digit mpmath integral. The first
-error column is for the spherical model and axis ratios of (0.5, 0.3), and the
-second for (0.2, 0.1). The errors are test tolerances at $10^{-3}$, $0.1$ and
-$10^4\,r_s$. The time is that of the potential, the gradient and the Hessian on
-one CPU core in float64, as a multiple of that of the plain order-50 rule of
-earlier versions, rounded up from measurements on a busy machine. The operation
-counts come from XLA and are the steadier comparison. The
+The error is the largest relative error of the potential, gradient and Hessian
+in float64 from $10^{-3}$ to $10^4\,r_s$, for the spherical model and axis
+ratios of (0.5, 0.3) in the first column and (0.2, 0.1) in the second. The time
+and the operation count of the potential, the gradient and the Hessian are
+multiples of those of the plain order-50 rule of earlier versions. The
 [kernel module contract](../reference/potential/kernel-contract.md#quadrature-order)
-says more about how they were measured.
+says how they were measured.
 
 | `integration_order` | error, spherical and (0.5, 0.3) | error, (0.2, 0.1) | time        | operations    |
 | ------------------- | ------------------------------- | ----------------- | ----------- | ------------- |
@@ -42,11 +38,11 @@ says more about how they were measured.
 | 80                  | 3e-14                           | 3e-9              | 2.5, 2, 2   | 2.8, 3.0, 2.5 |
 | 100                 | 1e-13                           | 2e-11             | 3, 3, 2.5   | 3.5, 3.8, 3.1 |
 
-For a model no flatter than (0.5, 0.3), order 30 gives 1e-10 at about the cost
-of the old rule, and order 40 reaches round-off. For a model as flat as (0.2,
-0.1) the error is largest inside about $0.1\,r_s$, and order 100 is needed for
-2e-11. The axisymmetric model is the triaxial one with $q_1 = 1$, so the same
-table applies to it.
+For a model no flatter than (0.5, 0.3), order 30 gives 1e-10 at about the
+operation count of the old rule, and order 40 reaches round-off. For a model as
+flat as (0.2, 0.1) the error is largest inside about $0.1\,r_s$, and order 100
+is needed for 2e-11. The axisymmetric model is the triaxial one with $q_1 = 1$,
+so the same table applies to it.
 
 ## Set the order
 
@@ -66,9 +62,9 @@ compiles the functions again.
 ...
 ```
 
-The plain functions in `galax.potential.triaxialgaussian` and
-`galax.potential.axisymmetricgaussian` take it as the keyword-only argument
-`integration_order`.
+The `potential`, `gradient` and `hessian` functions in
+`galax.potential.triaxialgaussian` and `galax.potential.axisymmetricgaussian`
+take it as the keyword-only argument `integration_order`.
 
 ## Check the order on your own model
 
@@ -91,12 +87,8 @@ True
 True
 ```
 
-Order 50 is off by about 1e-5 here, and order 100 by about 1e-11, as the table
-says for this flattening.
-
 ## See also
 
-- The notes of `TriaxialGaussianPotential` have the same table.
 - `TriaxialNFWPotential` uses a different rule, with `integration_order` nodes
   on each of 13 panels. Its table is in the
   [kernel module contract](../reference/potential/kernel-contract.md#quadrature-order)

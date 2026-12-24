@@ -339,7 +339,7 @@ def test_float32_gradients() -> None:
         ANISOTROPIC["OsipkovMerritt"][0],
         ANISOTROPIC["BaesVanHese"][0],
         an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=A, delta=2.0),
-        an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=A, delta=0.01),
+        an.BaesVanHese(beta_0=-0.3, beta_inf=0.5, r_a=A, delta=0.001),
     ],
     ids=["-0.5", "0", "1", "OM", "BvH", "BvH-sharp", "BvH-gentle"],
 )

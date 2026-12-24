@@ -235,8 +235,8 @@ def _t(model: _BvHForm, r: Any) -> Any:
 
 @dispatch
 def beta(model: Constant, r: Any, /) -> Any:
-    shape = jnp.broadcast_shapes(jnp.shape(model.beta), jnp.shape(r))
-    return jnp.broadcast_to(model.beta, shape)
+    # broadcasts against r and takes its precision
+    return model.beta + jnp.zeros_like(u.ustrip(AllowValue, u.unit_of(r), r))
 
 
 @dispatch

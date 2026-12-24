@@ -96,10 +96,13 @@ def test_quantities() -> None:
 
 
 def test_shape() -> None:
-    """Beta has the shape of r for every model, Constant included."""
+    """Beta has the shape and precision of r for every model, Constant included."""
+    r32 = R.astype(jnp.float32)
     for model in MODELS:
         assert an.beta(model, R).shape == R.shape
         assert an.log_jeans_factor(model, R).shape == R.shape
+        assert an.beta(model, r32).dtype == jnp.float32
+        assert an.log_jeans_factor(model, r32).dtype == jnp.float32
 
 
 def test_batched_parameters_broadcast() -> None:

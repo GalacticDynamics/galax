@@ -84,6 +84,10 @@ def test_quantities() -> None:
     assert an.Constant(u.Q(0.3, "")).beta == 0.3
     assert not u.quantity.is_any_quantity(an.Constant(u.Q(0.3, "")).beta)
     assert isinstance(an.Constant(0.5).beta, jax.Array)
+    got = an.beta(an.Constant(0.3), u.Q(R, "kpc"))
+    assert not u.quantity.is_any_quantity(got)
+    assert got.shape == R.shape
+    np.testing.assert_allclose(got, 0.3)
     np.testing.assert_allclose(
         jnp.diff(an.log_jeans_factor(an.Constant(0.3), u.Q(R, "kpc"))),
         jnp.diff(an.log_jeans_factor(an.Constant(0.3), R)),
@@ -134,7 +138,7 @@ def test_no_overflow() -> None:
         lambda: an.OsipkovMerritt(0.0),
         lambda: an.OsipkovMerritt(u.Q(-1.0, "kpc")),
         lambda: an.Cuddeford(beta_0=1.2, r_a=1.0),
-        lambda: an.Cuddeford(beta_0=0.0, r_a=-1.0),
+        lambda: an.Cuddeford(beta_0=0.0, r_a=0.0),
         lambda: an.BaesVanHese(beta_0=1.2, beta_inf=0.0, r_a=1.0, delta=1.0),
         lambda: an.BaesVanHese(beta_0=0.0, beta_inf=1.2, r_a=1.0, delta=1.0),
         lambda: an.BaesVanHese(beta_0=0.0, beta_inf=0.0, r_a=0.0, delta=1.0),

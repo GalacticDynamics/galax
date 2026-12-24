@@ -171,8 +171,8 @@ def spherical_hessian(
     $\Phi'/r\,\delta_{ij} + (\Phi'' - \Phi'/r)\,x_i x_j/r^2$. At the origin the
     Hessian is isotropic with trace ``laplacian(p, 0)``, so it is
     $\nabla^2\Phi(0)/3\,\delta_{ij}$: $\Phi''(0)\,I$ for a core, and $+\infty$
-    on the diagonal (zero off it) for a cusp. It is never NaN in float64 (in
-    float32 it needs the ``laplacian``'s note), and a parameter
+    on the diagonal (zero off it) for a cusp. It is never NaN inside the
+    ``laplacian``'s note, in any dtype, and a parameter
     gradient at an off-origin point stays finite for a cusp too.
     """
 

@@ -194,7 +194,9 @@ def fits_dtype(
     divided, and ``r_max`` multiplied, by the product of ``max(q, 1 / q)`` over
     the ratios. A parameter other than ``G`` of exactly 0 is skipped too, so
     build ``pot`` with x64 on: in float32 storage a parameter that underflowed
-    reads as 0. Only arithmetic: nothing is compiled or evaluated.
+    reads as 0. Only arithmetic: nothing is compiled or evaluated. In float64
+    a few disc and triaxial kernels lose accuracy near the edge of the budget
+    while this says they fit; see the kernel contract's Units section.
 
     Raises `TypeError` when ``pot`` has no such module, as composites don't,
     or when no kernel of the module has a note, as for SCF.

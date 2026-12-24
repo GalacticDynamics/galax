@@ -36,7 +36,11 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import length_unit, ustrip_float, with_r_derivative
+from galax.potential._src.utils import (
+    inverse_length_unit,
+    ustrip_float,
+    with_r_derivative,
+)
 
 
 @final
@@ -277,9 +281,9 @@ def potential(
     ``jax.custom_jvp`` whose position derivative is the analytic gradient
     (``_gradient_impl``), so every autodiff derivative is accurate too.
     """
-    ell = length_unit(p["a"] + p["b"] + p["c"], xyz)
-    scaled = {**p, "a": p["a"] / ell, "b": p["b"] / ell, "c": p["c"] / ell}
-    return _potential_jvp(scaled, xyz / ell[..., None]) / ell  # type: ignore[no-any-return]
+    inv = inverse_length_unit(p["a"] + p["b"] + p["c"], xyz)
+    scaled = {**p, "a": p["a"] * inv, "b": p["b"] * inv, "c": p["c"] * inv}
+    return _potential_jvp(scaled, xyz * inv[..., None]) * inv  # type: ignore[no-any-return]
 
 
 _potential_jvp = with_r_derivative(
@@ -315,7 +319,8 @@ def density(
     a, b, c, G, m_tot = p["a"], p["b"], p["c"], p["G"], p["m_tot"]
 
     x0, y0, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
-    x = x0 * jnp.cos(alpha) + y0 * jnp.sin(alpha)
+    # The density is even in x', and the expression below cancels for x' < 0.
+    x = jnp.abs(x0 * jnp.cos(alpha) + y0 * jnp.sin(alpha))
     y = -x0 * jnp.sin(alpha) + y0 * jnp.cos(alpha)
 
     e0 = a - x
@@ -329,7 +334,8 @@ def density(
     e8 = e2 + e7
     e9 = e1 + e8
     e10 = jnp.sqrt(e9)
-    e11 = -a + x + e10
+    # x - a + T_-, rationalized where its terms cancel (x < a), as in the potential
+    e11 = jnp.where(x >= a, x - a + e10, e8 / (e10 + e0))
     e12 = 1 / e11
     e13 = e9 ** (-1.5)
     e14 = 1 / e10

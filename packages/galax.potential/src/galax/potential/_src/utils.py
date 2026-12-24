@@ -149,22 +149,36 @@ def safe_sqrt(q2: gt.BBtFloatSz0, /) -> gt.BBtFloatSz0:
     return jnp.sqrt(q2 + tiny)  # type: ignore[no-any-return]
 
 
-def length_unit(ell: Any, xyz: Any, /) -> Any:
-    """Return a power of two between ``ell`` and ``2 ell``, or 1 where ``ell`` is 0.
+def inverse_length_unit(scale: Any, xyz: Any, /) -> Any:
+    """Return the reciprocal of a length unit near ``scale``, or 1 in float64.
 
-    The unit has the dtype of the positions ``xyz``, so integer parameters
-    don't change the dtype of the result.
+    A kernel multiplies its lengths by this and its result by the matching
+    power of it, so its intermediate terms stay near 1 and its derivatives don't
+    form powers of a length that leave a narrow dtype's range. The dtype is that
+    of ``scale`` and ``xyz`` together, so integer parameters don't change it.
 
-    A kernel that computes in this unit keeps its intermediate terms near 1, so
-    its derivatives don't form powers of a length that leave float32's range.
-    Dividing by a power of two is exact, so each operation gives what the
-    unscaled formula's would, unless it under- or overflows. Compiled code can
-    still order the operations differently and change the last bits. The
-    result doesn't depend on the unit, so the unit carries no gradient.
+    With float64's exponent range or a wider one the lengths need no unit: this
+    returns 1, and the compiled kernel is the unscaled formula. With a narrower
+    one (float32, float16, bfloat16) it returns ``2**-k``, where ``2**k`` is the
+    power of two in ``(scale, 2 scale]``, or 1 where ``scale`` is 0, clipped so
+    that ``2**-k`` is a normal number. It is built from the exponent bits, since
+    compiled code evaluates it at every point. Multiplying by a power of two is
+    exact, so each operation gives what the unscaled formula's would, unless it
+    under- or overflows; compiled code can still order the operations
+    differently and change the last bits. The result doesn't depend on the
+    unit, so the unit carries no gradient.
     """
-    ell = jnp.where(ell > 0, ell, 0.5)
-    unit = jnp.ldexp(jnp.ones_like(ell, dtype=xyz.dtype), jnp.frexp(ell)[1])
-    return jax.lax.stop_gradient(unit)
+    dtype = jnp.result_type(scale, xyz, 0.0)
+    finfo = jnp.finfo(dtype)
+    if finfo.maxexp >= np.finfo(np.float64).maxexp:
+        return jnp.ones(jnp.shape(scale), dtype)
+    bits = jnp.dtype(f"int{finfo.bits}")
+    bias = finfo.maxexp - 1
+    scale = jax.lax.stop_gradient(jnp.asarray(scale, dtype=dtype))
+    scale = jnp.where(scale > 0, scale, 0.5)
+    exponent = jax.lax.bitcast_convert_type(scale, bits) >> finfo.nmant
+    exponent = jnp.clip(exponent & ((1 << finfo.nexp) - 1), 0, 2 * bias - 2)
+    return jax.lax.bitcast_convert_type((2 * bias - 1 - exponent) << finfo.nmant, dtype)
 
 
 @ft.partial(jax.jit, inline=True)

@@ -41,7 +41,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import length_unit, ustrip_float
+from galax.potential._src.utils import inverse_length_unit, ustrip_float
 
 
 @final
@@ -179,11 +179,11 @@ def potential(
     where :math:`R^2 = x^2 + y^2`, :math:`m_{\mathrm{tot}}` is the total mass
     and :math:`r_s` is the scale length of the disk.
     """
-    ell = length_unit(p["r_s"], xyz)  # 1 for a point mass, r_s = 0
-    s = xyz / ell[..., None]
+    inv = inverse_length_unit(p["r_s"], xyz)  # 1 for a point mass, r_s = 0
+    s = xyz * inv[..., None]
     R2 = s[..., 0] ** 2 + s[..., 1] ** 2
-    zp2 = (jnp.abs(s[..., 2]) + p["r_s"] / ell) ** 2
-    return -p["G"] * p["m_tot"] / ell / jnp.sqrt(R2 + zp2)  # type: ignore[no-any-return]
+    zp2 = (jnp.abs(s[..., 2]) + p["r_s"] * inv) ** 2
+    return -p["G"] * p["m_tot"] * inv / jnp.sqrt(R2 + zp2)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

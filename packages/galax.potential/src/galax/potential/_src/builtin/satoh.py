@@ -36,7 +36,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import length_unit, ustrip_float
+from galax.potential._src.utils import inverse_length_unit, ustrip_float
 
 
 @final
@@ -156,13 +156,13 @@ def potential(
     with :math:`R^2 = x^2 + y^2`.
 
     """
-    ell = length_unit(p["a"] + p["b"], xyz)
-    s = xyz / ell[..., None]
-    a, b = p["a"] / ell, p["b"] / ell
+    inv = inverse_length_unit(p["a"] + p["b"], xyz)
+    s = xyz * inv[..., None]
+    a, b = p["a"] * inv, p["b"] * inv
     R2 = s[..., 0] ** 2 + s[..., 1] ** 2
     z = s[..., 2]
     term = R2 + z**2 + a * (a + 2 * jnp.sqrt(z**2 + b**2))
-    return -p["G"] * p["m_tot"] / ell / jnp.sqrt(term)  # type: ignore[no-any-return]
+    return -p["G"] * p["m_tot"] * inv / jnp.sqrt(term)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

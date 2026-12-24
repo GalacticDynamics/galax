@@ -44,7 +44,7 @@ from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
-    length_unit,
+    inverse_length_unit,
     safe_vector_norm,
     ustrip_float,
     with_r_derivative,
@@ -295,8 +295,8 @@ def potential(
 
     # In a length unit near r_s, so that the derivatives' intermediate terms
     # stay near 1. Only r / r_s and the angles enter below.
-    ell = length_unit(p["r_s"], xyz)
-    xyz = xyz / ell[..., None]
+    inv = inverse_length_unit(p["r_s"], xyz)
+    xyz = xyz * inv[..., None]
     r = safe_vector_norm(xyz)
 
     v_c2 = p["G"] * p["m"] / p["r_s"]
@@ -309,7 +309,7 @@ def potential(
     phi0 = v_c2 / (LOG2 - 0.5 + (LOG2 - 0.75) * (e_b2 + e_c2))
 
     # The potential at the given position
-    s = r / (p["r_s"] / ell)
+    s = r / (p["r_s"] * inv)
 
     # The angular factors
     costh2 = xyz[..., 2] ** 2 / r**2  # z^2 / r^2

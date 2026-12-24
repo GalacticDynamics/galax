@@ -496,8 +496,8 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),
     # gamma = 1: order 1 at 1e-3 kpc, 7e-4 at 0.075 kpc, 1e-4 at 0.25 kpc.
     ("zhao", "d2potential_dr2"): (0.25, np.inf),
-    # From about 3 a along the test direction, 3 a on the z axis, and 1.75 a
-    # along the bar's negative long axis, where a term of the density cancels.
+    # From about 2 a near the z axis (a = 5 kpc), where the terms of the density
+    # cancel far out: up to 2e-2 at 10 a.
     ("longmuralibar", "density"): (0.0, 10.0),
     ("longmuralibar", "laplacian"): (0.0, 10.0),
     # The exp factor underflows float32 while the density is still a normal
@@ -596,6 +596,24 @@ def test_float32_galactic(pot, mode):
         assert_f32_matches(
             got[name][keep], want[name][keep], rtol=F32_RTOL, err_msg=name
         )
+
+
+@pytest.mark.parametrize("side", [1.0, -1.0])
+def test_float32_longmurali_density_along_the_bar(side):
+    """Long-Murali's float32 density holds out to 4 ``a`` on both ends of the bar.
+
+    The density is even in ``x'``. Its formula evaluated at ``x' < 0`` has a term
+    that cancels, which lost float32 accuracy from about 1.75 ``a``.
+    """
+    pot = BY_ID["longmuralibar"]
+    p = pot.params(T)
+    alpha, a = float(p["alpha"]), float(p["a"])
+    position = side * jnp.array([np.cos(alpha), np.sin(alpha), 0.05])
+    position = position / jnp.linalg.norm(position)
+    radii = jnp.asarray(a * np.linspace(0.25, 4.0, 31))
+    fns = {"density": kernels(pot)["density"]}
+    got, want = f32_vs_f64(pot, fns, p, radii, T, "traced", position)
+    assert_f32_matches(got["density"], want["density"], rtol=F32_RTOL)
 
 
 def test_every_kernel_has_a_note(pot):
@@ -1268,6 +1286,12 @@ def ring_limit(m, c, xyz):
     return -m / jnp.sqrt(xyz[2] ** 2 + (jnp.hypot(xyz[0], xyz[1]) + c) ** 2)
 
 
+# (potential, gradient, hessian) rtol. A float32 off-diagonal 0 can come out
+# as a rounding error of the diagonal.
+LIMIT_RTOL = {jnp.float64: (1e-14, 1e-13, 1e-12), jnp.float32: (1e-6, 1e-5, 1e-5)}
+
+
+@pytest.mark.parametrize("dtype", [jnp.float64, jnp.float32])
 @pytest.mark.parametrize("point", list(LIMIT_POINTS))
 @pytest.mark.parametrize(
     ("module", "params", "limit"),
@@ -1310,28 +1334,36 @@ def ring_limit(m, c, xyz):
         "leesuto-nfw",
     ],
 )
-def test_scaled_kernels_reach_their_limits(module, params, limit, point):
-    """The kernels computed in units of their lengths reach their limits.
+def test_scaled_kernels_reach_their_limits(module, params, limit, point, dtype):
+    """The kernels reach their limits in float64 and float32.
 
-    A scale of 0 (a point mass) leaves the formula unscaled, as before, and the
-    triaxial kernels with equal axes are spherical. The derivatives are checked
-    where the kernel is smooth: not in the plane of a razor-thin disc, and for
-    KK with ``a = 0`` neither on the axis nor with ``c = 0``, where its
-    ``sqrt(lambda nu)`` is 0 and the derivatives are NaN, as before.
+    In float32 they compute in units of their lengths. A scale of 0 (a point
+    mass) leaves the formula unscaled, as before, and the triaxial kernels with
+    equal axes are spherical. The derivatives are checked where the kernel is
+    smooth: not in the plane of a razor-thin disc, and for KK with ``a = 0``
+    neither on the axis nor with ``c = 0``, where its ``sqrt(lambda nu)`` is 0
+    and the derivatives are NaN, as before.
     """
-    p = {k: jnp.asarray(v) for k, v in {"G": 1.0, "m_tot": 2.0, **params}.items()}
-    xyz = jnp.asarray(LIMIT_POINTS[point])
-    np.testing.assert_allclose(module.potential(p, xyz), limit(xyz), rtol=1e-14)
+    p64 = {k: jnp.asarray(v) for k, v in {"G": 1.0, "m_tot": 2.0, **params}.items()}
+    x64 = jnp.asarray(LIMIT_POINTS[point])
+    p = {k: v.astype(dtype) for k, v in p64.items()}
+    xyz = x64.astype(dtype)
+    rtol = LIMIT_RTOL[dtype]
+    np.testing.assert_allclose(module.potential(p, xyz), limit(x64), rtol=rtol[0])
     thin = point == "plane" and (
         module is gp.kuzmin or 0.0 in (params.get("b"), params.get("c"))
     )
     kk_a0 = module is gp.kuzminkutuzov and params["a"] == 0.0
     if not (thin or (kk_a0 and (point == "axis" or params["c"] == 0.0))):
+        want = jax.grad(limit)(x64)
+        atol = 1e-30 if dtype is jnp.float64 else 1e-6 * float(jnp.abs(want).max())
         np.testing.assert_allclose(
-            module.gradient(p, xyz), jax.grad(limit)(xyz), rtol=1e-13, atol=1e-30
+            module.gradient(p, xyz), want, rtol=rtol[1], atol=atol
         )
+        want = jax.hessian(limit)(x64)
+        atol = 1e-30 if dtype is jnp.float64 else 1e-5 * float(jnp.abs(want).max())
         np.testing.assert_allclose(
-            module.hessian(p, xyz), jax.hessian(limit)(xyz), rtol=1e-12, atol=1e-30
+            module.hessian(p, xyz), want, rtol=rtol[2], atol=atol
         )
 
 

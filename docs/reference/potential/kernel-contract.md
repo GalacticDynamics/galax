@@ -75,14 +75,14 @@ that every class method agrees with the module function under `jax.vmap`.
 At the origin the spherical functions follow one rule. The `gradient` is
 exactly 0. The `hessian` is `laplacian(p, 0) / 3` times the identity, which is
 $\Phi''(0)$ times the identity for a cored profile. For a cusp the diagonal is
-`+inf` and the off-diagonal entries are 0. It is never NaN in float64; for
-float32 see [Units](#units). The functions of `r` expect `r > 0`, and several of
-them return NaN at exactly `r = 0`. The class method `pot.hessian` at exactly
-the origin keeps its older values and can differ from the module function,
-except for `ZhaoPotential`, whose class methods call the module functions, and
-the five classes above whose potential is written in $r^2$, whose class
-`hessian` there equals the module function to round-off. For the second
-derivative at the origin, call the `hessian`, not `jax.jacfwd` of the
+`+inf` and the off-diagonal entries are 0. It is never NaN inside the
+`laplacian`'s note, in any dtype; see [Units](#units). The functions of `r`
+expect `r > 0`, and several of them return NaN at exactly `r = 0`. The class
+method `pot.hessian` at exactly the origin keeps its older values and can differ
+from the module function, except for `ZhaoPotential`, whose class methods call
+the module functions, and the five classes above whose potential is written in
+$r^2$, whose class `hessian` there equals the module function to round-off. For
+the second derivative at the origin, call the `hessian`, not `jax.jacfwd` of the
 `gradient`: that is 0 at the origin, because the gradient is set to 0 there. The
 non-spherical functions have no such rule, so evaluate them away from the
 origin.
@@ -238,18 +238,18 @@ accuracy in any unit system. So can the `d2potential_dr2` of NFW and
 HardCutoffNFW inside about 0.006 `r_s`, where the relative error grows toward
 the centre, to 1e-2 at 1e-4 `r_s` and order 1 at 1e-6 `r_s`. So can a few
 kernels inside that range: the `d2potential_dr2` of Zhao with `gamma = 1` near
-the centre, Long-Murali's `density` and `laplacian` from about 1.75 `a` for
-`b = 0.24 a` and `c = 0.14 a`, and at other distances for other shapes, the
-rotating bar of Monari et al. at large `Omega t`, and the `density` of the
-Gaussian potentials and of PowerLawCutoff from about 9 scale radii out, where
-their `exp` factor underflows float32 before the result does. These densities
-fall off like a Gaussian in `r`, which the note does not count, so near the edge
-of the budget their `density` and `laplacian` leave float32's range from about 5
-scale radii out. The match is relative, so it can also fail where a result
-crosses zero, as the logarithmic potential does at `r^2 + r_s^2 = 1`. The
-`gradient` of Burkert, of `GaussianPotential` and of StoneOstriker15 is off by
-up to 1e-3 at radii around 1e-18, where the small offset that keeps the norm
-differentiable at the origin is no longer small.
+the centre, Long-Murali's `density` and `laplacian` from about 2 `a` near the z
+axis for `b = 0.24 a` and `c = 0.14 a`, up to 2e-2 at 10 `a`, and at other
+distances for other shapes, the rotating bar of Monari et al. at large
+`Omega t`, and the `density` of the Gaussian potentials and of PowerLawCutoff
+from about 9 scale radii out, where their `exp` factor underflows float32 before
+the result does. These densities fall off like a Gaussian in `r`, which the note
+does not count, so near the edge of the budget their `density` and `laplacian`
+leave float32's range from about 5 scale radii out. The match is relative, so it
+can also fail where a result crosses zero, as the logarithmic potential does at
+`r^2 + r_s^2 = 1`. The `gradient` of Burkert, of `GaussianPotential` and of
+StoneOstriker15 is off by up to 1e-3 at radii around 1e-18, where the small
+offset that keeps the norm differentiable at the origin is no longer small.
 
 The tests also check the kernels at the corners of the budget, where the lengths
 or `G m` take all of it, with the parameters passed as arguments of the jitted
@@ -307,6 +307,15 @@ it. A result that is already too small for float32 in your units comes out as 0.
 The notes describe the module functions. The class methods compute `r` from
 `xyz` and take derivatives of the class potential, so near the edge of a note
 they can lose range first.
+
+`fits_dtype` also checks float64, with a budget of 305, but the tests check the
+notes in float32 only. In float64 a few kernels lose accuracy near the edge of
+that budget while `fits_dtype` says they fit: the `hessian` of Miyamoto-Nagai,
+the MN3 discs, Kuzmin, Kuzmin-Kutuzov and Satoh at large lengths, and the
+`potential` of Miyamoto-Nagai, the MN3 discs, Kuzmin, Satoh, the triaxial
+Hernquist and Lee-Suto at small lengths. In float32 these kernels compute in a
+power-of-two length unit near their scale length, which keeps their terms in
+float32's range.
 
 ## The modules
 

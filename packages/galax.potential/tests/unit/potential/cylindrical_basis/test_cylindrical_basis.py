@@ -3,9 +3,9 @@
 Two oracles with closed forms: a Miyamoto-Nagai disk (axisymmetric, m = 0) and
 a Plummer sphere off the origin, whose azimuthal harmonics on the grid come from
 an FFT of the closed form in phi, so every m and both the cos and sin terms are
-checked against an independent formula. The bounds are the measured worst errors
-over the points below, rounded up and at times loosened a few times
-for headroom.
+checked against an independent formula. Where a docstring names a region, its
+bound is the next 1-2-5 step above the worst error on a dense sample of that
+region; elsewhere the bounds are tolerances over the test's own points.
 """
 
 import jax
@@ -381,7 +381,8 @@ def test_outside_the_grid(offset_plummer) -> None:
 def test_jump_at_the_grid_boundary(offset_plummer) -> None:
     """The fit is least squares, so the boundary is crossed with a small jump.
 
-    It is within 1e-6 of the potential and 1e-3 of the force.
+    At the two points below it is within 1e-6 of the potential and 1e-3 of
+    the force.
     """
     pot = lambda q: offset_plummer._potential(q, 0.0)
     for xb in (jnp.array([200.0, 0, 10.0]), jnp.array([50.0, 0, 200.0])):

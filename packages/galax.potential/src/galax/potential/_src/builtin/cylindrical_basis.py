@@ -550,9 +550,10 @@ def _fit_knot_derivatives(
 
     # Where agama averages the two f_uv estimates, take the one from the spline
     # across the shorter cell: next to the axis far from the plane the u cells
-    # are 10-100 times shorter than the v cells, and the average's error there
-    # reached the size of the hessian. A node's cell is the mean of its two
-    # spacings, as jnp.gradient takes it; a tie takes the u spline.
+    # can be 10-100 times shorter than the v cells, as on the test grids, and
+    # there the average's error reached the size of the hessian. A node's cell
+    # is the mean of its two spacings, as jnp.gradient takes it; a tie takes
+    # the u spline.
     shorter_u = (
         jnp.gradient(uu)[n_R - 1 :, None, None, None]
         <= jnp.gradient(v_k)[:, None, None]

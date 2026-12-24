@@ -83,6 +83,7 @@ def test_quantities() -> None:
     assert not u.quantity.is_any_quantity(lng)
     assert an.Constant(u.Q(0.3, "")).beta == 0.3
     assert not u.quantity.is_any_quantity(an.Constant(u.Q(0.3, "")).beta)
+    assert isinstance(an.Constant(0.5).beta, jax.Array)
     np.testing.assert_allclose(
         jnp.diff(an.log_jeans_factor(an.Constant(0.3), u.Q(R, "kpc"))),
         jnp.diff(an.log_jeans_factor(an.Constant(0.3), R)),

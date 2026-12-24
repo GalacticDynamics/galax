@@ -100,7 +100,8 @@ def radial_velocity_dispersion(
         The velocity anisotropy: a model from `galax.df.anisotropy`, or a
         scalar $\beta \leq 1$ for `Constant(beta)`, which is not range-checked
         here because the function is jitted. The model's radii are Quantities
-        or arrays in the units of `potential`.
+        or arrays in the units of `potential`. Its parameters must be scalars
+        here; use `jax.vmap` for a batch of models.
     density
         The tracer density $\nu$: a potential or a density. Its normalization
         does not matter, but it must be positive at `r`. The default `None`

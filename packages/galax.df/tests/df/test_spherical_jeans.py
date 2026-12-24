@@ -143,6 +143,11 @@ def test_potential_in_other_length_unit() -> None:
     np.testing.assert_allclose(
         u.ustrip("km/s", f(pot_pc, r, T, beta=om)), want, rtol=1e-12
     )
+    # a tracer density in pc, on the galactic potential
+    tracer_pc = gp.PlummerPotential(m_tot=u.Q(M, "Msun"), r_s=u.Q(A, "kpc"), units=usys)
+    np.testing.assert_allclose(
+        u.ustrip("km/s", f(pot, r, T, beta=om, density=tracer_pc)), want, rtol=1e-12
+    )
     r32 = u.Q(jnp.asarray(X * A * 1000, dtype=jnp.float32), "pc")
     got32 = f(pot_pc, r32, u.Q(jnp.float32(0), "Myr"), beta=om)
     np.testing.assert_allclose(u.ustrip("km/s", got32), want, rtol=2e-6)

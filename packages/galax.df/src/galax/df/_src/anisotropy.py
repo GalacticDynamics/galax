@@ -227,11 +227,10 @@ class BaesVanHese(AbstractAnisotropy):
 _BvHForm = OsipkovMerritt | Cuddeford | BaesVanHese
 
 
-def _bvh(model: _BvHForm, r: Any) -> tuple[Any, Any, Any, Any]:
-    """`(beta_0, beta_inf, delta, t)` of `model` at `r`."""
+def _t(model: _BvHForm, r: Any) -> Any:
+    """`t = 2 delta ln(r / r_a)`, so that `x = e^t`."""
     r, r_a = _in_unit_of(r, model.r_a)
-    t = 2 * model.delta * jnp.log(r / r_a)
-    return model.beta_0, model.beta_inf, model.delta, t
+    return 2 * model.delta * jnp.log(r / r_a)
 
 
 @dispatch
@@ -243,8 +242,7 @@ def beta(model: Constant, r: Any, /) -> Any:
 @dispatch
 def beta(model: _BvHForm, r: Any, /) -> Any:
     # (beta_0 + beta_inf x) / (1 + x), as beta_0 + (beta_inf - beta_0) x/(1+x)
-    beta_0, beta_inf, _, t = _bvh(model, r)
-    return beta_0 + (beta_inf - beta_0) * jax.nn.sigmoid(t)
+    return model.beta_0 + (model.beta_inf - model.beta_0) * jax.nn.sigmoid(_t(model, r))
 
 
 @dispatch
@@ -257,7 +255,7 @@ def log_jeans_factor(model: _BvHForm, r: Any, /) -> Any:
     # 2 beta_0 ln(r / r_a) + ((beta_inf - beta_0) / delta) ln((1 + x) / 2), which
     # differs from the closed form by a constant. Dropping (beta_inf - beta_0)
     # ln 2 / delta keeps float32 accurate at small delta.
-    beta_0, beta_inf, delta, t = _bvh(model, r)
+    t = _t(model, r)
     # ln((1 + e^t) / 2): log1p(expm1(t) / 2) is accurate at small |t|, and
     # logaddexp is finite, with an exact gradient, at large |t|. The inner where
     # keeps expm1, and its gradient, finite in the branch that is not taken.
@@ -267,4 +265,6 @@ def log_jeans_factor(model: _BvHForm, r: Any, /) -> Any:
         jnp.log1p(jnp.expm1(jnp.where(small, t, 0.0)) / 2),
         jnp.logaddexp(0, t) - jnp.log(2.0),
     )
-    return (beta_0 * t + (beta_inf - beta_0) * ln_half_1px) / delta
+    return (
+        model.beta_0 * t + (model.beta_inf - model.beta_0) * ln_half_1px
+    ) / model.delta

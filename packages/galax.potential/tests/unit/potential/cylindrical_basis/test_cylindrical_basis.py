@@ -86,10 +86,18 @@ def _box_points(n: int, R_max: float, z_max: float) -> jax.Array:
 # a dense sample found their worst errors, and two just below the centre, where
 # the force goes to zero and the round-off floor FORCE_ATOL sets its error.
 _NEAR_CENTRE = [[0.0, 0.0, -1e-12], [1e-9, 0.0, -2e-11]]
+_DOCSTRING_WORST = [
+    [80.0, 0.0, 0.0],
+    [73.0, 0.0, 15.0],
+    [13.0, 0.0, -10.0625],
+    [73.0, 0.0, 0.4375],
+    [72.96, 0.0, -1.1253],
+    [4.8e-8, 0.0, -1e-12],
+]
 DOCSTRING_POINTS = (
     _box_points(300, 80.0, 15.0)
-    .at[:4]
-    .set(jnp.array([[80.0, 0.0, 0.0], [73.0, 0.0, 15.0], *_NEAR_CENTRE]))
+    .at[:8]
+    .set(jnp.array([*_DOCSTRING_WORST, *_NEAR_CENTRE]))
 )
 TUTORIAL_POINTS = (
     _box_points(300, 60.0, 60.0)
@@ -108,8 +116,8 @@ GRID_POINTS = (
 
 
 # Round-off floor of the force, in kpc/Myr^2: the docs' force bounds are
-# |dF| <= FORCE_ATOL + rtol |F|. Dense worst on the grids the docs name: 3.6e-14,
-# just below the centre. Finer biquintic grids reach more (1.3e-13 at 81 nodes).
+# |dF| <= FORCE_ATOL + rtol |F|. Next to the centre, where |F| goes to zero,
+# round-off in the Hermite weights leaves |dF| of order 1e-13.
 FORCE_ATOL = 1e-13
 
 
@@ -169,16 +177,16 @@ def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
     """Exact dPhi/dR, dPhi/dz tables on 41 x 81 nodes, against values alone.
 
     The bounds are the class docstring's, for R < 80 kpc and |z| < 15 kpc.
-    Dense maxima there, biquintic vs bicubic: potential 2.7e-6 vs 2.9e-5,
-    force 3.6e-4 vs 6.7e-4; median hessian 2.9e-4 vs 3.1e-3; worst hessian
-    7.1e-2 vs 1.7e-2, at R ~ 73 kpc. Over the
-    tutorial's region the potential's are 5.0e-6 vs 2.5e-5.
+    Dense maxima there, biquintic vs bicubic: potential 4.5e-7 vs 2.9e-5,
+    force 7.0e-5 vs 6.7e-4; median hessian 1.4e-4 vs 3.1e-3; worst hessian
+    6.3e-3 vs 1.8e-2, at R ~ 73 kpc. Over the tutorial's region the
+    potential's are 5.9e-6 vs 2.5e-5.
     """
     pot, force, worst, hess = _errors(mn40_quintic, _mn, DOCSTRING_POINTS)
-    assert pot < 5e-6
-    assert force < 5e-4
-    assert hess < 5e-4
-    assert worst < 0.1
+    assert pot < 5e-7
+    assert force < 1e-4
+    assert hess < 2e-4
+    assert worst < 1e-2
     pot, force, worst, hess = _errors(mn40, _mn, DOCSTRING_POINTS)
     assert pot < 5e-5
     assert force < 1e-3
@@ -274,38 +282,39 @@ def test_matches_offset_plummer(offset_plummer) -> None:
 def test_derivative_tables_every_m(offset_plummer_derivs) -> None:
     """The biquintic, from exact dPhi/dR and dPhi/dz tables, m <= 16.
 
-    Measured worst: potential 4.0e-7, force 3.1e-5, hessian 7.5e-4.
+    Measured worst: potential 4.0e-7, force 3.1e-5, hessian 3.5e-4.
     """
     x = _random_points(300, (-1.5, 2.2), 20.0)
     pot, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
     assert pot < 1e-6
     assert force < 1e-4
-    assert hess < 2e-3
+    assert hess < 1e-3
 
 
 def test_derivative_tables_near_the_axis_far_from_the_plane(
     offset_plummer, offset_plummer_derivs
 ) -> None:
-    """Where the biquintic's hessian is worse than the bicubic's.
+    """Next to the axis far from the plane, where the u cells are short.
 
-    At R = 0.005-0.063 kpc and |z| = 10-63 kpc the hessian is small and set by
-    the mixed derivatives, which agama's construction takes from cubic splines
-    across the coarse z grid there. Measured worst hessian 3.0e-3 for the
-    biquintic against 3.5e-4 from the values alone; the force is 1.3e-7
-    against 8.7e-6.
+    At R = 1e-3 to 1 kpc and |z| = 10-200 kpc the hessian is small and set by
+    the mixed derivatives. agama's average of two f_uv estimates, one from a
+    cubic spline across the long z cells, made the hessian error there as
+    large as the hessian; the estimate across the shorter cell does not.
+    Measured worst hessian 3.3e-4 for the biquintic against 2.0e-3 from the
+    values alone; the force is 2.0e-6 against 6.1e-5.
     """
     k = jax.random.split(jax.random.key(9), 3)
     # 300 points, as elsewhere for this fixture, reuse those compiles.
-    R = 10 ** jax.random.uniform(k[0], (300,), minval=-2.3, maxval=-1.2)
+    R = 10 ** jax.random.uniform(k[0], (300,), minval=-3.0, maxval=0.0)
     z = jnp.sign(jax.random.normal(k[1], (300,)))
-    z = z * 10 ** jax.random.uniform(k[2], (300,), minval=1.0, maxval=1.8)
+    z = z * 10 ** jax.random.uniform(k[2], (300,), minval=1.0, maxval=2.3)
     x = jnp.stack([0.6 * R, 0.8 * R, z], axis=-1)
     _, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
-    assert force < 1e-6
-    assert hess < 5e-3
-    _, force, hess, _ = _errors(offset_plummer, _plummer, x)
-    assert force < 2e-5
+    assert force < 5e-6
     assert hess < 1e-3
+    _, force, hess, _ = _errors(offset_plummer, _plummer, x)
+    assert force < 2e-4
+    assert hess < 5e-3
 
 
 def test_derivative_tables_next_to_the_axis_at_the_z_ends(
@@ -315,7 +324,7 @@ def test_derivative_tables_next_to_the_axis_at_the_z_ends(
 
     There the mixed derivative f_uv of an odd m >= 3 once kept a slope on the
     axis, and the hessian grew as 1/R, to 0.15 at R = 1.6e-8 kpc. Measured
-    worst now 1.1e-3, against 7.2e-2 with that slope kept.
+    worst now 9.4e-4, against 7.2e-2 with that slope kept.
     """
     k = jax.random.split(jax.random.key(13), 3)
     R = 10 ** jax.random.uniform(k[0], (300,), minval=-7.7, maxval=-6.0)

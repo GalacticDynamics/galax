@@ -137,7 +137,7 @@ NEAR_AXIS = np.array(
 def test_near_the_axis(pair, which: str, bound: float) -> None:
     """Against agama's closed-form Plummer, in the first cells off the axis.
 
-    Measured worst force: 2.0e-5 from the values, 8.5e-8 with the derivative
+    Measured worst force: 2.0e-5 from the values, 7.2e-8 with the derivative
     tables. agama's exports write dPhi/dR = 0 on the axis for m = 1, where the
     true slope is not zero; used as given, that slope made this 1.0.
     """

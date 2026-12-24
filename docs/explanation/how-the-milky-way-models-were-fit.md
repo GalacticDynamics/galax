@@ -442,8 +442,8 @@ with jax.enable_x64(True):
 The fits are simple, and four of their choices matter for how far to trust the
 models:
 
-- The enclosed mass of the disk comes from the spherical formula, evaluated in
-  the plane of the disk.
+- The enclosed mass of each model comes from the spherical formula, evaluated in
+  the plane of the disk, though the disk is not spherical.
 - Each measurement has a Gaussian error equal to the larger of its two errors,
   or 5 percent for the points of Eilers et al., and the measurements are treated
   as independent.

@@ -59,10 +59,10 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     the shorter cell where agama averages two estimates. On a Miyamoto-Nagai
     disk at 41 x 81 nodes (log-spaced to 100 kpc, with :math:`a_R = 1` kpc
     and :math:`a_z = 0.3` kpc), over :math:`R < 80` kpc and :math:`|z| < 15`
-    kpc, the biquintic's potential and force errors are under 5e-7 and 1e-4
+    kpc, the biquintic's potential and force errors are under 5e-7 and 5e-5
     and its median hessian error under 2e-4, against 5e-5, 1e-3 and 5e-3 for
     the bicubic from values alone. A force bound rtol means
-    :math:`|\Delta F| \le 10^{-13}\,\mathrm{kpc\,Myr^{-2}} + \mathrm{rtol}\,|F|`:
+    :math:`|\Delta F| \le 2 \times 10^{-13}\,\mathrm{kpc/Myr^2} + \mathrm{rtol}\,|F|`:
     the force goes to zero at the centre, where round-off sets its error. The
     hessian is worst near the outer edge of the grid. The sum is
     linear in the tables, so time-dependent coefficients need no refit: a
@@ -551,12 +551,12 @@ def _fit_knot_derivatives(
     # Where agama averages the two f_uv estimates, take the one from the spline
     # across the shorter cell: next to the axis far from the plane the u cells
     # are 10-100 times shorter than the v cells, and the average's error there
-    # reached the size of the hessian.
-    def cell(x: Array) -> Array:
-        d = jnp.diff(x)
-        return (jnp.concat([d[:1], d]) + jnp.concat([d, d[-1:]])) / 2  # type: ignore[no-any-return]
-
-    shorter_u = cell(uu)[n_R - 1 :, None, None, None] <= cell(v_k)[:, None, None]
+    # reached the size of the hessian. A node's cell is the mean of its two
+    # spacings, as jnp.gradient takes it; a tie takes the u spline.
+    shorter_u = (
+        jnp.gradient(uu)[n_R - 1 :, None, None, None]
+        <= jnp.gradient(v_k)[:, None, None]
+    )
     fuv = jnp.where((ub & ~vb) | ~shorter_u, fuv_2, fuv_1)
     fuv = jnp.where(~ub & vb, fuv_1, jnp.where(u_flat | v_flat, 0.0, fuv))
     # On the axis f_u, and so f_uv, vanish but for m = 1. The mirrored spline

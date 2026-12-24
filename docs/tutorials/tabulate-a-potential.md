@@ -158,8 +158,8 @@ pot = gp.CylindricalBasisPotential.from_grid(
     units="galactic",
 )
 
-Rq = np.geomspace(0.05, 60.0, 120)
-zq = np.geomspace(0.01, 60.0, 120)
+Rq = np.geomspace(0.05, 60.0, 60)
+zq = np.geomspace(0.01, 60.0, 60)
 Rg, zg = np.meshgrid(Rq, zq, indexing="ij")
 x = jnp.stack([Rg, np.zeros_like(Rg), zg], axis=-1).reshape(-1, 3)
 f_tab = lambda q: pot._potential(q, 0.0)
@@ -172,14 +172,8 @@ err_g = (np.linalg.norm(g_tab - g_mn, axis=1) / np.linalg.norm(g_mn, axis=1)).re
 
 fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), sharey=True, layout="constrained")
 for ax, err, title in zip(axes, (err_phi, err_g), ("potential", "force")):
-    im = ax.pcolormesh(
-        Rg,
-        zg,
-        np.log10(err + 1e-17),
-        vmin=-10,
-        vmax=-3,
-        shading="auto",
-        rasterized=True,
+    im = ax.contourf(
+        Rg, zg, np.log10(err + 1e-17), levels=np.arange(-10, -2), extend="both"
     )
     ax.set(
         xscale="log", yscale="log", xlabel="R [kpc]", title=f"relative error, {title}"

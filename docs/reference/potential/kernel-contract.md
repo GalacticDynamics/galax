@@ -236,21 +236,20 @@ by one factor and every `G m` by another, so ratios such as `r / r_s` stay the
 same. Ratios far outside 0.01 to 100, such as `r / r_s = 1e8`, can lose float32
 accuracy in any unit system. So can the `d2potential_dr2` of NFW and
 HardCutoffNFW inside about 0.006 `r_s`, where the relative error grows toward
-the centre, to 1e-2 at 1e-4 `r_s` and order 1 at 1e-6 `r_s`. So can a few
-kernels inside that range: the `d2potential_dr2` of Zhao with `gamma = 1` near
-the centre, Long-Murali's `density` and `laplacian` from a few `a` off the bar's
-long axis for `b = 0.24 a` and `c = 0.14 a`, up to 3e-2 at 10 `a` and order 1 by
-100 `a`, and at other distances for other shapes, the rotating bar of Monari et
-al. at large `Omega t`, and the `density` of the Gaussian potentials and of
-PowerLawCutoff from about 9 scale radii out, where their `exp` factor underflows
-float32 before the result does. These densities fall off like a Gaussian in `r`,
-which the note does not count, so near the edge of the budget their `density`
-and `laplacian` leave float32's range from about 5 scale radii out. The match is
-relative, so it can also fail where a result crosses zero, as the logarithmic
-potential does at `r^2 + r_s^2 = 1`. The `gradient` of Burkert, of
-`GaussianPotential` and of StoneOstriker15 is off by up to 1e-3 at radii around
-1e-18, where the small offset that keeps the norm differentiable at the origin
-is no longer small.
+the centre. So can a few kernels inside that range: the `d2potential_dr2` of
+Zhao with `gamma = 1` near the centre, Long-Murali's `density` and `laplacian`
+from a few `a` off the bar's long axis for `b = 0.24 a` and `c = 0.14 a`, off by
+order 1 or more by 100 `a`, and at other distances for other shapes, the
+rotating bar of Monari et al. at large `Omega t`, and the `density` of the
+Gaussian potentials and of PowerLawCutoff from about 9 scale radii out, where
+their `exp` factor underflows float32 before the result does. These densities
+fall off like a Gaussian in `r`, which the note does not count, so near the edge
+of the budget their `density` and `laplacian` leave float32's range from about 5
+scale radii out. The match is relative, so it can also fail where a result
+crosses zero, as the logarithmic potential does at `r^2 + r_s^2 = 1`. The
+`gradient` of Burkert, of `GaussianPotential` and of StoneOstriker15 loses
+accuracy at radii around 1e-18 and below, where the small offset that keeps the
+norm differentiable at the origin is no longer small.
 
 The tests also check the kernels at the corners of the budget, where the lengths
 or `G m` take all of it, with the parameters passed as arguments of the jitted
@@ -266,9 +265,9 @@ ratios: it divides `r_min`, and multiplies `r_max`, by the product of
 the losses above are measured in `z / q`. With `q2 = 0.1`, the loss along `z`
 near the edge of the budget starts about 0.5 scale radii out, and the underflow
 in galactic units about 0.9. The triaxial Hernquist's `density` and `laplacian`
-lose accuracy in any unit system when an axis ratio is 10 or more, with a
-relative error up to 1e-3. Its density is the trace of its Hessian, and the
-terms of that trace cancel in float32 there.
+lose accuracy in any unit system when an axis ratio is 10 or more. Its density
+is the trace of its Hessian, and the terms of that trace cancel in float32
+there.
 
 A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
 potential needs units such as galactic in float32. `gp.precision.fits_dtype`

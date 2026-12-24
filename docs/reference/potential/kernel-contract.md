@@ -238,18 +238,19 @@ accuracy in any unit system. So can the `d2potential_dr2` of NFW and
 HardCutoffNFW inside about 0.006 `r_s`, where the relative error grows toward
 the centre, to 1e-2 at 1e-4 `r_s` and order 1 at 1e-6 `r_s`. So can a few
 kernels inside that range: the `d2potential_dr2` of Zhao with `gamma = 1` near
-the centre, Long-Murali's `density` and `laplacian` from about 2 `a` near the z
-axis for `b = 0.24 a` and `c = 0.14 a`, up to 2e-2 at 10 `a`, and at other
-distances for other shapes, the rotating bar of Monari et al. at large
-`Omega t`, and the `density` of the Gaussian potentials and of PowerLawCutoff
-from about 9 scale radii out, where their `exp` factor underflows float32 before
-the result does. These densities fall off like a Gaussian in `r`, which the note
-does not count, so near the edge of the budget their `density` and `laplacian`
-leave float32's range from about 5 scale radii out. The match is relative, so it
-can also fail where a result crosses zero, as the logarithmic potential does at
-`r^2 + r_s^2 = 1`. The `gradient` of Burkert, of `GaussianPotential` and of
-StoneOstriker15 is off by up to 1e-3 at radii around 1e-18, where the small
-offset that keeps the norm differentiable at the origin is no longer small.
+the centre, Long-Murali's `density` and `laplacian` from about 2 `a` off the
+bar's long axis for `b = 0.24 a` and `c = 0.14 a`, up to 2e-2 at 10 `a` and
+order 1 by 100 `a`, and at other distances for other shapes, the rotating bar of
+Monari et al. at large `Omega t`, and the `density` of the Gaussian potentials
+and of PowerLawCutoff from about 9 scale radii out, where their `exp` factor
+underflows float32 before the result does. These densities fall off like a
+Gaussian in `r`, which the note does not count, so near the edge of the budget
+their `density` and `laplacian` leave float32's range from about 5 scale radii
+out. The match is relative, so it can also fail where a result crosses zero, as
+the logarithmic potential does at `r^2 + r_s^2 = 1`. The `gradient` of Burkert,
+of `GaussianPotential` and of StoneOstriker15 is off by up to 1e-3 at radii
+around 1e-18, where the small offset that keeps the norm differentiable at the
+origin is no longer small.
 
 The tests also check the kernels at the corners of the budget, where the lengths
 or `G m` take all of it, with the parameters passed as arguments of the jitted
@@ -313,9 +314,9 @@ notes in float32 only. In float64 a few kernels lose accuracy near the edge of
 that budget while `fits_dtype` says they fit: the `hessian` of Miyamoto-Nagai,
 the MN3 discs, Kuzmin, Kuzmin-Kutuzov and Satoh at large lengths, and the
 `potential` of Miyamoto-Nagai, the MN3 discs, Kuzmin, Satoh, the triaxial
-Hernquist and Lee-Suto at small lengths. In float32 these kernels compute in a
-power-of-two length unit near their scale length, which keeps their terms in
-float32's range.
+Hernquist, Lee-Suto and Long-Murali at small lengths. In float32 these kernels
+compute in a power-of-two length unit near their scale length, which keeps their
+terms in float32's range.
 
 ## The modules
 

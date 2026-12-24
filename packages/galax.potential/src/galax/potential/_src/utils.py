@@ -160,13 +160,13 @@ def inverse_length_unit(scale: Any, xyz: Any, /) -> Any:
     With float64's exponent range or a wider one the lengths need no unit: this
     returns 1, and the compiled kernel is the unscaled formula. With a narrower
     one (float32, float16, bfloat16) it returns ``2**-k``, where ``2**k`` is the
-    power of two in ``(scale, 2 scale]``, or 1 where ``scale`` is 0, clipped so
-    that ``2**-k`` is a normal number. It is built from the exponent bits, since
-    compiled code evaluates it at every point. Multiplying by a power of two is
-    exact, so each operation gives what the unscaled formula's would, unless it
-    under- or overflows; compiled code can still order the operations
-    differently and change the last bits. The result doesn't depend on the
-    unit, so the unit carries no gradient.
+    power of two in ``(scale, 2 scale]``, or 1 where ``scale`` is 0, negative or
+    NaN, clipped so that ``2**-k`` is a normal number. It is built from the
+    exponent bits, since compiled code evaluates it at every point. Multiplying
+    by a power of two is exact, so each operation gives what the unscaled
+    formula's would, unless it under- or overflows; compiled code can still
+    order the operations differently and change the last bits. The result
+    doesn't depend on the unit, so the unit carries no gradient.
     """
     dtype = jnp.result_type(scale, xyz, 0.0)
     finfo = jnp.finfo(dtype)
@@ -177,7 +177,7 @@ def inverse_length_unit(scale: Any, xyz: Any, /) -> Any:
     scale = jax.lax.stop_gradient(jnp.asarray(scale, dtype=dtype))
     scale = jnp.where(scale > 0, scale, 0.5)
     exponent = jax.lax.bitcast_convert_type(scale, bits) >> finfo.nmant
-    exponent = jnp.clip(exponent & ((1 << finfo.nexp) - 1), 0, 2 * bias - 2)
+    exponent = jnp.clip(exponent, 1, 2 * bias - 2)
     return jax.lax.bitcast_convert_type((2 * bias - 1 - exponent) << finfo.nmant, dtype)
 
 

@@ -5,6 +5,7 @@ from dataclasses import replace
 from typing import Any
 
 import jax
+import numpy as np
 import pytest
 from jax import Array
 
@@ -12,7 +13,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
-from galax.potential._src.utils import gauss_legendre_nodes
+from galax.potential._src.utils import gauss_legendre_nodes, inverse_length_unit
 
 
 class FieldUnitSystemMixin:
@@ -85,3 +86,25 @@ def test_gauss_legendre_nodes_follow_the_caller_dtype(order: int) -> None:
     # ...and the x64 caller is unaffected: same entry, not a recomputed one.
     again, _ = gauss_legendre_nodes(order, (-1.0, 1.0))
     assert again is primed
+
+
+@pytest.mark.parametrize("dtype", [jnp.float32, jnp.float16, jnp.bfloat16])
+def test_inverse_length_unit_narrow_dtypes(dtype: Any) -> None:
+    """Narrow dtypes get ``2**-k`` for the power of two ``2**k`` in ``(s, 2s]``.
+
+    A scale that is 0, negative or NaN gives 1, and a huge one gives the smallest
+    normal number.
+    """
+    finfo = jnp.finfo(dtype)
+    scale = jnp.asarray([3, 4, 0.25, 0, -1, np.nan, np.inf, finfo.max], dtype=dtype)
+    want = np.asarray([2**-2, 2**-3, 2, 1, 1, 1, finfo.tiny, finfo.tiny], np.float64)
+    got = inverse_length_unit(scale, jnp.zeros(3, dtype))
+    assert got.dtype == dtype
+    np.testing.assert_array_equal(np.asarray(got, dtype=np.float64), want)
+
+
+def test_inverse_length_unit_float64_is_one() -> None:
+    """With float64's exponent range there is no unit, and the dtype comes from xyz."""
+    got = inverse_length_unit(jnp.asarray([3.0, 1e300]), jnp.zeros(3))
+    np.testing.assert_array_equal(got, np.ones(2))
+    assert inverse_length_unit(3, jnp.zeros(3, jnp.float32)).dtype == jnp.float32

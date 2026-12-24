@@ -11,6 +11,7 @@ import dataclasses
 import functools as ft
 import importlib
 import inspect
+import itertools
 import textwrap
 
 from collections.abc import Callable
@@ -614,6 +615,27 @@ def test_float32_longmurali_density_along_the_bar(side):
     fns = {"density": kernels(pot)["density"]}
     got, want = f32_vs_f64(pot, fns, p, radii, T, "traced", position)
     assert_f32_matches(got["density"], want["density"], rtol=F32_RTOL)
+
+
+@pytest.mark.parametrize(
+    ("dtype", "r_over_a"), [(jnp.float32, 2e3), (jnp.float64, 1e9)]
+)
+def test_longmurali_reverse_mode_far_out(dtype, r_over_a):
+    """Long-Murali's reverse-mode derivatives stay finite far out along the bar.
+
+    There the unused rationalized branch of the potential and the density divided
+    by 0, and its zero cotangent times inf gave NaN.
+    """
+    pot = BY_ID["longmuralibar"]
+    p = {k: jnp.asarray(v, dtype=dtype) for k, v in pot.params(T).items()}
+    alpha, a = float(p["alpha"]), float(p["a"])
+    bar = np.array([np.cos(alpha), np.sin(alpha), 0.0])
+    xyz = jnp.asarray(r_over_a * a * bar).astype(dtype)
+    lm = gp.longmuralibar
+    for fn in (lm.potential, lm.density, lm.laplacian):
+        for side, argnums in itertools.product((1, -1), (0, 1)):
+            g = jax.tree.leaves(jax.grad(fn, argnums=argnums)(p, side * xyz))
+            assert all(np.isfinite(np.asarray(x)).all() for x in g), (fn, argnums)
 
 
 def test_every_kernel_has_a_note(pot):

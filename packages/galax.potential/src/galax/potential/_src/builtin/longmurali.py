@@ -248,8 +248,10 @@ def _gradient_impl(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz3:
 def _potential_impl(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     a = p["a"]
     _, _, _, eta2, ax, T_plus, T_minus = _bar_terms(p, xyz)
-    # |x'| - a + T_-, rationalized where its terms cancel (|x'| < a)
-    numer = jnp.where(ax >= a, ax - a + T_minus, eta2 / (T_minus + a - ax))
+    # |x'| - a + T_-, rationalized where its terms cancel (|x'| < a). The unused
+    # branch's denominator is 1 so that its zero cotangent isn't 0 * inf.
+    out = ax >= a
+    numer = jnp.where(out, ax - a + T_minus, eta2 / jnp.where(out, 1, T_minus + a - ax))
     denom = ax + a + T_plus
     # Far out numer / denom -> 1, so take log1p of their difference, which is
     # -2a (T_- + T_+ + 2|x'|) / (T_- + T_+): no cancellation.
@@ -334,8 +336,10 @@ def density(
     e8 = e2 + e7
     e9 = e1 + e8
     e10 = jnp.sqrt(e9)
-    # x - a + T_-, rationalized where its terms cancel (x < a), as in the potential
-    e11 = jnp.where(x >= a, x - a + e10, e8 / (e10 + e0))
+    # x - a + T_-, rationalized where its terms cancel (x < a), as in the potential.
+    # The unused branch's denominator is 1 so that its zero cotangent isn't 0 * inf.
+    pos = x >= a
+    e11 = jnp.where(pos, x - a + e10, e8 / jnp.where(pos, 1, e10 + e0))
     e12 = 1 / e11
     e13 = e9 ** (-1.5)
     e14 = 1 / e10

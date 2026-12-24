@@ -46,7 +46,11 @@ nav = [
   ] },
   { "Reference" = [
     "reference/index.md",
-    "reference/api/df/spherical-jeans.md",
+    { "Distribution functions" = [
+      "reference/api/df/index.md",
+      "reference/api/df/spherical-jeans.md",
+      "reference/api/df/anisotropy.md",
+    ] },
     "reference/potential/kernel-contract.md",
     "reference/potential/papers.md",
     "reference/api/orbits/summaries.md",

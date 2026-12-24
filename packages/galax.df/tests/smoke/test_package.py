@@ -13,8 +13,18 @@ def test_all() -> None:
     """Test the `galax.df` API."""
     assert gdf.__all__ == []
     assert gdf.spherical_jeans.__all__ == ["radial_velocity_dispersion"]
-    for name in gdf.spherical_jeans.__all__:
-        assert hasattr(gdf.spherical_jeans, name)
+    assert gdf.anisotropy.__all__ == [
+        "AbstractAnisotropy",
+        "BaesVanHese",
+        "Constant",
+        "Cuddeford",
+        "OsipkovMerritt",
+        "beta",
+        "log_jeans_factor",
+    ]
+    for mod in (gdf.spherical_jeans, gdf.anisotropy):
+        for name in mod.__all__:
+            assert hasattr(mod, name)
 
 
 def test_imports_are_declared_dependencies() -> None:

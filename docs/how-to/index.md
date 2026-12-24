@@ -54,3 +54,7 @@ function or class, look in the [reference](../reference/index.md).
 - How to choose the solve options for streams, once the `galax.streams` guides
   are written.
 - How to compute actions and angles.
+- How to choose an anisotropy model for the spherical Jeans equation.
+- How to use a tracer density that differs from the potential's own in the Jeans
+  equation.
+- How to fit Jeans model parameters with gradients.

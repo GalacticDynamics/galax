@@ -9,8 +9,12 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 ## Distribution functions
 
-- [`galax.df.spherical_jeans`](api/df/spherical-jeans.md): velocity moments from
-  the spherical Jeans equation, `radial_velocity_dispersion`.
+- [`galax.df`](api/df/index.md): the package hub.
+- [Spherical Jeans equation](api/df/spherical-jeans.md):
+  `galax.df.spherical_jeans`, velocity moments from the spherical Jeans
+  equation.
+- [Anisotropy models](api/df/anisotropy.md): `galax.df.anisotropy`, the velocity
+  anisotropy models the Jeans equation takes.
 
 ## Orbits
 

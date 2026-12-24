@@ -336,11 +336,12 @@ jobs:
     name: Run Benchmarks
     runs-on: ubuntu-24.04
     needs: [pre-commit]
+    # CodSpeed rejects uploads from forks (401), so skip the job there.
     if:
-      github.event_name == 'workflow_dispatch' || (github.event_name ==
-      'pull_request' && contains(github.event.pull_request.labels.*.name,
-      'run-benchmarks')) || (github.event_name == 'push' && github.ref ==
-      'refs/heads/main')
+      github.repository == 'GalacticDynamics/galax' && (github.event_name ==
+      'workflow_dispatch' || (github.event_name == 'pull_request' &&
+      contains(github.event.pull_request.labels.*.name, 'run-benchmarks')) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main'))
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

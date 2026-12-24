@@ -310,13 +310,15 @@ The notes describe the module functions. The class methods compute `r` from
 they can lose range first.
 
 `fits_dtype` also checks float64, with a budget of 305, but the tests check the
-notes in float32 only. In float64 a few kernels lose accuracy near the edge of
-that budget while `fits_dtype` says they fit: the `hessian` of Miyamoto-Nagai,
-the MN3 discs, Kuzmin, Kuzmin-Kutuzov and Satoh at large lengths, and the
-`potential` of Miyamoto-Nagai, the MN3 discs, Kuzmin, Satoh, the triaxial
-Hernquist, Lee-Suto and Long-Murali at small lengths. In float32 these kernels
-compute in a power-of-two length unit near their scale length, which keeps their
-terms in float32's range.
+notes in float32 only. In float64 some kernels lose accuracy near the edge of
+that budget while `fits_dtype` says they fit. Among them are the `hessian` of
+Miyamoto-Nagai, the MN3 discs, Kuzmin, Kuzmin-Kutuzov, Satoh and Gaussian at
+large lengths, the `potential` of Miyamoto-Nagai, the MN3 discs, Kuzmin, Satoh,
+the triaxial Hernquist, Lee-Suto and Long-Murali at small lengths, and the
+`gradient` of Burkert, Gaussian and StoneOstriker15 at small lengths. No test
+covers float64 near the edge of its budget, so there may be others. In float32
+the disc, triaxial and bar kernels in this list compute in a power-of-two length
+unit near their scale length, which keeps their terms in float32's range.
 
 ## The modules
 

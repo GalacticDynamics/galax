@@ -2204,8 +2204,8 @@ def test_limits_independent_of_units():
     The lane's lam_min tangent: jacfwd = jacrev in kpc and SI, to 1e-8 of
     its largest entry. lam_min - D2 is known to 1 ulp in ~350 there, and
     the tangent follows the float64 root: it sits 1e-3 of its largest entry
-    from mpmath's. Measured: jacfwd and jacrev split by 2.4e-12 of it, and
-    jit and eager differ by under 3e-9. So SI's is not kpc's scaled to 1e-6.
+    from mpmath's. Measured: jit and eager differ by under 3e-9. So SI's is
+    not kpc's scaled to 1e-6.
     """
     units = [("kpc", 1.0, 1.0), ("SI", 3.0856775814913673e19, 977.792221e3),
              ("Gpc", 1e-6, 1.0), ("AU", 2.0626480624709636e8, 1.0)]  # fmt: skip

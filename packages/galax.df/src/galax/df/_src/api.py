@@ -42,8 +42,9 @@ def log_jeans_factor(model: "AbstractAnisotropy", r: Any, /) -> Any:
     defined up to an additive constant, which depends on the model (and, for
     `Constant`, on the length unit), so only its differences are meaningful.
 
-    `r` is a Quantity, or an array in the units of the model's radii. The
-    result is a bare array.
+    `r` is a Quantity, or an array in the units of the model's radii. A
+    Quantity `r` needs the model's radii as Quantities. The result is a bare
+    array.
 
     Examples
     --------

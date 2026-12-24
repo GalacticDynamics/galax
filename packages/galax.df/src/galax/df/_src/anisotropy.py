@@ -148,9 +148,9 @@ class Cuddeford(AbstractAnisotropy):
 
     $$ \beta(r) = \frac{\beta_0 r_a^2 + r^2}{r_a^2 + r^2} , $$
 
-    which is $\beta_0 \leq 1$ well inside the anisotropy radius $r_a$ and
-    radial well outside it (Cuddeford 1991). `OsipkovMerritt` is the case
-    $\beta_0 = 0$, and `Constant` the limit $r_a \to \infty$.
+    which is $\beta_0$ well inside the anisotropy radius $r_a$ and radial well
+    outside it (Cuddeford 1991). `OsipkovMerritt` is the case $\beta_0 = 0$,
+    and `Constant` the limit $r_a \to \infty$.
 
     Examples
     --------

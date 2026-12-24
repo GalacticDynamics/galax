@@ -122,14 +122,14 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     is the largest relative error of the potential, gradient and Hessian in
     float64 that we measured from :math:`10^{-3}` to :math:`10^4 r_s`, for the
     spherical model and for axis ratios of (0.5, 0.3) and (0.2, 0.1), rounded
-    up. It does not depend on the axis ratios, and it is largest far out. The
-    errors are test tolerances at :math:`10^{-3}`, :math:`0.1` and
-    :math:`10^4 r_s`. The time is that of the potential, the gradient and the
-    Hessian on one CPU core in float64, as a multiple of that of the plain
-    order-50 rule of earlier versions, rounded up from measurements on a busy
-    machine; the default row comes from more runs than the others. The
-    operation counts, from XLA, are the steadier comparison: they
-    grow in proportion to the number of nodes.
+    up. It does not depend on the axis ratios, and from 6 to 16 nodes per panel
+    it is largest far out. The errors are test tolerances at :math:`10^{-3}`,
+    :math:`0.1` and :math:`10^4 r_s`. The time is that of the potential, the
+    gradient and the Hessian on one CPU core in float64, as a multiple of that
+    of the plain order-50 rule of earlier versions, rounded up from
+    measurements on a busy machine; the default row comes from more runs than
+    the others. The operation counts, from XLA, are the steadier comparison:
+    they grow in proportion to the number of nodes.
 
     .. list-table::
         :header-rows: 1

@@ -56,8 +56,9 @@ default rows come from more runs than the others. The operation counts, from
 XLA, are the steadier comparison.
 
 For `triaxialnfw` the error does not depend on the axis ratios (we measured the
-spherical model, (0.5, 0.3) and (0.2, 0.1)), and it is largest far out. Its
-operation counts grow in proportion to the number of nodes.
+spherical model, (0.5, 0.3) and (0.2, 0.1)), and from 6 to 16 nodes per panel it
+is largest far out. Its operation counts grow in proportion to the number of
+nodes.
 
 | `integration_order` | nodes | error | time        | operations    |
 | ------------------- | ----- | ----- | ----------- | ------------- |
@@ -74,8 +75,8 @@ For `triaxialgaussian` and `axisymmetricgaussian` a strongly flattened model
 needs many more nodes, and its error is largest inside about $0.1\,r_s$. From
 order 40 up the first error column is round-off. The operation count of the
 potential grows in proportion to the order; those of the gradient and the
-Hessian jump between orders 30 and 40, and the gradient at order 30 was slower
-than at 40 in both runs.
+Hessian jump between orders 30 and 40. In both timing runs the gradient at order
+30 was slower than at 40.
 
 | `integration_order` | error, spherical and (0.5, 0.3) | error, (0.2, 0.1) | time        | operations    |
 | ------------------- | ------------------------------- | ----------------- | ----------- | ------------- |

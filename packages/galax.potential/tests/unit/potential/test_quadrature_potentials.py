@@ -680,12 +680,12 @@ ORDER_TABLE = {
 
 @ft.cache
 def table_reference(name, q, r):
-    """Return (xyz, potential, gradient, Hessian) at r r_s along DIRECTION."""
+    """Return (params, xyz, potential, gradient, Hessian) at r r_s along DIRECTION."""
     p = with_q(name, *q).params(0.0)
     xyz = np.asarray(DIRECTION) * r * float(p["r_s"])
     if q == (1.0, 1.0):
-        return xyz, *mp_spherical(name, p, xyz)
-    return xyz, *mp_integral(name, p, xyz, derivatives=True)
+        return p, xyz, *mp_spherical(name, p, xyz)
+    return p, xyz, *mp_integral(name, p, xyz, derivatives=True)
 
 
 @pytest.mark.parametrize(
@@ -694,18 +694,17 @@ def table_reference(name, q, r):
 def test_errors_in_the_table_of_integration_orders(name, order):
     """The errors stay within the table in the notes of the class."""
     module = getattr(gp, name)
-    for column, groups in enumerate((((1.0, 1.0), (0.5, 0.3)), ((0.2, 0.1),))):
-        for q in groups:
-            p = with_q(name, *q).params(0.0)
-            for r in (1e-3, 0.1, 1e4):
-                xyz, phi, grad, hess = table_reference(name, q, r)
-                kw = {"integration_order": order}
-                err = max(
-                    abs(float(module.potential(p, xyz, **kw)) - phi) / abs(phi),
-                    worst(module.gradient(p, xyz, **kw), grad),
-                    worst(module.hessian(p, xyz, **kw), hess),
-                )
-                assert err <= ORDER_TABLE[name][order][column], (q, r, err)
+    kw = {"integration_order": order}
+    for q in ((1.0, 1.0), (0.5, 0.3), (0.2, 0.1)):
+        bound = ORDER_TABLE[name][order][q == (0.2, 0.1)]
+        for r in (1e-3, 0.1, 1e4):
+            p, xyz, phi, grad, hess = table_reference(name, q, r)
+            err = max(
+                abs(float(module.potential(p, xyz, **kw)) - phi) / abs(phi),
+                worst(module.gradient(p, xyz, **kw), grad),
+                worst(module.hessian(p, xyz, **kw), hess),
+            )
+            assert err <= bound, (q, r, err)
 
 
 # The integral of the triaxial NFW carries its own gradient and Hessian in the

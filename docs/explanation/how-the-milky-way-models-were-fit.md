@@ -450,14 +450,13 @@ models:
 - Some measurements are not enclosed masses with Gaussian errors. The innermost
   counts only stars, and the one at 0.12 kpc only the stars of the nuclear
   stellar disk. The one at 18.8 kpc is the mass of a sphere that would give the
-  acceleration at the globular cluster Palomar 5, which Küpper et al. infer from
-  a fit to the cluster's tidal stream. Palomar 5 lies well above the Galaxy's
-  disk. The one at 150 kpc is a range, and the one at 200 kpc is a lower limit.
-  Four other errors are not standard deviations either: two come from the
-  largest and smallest total mass the authors allow, one is a 90 percent
-  interval and one is a range set by systematic errors. The paper behind the one
-  at 0.12 kpc does not say what confidence its error is. The fits treat all of
-  them like the others.
+  acceleration Küpper et al. infer from the tidal stream of the globular cluster
+  Palomar 5, which lies well above the Galaxy's disk. The one at 150 kpc is a
+  range, and the one at 200 kpc is a lower limit. Four other errors are not
+  standard deviations either: two come from the largest and smallest total mass
+  the authors allow, one is a 90 percent interval and one is a range set by
+  systematic errors. The paper behind the one at 0.12 kpc does not say what
+  confidence its error is. The fits treat all of them like the others.
 - The fit for `galax.potential.MilkyWayPotential` varies the halo and the
   nucleus, and the fit for `galax.potential.MilkyWayPotential2022` varies the
   disk's `m_tot` as well. The bulge and the shape of the disk are fixed, and so

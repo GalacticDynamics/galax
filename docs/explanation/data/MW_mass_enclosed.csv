@@ -1,6 +1,6 @@
 # Milky Way enclosed mass M(<r). Thirteen rows come from the list collected by
 # Kuepper et al. 2015 (ApJ 803, 80, section 4.1.1; doi:10.1088/0004-637X/803/2/80),
-# their own measurement among them; Feldmeier et al. 2014, Launhardt et al. 2002 and
+# their own estimate among them; Feldmeier et al. 2014, Launhardt et al. 2002 and
 # Deason et al. 2012b are added. Each value and error is taken from the source paper named in the row.
 # Columns: r [kpc]; M_enc = M(<r) [Msun]; err_lo, err_hi = lower and upper errors
 # [Msun] as the source paper gives them; ref = source paper; doi = its DOI.

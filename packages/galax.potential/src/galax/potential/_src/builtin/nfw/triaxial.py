@@ -127,7 +127,8 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     :math:`10^4 r_s`. The time is that of the potential, the gradient and the
     Hessian on one CPU core in float64, as a multiple of that of the plain
     order-50 rule of earlier versions, rounded up from measurements on a busy
-    machine. The operation counts, from XLA, are the steadier comparison: they
+    machine; the default row comes from more runs than the others. The
+    operation counts, from XLA, are the steadier comparison: they
     grow in proportion to the number of nodes.
 
     .. list-table::

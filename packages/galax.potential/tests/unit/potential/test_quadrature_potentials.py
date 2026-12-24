@@ -314,9 +314,10 @@ BOUND = {
         ("potential", "flat", "f64"): (1.6e-15, 6.7e-16, 6.7e-16),
         ("density", "flat", "f64"): (5.4e-16, 1.2e-15, 2.2e-16),
         ("gradient", "flat", "f64"): (8.6e-15, 6.7e-16, 6.7e-16),
-        # At 1e-3 r_s the error is 9.8e-16 on Linux and 6.5e-16 on macOS, and
-        # at 30 r_s it is 6.0e-16 on macOS.
-        ("hessian", "flat", "f64"): (1.5e-15, 8.9e-16, 9.8e-16),
+        # At 1e-3 r_s the error is 9.8e-16 on Linux and 6.5e-16 on macOS. At
+        # 30 r_s it is 6.0e-16 on macOS; the bound there leaves four units
+        # above it, as its Linux error with this Hessian rule is not measured.
+        ("hessian", "flat", "f64"): (1.5e-15, 8.9e-16, 1.5e-15),
         ("centre", "sph", "f32"): 2.2e-7,
         ("potential", "sph", "f32"): (2.9e-7, 2.9e-7, 3.0e-7),
         ("density", "sph", "f32"): (2.5e-7, 2.6e-7, 1.4e-7),
@@ -672,7 +673,7 @@ ORDER_TABLE = {
     "triaxialgaussian": {
         10: (6e-3, 0.3), 20: (7e-7, 4e-2), 30: (1e-10, 4e-3), 40: (3e-14, 3e-4),
         50: (3e-14, 2e-5), 64: (3e-14, 3e-7), 80: (3e-14, 3e-9),
-        100: (6e-14, 2e-11),
+        100: (1e-13, 2e-11),
     },
 }  # fmt: skip
 

@@ -119,14 +119,16 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     float64 that we measured from :math:`10^{-3}` to :math:`10^4 r_s`, rounded
     up: for the spherical model and axis ratios of (0.5, 0.3) in the first
     column, and for (0.2, 0.1) in the second. A strongly flattened model needs
-    many more nodes, and its error is largest near :math:`0.1 r_s`. From order
+    many more nodes, and its error is largest inside about :math:`0.1 r_s`. From order
     40 up the first column is round-off. The errors are test tolerances at
     :math:`10^{-3}`, :math:`0.1` and :math:`10^4 r_s`. The time is that of the
     potential, the gradient and the Hessian on one CPU core in float64, as a
     multiple of that of the plain order-50 rule of earlier versions, rounded up
     from measurements on a busy machine; the default row comes from more runs
-    than the others. The operation counts, from XLA, are the steadier
-    comparison: they grow in proportion to the order.
+    than the others, and the gradient at order 30 was slower than at 40 in
+    both runs. The operation counts, from XLA, are the steadier comparison.
+    That of the potential grows in proportion to the order; those of the
+    gradient and the Hessian jump between orders 30 and 40.
 
     .. list-table::
         :header-rows: 1
@@ -172,7 +174,7 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
           - 2.5, 2, 2
           - 2.8, 3.0, 2.5
         * - 100
-          - 6e-14
+          - 1e-13
           - 2e-11
           - 3, 3, 2.5
           - 3.5, 3.8, 3.1

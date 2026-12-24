@@ -75,16 +75,16 @@ that every class method agrees with the module function under `jax.vmap`.
 At the origin the spherical functions follow one rule. The `gradient` is
 exactly 0. The `hessian` is `laplacian(p, 0) / 3` times the identity, which is
 $\Phi''(0)$ times the identity for a cored profile. For a cusp the diagonal is
-`+inf` and the off-diagonal entries are 0. It is never NaN. The functions of `r`
-expect `r > 0`, and several of them return NaN at exactly `r = 0`. The class
-method `pot.hessian` at exactly the origin keeps its older values and can differ
-from the module function, except for `ZhaoPotential`, whose class methods call
-the module functions, and the five classes above whose potential is written in
-$r^2$, whose class `hessian` there equals the module function to round-off. For
-the second derivative at the origin, call the `hessian`, not `jax.jacfwd` of the
-`gradient`: that is 0 at the origin, because the gradient is set to 0 there. The
-non-spherical functions have no such rule, so evaluate them away from the
-origin.
+`+inf` and the off-diagonal entries are 0. It is never NaN in float64. The
+functions of `r` expect `r > 0`, and several of them return NaN at exactly
+`r = 0`. The class method `pot.hessian` at exactly the origin keeps its older
+values and can differ from the module function, except for `ZhaoPotential`,
+whose class methods call the module functions, and the five classes above whose
+potential is written in $r^2$, whose class `hessian` there equals the module
+function to round-off. For the second derivative at the origin, call the
+`hessian`, not `jax.jacfwd` of the `gradient`: that is 0 at the origin, because
+the gradient is set to 0 there. The non-spherical functions have no such rule,
+so evaluate them away from the origin.
 
 ### Quadrature order
 
@@ -296,12 +296,16 @@ together are over the budget, and in SI they fit:
 
 `fits_dtype` skips a radius of 0, so with `r_min = 0` it checks no radius
 between the origin and `r_max`: pass the smallest nonzero radius you evaluate.
-It skips a parameter other than `G` of exactly 0 too. With JAX's x64 off the
-potential stores its values in float32, so a parameter that underflowed reads as
-0: build the potential with x64 on to check it. A result that is already too
-small for float32 in your units comes out as 0. The notes describe the module
-functions. The class methods compute `r` from `xyz` and take derivatives of the
-class potential, so near the edge of a note they can lose range first.
+At exactly the origin a spherical `hessian` is `laplacian(p, 0) / 3`, so there
+it needs the `laplacian`'s note, not its own. Near the edge of the `hessian`'s
+budget, float32 can give `inf` there where float64 is finite, or NaN where
+float64 is `+inf`. It skips a parameter other than `G` of exactly 0 too. With
+JAX's x64 off the potential stores its values in float32, so a parameter that
+underflowed reads as 0: build the potential with x64 on to check it. A result
+that is already too small for float32 in your units comes out as 0. The notes
+describe the module functions. The class methods compute `r` from `xyz` and take
+derivatives of the class potential, so near the edge of a note they can lose
+range first.
 
 ## The modules
 

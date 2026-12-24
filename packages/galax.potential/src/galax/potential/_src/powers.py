@@ -189,7 +189,9 @@ def fits_dtype(
     unit, and ``k`` are the note's powers. The radii are bare numbers in
     ``pot.units``, checked like the parameters; a radius of 0 is skipped, so
     with ``r_min = 0`` no radius below ``r_max`` is checked: pass the smallest
-    nonzero radius you evaluate. The kernels form ``z / q`` with a potential's
+    nonzero radius you evaluate. At exactly the origin a spherical ``hessian``
+    is ``laplacian(p, 0) / 3``, so there it needs the ``laplacian``'s note. The
+    kernels form ``z / q`` with a potential's
     axis ratios, so the radii are also checked stretched by them: ``r_min``
     divided, and ``r_max`` multiplied, by the product of ``max(q, 1 / q)`` over
     the ratios. A parameter other than ``G`` of exactly 0 is skipped too, so

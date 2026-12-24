@@ -9,8 +9,8 @@ description:
 In this tutorial we will tabulate a Miyamoto–Nagai disk on a grid in cylindrical
 radius $R$ and height $z$, turn the table into a potential with
 `CylindricalBasisPotential`, and see how close it comes to the closed form. Then
-we will add a bar as an $m = 2$ azimuthal harmonic. This is how a potential from
-an N-body code, such as an expansion from EXP, enters `galax`.
+we will add a bar as an $m = 2$ azimuthal harmonic. This is how a tabulated
+potential, such as one from an N-body code, enters `galax`.
 
 The potential is a sum over azimuthal harmonics $m$, each a table on the grid:
 
@@ -198,12 +198,11 @@ here by 1.4% at 1000 kpc:
 0.986
 ```
 
-The same missing mass makes the force jump by up to about 5% where a point
-crosses $R = 100$ kpc. For a model whose mass is contained in the grid, the
-exterior is accurate and the jump is small. The exterior series only holds
-outside a sphere that contains the mass, so the grid should reach about as far
-in $z$ as in $R$. A grid much flatter than the disk gives a poor potential above
-and below it.
+The same missing mass makes the force jump by up to 10% where a point crosses
+$R = 100$ kpc. For a model whose mass is contained in the grid, the exterior is
+accurate and the jump is small. The exterior series only holds outside a sphere
+that contains the mass, so the grid should reach about as far in $z$ as in $R$.
+A grid much flatter than the disk gives a poor potential above and below it.
 
 ## Add a bar
 

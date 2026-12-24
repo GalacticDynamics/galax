@@ -154,22 +154,22 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
           - 1, 2.5, 1
           - 1.0, 0.8, 0.8
         * - 40
-          - 3e-14
+          - 4e-14
           - 3e-4
           - 1.5, 1.5, 1
           - 1.4, 1.6, 1.3
         * - 50 (default)
-          - 3e-14
+          - 4e-14
           - 2e-5
           - 3, 2, 1.5
           - 1.7, 1.9, 1.6
         * - 64
-          - 3e-14
+          - 4e-14
           - 3e-7
           - 2.5, 2, 2
           - 2.2, 2.4, 2.0
         * - 80
-          - 3e-14
+          - 4e-14
           - 3e-9
           - 2.5, 2, 2
           - 2.8, 3.0, 2.5

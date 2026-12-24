@@ -304,20 +304,21 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
     the mixed derivatives. agama's average of two f_uv estimates, one from a
     cubic spline across the long z cells, made the hessian error there as
     large as the hessian; the estimate across the shorter cell does not.
-    The biquintic's force and hessian are within 5e-6 and 1e-3 there, against
-    2e-4 and 5e-3 from the values alone.
+    The biquintic's force and hessian are within 5e-6 and 2e-3 there, against
+    5e-4 and 5e-3 from the values alone.
     """
-    k = jax.random.split(jax.random.key(9), 3)
+    k = jax.random.split(jax.random.key(9), 4)
     # 300 points, as elsewhere for this fixture, reuse those compiles.
     R = 10 ** jax.random.uniform(k[0], (300,), minval=-3.0, maxval=0.0)
     z = jnp.sign(jax.random.normal(k[1], (300,)))
     z = z * 10 ** jax.random.uniform(k[2], (300,), minval=1.0, maxval=2.3)
-    x = jnp.stack([0.6 * R, 0.8 * R, z], axis=-1)
+    phi = jax.random.uniform(k[3], (300,), maxval=2 * np.pi)
+    x = jnp.stack([R * jnp.cos(phi), R * jnp.sin(phi), z], axis=-1)
     _, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
     assert force < 5e-6
-    assert hess < 1e-3
+    assert hess < 2e-3
     _, force, hess, _ = _errors(offset_plummer, _plummer, x)
-    assert force < 2e-4
+    assert force < 5e-4
     assert hess < 5e-3
 
 

@@ -4,6 +4,7 @@ Run in interpret mode everywhere, and compiled too when a GPU is present.
 """
 
 import functools as ft
+import importlib.util
 import warnings
 
 import equinox as eqx
@@ -26,6 +27,9 @@ if jax.default_backend() == "gpu":
 
 KERNELS = [k for k in ALL if not isinstance(k, PlummerKernel)]  # Plummer: default
 
+# jax >= 0.12.2 has no Triton: its GPU kernels are Mosaic GPU's.
+MOSAIC = importlib.util.find_spec("jax.experimental.pallas.triton") is None
+
 
 @pytest.fixture(params=MODES)
 def interpret(request):
@@ -33,6 +37,8 @@ def interpret(request):
 
 
 def backend(interpret, **kw):
+    if MOSAIC and not interpret:  # compiled Mosaic GPU: its smallest tiles
+        kw |= {"block_targets": 64, "block_sources": 32}
     kw.setdefault("block_targets", 16)
     kw.setdefault("block_sources", 16)
     return PallasDirectSum(interpret=interpret, **kw)
@@ -977,3 +983,203 @@ def test_float32_massless_sources(interpret) -> None:
 def test_fallback_chunk_size_validated() -> None:
     with pytest.raises(ValueError, match="chunk_size"):
         PallasDirectSum(fallback_chunk_size=0)
+
+
+@pytest.mark.parametrize("has_triton", [True, False], ids=["triton", "mosaic"])
+def test_gpu_kernel_follows_triton_module(monkeypatch, has_triton) -> None:
+    """The GPU kernel is Triton's iff `jax.experimental.pallas.triton` exists."""
+    import importlib.machinery
+
+    from jax import export
+
+    import galax.nbody._src.pallas_direct as pd
+
+    find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda n, *a: (importlib.machinery.ModuleSpec(n, None) if has_triton else None)
+        if n == pd._TRITON
+        else find_spec(n, *a),
+    )
+
+    class ChosenError(Exception):
+        pass
+
+    def chosen(name):
+        def call(*_, **__):
+            raise ChosenError(name)
+
+        return call
+
+    monkeypatch.setattr(pd, "_call", chosen("triton"))
+    monkeypatch.setattr(pd, "_call_mgpu", chosen("mosaic"))
+    monkeypatch.setattr(pd, "_gpu_params", lambda _: None)  # needs the module
+    pd._use_triton.cache_clear()
+    run = _compiled()
+    s, t = massive(9)
+    try:
+        with pytest.raises(ChosenError, match="triton" if has_triton else "mosaic"):
+            export.export(
+                jax.jit(lambda q: run(Sources(q, s.m, s.h), t, G=G, potential=False)),
+                platforms=["cuda"],
+            )(s.q)
+    finally:
+        pd._use_triton.cache_clear()
+
+
+_MOSAIC_ONLY = pytest.mark.skipif(
+    not MOSAIC, reason="Mosaic GPU kernels need jax without pallas.triton"
+)
+
+
+@_MOSAIC_ONLY
+@pytest.mark.parametrize("dtype", [jnp.float32, jnp.float64])
+@pytest.mark.parametrize("fn_kind", ["acc", "pot", "jvp", "vjp-a", "vjp-b"])
+def test_mosaic_kernel_matches_pallas_call(dtype, fn_kind) -> None:
+    """The Mosaic GPU kernel, in its interpreter, against `pallas_call`'s.
+
+    Padding on both sides, a batch of 3 with shared sources, 3 source slices,
+    Kahan sums, self pairs off the diagonal tiles and an ``ok = 0`` target.
+    """
+    import galax.nbody._src.pallas_direct as pd
+
+    na, nb, L = 70, 100, 3  # two padded target blocks either way round; L != 2
+    rng = np.random.default_rng(7)
+    s, _ = massive(nb)
+    q = jnp.asarray(rng.normal(size=(L, na, 3)), dtype)
+    si = np.where(rng.uniform(size=(L, na)) < 0.5, -1, rng.integers(0, nb, (L, na)))
+    si[0] = np.arange(na)  # self-gravity-like: a strict subrange of exact tiles
+    si = jnp.asarray(si, jnp.int32)
+    ok = jnp.ones((L, na), jnp.int32).at[1, 5].set(0)
+    a = (*jnp.moveaxis(q, -1, 0), jnp.full((L, na), 0.05, dtype), si, ok)
+    b = tuple(x.astype(dtype)[None] for x in (*s.q.T, s.m, s.h))  # shared: L = 1
+    f = pd._Base(SplineKernel(), potential=fn_kind == "pot")
+    if fn_kind == "jvp":
+        f = pd._Jvp(f, len(a), len(b), (0, 1, 2), (3,))
+        a = (*a, *(x * 0.3 for x in a[:3]))
+        b = (*b, b[3] * 0.7)
+    elif fn_kind.startswith("vjp"):
+        da, db = tuple(x.dtype for x in a), tuple(x.dtype for x in b)
+        vjp = pd._Vjp(f, (0, 1, 2), (0, 1, 2, 3), 3, da, db)
+        ct = tuple(jnp.asarray(rng.normal(size=(L, na)), dtype) for _ in range(3))
+        vjp_a, vjp_b = vjp.sides()
+        f, a, b = (vjp_a, (*a, *ct), b) if fn_kind == "vjp-a" else (vjp_b, b, (*a, *ct))
+    lc = pd._Launch(
+        64,
+        32,
+        None,
+        None,
+        interpret=True,
+        compensated=fn_kind != "jvp",
+        split=True,
+        slices=3,
+    )
+    got = pd._call_mgpu(*a, *b, fn=f, n_a=len(a), lc=lc)
+    want = pd._call(*a, *b, fn=f, n_a=len(a), lc=lc._replace(block_a=16, block_b=8))
+    tol = 1e-5 if dtype == jnp.float32 else 1e-12
+    _close(got, want, tol)
+
+
+@_MOSAIC_ONLY
+@pytest.mark.parametrize("arch", [(8, 0), (9, 0)], ids=["sm80", "sm90"])
+@pytest.mark.parametrize("precision", ["float32", "float64"])
+@pytest.mark.parametrize("kernel", ALL, ids=kernel_ids)
+@pytest.mark.parametrize(
+    ("name", "transform"),
+    [
+        ("accelerations", lambda f: f),
+        ("accelerations", lambda f: jax.grad(f, (0, 1, 2))),
+        ("accelerations", lambda f: lambda *a: jax.jvp(f, a, a)[1]),
+        ("potential", lambda f: jax.grad(f, (0, 1, 2))),
+        ("potential", lambda f: jax.hessian(f)),
+    ],
+    ids=["acc", "acc-grad", "acc-jvp", "pot-grad", "pot-hessian"],
+)
+def test_mosaic_lowers_for_cuda(
+    monkeypatch, arch, precision, kernel, name, transform
+) -> None:
+    """Pallas -> Mosaic GPU lowering on the host; PTX and hardware not run."""
+    from jax import export
+    from jax.experimental.mosaic.gpu import utils as mgpu_utils
+
+    monkeypatch.setattr(mgpu_utils, "_infer_arch", lambda: arch)  # no GPU here
+    run = _compiled(kernel=kernel, precision=precision, compensated=True)
+    s, t = massive(70)  # two target blocks, a padded one included
+
+    def loss(q, m, h):
+        out = run(
+            Sources(q, m, h),
+            Targets(q, h, t.self_index),
+            G=G,
+            potential=name == "potential",
+        )
+        return jnp.sum(jnp.sin(out))
+
+    exp = export.export(jax.jit(transform(loss)), platforms=["cuda"])
+    assert "mosaic_gpu" in exp(s.q, s.m, s.h).mlir_module()
+
+
+@_MOSAIC_ONLY
+@pytest.mark.parametrize("blocks", [(16, 32), (64, 16)])
+def test_mosaic_block_rules(blocks) -> None:
+    """Mosaic GPU tiles are 64k targets by 32k sources."""
+    from jax import export
+
+    run = _compiled(block_targets=blocks[0], block_sources=blocks[1])
+    s, t = massive(9)
+    with pytest.raises(ValueError, match="multiple of 64.*multiple of 32"):
+        export.export(
+            jax.jit(lambda q: run(Sources(q, s.m, s.h), t, G=G, potential=False)),
+            platforms=["cuda"],
+        )(s.q)
+
+
+@_MOSAIC_ONLY
+@pytest.mark.parametrize("dtype", [jnp.float16, jnp.bfloat16])
+@pytest.mark.parametrize("potential", [False, True], ids=["acc", "pot"])
+def test_mosaic_lowers_16bit_inputs(monkeypatch, dtype, potential) -> None:
+    """Mosaic GPU loads 4-byte words, so 16-bit inputs sum in float32."""
+    from jax import export
+    from jax.experimental.mosaic.gpu import utils as mgpu_utils
+
+    monkeypatch.setattr(mgpu_utils, "_infer_arch", lambda: (9, 0))  # no GPU here
+    run = _compiled()
+    s, t = massive(9)
+    s = Sources(*(x.astype(dtype) for x in (s.q, s.m, s.h)))
+    t = Targets(s.q, s.h, t.self_index)
+    f = jax.jit(lambda s, t: run(s, t, G=G, potential=potential))
+    assert "mosaic_gpu" in export.export(f, platforms=["cuda"])(s, t).mlir_module()
+
+
+@_MOSAIC_ONLY
+@pytest.mark.parametrize(("batch", "n_t"), [(None, 64 * 70_000), (70_000, 9)])
+def test_mosaic_launch_grid_fits_cuda(monkeypatch, batch, n_t) -> None:
+    """CUDA caps grid y and z at 65535: many targets or systems must still launch."""
+    from jax import export
+    from jax.experimental.mosaic.gpu import core, utils as mgpu_utils
+
+    monkeypatch.setattr(mgpu_utils, "_infer_arch", lambda: (9, 0))  # no GPU here
+    grids = []
+    launch = core._launch
+    monkeypatch.setattr(
+        core,
+        "_launch",
+        lambda tok, grid, *a, **k: grids.append(grid) or launch(tok, grid, *a, **k),
+    )
+    run = _compiled(source_slices=1)
+    f32 = lambda *shape: jax.ShapeDtypeStruct(shape, jnp.float32)  # never allocated
+    i32 = lambda *shape: jax.ShapeDtypeStruct(shape, jnp.int32)
+    n_s = 9
+
+    def pot(qs, qt, it):
+        s = Sources(qs, jnp.ones(n_s, jnp.float32), jnp.ones(n_s, jnp.float32))
+        return run(s, Targets(qt, jnp.ones(n_t, jnp.float32), it), G=G, potential=True)
+
+    f = pot if batch is None else jax.vmap(pot, in_axes=(0, 0, None))
+    lead = () if batch is None else (batch,)
+    export.export(jax.jit(f), platforms=["cuda"])(
+        f32(*lead, n_s, 3), f32(*lead, n_t, 3), i32(n_t)
+    )
+    assert grids, "no Mosaic GPU launch"
+    assert all(max(g[1:]) <= 65_535 for g in grids), grids

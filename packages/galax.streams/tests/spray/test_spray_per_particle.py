@@ -131,7 +131,7 @@ def _copies_setup():
 def test_copies_end_at_progenitor(loop) -> None:
     """Each copy takes the progenitor's lattice steps, so it ends at w_today."""
     terms, w0, idx, lattice = _copies_setup()
-    w = evolve_per_particle(terms, LEAP, w0, idx, lattice, loop)
+    w = evolve_per_particle(terms, LEAP, w0, idx, lattice, loop, max_bands=2)
     assert w.shape == (5, 2, 2, 6)
     np.testing.assert_allclose(
         w[:, :, 1], jnp.broadcast_to(W_TODAY, (5, 2, 6)), rtol=0, atol=1e-12
@@ -213,7 +213,7 @@ def test_failed_particle_is_nan(loop) -> None:
     w0 = jnp.broadcast_to(jnp.stack([w, W_TODAY]), (2, 2, 2, 6))
     terms = _CopiesField(HOST, plummer(MSAT)).terms(solver)
     out = eqx.filter_jit(evolve_per_particle)(
-        terms, solver, w0, jnp.arange(2), lattice, loop
+        terms, solver, w0, jnp.arange(2), lattice, loop, max_bands=2
     )
     assert jnp.all(jnp.isnan(out[0]))
     assert jnp.all(jnp.isfinite(out[1]))
@@ -227,9 +227,18 @@ def test_failed_particle_is_nan(loop) -> None:
 def test_nan_release_on_lattice_is_its_own(loop, batch_size) -> None:
     """With Leapfrog a chunk is one solve: a NaN release blanks only its rows."""
     terms, w0, idx, lattice = _copies_setup()
-    good = evolve_per_particle(terms, LEAP, w0, idx, lattice, loop, batch_size)
+    good = evolve_per_particle(
+        terms, LEAP, w0, idx, lattice, loop, batch_size, max_bands=2
+    )
     bad = evolve_per_particle(
-        terms, LEAP, w0.at[2, 0, 0].set(jnp.nan), idx, lattice, loop, batch_size
+        terms,
+        LEAP,
+        w0.at[2, 0, 0].set(jnp.nan),
+        idx,
+        lattice,
+        loop,
+        batch_size,
+        max_bands=2,
     )
     assert jnp.all(jnp.isnan(bad[2, 0, 0]))
     keep = jnp.ones(5, bool).at[2].set(False)
@@ -252,9 +261,18 @@ def test_implicit_solves_each_particle(loop, batch_size) -> None:
     )
     _, w0, idx, lattice = _copies_setup()
     terms = _CopiesField(HOST, plummer(MSAT)).terms(solver)
-    good = evolve_per_particle(terms, solver, w0, idx, lattice, loop, batch_size)
+    good = evolve_per_particle(
+        terms, solver, w0, idx, lattice, loop, batch_size, max_bands=2
+    )
     bad = evolve_per_particle(
-        terms, solver, w0.at[2, 0, 0].set(jnp.nan), idx, lattice, loop, batch_size
+        terms,
+        solver,
+        w0.at[2, 0, 0].set(jnp.nan),
+        idx,
+        lattice,
+        loop,
+        batch_size,
+        max_bands=2,
     )
     assert jnp.all(jnp.isnan(bad[2, 0, 0]))
     keep = jnp.ones(5, bool).at[2].set(False)
@@ -277,7 +295,9 @@ def test_nan_row_is_nan_and_cheap(loop) -> None:
     w0 = jnp.broadcast_to(jnp.stack([w, W_TODAY]), (2, 2, 2, 6))
     terms = _Counted(_CopiesField(HOST, plummer(MSAT))).terms(solver)
     run = jax.jit(
-        lambda w0: evolve_per_particle(terms, solver, w0, jnp.arange(2), lattice, loop)
+        lambda w0: evolve_per_particle(
+            terms, solver, w0, jnp.arange(2), lattice, loop, max_bands=2
+        )
     )
     COUNT.clear()
     assert jnp.all(jnp.isfinite(run(w0)))
@@ -468,9 +488,49 @@ def test_bands_edge_cases() -> None:
     index = tuple(int(i) for i in idx)
     assert len(_bands(index, 1, sched.n_steps(), 2)) > 1
     run = lambda w: evolve_per_particle(
-        terms, LEAP, w, idx, sched, lstrat.Scan, 1, index
+        terms, LEAP, w, idx, sched, lstrat.Scan, 1, index, max_bands=2
     )
     good, bad = run(w0), run(w0.at[3, 0, 0].set(jnp.nan))
     assert jnp.all(jnp.isnan(bad[3, 0, 0]))
     keep = jnp.ones(5, bool).at[3].set(False)
     np.testing.assert_array_equal(bad[keep], good[keep])
+
+
+@pytest.mark.parametrize(
+    ("progenitor", "prog_pot", "max_bands"),
+    [
+        (gsp.Copies(), plummer, 2),
+        (gsp.Copies(), None, 2),
+        (gsp.SharedTrack(), plummer, 1),
+        (gsp.SharedTrack(), None, 2),  # no track is built: nothing to re-trace
+    ],
+    ids=["copies", "copies-no-prog", "track", "track-no-prog"],
+)
+def test_band_cap_by_cost(monkeypatch, progenitor, prog_pot, max_bands) -> None:
+    """Only a run that builds a progenitor track is held to one band."""
+    seen = []
+    real = sim_mod._bands
+
+    def spy(index, size, n_steps, cap):
+        seen.append(cap)
+        return real(index, size, n_steps, cap)
+
+    monkeypatch.setattr(sim_mod, "_bands", spy)
+    sim = gsp.SpraySimulator(
+        gsp.Fardal2015DF(),
+        gsp.PerParticle(progenitor, lstrat.Scan, 1),
+        progenitor_potential=prog_pot,
+    )
+    sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(300.0), 6, 4))
+    assert seen == [max_bands]
+
+
+def test_release_index_must_match_rows() -> None:
+    """A ``release_index`` of the wrong length raises instead of dropping rows."""
+    terms, w0, idx, _ = _copies_setup()
+    sched = gsp.Uniform(jnp.asarray(300.0), 5, 8)
+    index = tuple(int(i) for i in idx)[:-1]
+    with pytest.raises(ValueError, match="release_index has 4 entries for 5 releases"):
+        evolve_per_particle(
+            terms, LEAP, w0, idx, sched, lstrat.Scan, 1, index, max_bands=2
+        )

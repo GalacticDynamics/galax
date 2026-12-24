@@ -161,12 +161,14 @@ class PerParticle(eqx.Module):
     ``loop`` (`jaxmore` `VMap` or `Scan`) sets the chunks: `VMap` takes every
     release at once, `Scan` scans over chunks of ``batch_size`` releases (one
     by default; for adaptive steps, vmapped chunks with `jax.lax.map`).
-    With fixed steps and `Times`, every chunk steps over the whole grid, as
-    no-ops before its releases, so with `Leapfrog` use `VMap` or a large
-    ``batch_size``: one release per chunk is much slower, and saves little
-    gradient memory over a large one (`benchmarks/spray_vs_legacy.py`). With
-    `Uniform`, the chunks are grouped in bands, and each band solves only the
-    tail of the grid from its first release.
+    With fixed steps, every chunk steps over the grid from the band's first
+    release, as no-ops before its own releases, so with `Leapfrog` use `VMap`
+    or a large ``batch_size``: one release per chunk is much slower, and saves
+    little gradient memory over a large one (`benchmarks/spray_vs_legacy.py`).
+    With `Uniform`, the chunks are grouped in bands, and each band solves only
+    the tail of the grid from its first release, so part of the early grid is
+    skipped, except under `SharedTrack` with a progenitor potential, which
+    solves in one band.
     """
 
     progenitor: SharedTrack | Copies
@@ -462,7 +464,8 @@ def evolve_per_particle(
     loop: type[lstrat.Scan | lstrat.VMap],
     batch_size: int | None = None,
     release_index: tuple[int, ...] | None = None,
-    max_bands: int = 2,
+    *,
+    max_bands: int,
 ) -> Array:
     """Evolve each ``w0[i, j]`` (..., 6) alone, from ``lattice[i0[i]]`` to the end.
 
@@ -478,10 +481,11 @@ def evolve_per_particle(
     its static ``release_index`` (the releases' lattice indices, increasing),
     the chunks are grouped in bands (`_bands`, at most ``max_bands`` of them),
     and each band solves only the tail of the lattice from its first release,
-    so the later chunks skip the steps before them. Without ``release_index``
-    every chunk solves the whole ``lattice``. An adaptive solve takes each
-    particle's own steps from ``lattice[i0[i]]``, vmapped over ``j`` (lead,
-    trail) and over ``i`` (`jax.lax.map` for `Scan`).
+    so the later chunks skip the steps before them; ``release_index`` must have
+    one entry per row of ``i0``. Without ``release_index`` every chunk solves
+    the whole ``lattice``. An adaptive solve takes each particle's own steps
+    from ``lattice[i0[i]]``, vmapped over ``j`` (lead, trail) and over ``i``
+    (`jax.lax.map` for `Scan`).
 
     A failed adaptive solve gives NaN for its particle only. A non-finite
     ``lattice`` gives NaN for every particle and never raises. An adaptive
@@ -515,6 +519,12 @@ def evolve_per_particle(
             return jax.vmap(jax.vmap(one, in_axes=(0, None)))
 
         size = (batch_size or 1) if loop is lstrat.Scan else i0.shape[0]
+        if release_index is not None and len(release_index) != i0.shape[0]:
+            msg = (
+                f"release_index has {len(release_index)} entries for "
+                f"{i0.shape[0]} releases"
+            )
+            raise ValueError(msg)
         bands: tuple[tuple[int, int, int], ...]
         if release_index is None or not isinstance(lattice, Uniform):
             bands = ((0, i0.shape[0], 0),)
@@ -698,11 +708,19 @@ def _evolve(
         if isinstance(schedule, Uniform)
         else None
     )
-    # SharedTrack: each band re-traces the track's rule; at 2 bands compile went
+    # A track: each band re-traces the track's rule; at 2 bands compile went
     # past legacy.
-    bands = 1 if isinstance(mode.progenitor, SharedTrack) else 2
+    track_run = prog_pot is not None and isinstance(mode.progenitor, SharedTrack)
     w = evolve_per_particle(
-        terms, sim.solver, w0, idx, grid, mode.loop, mode.batch_size, index, bands
+        terms,
+        sim.solver,
+        w0,
+        idx,
+        grid,
+        mode.loop,
+        mode.batch_size,
+        index,
+        max_bands=1 if track_run else 2,
     )
     if prog_pot is not None:
         w = w[:, :, 0]

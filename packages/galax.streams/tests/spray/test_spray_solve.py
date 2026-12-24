@@ -284,7 +284,9 @@ def _seam(name, solver, w, grid):
     w0 = w + 1e-3 * jnp.arange(10.0).reshape(5, 2, 1)  # 5 releases of 2 rows
     if name == "per_particle":
         idx = jnp.asarray([0, 3, 6, 9, 12])
-        return evolve_per_particle(terms, solver, w0, idx, grid, lstrat.VMap)
+        return evolve_per_particle(
+            terms, solver, w0, idx, grid, lstrat.VMap, max_bands=2
+        )
     if name == "whole_stream":
         grids = jax.tree.map(lambda x: jnp.asarray(x)[None], grid)
         active = jnp.ones((1, 9), bool)  # row 0 is the progenitor: 9 tracers

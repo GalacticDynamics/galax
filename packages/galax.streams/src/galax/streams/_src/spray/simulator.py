@@ -147,12 +147,13 @@ class Copies(eqx.Module):
 
 
 class PerParticle(eqx.Module):
-    """Integrate each particle with its own solve, from its release to ``t1``.
+    """Integrate each particle from its own release to ``t1``.
 
     With fixed steps, a particle steps on the schedule's grid from its release
     (for `Times`, the merged grid, like `WholeStream`), and the particles of a
-    chunk of releases share one solve; an adaptive solve is one per particle,
-    from its release time, and a failed one gives NaN for its particle.
+    chunk of releases share one solve (an implicit solver solves each release
+    on its own); an adaptive solve is one per particle, from its release time,
+    and a failed one gives NaN for its particle.
     ``loop`` (`jaxmore` `VMap` or `Scan`) sets the chunks: `VMap` takes every
     release at once, `Scan` scans over chunks of ``batch_size`` releases (one
     by default; for adaptive steps, vmapped chunks with `jax.lax.map`).
@@ -458,7 +459,9 @@ def evolve_per_particle(
     lattice steps from there. Every particle takes the same steps, so each
     chunk of releases (`PerParticle`) is one solve with ``terms`` acting on
     every row; a vmapped solve would keep its gradient's accumulators for the
-    closed-over inputs (the host, the lattice) once per particle. An adaptive
+    closed-over inputs (the host, the lattice) once per particle. An implicit
+    solver solves each release on its own instead, as its Newton solve over a
+    chunk would be dense in the whole chunk. An adaptive
     solve takes each particle's own steps from ``lattice[i0[i]]``, vmapped
     over ``j`` (lead, trail) and over ``i`` (`jax.lax.map` for `Scan`).
 
@@ -479,6 +482,12 @@ def evolve_per_particle(
 
         def chunk(w: Array, i: Array) -> Array:
             return solve(w, lattice, gate=lambda x: _FromRelease(x, i))
+
+        if isinstance(solver.solver, dfx.AbstractImplicitSolver):
+            # One Newton solve over a chunk would be dense in the whole chunk,
+            # so an implicit solver solves each release on its own (vmapped).
+            many = chunk
+            chunk = jax.vmap(lambda w, i: many(w[None], i[None])[0])
 
         size = (batch_size or 1) if loop is lstrat.Scan else i0.shape[0]
         return jnp.where(ok, _chunked(chunk, w0, i0, size), jnp.nan)

@@ -6,7 +6,10 @@ import jax
 import jax.numpy as jnp
 import jaxmore.loop_strategies as lstrat
 import numpy as np
+import optimistix as optx
 import pytest
+
+import diffraxtra as dfxtra
 
 import galax.potential as gp
 import galax.streams as gs
@@ -208,7 +211,7 @@ def test_failed_particle_is_nan(loop) -> None:
     ids=["vmap", "scan"],
 )
 def test_nan_release_on_lattice_is_its_own(loop, batch_size) -> None:
-    """With fixed steps a chunk is one solve: a NaN release blanks only its rows."""
+    """With Leapfrog a chunk is one solve: a NaN release blanks only its rows."""
     terms, w0, idx, lattice = _copies_setup()
     good = evolve_per_particle(terms, LEAP, w0, idx, lattice, loop, batch_size)
     bad = evolve_per_particle(
@@ -216,6 +219,32 @@ def test_nan_release_on_lattice_is_its_own(loop, batch_size) -> None:
     )
     assert jnp.all(jnp.isnan(bad[2, 0, 0]))
     keep = jnp.ones(5, bool).at[2].set(False)
+    np.testing.assert_array_equal(bad[keep], good[keep])
+
+
+@pytest.mark.parametrize(
+    ("loop", "batch_size"),
+    [(lstrat.VMap, None), (lstrat.Scan, 2)],
+    ids=["vmap", "scan"],
+)
+def test_implicit_solves_each_release(loop, batch_size) -> None:
+    """An implicit solver solves each release alone: a NaN one blanks only its rows.
+
+    One Newton solve over a chunk would couple every release in it.
+    """
+    solver = dfxtra.DiffEqSolver(
+        dfx.Kvaerno3(root_finder=optx.Newton(rtol=1e-8, atol=1e-8)),
+        stepsize_controller=dfx.ConstantStepSize(),
+    )
+    _, w0, idx, lattice = _copies_setup()
+    terms = _CopiesField(HOST, plummer(MSAT)).terms(solver)
+    good = evolve_per_particle(terms, solver, w0, idx, lattice, loop, batch_size)
+    bad = evolve_per_particle(
+        terms, solver, w0.at[2, 0, 0].set(jnp.nan), idx, lattice, loop, batch_size
+    )
+    assert jnp.all(jnp.isnan(bad[2, 0, 0]))
+    keep = jnp.ones(5, bool).at[2].set(False)
+    assert jnp.all(jnp.isfinite(good))
     np.testing.assert_array_equal(bad[keep], good[keep])
 
 

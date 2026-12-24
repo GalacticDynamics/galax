@@ -39,10 +39,11 @@ says how they were measured.
 | 100                 | 1e-13                           | 2e-11             | 3, 3, 2.5   | 3.5, 3.8, 3.1 |
 
 For a model no flatter than (0.5, 0.3), order 30 gives 1e-10 at about the
-operation count of the old rule, and order 40 reaches round-off. For a model as
-flat as (0.2, 0.1) the error is largest inside about $0.1\,r_s$, and order 100
-is needed for 2e-11. The axisymmetric model is the triaxial one with $q_1 = 1$,
-so the same table applies to it.
+operation count of the old rule, though in both timing runs its gradient was
+slower than at order 40. Order 40 reaches round-off. For a model as flat as
+(0.2, 0.1) the error is largest inside about $0.1\,r_s$, and order 100 is needed
+for 2e-11. The axisymmetric model is the triaxial one with $q_1 = 1$, so the
+same table applies to it.
 
 ## Set the order
 

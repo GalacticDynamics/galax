@@ -297,16 +297,16 @@ together are over the budget, and in SI they fit:
 
 `fits_dtype` skips a radius of 0, so with `r_min = 0` it checks no radius
 between the origin and `r_max`: pass the smallest nonzero radius you evaluate,
-well inside the scale lengths if you evaluate at the origin. At exactly the
-origin a spherical `hessian` is `laplacian(p, 0) / 3`, so there it needs the
-`laplacian`'s note, not its own: near the edge of the `hessian`'s budget float32
-can give `inf`, 0 or NaN there where float64 is finite. `fits_dtype` skips a
-parameter other than `G` of exactly 0 too. With JAX's x64 off the potential
-stores its values in float32, so a parameter that underflowed reads as 0: build
-the potential with x64 on to check it. A result that is already too small for
-float32 in your units comes out as 0. The notes describe the module functions.
-The class methods compute `r` from `xyz` and take derivatives of the class
-potential, so near the edge of a note they can lose range first.
+and an `r_min` of 0.1 scale lengths or less if you evaluate at the origin. At
+exactly the origin a spherical `hessian` is `laplacian(p, 0) / 3`, so there it
+needs the `laplacian`'s note, not its own: outside that note float32 can give
+`inf`, 0 or NaN there. `fits_dtype` skips a parameter other than `G` of exactly
+0 too. With JAX's x64 off the potential stores its values in float32, so a
+parameter that underflowed reads as 0: build the potential with x64 on to check
+it. A result that is already too small for float32 in your units comes out as 0.
+The notes describe the module functions. The class methods compute `r` from
+`xyz` and take derivatives of the class potential, so near the edge of a note
+they can lose range first.
 
 ## The modules
 

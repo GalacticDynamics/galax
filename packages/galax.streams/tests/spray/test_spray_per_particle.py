@@ -227,10 +227,10 @@ def test_nan_release_on_lattice_is_its_own(loop, batch_size) -> None:
     [(lstrat.VMap, None), (lstrat.Scan, 2)],
     ids=["vmap", "scan"],
 )
-def test_implicit_solves_each_release(loop, batch_size) -> None:
-    """An implicit solver solves each release alone: a NaN one blanks only its rows.
+def test_implicit_solves_each_particle(loop, batch_size) -> None:
+    """An implicit solver solves each particle alone: a NaN one blanks only itself.
 
-    One Newton solve over a chunk would couple every release in it.
+    One Newton solve over a chunk would couple every particle in it.
     """
     solver = dfxtra.DiffEqSolver(
         dfx.Kvaerno3(root_finder=optx.Newton(rtol=1e-8, atol=1e-8)),
@@ -246,6 +246,7 @@ def test_implicit_solves_each_release(loop, batch_size) -> None:
     keep = jnp.ones(5, bool).at[2].set(False)
     assert jnp.all(jnp.isfinite(good))
     np.testing.assert_array_equal(bad[keep], good[keep])
+    np.testing.assert_array_equal(bad[2, 1], good[2, 1])  # its trail
 
 
 @pytest.mark.parametrize("loop", LOOPS)

@@ -151,16 +151,16 @@ class PerParticle(eqx.Module):
 
     With fixed steps, a particle steps on the schedule's grid from its release
     (for `Times`, the merged grid, like `WholeStream`), and the particles of a
-    chunk of releases share one solve (an implicit solver solves each release
+    chunk of releases share one solve (an implicit solver solves each particle
     on its own); an adaptive solve is one per particle, from its release time,
     and a failed one gives NaN for its particle.
     ``loop`` (`jaxmore` `VMap` or `Scan`) sets the chunks: `VMap` takes every
     release at once, `Scan` scans over chunks of ``batch_size`` releases (one
     by default; for adaptive steps, vmapped chunks with `jax.lax.map`).
     With fixed steps every chunk steps over the whole grid, as no-ops before
-    its releases, so one release per chunk is much slower and saves little
-    gradient memory: use `VMap`, or a ``batch_size`` of 64 or more
-    (`benchmarks/spray_vs_legacy.py`).
+    its releases, so one release per chunk is much slower and, with `Leapfrog`,
+    saves little gradient memory: use `VMap`, or a ``batch_size`` of 64 or
+    more (`benchmarks/spray_vs_legacy.py`).
     """
 
     progenitor: SharedTrack | Copies
@@ -460,10 +460,10 @@ def evolve_per_particle(
     chunk of releases (`PerParticle`) is one solve with ``terms`` acting on
     every row; a vmapped solve would keep its gradient's accumulators for the
     closed-over inputs (the host, the lattice) once per particle. An implicit
-    solver solves each release on its own instead, as its Newton solve over a
-    chunk would be dense in the whole chunk. An adaptive
-    solve takes each particle's own steps from ``lattice[i0[i]]``, vmapped
-    over ``j`` (lead, trail) and over ``i`` (`jax.lax.map` for `Scan`).
+    solver solves each particle on its own instead, as its Newton solve over a
+    chunk would be dense in the whole chunk. An adaptive solve takes each
+    particle's own steps from ``lattice[i0[i]]``, vmapped over ``j`` (lead,
+    trail) and over ``i`` (`jax.lax.map` for `Scan`).
 
     A failed adaptive solve gives NaN for its particle only. A non-finite
     ``lattice`` gives NaN for every particle and never raises. An adaptive
@@ -480,14 +480,17 @@ def evolve_per_particle(
 
     if is_lattice(solver):
 
-        def chunk(w: Array, i: Array) -> Array:
+        def one_chunk(w: Array, i: Array) -> Array:
             return solve(w, lattice, gate=lambda x: _FromRelease(x, i))
 
+        chunk = one_chunk
         if isinstance(solver.solver, dfx.AbstractImplicitSolver):
             # One Newton solve over a chunk would be dense in the whole chunk,
-            # so an implicit solver solves each release on its own (vmapped).
-            many = chunk
-            chunk = jax.vmap(lambda w, i: many(w[None], i[None])[0])
+            # so an implicit solver solves each particle on its own (vmapped).
+            def one(w: Array, i: Array) -> Array:
+                return one_chunk(w[None, None], i[None])[0, 0]
+
+            chunk = jax.vmap(jax.vmap(one, in_axes=(0, None)))
 
         size = (batch_size or 1) if loop is lstrat.Scan else i0.shape[0]
         return jnp.where(ok, _chunked(chunk, w0, i0, size), jnp.nan)

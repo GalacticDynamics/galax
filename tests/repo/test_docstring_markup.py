@@ -8,7 +8,8 @@ delete its line; regenerate the whole list with
 
     uv run python scripts/rest_markers.py > tests/repo/rest_docstring_files.txt
 
-only to drop lines, never to add them.
+only to drop lines, never to add them; a moved or renamed file keeps its line
+under its new path.
 """
 
 import importlib.util

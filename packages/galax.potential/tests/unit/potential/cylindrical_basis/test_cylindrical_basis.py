@@ -487,6 +487,23 @@ def test_jit_through_the_potential(mn80) -> None:
     assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), f(x), rtol=1e-14)
 
 
+def test_grad_and_vmap_through_the_tables() -> None:
+    """`from_grid` traces through the tables, and the potential is linear in them."""
+    R, z, tab = _basis_tables()
+    x = u.ustrip("kpc", POINTS)
+
+    def pot(s):
+        p = gp.CylindricalBasisPotential.from_grid(
+            u.Q(R, "kpc"), u.Q(z, "kpc"), u.Q(s * tab, "kpc2/Myr2"), S0, T0, **KW
+        )
+        return p._potential(x, 0.0)
+
+    one = pot(1.0)
+    assert jnp.allclose(jax.jacfwd(pot)(jnp.asarray(1.0)), one, rtol=1e-12)
+    s = jnp.array([0.5, 2.0])
+    assert jnp.allclose(jax.vmap(pot)(s), s[:, None] * one, rtol=1e-12)
+
+
 def test_float32() -> None:
     """Tables and positions in float32: measured worst potential error 1.2e-6.
 

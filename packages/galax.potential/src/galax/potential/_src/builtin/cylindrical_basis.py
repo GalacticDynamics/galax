@@ -54,17 +54,17 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
     each table is instead the :math:`C^2` biquintic spline through the values
     and those derivatives, built as agama's ``CylSpline`` builds its own but
-    applied to the raw harmonics. On a Miyamoto-Nagai disk at 41 x 81 nodes
-    (log-spaced to 100 kpc, with :math:`a_R = 1` kpc and :math:`a_z = 0.3`
-    kpc), over :math:`R < 80` kpc and :math:`|z| < 15` kpc, the biquintic's
-    potential and force errors are under 5e-6 and 5e-4 and its median hessian
-    error under 5e-4, against 5e-5, 1e-3 and 5e-3 for the bicubic from values
-    alone. A force bound rtol means
+    applied to the raw harmonics, and with the mixed derivative
+    :math:`\partial_u \partial_v` at each node taken from the spline across
+    the shorter cell where agama averages two estimates. On a Miyamoto-Nagai
+    disk at 41 x 81 nodes (log-spaced to 100 kpc, with :math:`a_R = 1` kpc
+    and :math:`a_z = 0.3` kpc), over :math:`R < 80` kpc and :math:`|z| < 15`
+    kpc, the biquintic's potential and force errors are under 5e-7 and 1e-4
+    and its median hessian error under 2e-4, against 5e-5, 1e-3 and 5e-3 for
+    the bicubic from values alone. A force bound rtol means
     :math:`|\Delta F| \le 10^{-13}\,\mathrm{kpc\,Myr^{-2}} + \mathrm{rtol}\,|F|`:
-    the force goes to zero at the centre, where round-off sets its error. Its
-    hessian can be worse close to the axis far from the plane, where the
-    hessian is small and set by the mixed derivatives that agama's
-    construction estimates, and near the outer edge of the grid. The sum is
+    the force goes to zero at the centre, where round-off sets its error. The
+    hessian is worst near the outer edge of the grid. The sum is
     linear in the tables, so time-dependent coefficients need no refit: a
     snapshot series is one potential.
 
@@ -470,8 +470,9 @@ def _fit_knot_derivatives(
     (``QuinticSpline2d::setupWoutMixedDeriv``): second derivatives along each
     axis from quintic splines of the values and the given slopes
     (`fit_quintic_d2`), the mixed ones from natural cubic splines of those,
-    averaged where agama averages them. Splines in :math:`u` run over the grid
-    mirrored to :math:`R < 0` with each quantity's parity, so the axis is an
+    averaged where agama averages them, but for :math:`f_{uv}`, which comes
+    from the spline across the shorter cell. Splines in :math:`u` run over the
+    grid mirrored to :math:`R < 0` with each quantity's parity, so the axis is an
     interior row. agama does not mirror: there the axis is an end.
     """
     u_k, v_k = jnp.arcsinh(R / a_R), jnp.arcsinh(z / a_z)
@@ -546,7 +547,17 @@ def _fit_knot_derivatives(
     vb = vb[None, :, None, None]
     u_flat = jnp.all(fu == 0, axis=1, keepdims=True)  # f_u = 0 for all z
     v_flat = jnp.all(fv == 0, axis=0, keepdims=True)  # f_v = 0 for all R
-    fuv = jnp.where(ub & ~vb, fuv_2, 0.5 * (fuv_1 + fuv_2))
+
+    # Where agama averages the two f_uv estimates, take the one from the spline
+    # across the shorter cell: next to the axis far from the plane the u cells
+    # are 10-100 times shorter than the v cells, and the average's error there
+    # reached the size of the hessian.
+    def cell(x: Array) -> Array:
+        d = jnp.diff(x)
+        return (jnp.concat([d[:1], d]) + jnp.concat([d, d[-1:]])) / 2  # type: ignore[no-any-return]
+
+    shorter_u = cell(uu)[n_R - 1 :, None, None, None] <= cell(v_k)[:, None, None]
+    fuv = jnp.where((ub & ~vb) | ~shorter_u, fuv_2, fuv_1)
     fuv = jnp.where(~ub & vb, fuv_1, jnp.where(u_flat | v_flat, 0.0, fuv))
     # On the axis f_u, and so f_uv, vanish but for m = 1. The mirrored spline
     # of an odd m >= 3 has a slope there, which the z-end rows above keep.

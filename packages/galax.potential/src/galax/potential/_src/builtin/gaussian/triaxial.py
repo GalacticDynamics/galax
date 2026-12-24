@@ -114,6 +114,69 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     than with the plain order-50 rule of earlier versions, the gradient up to 2
     times and the Hessian up to 1.5 times.
 
+    ``integration_order`` trades accuracy for time, as in the table. The errors
+    are the largest relative errors of the potential, gradient and Hessian in
+    float64 that we measured from :math:`10^{-3}` to :math:`10^4 r_s`, rounded
+    up: for the spherical model and axis ratios of (0.5, 0.3) in the first
+    column, and for (0.2, 0.1) in the second. A strongly flattened model needs
+    many more nodes, and its error is largest near :math:`0.1 r_s`. From order
+    40 up the first column is round-off. The errors are test tolerances at
+    :math:`10^{-3}`, :math:`0.1` and :math:`10^4 r_s`. The time is that of the
+    potential, the gradient and the Hessian on one CPU core in float64, as a
+    multiple of that of the plain order-50 rule of earlier versions, rounded up
+    from measurements on a busy machine; the default row comes from more runs
+    than the others. The operation counts, from XLA, are the steadier
+    comparison: they grow in proportion to the order.
+
+    .. list-table::
+        :header-rows: 1
+
+        * - ``integration_order``
+          - error, spherical and (0.5, 0.3)
+          - error, (0.2, 0.1)
+          - time
+          - operations
+        * - 10
+          - 6e-3
+          - 0.3
+          - 0.5, 1, 0.5
+          - 0.4, 0.3, 0.3
+        * - 20
+          - 7e-7
+          - 4e-2
+          - 1, 1.5, 1
+          - 0.7, 0.6, 0.5
+        * - 30
+          - 1e-10
+          - 4e-3
+          - 1, 2.5, 1
+          - 1.0, 0.8, 0.8
+        * - 40
+          - 3e-14
+          - 3e-4
+          - 1.5, 1.5, 1
+          - 1.4, 1.6, 1.3
+        * - 50 (default)
+          - 3e-14
+          - 2e-5
+          - 3, 2, 1.5
+          - 1.7, 1.9, 1.6
+        * - 64
+          - 3e-14
+          - 3e-7
+          - 2.5, 2, 2
+          - 2.2, 2.4, 2.0
+        * - 80
+          - 3e-14
+          - 3e-9
+          - 2.5, 2, 2
+          - 2.8, 3.0, 2.5
+        * - 100
+          - 6e-14
+          - 2e-11
+          - 3, 3, 2.5
+          - 3.5, 3.8, 3.1
+
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.
 

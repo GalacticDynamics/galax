@@ -113,6 +113,11 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     order-50 rule of earlier versions, the gradient up to 2 times and the
     Hessian up to 1.5 times.
 
+    ``integration_order`` trades accuracy for time as for
+    :class:`~galax.potential.TriaxialGaussianPotential`, whose notes have a
+    table of the error and the time for each order. This model is the triaxial
+    one with :math:`q_1 = 1`.
+
     The functions are in `galax.potential.axisymmetricgaussian`. The gradient
     and Hessian of this class come from automatic differentiation of the
     potential.

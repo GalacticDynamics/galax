@@ -114,9 +114,70 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     for :math:`q_1 = 0.2`, :math:`q_2 = 0.1`. These are test tolerances. The
     panels reach :math:`s = 2.6 \times 10^{-6}`, so the error grows beyond
     about :math:`10^6 r_s`. The 208 nodes cost time at every radius: on one CPU
-    core in float64 the potential and the gradient are up to 3.5 times slower
-    than with the plain order-50 rule of earlier versions, and the Hessian up
-    to 2.5 times.
+    core in float64 the potential is up to 3.5 times slower than with the plain
+    order-50 rule of earlier versions, the gradient up to 4 times and the
+    Hessian up to 2.5 times.
+
+    ``integration_order`` trades accuracy for time, as in the table. The error
+    is the largest relative error of the potential, gradient and Hessian in
+    float64 that we measured from :math:`10^{-3}` to :math:`10^4 r_s`, for the
+    spherical model and for axis ratios of (0.5, 0.3) and (0.2, 0.1), rounded
+    up. It does not depend on the axis ratios, and it is largest far out. The
+    errors are test tolerances at :math:`10^{-3}`, :math:`0.1` and
+    :math:`10^4 r_s`. The time is that of the potential, the gradient and the
+    Hessian on one CPU core in float64, as a multiple of that of the plain
+    order-50 rule of earlier versions, rounded up from measurements on a busy
+    machine. The operation counts, from XLA, are the steadier comparison: they
+    grow in proportion to the number of nodes.
+
+    .. list-table::
+        :header-rows: 1
+
+        * - ``integration_order``
+          - nodes
+          - error
+          - time
+          - operations
+        * - 4
+          - 52
+          - 4e-4
+          - 1, 1, 1
+          - 0.9, 1.0, 0.4
+        * - 6
+          - 78
+          - 8e-6
+          - 1.5, 1.5, 1
+          - 1.4, 1.5, 0.6
+        * - 8
+          - 104
+          - 2e-7
+          - 2, 2, 1.5
+          - 1.9, 2.0, 0.8
+        * - 10
+          - 130
+          - 3e-9
+          - 2, 2.5, 2
+          - 2.4, 2.5, 1.0
+        * - 12
+          - 156
+          - 6e-11
+          - 2, 3, 2
+          - 2.8, 2.9, 1.2
+        * - 14
+          - 182
+          - 2e-12
+          - 2.5, 4, 2.5
+          - 3.2, 3.4, 1.4
+        * - 16 (default)
+          - 208
+          - 3e-14
+          - 3.5, 4, 2.5
+          - 3.7, 3.9, 1.6
+        * - 20
+          - 260
+          - 2e-15
+          - 4, 5, 3
+          - 4.6, 4.9, 1.9
 
     The functions are in `galax.potential.triaxialnfw`. The gradient and Hessian
     of this class come from automatic differentiation of the potential, whose

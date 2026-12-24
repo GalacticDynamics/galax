@@ -45,6 +45,46 @@ compiles again, and it must be a Python integer, not a traced value. The class
 passes its own `integration_order` field. `density` and `laplacian` do not need
 it.
 
+`integration_order` trades accuracy for time. The tables give, for each value,
+the largest relative error of the potential, gradient and Hessian in float64
+that we measured from $10^{-3}$ to $10^4\,r_s$, rounded up, against the closed
+form or a 40-digit mpmath integral. The errors are test tolerances at $10^{-3}$,
+$0.1$ and $10^4\,r_s$. The time is that of the potential, the gradient and the
+Hessian on one CPU core in float64, as a multiple of that of the plain order-50
+rule of earlier versions, rounded up from measurements on a busy machine. The
+operation counts, from XLA, are the steadier comparison: they grow in proportion
+to the number of nodes.
+
+For `triaxialnfw` the error does not depend on the axis ratios (we measured the
+spherical model, (0.5, 0.3) and (0.2, 0.1)), and it is largest far out.
+
+| `integration_order` | nodes | error | time        | operations    |
+| ------------------- | ----- | ----- | ----------- | ------------- |
+| 4                   | 52    | 4e-4  | 1, 1, 1     | 0.9, 1.0, 0.4 |
+| 6                   | 78    | 8e-6  | 1.5, 1.5, 1 | 1.4, 1.5, 0.6 |
+| 8                   | 104   | 2e-7  | 2, 2, 1.5   | 1.9, 2.0, 0.8 |
+| 10                  | 130   | 3e-9  | 2, 2.5, 2   | 2.4, 2.5, 1.0 |
+| 12                  | 156   | 6e-11 | 2, 3, 2     | 2.8, 2.9, 1.2 |
+| 14                  | 182   | 2e-12 | 2.5, 4, 2.5 | 3.2, 3.4, 1.4 |
+| 16 (default)        | 208   | 3e-14 | 3.5, 4, 2.5 | 3.7, 3.9, 1.6 |
+| 20                  | 260   | 2e-15 | 4, 5, 3     | 4.6, 4.9, 1.9 |
+
+For `triaxialgaussian` and `axisymmetricgaussian` a strongly flattened model
+needs many more nodes, and its error is largest near $0.1\,r_s$. From order 40
+up the first error column is round-off. The default row of the time comes from
+more runs than the others.
+
+| `integration_order` | error, spherical and (0.5, 0.3) | error, (0.2, 0.1) | time        | operations    |
+| ------------------- | ------------------------------- | ----------------- | ----------- | ------------- |
+| 10                  | 6e-3                            | 0.3               | 0.5, 1, 0.5 | 0.4, 0.3, 0.3 |
+| 20                  | 7e-7                            | 4e-2              | 1, 1.5, 1   | 0.7, 0.6, 0.5 |
+| 30                  | 1e-10                           | 4e-3              | 1, 2.5, 1   | 1.0, 0.8, 0.8 |
+| 40                  | 3e-14                           | 3e-4              | 1.5, 1.5, 1 | 1.4, 1.6, 1.3 |
+| 50 (default)        | 3e-14                           | 2e-5              | 3, 2, 1.5   | 1.7, 1.9, 1.6 |
+| 64                  | 3e-14                           | 3e-7              | 2.5, 2, 2   | 2.2, 2.4, 2.0 |
+| 80                  | 3e-14                           | 3e-9              | 2.5, 2, 2   | 2.8, 3.0, 2.5 |
+| 100                 | 6e-14                           | 2e-11             | 3, 3, 2.5   | 3.5, 3.8, 3.1 |
+
 The potentials of `mn3exponential` and `mn3sech2` take the keyword-only argument
 `positive_density` (default `False`) the same way, for all five functions; it
 chooses the fit tables, and the class passes its own `positive_density` field.

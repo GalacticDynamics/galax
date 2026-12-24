@@ -315,7 +315,7 @@ BOUND = {
         ("density", "flat", "f64"): (5.4e-16, 1.2e-15, 2.2e-16),
         ("gradient", "flat", "f64"): (8.6e-15, 6.7e-16, 6.7e-16),
         # At 1e-3 r_s the error is 9.8e-16 on Linux and 6.5e-16 on macOS, and
-        # at 30 r_s it is 7.5e-16 on Linux and Windows and 1.5e-16 on macOS.
+        # at 30 r_s it is 6.0e-16 on macOS.
         ("hessian", "flat", "f64"): (1.5e-15, 8.9e-16, 9.8e-16),
         ("centre", "sph", "f32"): 2.2e-7,
         ("potential", "sph", "f32"): (2.9e-7, 2.9e-7, 3.0e-7),
@@ -658,6 +658,53 @@ def test_class_takes_axis_ratios_that_vary_with_time(name):
             np.testing.assert_allclose(
                 got[i], getattr(pot, method)(xyz[i], t[i]), rtol=1e-14, atol=0
             )
+
+
+# The error columns of the tables of `integration_order` in the notes of
+# TriaxialNFWPotential and TriaxialGaussianPotential: order -> the bound for the
+# spherical model and axis ratios (0.5, 0.3), and the bound for (0.2, 0.1).
+ORDER_TABLE = {
+    "triaxialnfw": {
+        4: (4e-4, 4e-4), 6: (8e-6, 8e-6), 8: (2e-7, 2e-7), 10: (3e-9, 3e-9),
+        12: (6e-11, 6e-11), 14: (2e-12, 2e-12), 16: (3e-14, 3e-14),
+        20: (2e-15, 2e-15),
+    },
+    "triaxialgaussian": {
+        10: (6e-3, 0.3), 20: (7e-7, 4e-2), 30: (1e-10, 4e-3), 40: (3e-14, 3e-4),
+        50: (3e-14, 2e-5), 64: (3e-14, 3e-7), 80: (3e-14, 3e-9),
+        100: (6e-14, 2e-11),
+    },
+}  # fmt: skip
+
+
+@ft.cache
+def table_reference(name, q, r):
+    """Return (xyz, potential, gradient, Hessian) at r r_s along DIRECTION."""
+    p = with_q(name, *q).params(0.0)
+    xyz = np.asarray(DIRECTION) * r * float(p["r_s"])
+    if q == (1.0, 1.0):
+        return xyz, *mp_spherical(name, p, xyz)
+    return xyz, *mp_integral(name, p, xyz, derivatives=True)
+
+
+@pytest.mark.parametrize(
+    ("name", "order"), [(n, k) for n, rows in ORDER_TABLE.items() for k in rows]
+)
+def test_errors_in_the_table_of_integration_orders(name, order):
+    """The errors stay within the table in the notes of the class."""
+    module = getattr(gp, name)
+    for column, groups in enumerate((((1.0, 1.0), (0.5, 0.3)), ((0.2, 0.1),))):
+        for q in groups:
+            p = with_q(name, *q).params(0.0)
+            for r in (1e-3, 0.1, 1e4):
+                xyz, phi, grad, hess = table_reference(name, q, r)
+                kw = {"integration_order": order}
+                err = max(
+                    abs(float(module.potential(p, xyz, **kw)) - phi) / abs(phi),
+                    worst(module.gradient(p, xyz, **kw), grad),
+                    worst(module.hessian(p, xyz, **kw), hess),
+                )
+                assert err <= ORDER_TABLE[name][order][column], (q, r, err)
 
 
 # The integral of the triaxial NFW carries its own gradient and Hessian in the

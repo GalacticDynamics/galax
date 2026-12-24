@@ -110,9 +110,9 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     looser for a prolate model: with an axis ratio of 3 we measured errors
     within 3e-14 in the far field, and with 5 up to 4e-12 in the potential,
     1e-10 in the gradient and 3e-9 in the Hessian. The cut costs time at every
-    radius: on a CPU in float64 the potential is up to 4 times slower than with
-    the plain order-50 rule of earlier versions, and the gradient and Hessian up
-    to 3 times.
+    radius: on one CPU core in float64 the potential is up to 3 times slower
+    than with the plain order-50 rule of earlier versions, the gradient up to 2
+    times and the Hessian up to 1.5 times.
 
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.
@@ -267,7 +267,8 @@ def potential(
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]
     integral = chandrasekhar_integral(
-        lambda w: 2.0 * jnp.exp(-(w / r_s**2) / 2),
+        lambda p, w: 2.0 * jnp.exp(-(w / p["r_s"] ** 2) / 2),
+        p,
         xyz,
         q1,
         q2,

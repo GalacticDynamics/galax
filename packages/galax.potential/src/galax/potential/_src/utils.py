@@ -543,7 +543,8 @@ def _graded_nodes(
 
 
 def chandrasekhar_integral(
-    f: Callable[[Array], Array],
+    f: Callable[[Any, Array], Array],
+    params: Any,
     xyz: Shaped[Array, "*batch 3"],
     q1: Shaped[Array, ""],
     q2: Shaped[Array, ""],
@@ -561,9 +562,11 @@ def chandrasekhar_integral(
         w(s) = s^2 \left[x^2 + \frac{y^2}{f_1} + \frac{z^2}{f_2}\right],
 
     where :math:`w(s)` is a squared radius with the units of the length squared
-    (the units of ``xyz`` squared), so ``f`` forms the dimensionless radius from
-    it in the way it chooses, e.g. by dividing by a squared scale radius.
-    The positions may carry leading batch axes.
+    (the units of ``xyz`` squared). ``f(params, w)`` forms the dimensionless
+    radius from it in the way it chooses, e.g. by dividing by a squared scale
+    radius in ``params``; it must act elementwise on ``w`` and read its
+    parameters from ``params`` only, so that they are differentiated. The
+    positions may carry leading batch axes.
 
     At a radius :math:`r` much larger than the scale of ``f`` the integrand
     changes on :math:`s \sim \mathrm{scale} / r`, which a plain rule on
@@ -579,36 +582,85 @@ def chandrasekhar_integral(
     Without ``support`` the rule is the graded one of `_graded_nodes`, with
     ``order`` nodes on each of its 13 panels. Its nodes do not depend on the
     position.
+
+    The sum is :math:`\sum_k c_k f(w_k)` with :math:`w_k = \sum_i a_{ki}
+    x_i^2`. With the graded rule its gradient and Hessian in the position are
+    the sums of the derivatives of the terms, which share :math:`w_k` with the
+    integral: :math:`\sum_k 2 c_k f'(w_k)\, a_k x` and :math:`\sum_k c_k
+    [4 f''(w_k) (a_k x)(a_k x)^T + 2 f'(w_k) \operatorname{diag}(a_k)]`. They
+    are its derivatives (`with_r_derivative`), so `jax.grad` and `jax.hessian`
+    of a potential built on it evaluate these sums rather than differentiating
+    the quadrature again. With ``support`` the nodes depend on the position,
+    and plain autodiff of the integral is faster.
     """
     # The node axis comes first: (N, 1, ..., 1) against the batch of `xyz`.
     batch = (1,) * (xyz.ndim - 1)
-    x2, y2, z2 = xyz[..., 0] ** 2, xyz[..., 1] ** 2, xyz[..., 2] ** 2
-
-    def kernel(s2: Array, one_minus_s2: Array, /) -> Array:
-        f1 = q1**2 + (1 - q1**2) * one_minus_s2
-        f2 = q2**2 + (1 - q2**2) * one_minus_s2
-        return f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2)  # type: ignore[no-any-return]
-
     # An integer position is promoted to the default float, as in the classes.
     dtype = jnp.result_type(xyz.dtype, float)
 
-    if support is None:
-        nodes = _graded_nodes(order, canonicalize_dtype(dtype))
-        s2, one_minus_s2, w = (v.reshape(v.shape + batch) for v in nodes)
+    if support is not None:
+        # The nodes depend on the position here, so plain autodiff, which
+        # builds them once, is faster than the sums below.
+        x2, y2, z2 = xyz[..., 0] ** 2, xyz[..., 1] ** 2, xyz[..., 2] ** 2
+        qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
+        smax = jax.lax.stop_gradient(
+            jnp.minimum(1.0, support * qmax / jnp.sqrt(x2 + y2 + z2))
+        )
+
+        def integrand(u: Array) -> Array:
+            s = u.reshape(u.shape + batch) * smax
+            f1 = q1**2 + (1 - q1**2) * (1 - s**2)
+            f2 = q2**2 + (1 - q2**2) * (1 - s**2)
+            w = s**2 * (x2 + y2 / f1 + z2 / f2)
+            return smax * (f(params, w) / jnp.sqrt(f1 * f2))  # type: ignore[no-any-return]
+
+        return gauss_legendre(integrand, order, dtype=dtype)
+
+    def nodes(P: Any, /) -> tuple[Array, Array]:
+        """a_k (N, 1, ..., 1, 3) and c_k (N, 1, ..., 1) of the sum."""
+        _, q1, q2 = P
+        s2, one_minus_s2, w = (
+            v.reshape(v.shape + batch)
+            for v in _graded_nodes(order, canonicalize_dtype(dtype))
+        )
+        f1 = q1**2 + (1 - q1**2) * one_minus_s2
+        f2 = q2**2 + (1 - q2**2) * one_minus_s2
+        a = jnp.stack([s2, s2 / f1, s2 / f2], axis=-1)
+        return a, w / jnp.sqrt(f1 * f2)
+
+    def w_of(a: Array, x: Array, /) -> Any:
         # A product and a sum, not a dot: a dot runs at reduced precision on
         # some accelerators.
-        return jnp.sum(w * kernel(s2, one_minus_s2), axis=0)  # type: ignore[no-any-return]
+        return jnp.sum(a * x**2, axis=-1)
 
-    qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
-    smax = jax.lax.stop_gradient(
-        jnp.minimum(1.0, support * qmax / jnp.sqrt(x2 + y2 + z2))
+    def fprime(fparams: Any, w: Array, /) -> Any:
+        """f'(w), by forward differentiation of the elementwise f."""
+        return jax.jvp(ft.partial(f, fparams), (w,), (jnp.ones_like(w),))[1]
+
+    def integral(P: Any, x: Array, /) -> Any:
+        a, c = nodes(P)
+        return jnp.sum(c * f(P[0], w_of(a, x)), axis=0)
+
+    def gradient(P: Any, x: Array, /) -> Any:
+        a, c = nodes(P)
+        fp = fprime(P[0], w_of(a, x))
+        return jnp.sum((2 * c * fp)[..., None] * a * x, axis=0)
+
+    def hessian(P: Any, x: Array, /) -> Any:
+        a, c = nodes(P)
+        w = w_of(a, x)
+        fp, fpp = jax.jvp(ft.partial(fprime, P[0]), (w,), (jnp.ones_like(w),))
+        v = a * x
+        outer = (4 * c * fpp)[..., None, None] * v[..., :, None] * v[..., None, :]
+        diag = (2 * c * fp)[..., None] * a
+        eye = jnp.eye(3, dtype=diag.dtype)
+        return jnp.sum(outer, axis=0) + jnp.sum(diag, axis=0)[..., None] * eye
+
+    grad = with_r_derivative(
+        gradient, hessian, lambda h, v: jnp.sum(h * v[..., None, :], axis=-1)
     )
-
-    def integrand(u: Array) -> Array:
-        s = u.reshape(u.shape + batch) * smax
-        return smax * kernel(s**2, 1 - s**2)  # type: ignore[no-any-return]
-
-    return gauss_legendre(integrand, order, dtype=dtype)
+    phi = with_r_derivative(integral, grad, lambda g, v: jnp.sum(g * v, axis=-1))
+    return phi((params, q1, q2), xyz)  # type: ignore[arg-type]
 
 
 # ==============================================================================

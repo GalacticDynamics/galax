@@ -108,9 +108,10 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     inside :math:`30 r_s` is a measurement. The cut is looser for a prolate
     model: with an axis ratio of 3 we measured errors within 3e-14 in the far
     field, and with 5 up to 4e-12 in the potential, 1e-10 in the gradient and
-    3e-9 in the Hessian. The cut costs time at every radius: on a CPU in
-    float64 the potential is up to 4 times slower than with the plain order-50
-    rule of earlier versions, and the gradient and Hessian up to 3 times.
+    3e-9 in the Hessian. The cut costs time at every radius: on one CPU core
+    in float64 the potential is up to 3 times slower than with the plain
+    order-50 rule of earlier versions, the gradient up to 2 times and the
+    Hessian up to 1.5 times.
 
     The functions are in `galax.potential.axisymmetricgaussian`. The gradient
     and Hessian of this class come from automatic differentiation of the

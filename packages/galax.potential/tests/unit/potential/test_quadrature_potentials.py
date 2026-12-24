@@ -23,6 +23,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
+from galax.potential._src.utils import _graded_nodes, _nodes_for_dtype
 
 G = "galactic"
 M = u.Q(1e12, "Msun")
@@ -479,8 +480,10 @@ def test_rho0(name):
 # were recorded when the triaxial NFW moved to its graded rule and the Gaussians
 # to the form q^2 + (1 - q^2)(1 - s^2) of f_i and to the cut beyond 10 r_s
 # (which applies at 30 r_s), which moved some entries by up to 6 ulp from the
-# classes of f5b3911e. The tolerance is 2.4e-7, which is 2 to 4
-# ulp depending on the entry.
+# classes of f5b3911e. The triaxial NFW entries were recorded again when its
+# integral got its own gradient and Hessian: against mpmath their largest error
+# went from 3.2e-7 to 1.5e-7. The tolerance is 2.4e-7, which is 2 to 4 ulp
+# depending on the entry.
 BASE_FLOAT32 = {
     ("axisymmetricgaussian", 1.0, "z"): [
         -0.591322124004364,
@@ -508,15 +511,15 @@ BASE_FLOAT32 = {
     ],
     ("triaxialnfw", 1.0, "z"): [
         -0.0195752140134573,
-        0.0017351536080241203,
+        0.0017351534916087985,
         0.00013315113028511405,
-        -0.00040082645136862993,
+        -0.00040082650957629085,
     ],
     ("triaxialnfw", 30.0, "gen"): [
         -0.0023932859767228365,
-        1.0682641004677862e-05,
-        4.904636341507285e-08,
-        -8.770804527102882e-08,
+        1.0682642823667265e-05,
+        4.904637762592756e-08,
+        -8.770802395474675e-08,
     ],
 }
 
@@ -636,3 +639,91 @@ def test_class_takes_a_batch_far_out(name):
     got = pot.gradient(batch, 0.0)
     for x, g in zip(batch, got, strict=True):
         np.testing.assert_allclose(g, module.gradient(p, x), rtol=1e-12)
+
+
+# The integral of the triaxial NFW carries its own gradient and Hessian in the
+# position, and differentiates its parameters by autodiff; the Gaussians use
+# autodiff throughout. These check the parameter path, which the tests above do
+# not reach, against finite differences, near the centre and far out.
+
+
+@pytest.mark.parametrize("r_in_rs", [0.3, 30.0])
+@pytest.mark.parametrize("name", CASES)
+def test_parameter_derivatives(name, r_in_rs):
+    """Derivatives in r_s and the axis ratios match finite differences."""
+    module = getattr(gp, name)
+    p = with_q(name, *FLAT[name]).params(0.0)
+    p = {k: jnp.asarray(v, dtype=float) for k, v in p.items()}
+    xyz = np.asarray(DIRECTION) * r_in_rs * float(p["r_s"])
+
+    def fd(fun, k):  # fourth order, so that truncation stays far below 1e-9
+        h = 1e-3 * float(p[k])
+        f = lambda d: np.asarray(fun({**p, k: p[k] + d}, xyz))
+        return (-f(2 * h) + 8 * f(h) - 8 * f(-h) + f(-2 * h)) / (12 * h)
+
+    dphi = jax.grad(lambda p: module.potential(p, xyz))(p)
+    dgrad = jax.jacfwd(lambda p: module.gradient(p, xyz))(p)
+    phi, grad = float(module.potential(p, xyz)), module.gradient(p, xyz)
+    for k in ("r_s", "q1", "q2"):
+        if k not in p:
+            continue
+        # Relative to |phi| / p_k: the far field barely depends on r_s.
+        scale = float(p[k])
+        assert abs(dphi[k] - fd(module.potential, k)) * scale <= 1e-9 * abs(phi), k
+        err = np.abs(dgrad[k] - fd(module.gradient, k)).max() * scale
+        assert err <= 1e-9 * np.abs(grad).max(), k
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_hessian_is_the_same_in_every_autodiff_order(name):
+    """Forward and reverse autodiff give the same Hessian."""
+    module = getattr(gp, name)
+    p = with_q(name, *FLAT[name]).params(0.0)
+    xyz = np.asarray(DIRECTION) * 30 * float(p["r_s"])
+    f = ft.partial(module.potential, p)
+    want = module.hessian(p, xyz)
+    for order in (jax.jacrev(jax.jacrev(f)), jax.jacfwd(jax.jacfwd(f))):
+        np.testing.assert_allclose(order(xyz), want, rtol=1e-14, atol=0)
+
+
+def plain_sum(name, p, xyz):
+    """Return the quadrature sum of the kernels without their derivative rules."""
+    module = getattr(gp, name)
+    r_s, q2 = p["r_s"], p["q2"]
+    q1 = p.get("q1", 1.0)
+    if name == "triaxialnfw":
+        s2, one_minus_s2, w = _graded_nodes(16, np.dtype(float))
+        f = lambda w: 2.0 / (1.0 + jnp.sqrt(w) / r_s)
+    else:
+        r = jnp.sqrt(jnp.sum(xyz**2))
+        smax = jax.lax.stop_gradient(jnp.minimum(1.0, 10 * r_s * max(1.0, q1, q2) / r))
+        u_, w = _nodes_for_dtype(50, (0.0, 1.0), np.dtype(float))
+        s2, one_minus_s2, w = (u_ * smax) ** 2, 1 - (u_ * smax) ** 2, w * smax
+        f = lambda w: 2.0 * jnp.exp(-(w / r_s**2) / 2)
+    f1 = q1**2 + (1 - q1**2) * one_minus_s2
+    f2 = q2**2 + (1 - q2**2) * one_minus_s2
+    x2, y2, z2 = xyz[0] ** 2, xyz[1] ** 2, xyz[2] ** 2
+    integral = jnp.sum(w * f(s2 * (x2 + y2 / f1 + z2 / f2)) / jnp.sqrt(f1 * f2))
+    return -2.0 * jnp.pi * p["G"] * module.rho0_of_m(p) * r_s**2 * q1 * q2 * integral
+
+
+@pytest.mark.parametrize("group", ["sph", "flat"])
+@pytest.mark.parametrize("name", CASES)
+def test_derivative_rules_match_autodiff_of_the_plain_sum(name, group):
+    """The gradient and Hessian are those of the quadrature sum.
+
+    Autodiff of the sum without the derivative rules of the triaxial NFW gives
+    them up to round-off, from near the centre to far out. The differences
+    are up to 2e-15; the tolerance of 1e-14 leaves room for another platform
+    and is far below what a wrong term would give.
+    """
+    module = getattr(gp, name)
+    q1, q2 = (1.0, 1.0) if group == "sph" else FLAT[name]
+    p = with_q(name, q1, q2).params(0.0)
+    for r in (1e-3, 0.7, 30.0, 1e3):
+        xyz = jnp.asarray(DIRECTION) * r * float(p["r_s"])
+        f = ft.partial(plain_sum, name, p)
+        np.testing.assert_allclose(module.potential(p, xyz), f(xyz), rtol=1e-14)
+        g, h = jax.grad(f)(xyz), jax.hessian(f)(xyz)
+        assert worst(module.gradient(p, xyz), g) <= 1e-14, (r, "gradient")
+        assert worst(module.hessian(p, xyz), h) <= 1e-14, (r, "hessian")

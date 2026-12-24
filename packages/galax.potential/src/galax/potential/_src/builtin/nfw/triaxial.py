@@ -113,13 +113,15 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     float32 from :math:`100` to :math:`10^4 r_s`, for the spherical case and
     for :math:`q_1 = 0.2`, :math:`q_2 = 0.1`. These are test tolerances. The
     panels reach :math:`s = 2.6 \times 10^{-6}`, so the error grows beyond
-    about :math:`10^6 r_s`. The 208 nodes cost time at every radius: on a CPU in
-    float64 the potential is up to 3 times slower than with the plain order-50
-    rule of earlier versions, the gradient up to 7 times and the Hessian up to 5
-    times.
+    about :math:`10^6 r_s`. The 208 nodes cost time at every radius: on one CPU
+    core in float64 the potential and the gradient are up to 3.5 times slower
+    than with the plain order-50 rule of earlier versions, and the Hessian up
+    to 2.5 times.
 
     The functions are in `galax.potential.triaxialnfw`. The gradient and Hessian
-    of this class come from automatic differentiation of the potential.
+    of this class come from automatic differentiation of the potential, whose
+    integral supplies its own gradient and Hessian as the sums over the nodes
+    of the derivatives of its terms.
 
     References
     ----------
@@ -261,7 +263,8 @@ def potential(
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]
     integral = chandrasekhar_integral(
-        lambda w: 2.0 / (1.0 + jnp.sqrt(w) / r_s),
+        lambda p, w: 2.0 / (1.0 + jnp.sqrt(w) / p["r_s"]),
+        p,
         xyz,
         q1,
         q2,

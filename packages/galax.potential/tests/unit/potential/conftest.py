@@ -1,7 +1,11 @@
 """Fixtures for the potential tests."""
 
+import ctypes
+import sys
+
 from collections.abc import Iterator
 
+import jax
 import mpmath as mp
 import pytest
 
@@ -16,3 +20,16 @@ def _mp_precision(request: pytest.FixtureRequest) -> Iterator[None]:
     """
     with mp.workdps(getattr(request.module, "MP_DPS", 30)):
         yield
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _drop_compiled_programs() -> Iterator[None]:
+    """Drop the jit caches and return freed memory to the OS after each module.
+
+    A worker otherwise keeps every executable it compiled and glibc keeps the
+    freed pages, which let two workers use over 14 GB of a CI runner's 16 GB.
+    """
+    yield
+    jax.clear_caches()
+    if sys.platform == "linux":  # malloc_trim is glibc only; musl lacks it
+        getattr(ctypes.CDLL(None), "malloc_trim", lambda _: 0)(0)

@@ -35,9 +35,9 @@ The file
 holds 16 measurements of the enclosed mass, from 10 pc to 200 kpc. Thirteen of
 them come from the list that
 [Küpper et al. (2015)](https://doi.org/10.1088/0004-637X/803/2/80) collect in
-their section 4.1.1, their own measurement among them. Each row gives a radius
-in kpc, the mass inside it in $M_\odot$, the lower and upper errors of that
-mass, and the paper it comes from, with its DOI. The papers are listed at the
+their section 4.1.1, their own estimate among them. Each row gives a radius in
+kpc, the mass inside it in $M_\odot$, the lower and upper errors of that mass,
+and the paper it comes from, with its DOI. The papers are listed at the
 [end of this page](#data-sources).
 
 The models were fit to an earlier copy of this list. In that copy, nine rows
@@ -450,13 +450,14 @@ models:
 - Some measurements are not enclosed masses with Gaussian errors. The innermost
   counts only stars, and the one at 0.12 kpc only the stars of the nuclear
   stellar disk. The one at 18.8 kpc is the mass of a sphere that would give the
-  acceleration measured at the globular cluster Palomar 5, which lies well above
-  the Galaxy's disk. The one at 150 kpc is a range, and the one at 200 kpc is a
-  lower limit. Four other errors are not standard deviations either: two come
-  from the largest and smallest total mass the authors allow, one is a 90
-  percent interval and one is a range set by systematic errors. The paper behind
-  the one at 0.12 kpc does not say what confidence its error is. The fits treat
-  all of them like the others.
+  acceleration at the globular cluster Palomar 5, which Küpper et al. infer from
+  a fit to the cluster's tidal stream. Palomar 5 lies well above the Galaxy's
+  disk. The one at 150 kpc is a range, and the one at 200 kpc is a lower limit.
+  Four other errors are not standard deviations either: two come from the
+  largest and smallest total mass the authors allow, one is a 90 percent
+  interval and one is a range set by systematic errors. The paper behind the one
+  at 0.12 kpc does not say what confidence its error is. The fits treat all of
+  them like the others.
 - The fit for `galax.potential.MilkyWayPotential` varies the halo and the
   nucleus, and the fit for `galax.potential.MilkyWayPotential2022` varies the
   disk's `m_tot` as well. The bulge and the shape of the disk are fixed, and so

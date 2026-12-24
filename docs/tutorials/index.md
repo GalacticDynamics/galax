@@ -27,6 +27,9 @@ function or class, look in the [reference](../reference/index.md).
 7. [Build your own parameter](build-your-own-parameter.md): give a halo a mass
    that grows, first with a function and then with a class of your own, and
    watch a star's orbit shrink in it.
+8. [The orbit of Draco](the-orbit-of-draco.md): integrate the orbit of a Milky
+   Way satellite galaxy from its measured position and velocity, and see how its
+   measurement errors spread the orbit's pericenter, apocenter and eccentricity.
 
 ## Not yet written
 
@@ -38,10 +41,8 @@ one at a time. These are still to come:
   integrated in the rotating frame, which turns with the bar, from the first
   half of gala's "Integrating orbits in a barred galaxy potential", once `galax`
   can integrate orbits in a rotating frame.
-- The orbit of the Milky Way satellite galaxy Draco from its measurement errors,
-  and the orbit of the star Kepler-444 next to the Sun's. Draco uses
-  pericenters, apocenters and eccentricities, and Kepler-444 uses eccentricities
-  and heights above the disk.
+- The orbits of the star Kepler-444 and of the Sun, compared through their
+  eccentricities and their largest heights above the disk.
 - A first stellar stream, from gala's mock-stream tutorials, once the
   `galax.streams` guides are written.
 - The circular restricted three-body problem, once `galax` can integrate orbits

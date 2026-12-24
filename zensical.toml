@@ -23,6 +23,7 @@ nav = [
     "tutorials/density-of-a-potential.md",
     "tutorials/star-cluster-in-a-tide.md",
     "tutorials/build-your-own-parameter.md",
+    "tutorials/the-orbit-of-draco.md",
   ] },
   { "How-to guides" = [
     "how-to/index.md",

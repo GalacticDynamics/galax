@@ -175,6 +175,10 @@ def test_snapshots_past_count_are_ignored(make_run) -> None:
     pot = run.load(units=USYS)
     assert jnp.isfinite(gp.potential(pot, XS[0], TIMES[1]))
     assert jnp.isnan(gp.potential(pot, XS[0], TIMES[2]))
+    with h5py.File(run.coefs, "r+") as f:
+        f["count"][()] = 4
+    with pytest.raises(KeyError):
+        run.load(units=USYS)
     # A file without `count` (not one EXP writes): every group is a snapshot.
     with h5py.File(run.coefs, "r+") as f:
         del f["count"]
@@ -224,6 +228,7 @@ def test_recorded_units_load(make_run) -> None:
     units = [("length", "kpc", 1), ("mass", "Msun", 1e10), ("time", "Myr", 4.71)]
     run = make_run(units=units)
     usys = gxe.exp_units(run.coefs)
+    assert usys["time"].to("Myr") == pytest.approx(4.71, rel=1e-6)  # not 4.71483
     for pot in (run.load(), run.load(units=usys)):
         assert pot.units["time"] == usys["time"]
 
@@ -307,11 +312,12 @@ def test_native_binary_refused(make_run, tmp_path) -> None:
 
 
 def test_coefs_must_match_cache(make_run) -> None:
-    run = make_run(lmax=2, nmax=3)
-    with h5py.File(run.coefs, "a") as f:
-        f.attrs["lmax"] = 4
-    with pytest.raises(ValueError, match=r"\(lmax, nmax\)"):
-        run.load(units=USYS)
+    for key, value in (("lmax", 4), ("nmax", 2)):
+        run = make_run(lmax=2, nmax=3)
+        with h5py.File(run.coefs, "a") as f:
+            f.attrs[key] = value
+        with pytest.raises(ValueError, match=r"\(lmax, nmax\)"):
+            run.load(units=USYS)
     for attrs, ok in (
         ({"forceID": ""}, True),  # what pyEXP writes
         ({"forceID": "BesselForce"}, False),
@@ -333,7 +339,9 @@ def test_model_potential_linear_in_r(make_run, tmp_path) -> None:
     coarse.parent.mkdir()
     mr = np.geomspace(1e-4, 1e4, 30)
     rows = "\n".join(f"{float(r)!r} 0 0 {-1 / (1 + float(r))!r}" for r in mr)
-    coarse.write_text(f"! coarse Hernquist\n{mr.size}\n{rows}\n")
+    # As in EXP, a header line holding `#` or `!` anywhere is a comment.
+    header = "coarse Hernquist # r rho M Phi\nG = M = a = 1 ! units\n"
+    coarse.write_text(f"{header}{mr.size}\n{rows}\n")
     # u_nl is the model's potential times the cache's eigenfunctions, so at the
     # knots the two loads differ by the ratio of the interpolated potentials.
     r = run.knots[(run.knots > 0.1) & (run.knots < 100)]

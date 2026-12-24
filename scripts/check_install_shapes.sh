@@ -11,6 +11,7 @@
 #   9. `galax.nbody` installs with orbits and the portions below it, without dynamics
 #  10. `galax.streams` installs with orbits and the portions below it, without dynamics
 #  11. `galax.df` installs with coordinates and potential, without orbits or dynamics
+#  12. `galax.interop.expcode` installs with potential, without dynamics or other interop
 #
 # Both need a clean environment: the dev venv has every extra installed, so it
 # cannot tell a required dependency from an optional one.
@@ -534,6 +535,42 @@ for absent in ("galax.fields", "galax.orbits", "galax.nbody", "galax.streams",
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("df-only install OK")
+PY
+
+echo "== shape 12: \`galax.interop.expcode\` alone =="
+# Pulls potential and h5py, which it declares, and neither the dynamics stack
+# nor another interop library. Reading a coefficient file's `Units` table
+# checks that h5py and the unit handling work.
+uv run --isolated --no-project \
+  --find-links "$WHEELS" \
+  --with "$(echo "$WHEELS"/galax_interop_expcode-*.whl)" \
+  python - <<'PY'
+import importlib.util
+import pathlib
+import tempfile
+
+import h5py
+import numpy as np
+
+import galax.interop.expcode as gxe
+
+path = pathlib.Path(tempfile.mkdtemp()) / "coefs.h5"
+with h5py.File(path, "w") as f:
+    f["Units"] = np.array(
+        [("length", "kpc", 1), ("mass", "Msun", 1e10)],
+        dtype=[("name", "S16"), ("unit", "S16"), ("value", "<f4")],
+    )
+usys = gxe.exp_units(path)
+assert abs(usys["time"].to("Myr") - 4.71483) < 1e-4, usys["time"]
+
+for absent in ("galax.fields", "galax.orbits", "galax.nbody", "galax.streams",
+               "galax.df", "galax.actionangle", "galax.dynamics",
+               "galax.interop.astropy", "galax.interop.gala",
+               "galax.interop.galpy", "galax.interop.matplotlib", "gala",
+               "galpy", "matplotlib", "pyEXP"):
+    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
+
+print("expcode-only install OK")
 PY
 
 echo "all install shapes OK"

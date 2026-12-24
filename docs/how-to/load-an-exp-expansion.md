@@ -313,17 +313,15 @@ which makes the potential cheaper to evaluate. Radial orders count from 0, so
 
 - A `Rotation` other than the identity raises `NotImplementedError`. galax
   cannot yet rotate a potential by an angle that changes with time.
-- If the basis set `NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` or `M0_ONLY`, EXP leaves
-  those terms out when it evaluates the expansion, though the file still holds
-  their coefficients. Files from EXP's N-body code save the basis configuration,
-  and those terms are dropped as in EXP. The coefficient files pyEXP writes do
-  not hold the flags, so for them those terms are kept.
-- With `EVEN_M`, EXP up to v7.10.1 evaluates the terms with even $m \geq 2$
-  wrongly. Its CPU code (pyEXP, and N-body runs without a GPU) uses the
-  coefficients of a lower $m$, and its GPU code uses the azimuthal angle
-  $(m/2)\phi$. This loader evaluates each term with its own coefficients and
-  angle and, when the file records the flag, warns that the result differs from
-  EXP's. This is reported as
-  [EXP#232](https://github.com/EXP-code/EXP/issues/232) and fixed after v7.10.1
-  by [EXP#233](https://github.com/EXP-code/EXP/pull/233).
+- Basis flags (`NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M`, `M0_ONLY`) are applied only
+  when the file records them, which files from pyEXP do not. With `EVEN_M`, EXP
+  up to v7.10.1 evaluates some terms differently from galax, and the loader
+  warns when the file records the flag.
+- pyEXP writes no basis name for the coefficients it computes, so coefficients
+  from its Bessel basis load without an error. Pass only coefficients made with
+  the cache's own basis.
 - Cylindrical (disk) expansions are not supported yet.
+
+[EXP expansions in galax](../explanation/exp-conventions.md) explains the
+rotation, basis-flag and basis-name limits, how the loader maps EXP's
+conventions, and how closely the result matches EXP.

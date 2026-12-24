@@ -148,8 +148,8 @@ def radial_velocity_dispersion(
     ... ).uconvert("km/s")
     Q([118.94867941, 153.64411022], 'km / s')
 
-    The same tracer with isotropic orbits inside 2 kpc and radial orbits
-    outside:
+    The same tracer with nearly isotropic orbits well inside 2 kpc and radial
+    orbits well outside:
 
     >>> om = gdf.anisotropy.OsipkovMerritt(u.Q(2, "kpc"))
     >>> gdf.spherical_jeans.radial_velocity_dispersion(

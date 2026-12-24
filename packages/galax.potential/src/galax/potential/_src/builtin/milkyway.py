@@ -180,8 +180,8 @@ class MilkyWayPotential(AbstractPreCompositedPotential):
     <https://ui.adsabs.harvard.edu/#abs/2015ApJS..216...29B/abstract>`_ - if you
     use this potential, please also cite that work.
 
-    Default parameters are fixed by fitting to a compilation of recent mass
-    measurements of the Milky Way, from 10 pc to ~150 kpc.
+    The default halo and nucleus parameters are fixed by fitting to a
+    compilation of mass measurements of the Milky Way, from 10 pc to 200 kpc.
 
     Parameters
     ----------
@@ -244,13 +244,19 @@ class MilkyWayPotential2022(AbstractPreCompositedPotential):
     a 3-component sum of Miyamoto-Nagai disks to represent an exponential disk,
     and a spherical NFW dark matter halo.
 
-    The disk model is fit to the Eilers et al. 2019 rotation curve for the
-    radial dependence, and the shape of the phase-space spiral in the solar
-    neighborhood is used to set the vertical structure in Darragh-Ford et al.
-    2023.
+    The disk's radial scale length, 2.6 kpc, and vertical scale height, 0.3 kpc,
+    are the values in the review of `Bland-Hawthorn & Gerhard (2016)
+    <https://doi.org/10.1146/annurev-astro-081915-023441>`_, as adopted by `Hunt
+    et al. (2022) <https://doi.org/10.1093/mnrasl/slac082>`_. Bland-Hawthorn &
+    Gerhard give 0.3 kpc for an exponential vertical profile, and the model uses
+    it as the scale height of its sech² profile, which makes the disk thinner.
+    The bulge is the same as in :class:`~galax.potential.MilkyWayPotential`.
 
-    Other parameters are fixed by fitting to a compilation of recent mass
-    measurements of the Milky Way, from 10 pc to ~150 kpc.
+    The default disk mass and the halo and nucleus parameters are fixed by
+    fitting to a compilation of mass measurements of the Milky Way, from 10 pc
+    to 200 kpc, in which the circular velocity curve of `Eilers et al. (2019)
+    <https://doi.org/10.3847/1538-4357/aaf648>`_ inside 15 kpc replaces the
+    three measurements near the Sun.
 
     Parameters
     ----------
@@ -258,7 +264,7 @@ class MilkyWayPotential2022(AbstractPreCompositedPotential):
         Set of non-reducible units.
     disk : dict (optional)
         Parameters to be passed to the
-        :class:`~galax.potential.MiyamotoNagaiPotential`.
+        :class:`~galax.potential.MN3Sech2Potential`.
     bulge : dict (optional)
         Parameters to be passed to the
         :class:`~galax.potential.HernquistPotential`.

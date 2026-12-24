@@ -79,7 +79,12 @@ class AbstractMN3Potential(LaplacianFromDensityMixin, AbstractSinglePotential):
     """A base class for sums of three Miyamoto-Nagai disk potentials."""
 
     m_tot: AbstractParameter = ParameterField(  # type: ignore[assignment]
-        dimensions="mass", doc="Total mass of the potential."
+        dimensions="mass",
+        doc=(
+            "Mass of the exponential disk that the three components approximate."
+            " The masses of the components sum to `m_tot` times a factor that"
+            " depends on `h_z / h_R` and `positive_density`."
+        ),
     )
 
     h_R: AbstractParameter = ParameterField(  # type: ignore[assignment] # noqa: N815

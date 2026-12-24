@@ -82,9 +82,9 @@ def test_quantities() -> None:
     lng = an.log_jeans_factor(om, u.Q(R, "kpc"))
     assert not u.quantity.is_any_quantity(lng)
     assert an.Constant(u.Q(0.3, "")).beta == 0.3
-    assert not u.quantity.is_any_quantity(an.Constant(u.Q(0.3, "")).beta)
     assert isinstance(an.Constant(0.5).beta, jax.Array)
     for model in (
+        an.Constant(u.Q(0.3, "")),
         an.Cuddeford(beta_0=u.Q(-0.5, ""), r_a=1.0),
         an.BaesVanHese(u.Q(-0.3, ""), u.Q(0.5, ""), 1.0, u.Q(0.75, "")),
     ):

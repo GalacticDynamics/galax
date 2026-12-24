@@ -1,0 +1,44 @@
+name: Rerun unstarted CI jobs
+permissions: {}
+
+# GitHub cancels a hosted macOS arm64 job that gets no machine, typically after
+# 15 minutes. The job has no steps and its check run carries the annotation
+# "The job was not acquired by Runner of type hosted even after multiple
+# attempts" (actions/runner-images#15291). `timeout-minutes` does not reach it.
+#
+# This reruns those jobs and nothing else: `gh run rerun --failed` would also
+# rerun a test that ran and failed. "CI full" is ci-full.yml, which calls ci.yml.
+# Stops after 4 reruns (`run_attempt < 5`).
+on:
+  workflow_run:
+    workflows: [CI, CI full]
+    types: [completed]
+
+jobs:
+  rerun:
+    name: Rerun
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 5
+    permissions:
+      actions: write # rerun a job
+      checks: read # the annotation on the job's check run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Rerun the jobs that never got a runner
+        # pipefail: a failed API call fails the step.
+        shell: bash
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion == "cancelled") | .id' |
+          while read -r job; do
+            notes=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message')
+            if grep -q "not acquired by Runner" <<< "$notes"; then
+              echo "Rerunning job $job"
+              gh api -X POST "repos/$GH_REPO/actions/jobs/$job/rerun"
+            fi
+          done

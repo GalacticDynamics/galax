@@ -56,6 +56,8 @@ jobs:
   smoke:
     name: Smoke & repo tests
     runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install uv
@@ -78,6 +80,12 @@ jobs:
         run: uv sync --extra all --group test
       - name: Run smoke and repo tests
         run: uv run pytest tests/smoke tests/repo -ra
+      # The portions for the `packages` matrix, so a new one is tested alone
+      # from its first PR without a hand-edit.
+      - id: list
+        run: |
+          list=$(find packages -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -Rnc '[inputs]')
+          echo "packages=$list" >> "$GITHUB_OUTPUT"
 
   docs:
     name: Docs
@@ -134,16 +142,19 @@ jobs:
   # Each portion synced with only its own `test` group, none of its siblings'.
   # The whole-repo jobs sync the root group, a superset of every portion's, so
   # a dependency a portion uses but does not declare passes there and fails
-  # only here. One job looping over `packages/`, not a matrix: a leg per portion
-  # would hold seven runner slots, and concurrent PRs already queue on those.
-  # The loop still finishes inside the slowest `checks` leg. Reading the list
-  # from `packages/` means a new portion is tested alone from its first PR.
+  # only here. One leg per portion: a lost runner names the portion and reruns
+  # alone. `max-parallel` leaves runner slots for concurrent PRs.
   packages:
-    name: Test each package alone
+    name: Test each package alone (${{ matrix.package }})
     # ubuntu-24.04: see the comment in `checks`.
     runs-on: ubuntu-24.04
     needs: [smoke]
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        package: ${{ fromJSON(needs.smoke.outputs.packages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install uv
@@ -155,25 +166,15 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version-file: ".python-version"
-      - name: Test each package alone
-        # Every portion runs even after one fails, so a single push reports
-        # them all. `uv sync` is exact: each iteration removes what the
-        # previous portion's group installed. 2 workers: see `checks`.
-        run: |
-          failed=()
-          for dir in packages/*/; do
-            pkg=$(basename "$dir")
-            echo "::group::$pkg"
-            uv sync --no-default-groups --locked --package "$pkg" --group test &&
-              uv run --no-sync pytest "packages/$pkg" -m"not slow" \
-                -n 2 --dist=loadfile ||
-              failed+=("$pkg")
-            echo "::endgroup::"
-          done
-          if (( ${#failed[@]} )); then
-            echo "::error::Failed when tested alone: ${failed[*]}"
-            exit 1
-          fi
+      - name: Install the package and its test group
+        run:
+          uv sync --no-default-groups --locked --package "${{ matrix.package }}"
+          --group test
+      # 2 workers: see `checks`.
+      - name: Test the package
+        run: >-
+          uv run --no-sync pytest "packages/${{ matrix.package }}" -m"not slow"
+          -n 2 --dist=loadfile
 
   checks:
     name: Check Python ${{ matrix.python-version }} on ${{ matrix.runs-on }}

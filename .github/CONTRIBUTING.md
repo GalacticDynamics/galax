@@ -253,9 +253,9 @@ A PR that adds or changes a public name ships, in the same PR:
   new area or module;
 - an update to every existing page that states behaviour the PR changes.
 
-A package that is not yet in `scripts/api_pages.toml` gets its API pages in the
-PR that converts its docstrings to Markdown. Until then, a PR to it writes the
-new docstring in Markdown and skips the API page and the area row.
+A PR to a package that is not yet in `scripts/api_pages.toml` skips the API
+page, the area row and the hub line. They come with the PR that adds the package
+to that file.
 
 The tutorial, how-to guide or explanation that the feature needs can come in a
 docs PR after the code PR. The code PR adds that page to the "Not yet written"

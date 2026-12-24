@@ -52,8 +52,10 @@ ProgenitorPotential: TypeAlias = (
 class WholeStream(eqx.Module):
     """Integrate the whole stream and the progenitor as one system.
 
-    One progenitor shared by every tracer. With fixed steps its gradient is
-    the fastest of the modes, or tied (`benchmarks/spray_vs_legacy.py`).
+    One progenitor shared by every tracer. With fixed steps and an explicit
+    solver its gradient is the fastest of the modes, or tied
+    (`benchmarks/spray_vs_legacy.py`). An implicit solver's Newton solve is
+    dense in the whole stream, so there `PerParticle` is much cheaper.
 
     The state holds the progenitor and every tracer. A tracer is frozen at its
     release state until its release time, then moves in the host plus the
@@ -151,16 +153,17 @@ class PerParticle(eqx.Module):
 
     With fixed steps, a particle steps on the schedule's grid from its release
     (for `Times`, the merged grid, like `WholeStream`), and the particles of a
-    chunk of releases share one solve (an implicit solver solves each particle
-    on its own); an adaptive solve is one per particle, from its release time,
+    chunk of releases share one solve (an implicit solver, a
+    `diffrax.AbstractImplicitSolver`, solves each particle on its own); an
+    adaptive solve is one per particle, from its release time,
     and a failed one gives NaN for its particle.
     ``loop`` (`jaxmore` `VMap` or `Scan`) sets the chunks: `VMap` takes every
     release at once, `Scan` scans over chunks of ``batch_size`` releases (one
     by default; for adaptive steps, vmapped chunks with `jax.lax.map`).
     With fixed steps every chunk steps over the whole grid, as no-ops before
-    its releases, so one release per chunk is much slower and, with `Leapfrog`,
-    saves little gradient memory: use `VMap`, or a ``batch_size`` of 64 or
-    more (`benchmarks/spray_vs_legacy.py`).
+    its releases, so with `Leapfrog` one release per chunk is much slower and
+    saves little gradient memory: use `VMap`, or a large ``batch_size``
+    (`benchmarks/spray_vs_legacy.py`).
     """
 
     progenitor: SharedTrack | Copies
@@ -204,9 +207,8 @@ class SpraySimulator(eqx.Module):
     ``w_today`` is the progenitor's state at ``schedule.t1``,
     ``Msat`` a scalar or, with a fixed or no progenitor potential, one mass per
     release. A failed solve gives NaN, for the whole result in `WholeStream`,
-    and in `PerParticle` for that particle with adaptive steps or its chunk of
-    releases with fixed steps (for every particle, if the progenitor's solve
-    fails); it never raises. Gradients at a
+    and in `PerParticle` for that particle (for every particle, if the
+    progenitor's solve fails); it never raises. Gradients at a
     failed point are not meaningful: some come out NaN and some finite, so
     test the outputs, not the gradients, for failure. ``lead[i]`` and
     ``trail[i]`` share ``release_times[i]``. All inputs and outputs are raw

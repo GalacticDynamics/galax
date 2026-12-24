@@ -104,7 +104,7 @@ def test_inverse_length_unit_narrow_dtypes(dtype: Any) -> None:
 
 
 def test_inverse_length_unit_float64_is_one() -> None:
-    """With float64's exponent range there is no unit, and the dtype comes from xyz."""
+    """In float64 there is no unit; the dtype is that of scale and xyz together."""
     got = inverse_length_unit(jnp.asarray([3.0, 1e300]), jnp.zeros(3))
     np.testing.assert_array_equal(got, np.ones(2))
     assert inverse_length_unit(3, jnp.zeros(3, jnp.float32)).dtype == jnp.float32

@@ -618,7 +618,7 @@ def test_float32_longmurali_density_along_the_bar(side):
 
 
 @pytest.mark.parametrize(
-    ("dtype", "r_over_a"), [(jnp.float32, 2e3), (jnp.float64, 1e9)]
+    ("dtype", "r_over_a"), [(jnp.float32, 1e4), (jnp.float64, 1e9)]
 )
 def test_longmurali_reverse_mode_far_out(dtype, r_over_a):
     """Long-Murali's reverse-mode derivatives stay finite far out along the bar.

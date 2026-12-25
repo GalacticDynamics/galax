@@ -689,8 +689,9 @@ def chandrasekhar_integral(
         # f'' grows as w^(-3/2) at the nodes near s = 0, beyond float32's range
         # at small radii, while a ~ s^2 keeps the terms small. So the
         # derivatives are taken along s^2, giving s^2 f' and s^4 f'', and the
-        # vectors are a / s^2. The first column of a is s^2.
-        s2 = a[..., 0]
+        # vectors are a / s^2. The first column of a is s^2; jvp wants the
+        # tangent in the shape of w.
+        s2 = jnp.broadcast_to(a[..., 0], w.shape)
 
         def fprime_s2(w: Array, /) -> Any:
             return jax.jvp(ft.partial(f, P[0]), (w,), (s2,))[1]

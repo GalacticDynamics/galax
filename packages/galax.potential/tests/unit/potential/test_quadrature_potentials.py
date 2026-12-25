@@ -661,6 +661,18 @@ def test_class_takes_axis_ratios_that_vary_with_time(name):
             )
 
 
+@pytest.mark.parametrize("name", CASES)
+def test_hessian_of_a_batch_of_positions(name):
+    """The Hessian of a batch of positions is that of each position."""
+    module, p = getattr(gp, name), CASES[name].params(0.0)
+    xyz = jnp.asarray(DIRECTION) * float(p["r_s"]) * jnp.asarray([[0.3], [3.0], [30.0]])
+    got = jax.hessian(lambda x: jnp.sum(module.potential(p, x)))(xyz)
+    for i in range(3):
+        np.testing.assert_allclose(
+            got[i, :, i], module.hessian(p, xyz[i]), rtol=1e-14, atol=0
+        )
+
+
 # The error columns of the tables of `integration_order` in the notes of
 # TriaxialNFWPotential and TriaxialGaussianPotential: order -> the bound for the
 # spherical model and axis ratios (0.5, 0.3), and the bound for (0.2, 0.1).

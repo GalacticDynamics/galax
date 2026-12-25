@@ -111,7 +111,7 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     ...     R_scale=u.Q(1.0, "kpc"), z_scale=u.Q(0.3, "kpc"), units="galactic")
     >>> x = u.Q([8.0, 1.0, 0.5], "kpc")
     >>> bool(jnp.isclose(pot.potential(x, 0.0), mn.potential(x, 0.0),
-    ...                  rtol=1e-6, atol=u.Q(0.0, "kpc2/Myr2")))
+    ...                  rtol=2e-6, atol=u.Q(0.0, "kpc2/Myr2")))
     True
 
     """

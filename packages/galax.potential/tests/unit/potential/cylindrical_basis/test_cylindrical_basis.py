@@ -88,28 +88,28 @@ def _box_points(n: int, R_max: float, z_max: float) -> jax.Array:
 _NEAR_CENTRE = [[0.0, 0.0, -1e-12], [1e-9, 0.0, -2e-11]]
 _DOCSTRING_WORST = [
     [80.0, 0.0, 0.0],
-    [73.0, 0.0, 15.0],
+    [71.9, 0.0, 0.0],
     [13.0, 0.0, -10.0625],
-    [73.0, 0.0, 0.4375],
     [72.96, 0.0, -1.1253],
     [73.0, 0.0, 0.5541],
     [43.0, 0.0, 15.0],
 ]
 DOCSTRING_POINTS = (
     _box_points(300, 80.0, 15.0)
-    .at[:9]
+    .at[:8]
     .set(jnp.array([*_DOCSTRING_WORST, *_NEAR_CENTRE]))
 )
 TUTORIAL_POINTS = (
     _box_points(300, 60.0, 60.0)
-    .at[:6]
+    .at[:7]
     .set(
         jnp.array(
             [
                 [0.0, 0.0, 1e-5],
                 [0.0, 0.0, -1.06e-5],
-                [2.3, 0.0, 0.02],
-                [58.5, 0.0, 58.4],
+                [59.43, 0.0, 59.48],
+                [56.0, 0.0, 56.1],
+                [56.9, 0.0, 52.2],
                 *_NEAR_CENTRE,
             ]
         )

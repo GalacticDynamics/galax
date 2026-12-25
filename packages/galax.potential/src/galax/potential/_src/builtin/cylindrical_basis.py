@@ -540,8 +540,9 @@ def _fit_knot_derivatives(
     fuvv_3, fuuvv_3 = in_u(cubic, even, fvv)
 
     # agama's choice per node: an estimate is dropped where its spline ends
-    # (the outer R row for splines in u, the z ends for splines in v), and
-    # mixed derivatives vanish where a slope vanishes along a whole line.
+    # (the outer R row for splines in u, the z ends for splines in v). Where
+    # f_u or f_v is 0 along a whole line, some mixed derivatives are set to 0
+    # too; the where() chain below says which.
     ub = (jnp.arange(n_R) == n_R - 1)[:, None, None, None]
     vb = jnp.isin(jnp.arange(z.shape[0]), jnp.array([0, z.shape[0] - 1]))
     vb = vb[None, :, None, None]

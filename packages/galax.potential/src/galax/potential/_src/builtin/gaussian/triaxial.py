@@ -96,27 +96,88 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     from the centre :math:`\Phi \to -G m_{\mathrm{tot}} / r`. The density at the
     centre is :math:`\rho_0`.
 
-    The quadrature has a fixed order, so its error grows where the integrand
-    narrows, at large :math:`r / r_s`. Against a 30-digit mpmath integration,
-    for axis ratios from 0.3 to 1.5, the relative error of the order-50
-    potential is at most 3e-14 from :math:`10^{-3}` to :math:`30 r_s`, 2e-8 at
-    :math:`100 r_s`, 1.1e-3 at :math:`300 r_s` and 2e-2 at :math:`10^3 r_s`. The
-    gradient and Hessian, which are derivatives of the quadrature, lose accuracy
-    faster: for :math:`q_1 = 0.9`, :math:`q_2 = 0.6` the largest gradient error
-    over six directions is below 5e-15 at :math:`30 r_s`, 3.3e-6 at :math:`100
-    r_s`, 9e-4 at :math:`300 r_s` and 0.41 at :math:`10^3 r_s`.
+    The integral stops where the density is below :math:`e^{-50}` of its central
+    value, at :math:`\xi = 10 r_s`, and the order-``integration_order``
+    Gauss-Legendre rule is spread over what is left. Inside :math:`10 r_s`
+    (times the largest axis ratio, if above 1) nothing is cut. Against a
+    30-digit mpmath integration, for axis ratios from 0.3 to 1.5, the relative
+    error of the order-50 potential is at most 3e-14 from :math:`10^{-3}` to
+    :math:`30 r_s`. From :math:`100` to :math:`10^4 r_s` the potential, gradient
+    and Hessian are within 3e-14 in float64 and 1e-6 in float32 of the closed
+    form for the spherical case and of a 40-digit integration for :math:`q_1 =
+    0.2`, :math:`q_2 = 0.1`. The figures from :math:`100 r_s` out are test
+    tolerances; the one inside :math:`30 r_s` is a measurement. The cut is
+    looser for a prolate model: with an axis ratio of 3 we measured errors
+    within 3e-14 in the far field, and with 5 up to 4e-12 in the potential,
+    1e-10 in the gradient and 3e-9 in the Hessian. The cut costs time at every
+    radius: on one CPU core in float64 the potential is up to 3 times slower
+    than with the plain order-50 rule of earlier versions, the gradient up to 2
+    times and the Hessian up to 1.5 times.
 
-    For the far field, set ``adaptive_nodes=True``. The integral then stops
-    where the density is below :math:`e^{-50}` of its central value, at
-    :math:`\xi = 10 r_s`, and the nodes are spread over what is left. Up to
-    :math:`10 r_s` (times the largest axis ratio, if above 1) nothing is cut,
-    and the results agree with the fixed rule to 1e-15 in float64 and 1e-6 in
-    float32, relative to their largest entry. From :math:`100` to :math:`10^4
-    r_s` the potential, gradient and Hessian are then within 3e-14 in float64
-    and 1e-6 in float32, for the spherical case and for :math:`q_1 = 0.2`,
-    :math:`q_2 = 0.1`. These are test tolerances. It costs time at every radius:
-    on a CPU in float64 the potential is up to 4 times slower, and the gradient
-    and Hessian up to 3 times.
+    ``integration_order`` trades accuracy for time, as in the table. The errors
+    are the largest relative errors of the potential, gradient and Hessian in
+    float64 that we measured from :math:`10^{-3}` to :math:`10^4 r_s`, rounded
+    up: for the spherical model and axis ratios of (0.5, 0.3) in the first
+    column, and for (0.2, 0.1) in the second. A strongly flattened model needs
+    many more nodes, and its error is largest inside about :math:`0.1 r_s`. From order
+    40 up the first column is round-off. The errors are test tolerances at
+    :math:`10^{-3}`, :math:`0.1` and :math:`10^4 r_s`. The time is that of the
+    potential, the gradient and the Hessian on one CPU core in float64, as a
+    multiple of that of the plain order-50 rule of earlier versions, rounded up
+    from measurements on a busy machine; the default row comes from more runs
+    than the others, and the gradient at order 30 was slower than at 40 in
+    both runs. The operation counts, from XLA, are the steadier comparison.
+    That of the potential grows in proportion to the order; those of the
+    gradient and the Hessian jump between orders 30 and 40.
+
+    .. list-table::
+        :header-rows: 1
+
+        * - ``integration_order``
+          - error, spherical and (0.5, 0.3)
+          - error, (0.2, 0.1)
+          - time
+          - operations
+        * - 10
+          - 6e-3
+          - 0.3
+          - 0.5, 1, 0.5
+          - 0.4, 0.3, 0.3
+        * - 20
+          - 7e-7
+          - 4e-2
+          - 1, 1.5, 1
+          - 0.7, 0.6, 0.5
+        * - 30
+          - 1e-10
+          - 4e-3
+          - 1, 2.5, 1
+          - 1.0, 0.8, 0.8
+        * - 40
+          - 4e-14
+          - 3e-4
+          - 1.5, 1.5, 1
+          - 1.4, 1.6, 1.3
+        * - 50 (default)
+          - 4e-14
+          - 2e-5
+          - 3, 2, 1.5
+          - 1.7, 1.9, 1.6
+        * - 64
+          - 4e-14
+          - 3e-7
+          - 2.5, 2, 2
+          - 2.2, 2.4, 2.0
+        * - 80
+          - 4e-14
+          - 3e-9
+          - 2.5, 2, 2
+          - 2.8, 3.0, 2.5
+        * - 100
+          - 1e-13
+          - 2e-11
+          - 3, 3, 2.5
+          - 3.5, 3.8, 3.1
 
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.
@@ -165,11 +226,6 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     See :func:`numpy.polynomial.legendre.leggauss` for details.
     """
 
-    adaptive_nodes: bool = eqx.field(default=False, static=True)
-    """Stop the integral where the density is negligible, beyond 10 ``r_s``.
-
-    This keeps the far field accurate at a cost; see the class notes.
-    """
     # ==========================================================================
 
     spatial_symmetry = SpatialSymmetry.PLANE_REFLECTION
@@ -199,7 +255,6 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
             p,
             xyz,
             integration_order=self.integration_order,
-            adaptive_nodes=self.adaptive_nodes,
         )
 
     @ft.partial(jax.jit, inline=True)
@@ -248,13 +303,12 @@ def density(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
     return rho0_of_m(p) * jnp.exp(-xi2 / 2)  # type: ignore[no-any-return]
 
 
-@ft.partial(jax.jit, static_argnames=("integration_order", "adaptive_nodes"))
+@ft.partial(jax.jit, static_argnames=("integration_order",))
 def potential(
     p: gt.Params,
     xyz: gt.Sz3,
     *,
     integration_order: int = 50,
-    adaptive_nodes: bool = False,
 ) -> gt.Sz0:
     r"""Potential of the triaxial Gaussian model.
 
@@ -267,25 +321,25 @@ def potential(
 
     with :math:`\xi^2(s) = s^2 \left[x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 /
     (1 + (q_2^2 - 1) s^2)\right]`, by Gauss-Legendre quadrature of order
-    ``integration_order``, which is a static argument. ``adaptive_nodes`` is
-    static too; see :class:`~galax.potential.TriaxialGaussianPotential`. Without
-    runtime typechecking a leading batch of positions also works, as the class
-    uses it, but it is not part of the contract. The result has the dtype of
-    ``xyz`` and ``p``: float32 stays float32 with x64 on, and an integer
-    position gives the default float.
+    ``integration_order``, which is a static argument; the integral stops at
+    :math:`\xi = 10 r_s`, see
+    :class:`~galax.potential.TriaxialGaussianPotential`. Without runtime
+    typechecking a leading batch of positions also works, as the class uses it,
+    but it is not part of the contract. The result has the dtype of ``xyz`` and
+    ``p``: float32 stays float32 with x64 on, and an integer position gives the
+    default float.
 
     """
     r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]
     integral = chandrasekhar_integral(
-        lambda w: 2.0 * jnp.exp(-(w / r_s**2) / 2),
+        lambda p, w: 2.0 * jnp.exp(-(w / p["r_s"] ** 2) / 2),
+        p,
         xyz,
         q1,
         q2,
         integration_order,
-        scale=r_s,
         # The density is below exp(-50) of its central value beyond 10 r_s.
-        support=10.0,
-        adaptive_nodes=adaptive_nodes,
+        support=10.0 * r_s,
     )
     return (-2.0 * jnp.pi * p["G"] * rho0_of_m(p) * r_s**2 * q1 * q2) * integral  # type: ignore[no-any-return]
 

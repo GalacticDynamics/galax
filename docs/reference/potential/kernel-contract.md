@@ -38,10 +38,12 @@ may export more than these functions, for example `mass_total` or `rho0_of_m`.
 The potentials of `axisymmetricgaussian`, `triaxialgaussian` and `triaxialnfw`
 are integrals that are evaluated by Gauss-Legendre quadrature, so their
 `potential`, `gradient` and `hessian` take the keyword-only argument
-`integration_order` (default 50) after the positional ones. It is a static
-argument of `jax.jit`: each new value compiles again, and it must be a Python
-integer, not a traced value. The class passes its own `integration_order` field.
-`density` and `laplacian` do not need it.
+`integration_order` after the positional ones: the order of the rule, 50 by
+default, or for `triaxialnfw` the order on each of the 13 panels of its graded
+rule, 16 by default. It is a static argument of `jax.jit`: each new value
+compiles again, and it must be a Python integer, not a traced value. The class
+passes its own `integration_order` field. `density` and `laplacian` do not need
+it.
 
 The potentials of `mn3exponential` and `mn3sech2` take the keyword-only argument
 `positive_density` (default `False`) the same way, for all five functions; it
@@ -83,6 +85,54 @@ the second derivative at the origin, call the `hessian`, not `jax.jacfwd` of the
 `gradient`: that is 0 at the origin, because the gradient is set to 0 there. The
 non-spherical functions have no such rule, so evaluate them away from the
 origin.
+
+### Quadrature order
+
+`integration_order` trades accuracy for time. The tables give, for each value,
+the largest relative error of the potential, gradient and Hessian in float64
+that we measured from $10^{-3}$ to $10^4\,r_s$, rounded up, against the closed
+form or a 40-digit mpmath integral. The errors are test tolerances at $10^{-3}$,
+$0.1$ and $10^4\,r_s$. The time is that of the potential, the gradient and the
+Hessian on one CPU core in float64, as a multiple of that of the plain order-50
+rule of earlier versions, rounded up from measurements on a busy machine; the
+default rows come from more runs than the others. The operation counts, from
+XLA, are the steadier comparison.
+
+For `triaxialnfw` the error does not depend on the axis ratios (we measured the
+spherical model, (0.5, 0.3) and (0.2, 0.1)), and from 6 to 16 nodes per panel it
+is largest far out. Its operation counts grow in proportion to the number of
+nodes.
+
+| `integration_order` | nodes | error | time        | operations    |
+| ------------------- | ----- | ----- | ----------- | ------------- |
+| 4                   | 52    | 4e-4  | 1, 1, 1     | 0.9, 1.0, 0.4 |
+| 6                   | 78    | 8e-6  | 1.5, 1.5, 1 | 1.4, 1.5, 0.6 |
+| 8                   | 104   | 2e-7  | 2, 2, 1.5   | 1.9, 2.0, 0.8 |
+| 10                  | 130   | 3e-9  | 2, 2.5, 2   | 2.4, 2.5, 1.0 |
+| 12                  | 156   | 6e-11 | 2, 3, 2     | 2.8, 2.9, 1.2 |
+| 14                  | 182   | 2e-12 | 2.5, 4, 2.5 | 3.2, 3.4, 1.4 |
+| 16 (default)        | 208   | 3e-14 | 3.5, 4, 2.5 | 3.7, 3.9, 1.6 |
+| 20                  | 260   | 2e-15 | 4, 5, 3     | 4.6, 4.9, 1.9 |
+
+For `triaxialgaussian` and `axisymmetricgaussian` a strongly flattened model
+needs many more nodes, and its error is largest inside about $0.1\,r_s$. From
+order 40 up the first error column is round-off. The operation count of the
+potential grows in proportion to the order; those of the gradient and the
+Hessian jump between orders 30 and 40. In both timing runs the gradient at order
+30 was slower than at 40.
+[How to choose the quadrature order of a Gaussian potential](../../how-to/choose-a-quadrature-order.md)
+shows how to check an order on your own model.
+
+| `integration_order` | error, spherical and (0.5, 0.3) | error, (0.2, 0.1) | time        | operations    |
+| ------------------- | ------------------------------- | ----------------- | ----------- | ------------- |
+| 10                  | 6e-3                            | 0.3               | 0.5, 1, 0.5 | 0.4, 0.3, 0.3 |
+| 20                  | 7e-7                            | 4e-2              | 1, 1.5, 1   | 0.7, 0.6, 0.5 |
+| 30                  | 1e-10                           | 4e-3              | 1, 2.5, 1   | 1.0, 0.8, 0.8 |
+| 40                  | 4e-14                           | 3e-4              | 1.5, 1.5, 1 | 1.4, 1.6, 1.3 |
+| 50 (default)        | 4e-14                           | 2e-5              | 3, 2, 1.5   | 1.7, 1.9, 1.6 |
+| 64                  | 4e-14                           | 3e-7              | 2.5, 2, 2   | 2.2, 2.4, 2.0 |
+| 80                  | 4e-14                           | 3e-9              | 2.5, 2, 2   | 2.8, 3.0, 2.5 |
+| 100                 | 1e-13                           | 2e-11             | 3, 3, 2.5   | 3.5, 3.8, 3.1 |
 
 ## An example
 

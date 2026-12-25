@@ -489,7 +489,7 @@ def assert_f32_matches(got, want, *, rtol, err_msg=""):
 
 # Float32 precision losses that don't depend on the unit system, measured for
 # the instances above. They are follow-ups. Each entry is the range of radii,
-# in kpc, where float32 is within the test tolerance.
+# in kpc, where float32 is within the test tolerance along `F32_DIRECTION`.
 KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     # The relative error grows toward the centre (r_s = 5 kpc).
     ("nfw", "d2potential_dr2"): (0.03, np.inf),
@@ -601,7 +601,7 @@ def test_float32_longmurali_density_along_the_bar(side):
     """Long-Murali's float32 density holds out to 4 ``a`` on both ends of the bar.
 
     The density is even in ``x'``. Its formula evaluated at ``x' < 0`` has a term
-    that cancels, which lost float32 accuracy from about 1.75 ``a``.
+    that cancels, which lost float32 accuracy from a couple of ``a``.
     """
     pot = BY_ID["longmuralibar"]
     p = pot.params(T)
@@ -861,7 +861,7 @@ def test_float32_at_the_note(pot, g, mode):
 
 
 # `safe_sqrt` adds float32's smallest normal number to r**2, which moves r by
-# 6e-4 at r = 3e-18. These potentials' gradients lose float32 accuracy there,
+# 6.5e-4 at r = 3e-18. These potentials' gradients lose float32 accuracy there,
 # at the corners. Its fix is a PR of its own.
 SAFE_SQRT_LOSSES = {"burkert", "gaussian", "stoneostriker15"}
 

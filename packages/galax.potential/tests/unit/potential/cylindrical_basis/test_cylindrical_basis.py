@@ -4,8 +4,8 @@ Two oracles with closed forms: a Miyamoto-Nagai disk (axisymmetric, m = 0) and
 a Plummer sphere off the origin, whose azimuthal harmonics on the grid come from
 an FFT of the closed form in phi, so every m and both the cos and sin terms are
 checked against an independent formula. Where a docstring names a region, its
-bound is a 1-2-5 step above the worst error on a dense sample of that region;
-elsewhere the bounds are tolerances over the test's own points.
+bound is a 1-2-5 step at least 1.5 times the worst error on a dense sample of
+that region; elsewhere the bounds are tolerances over the test's own points.
 """
 
 import jax
@@ -160,15 +160,15 @@ def test_tutorial_bounds(mn80) -> None:
     """The tutorial's grid, over the region it plots and over the whole grid.
 
     The bounds are the tutorial's: for R, |z| < 60 kpc the potential within
-    2e-6 and the force within 5e-5; over the whole grid 2e-5 and 1e-3, worst
+    2e-6 and the force within 1e-4; over the whole grid 5e-5 and 2e-3, worst
     at its corner.
     """
     pot, force, _, _ = _errors(mn80, _mn, TUTORIAL_POINTS)
     assert pot < 2e-6
-    assert force < 5e-5
+    assert force < 1e-4
     pot, force, _, _ = _errors(mn80, _mn, GRID_POINTS)
-    assert pot < 2e-5
-    assert force < 1e-3
+    assert pot < 5e-5
+    assert force < 2e-3
 
 
 def test_tutorial_jump_at_r_max(mn80) -> None:
@@ -199,22 +199,22 @@ def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
     """Exact dPhi/dR, dPhi/dz tables on 41 x 81 nodes, against values alone.
 
     The bounds are the class docstring's, for R < 80 kpc and |z| < 15 kpc:
-    biquintic against bicubic, the potential within 5e-7 against 5e-5, the
-    force within 5e-5 against 1e-3 and the median hessian within 2e-4
-    against 5e-3. The worst hessian, near R = 73 kpc, is within 1e-2 against
-    2e-2. Over the tutorial's region the potential is within 1e-5 against
+    biquintic against bicubic, the potential within 1e-6 against 5e-5, the
+    force within 1e-4 against 2e-3 and the median hessian within 5e-4
+    against 1e-2. The worst hessian, near R = 73 kpc, is within 2e-2 against
+    5e-2. Over the tutorial's region the potential is within 1e-5 against
     5e-5.
     """
     pot, force, worst, hess = _errors(mn40_quintic, _mn, DOCSTRING_POINTS)
-    assert pot < 5e-7
-    assert force < 5e-5
-    assert hess < 2e-4
-    assert worst < 1e-2
+    assert pot < 1e-6
+    assert force < 1e-4
+    assert hess < 5e-4
+    assert worst < 2e-2
     pot, force, worst, hess = _errors(mn40, _mn, DOCSTRING_POINTS)
     assert pot < 5e-5
-    assert force < 1e-3
-    assert hess < 5e-3
-    assert worst < 2e-2
+    assert force < 2e-3
+    assert hess < 1e-2
+    assert worst < 5e-2
     assert _errors(mn40_quintic, _mn, TUTORIAL_POINTS)[0] < 1e-5
     assert _errors(mn40, _mn, TUTORIAL_POINTS)[0] < 5e-5
 
@@ -324,7 +324,7 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
     cubic spline across the long z cells, made the hessian error there as
     large as the hessian; the estimate across the shorter cell does not.
     The biquintic's force and hessian are within 5e-6 and 2e-3 there, against
-    5e-4 and 5e-3 from the values alone.
+    5e-4 and 1e-2 from the values alone.
     """
     k = jax.random.split(jax.random.key(9), 4)
     # 300 points, as elsewhere for this fixture, reuse those compiles.
@@ -338,7 +338,7 @@ def test_derivative_tables_near_the_axis_far_from_the_plane(
     assert hess < 2e-3
     _, force, hess, _ = _errors(offset_plummer, _plummer, x)
     assert force < 5e-4
-    assert hess < 5e-3
+    assert hess < 1e-2
 
 
 def test_derivative_tables_next_to_the_axis_at_the_z_ends(

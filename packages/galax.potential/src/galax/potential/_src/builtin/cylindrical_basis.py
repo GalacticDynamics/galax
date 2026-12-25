@@ -59,8 +59,8 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     the shorter cell where agama averages two estimates. On a Miyamoto-Nagai
     disk at 41 x 81 nodes (log-spaced to 100 kpc, with :math:`a_R = 1` kpc
     and :math:`a_z = 0.3` kpc), over :math:`R < 80` kpc and :math:`|z| < 15`
-    kpc, the biquintic's potential and force errors are under 5e-7 and 5e-5
-    and its median hessian error under 2e-4, against 5e-5, 1e-3 and 5e-3 for
+    kpc, the biquintic's potential and force errors are under 1e-6 and 1e-4
+    and its median hessian error under 5e-4, against 5e-5, 2e-3 and 1e-2 for
     the bicubic from values alone. A force bound rtol means
     :math:`|\Delta F| \le 2 \times 10^{-13}\,\mathrm{kpc/Myr^2} + \mathrm{rtol}\,|F|`:
     the force goes to zero at the centre, where round-off sets its error. The

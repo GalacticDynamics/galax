@@ -1498,6 +1498,7 @@ name = "galax-nbody"
 source = { editable = "packages/galax.nbody" }
 dependencies = [
     { name = "diffrax" },
+    { name = "diffraxtra" },
     { name = "equinox" },
     { name = "galax-fields" },
     { name = "galax-orbits" },
@@ -1523,6 +1524,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "diffrax", specifier = ">=0.7.1" },
+    { name = "diffraxtra", specifier = ">=1.8.0" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "galax-fields", editable = "packages/galax.fields" },
     { name = "galax-orbits", editable = "packages/galax.orbits" },

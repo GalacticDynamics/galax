@@ -117,7 +117,9 @@ def evolve(
     ``adjoint`` defaults to `diffrax.RecursiveCheckpointAdjoint`, which needs
     about ``sqrt(2 n_steps)`` checkpoints of the state; `evolve` sets
     ``max_steps=n_steps`` so the checkpoint count follows the run. Forward-mode
-    derivatives (`jax.jvp`, `jax.jacfwd`) need ``adjoint=diffrax.ForwardMode()``.
+    derivatives (`jax.jvp`, `jax.jacfwd`) and `jax.hessian` work with
+    ``adjoint=diffraxtra.ScanAdjoint()``, which supports both modes.
+    ``adjoint=diffrax.ForwardMode()`` gives forward mode only.
     `diffrax.RecursiveCheckpointAdjoint` with ``checkpoints=n_steps`` makes the
     gradient faster, from about 1.3 times at large N to several times at small
     N, for memory that grows linearly with ``n_steps``.

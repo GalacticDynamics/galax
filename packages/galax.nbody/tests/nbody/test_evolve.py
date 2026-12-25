@@ -531,6 +531,14 @@ def test_jacfwd_with_forward_mode_adjoint() -> None:
     np.testing.assert_allclose(fwd, rev, rtol=1e-10)
 
 
+def test_scan_adjoint_matches_direct() -> None:
+    """grad, jacfwd and hessian under `ScanAdjoint` match `DirectAdjoint` to 1e-12."""
+    scan = jax.jit(_mass_loss(38, adjoint=dfxtra.ScanAdjoint()))
+    direct = jax.jit(_mass_loss(38, adjoint=dfx.DirectAdjoint()))
+    for d in (jax.grad, jax.jacfwd, jax.hessian):
+        np.testing.assert_allclose(d(scan)(1.0), d(direct)(1.0), rtol=1e-12)
+
+
 def test_vmap_over_initial_conditions() -> None:
     field, q0, p0 = _cluster(n=4)
     q1 = q0 + 0.1

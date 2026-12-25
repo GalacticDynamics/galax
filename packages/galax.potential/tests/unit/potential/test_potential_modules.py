@@ -501,7 +501,7 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     ("longmuralibar", "density"): (0.0, 10.0),
     ("longmuralibar", "laplacian"): (0.0, 10.0),
     # The exp factor underflows float32 while the density is still a normal
-    # number, from about 9 scale radii out.
+    # number, far out.
     ("gaussian", "density"): (0.0, 40.0),
     ("axisymmetricgaussian", "density"): (0.0, 40.0),
     ("triaxialgaussian", "density"): (0.0, 40.0),
@@ -510,8 +510,7 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
 
 # Losses only at the edge of the note. These densities fall off like a Gaussian
 # in r, below the scale the note bounds. At the edge the result leaves float32's
-# range from about 5 scale radii out (a little less for the triaxial one), so the
-# test checks them to 3 scale radii (15 kpc).
+# range a few scale radii out, so the test checks them to 3 scale radii (15 kpc).
 EDGE_F32_LOSSES = KNOWN_F32_LOSSES | {
     ("gaussian", "density"): (0.0, 15.0),
     ("gaussian", "laplacian"): (0.0, 15.0),

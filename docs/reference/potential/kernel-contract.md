@@ -241,15 +241,15 @@ Zhao with `gamma = 1` near the centre, Long-Murali's `density` and `laplacian`
 from a few `a` off the bar's long axis for `b = 0.24 a` and `c = 0.14 a`, off by
 order 1 or more by 100 `a`, and at other distances for other shapes, the
 rotating bar of Monari et al. at large `Omega t`, and the `density` of the
-Gaussian potentials and of PowerLawCutoff from about 9 scale radii out, where
-their `exp` factor underflows float32 before the result does. These densities
-fall off like a Gaussian in `r`, which the note does not count, so near the edge
-of the budget their `density` and `laplacian` leave float32's range from about 5
-scale radii out. The match is relative, so it can also fail where a result
-crosses zero, as the logarithmic potential does at `r^2 + r_s^2 = 1`. The
-`gradient` of Burkert, of `GaussianPotential` and of StoneOstriker15 loses
-accuracy at radii around 1e-18 and below, where the small offset that keeps the
-norm differentiable at the origin is no longer small.
+Gaussian potentials and of PowerLawCutoff far out, where their `exp` factor
+underflows float32 before the result does. These densities fall off like a
+Gaussian in `r`, which the note does not count, so near the edge of the budget
+their `density` and `laplacian` leave float32's range a few scale radii out. The
+match is relative, so it can also fail where a result crosses zero, as the
+logarithmic potential does at `r^2 + r_s^2 = 1`. The `gradient` of Burkert, of
+`GaussianPotential` and of StoneOstriker15 loses accuracy at radii around 1e-18
+and below, where the small offset that keeps the norm differentiable at the
+origin is no longer small.
 
 The tests also check the kernels at the corners of the budget, where the lengths
 or `G m` take all of it, with the parameters passed as arguments of the jitted
@@ -262,12 +262,10 @@ An axis ratio has no unit, so the notes don't count it. The kernels form
 one. So `fits_dtype` also checks `r_min` and `r_max` stretched by the axis
 ratios: it divides `r_min`, and multiplies `r_max`, by the product of
 `max(q, 1 / q)` over the ratios. For the flattened Gaussians the scale radii of
-the losses above are measured in `z / q`. With `q2 = 0.1`, the loss along `z`
-near the edge of the budget starts about 0.5 scale radii out, and the underflow
-in galactic units about 0.9. The triaxial Hernquist's `density` and `laplacian`
-lose accuracy in any unit system when an axis ratio is 10 or more. Its density
-is the trace of its Hessian, and the terms of that trace cancel in float32
-there.
+the losses above are measured in `z / q`, so with a small `q` they start closer
+in along `z`. The triaxial Hernquist's `density` and `laplacian` lose accuracy
+in any unit system when an axis ratio is 10 or more. Its density is the trace of
+its Hessian, and the terms of that trace cancel in float32 there.
 
 A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
 potential needs units such as galactic in float32. `gp.precision.fits_dtype`

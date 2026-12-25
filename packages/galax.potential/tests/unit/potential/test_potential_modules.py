@@ -820,7 +820,8 @@ G_VALUES = {"galactic": None, "low": G_RANGE[0], "high": G_RANGE[1]}
 
 BY_ID = dict(zip(ids(INSTANCES), INSTANCES, strict=True))
 # The edge test in CI: one or more of each kind of kernel, and every kernel whose
-# arithmetic changed for float32. The rest are slow, Zhao (2.5 min) among them.
+# arithmetic changed for float32 except Kuzmin, Satoh and Lee & Suto, which
+# `test_float32_near_the_axis` runs in CI. The rest are slow, Zhao among them.
 EDGE_CI = {
     "plummer",
     "nfw",

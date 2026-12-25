@@ -238,18 +238,18 @@ accuracy in any unit system. So can the `d2potential_dr2` of NFW and
 HardCutoffNFW inside about 0.006 `r_s`, where the relative error grows toward
 the centre. So can a few kernels inside that range: the `d2potential_dr2` of
 Zhao with `gamma = 1` near the centre, Long-Murali's `density` and `laplacian`
-from a few `a` off the bar's long axis for `b = 0.24 a` and `c = 0.14 a`, off by
-order 1 or more by 100 `a`, and at other distances for other shapes, the
-rotating bar of Monari et al. at large `Omega t`, and the `density` of the
-Gaussian potentials and of PowerLawCutoff far out, where their `exp` factor
-underflows float32 before the result does. These densities fall off like a
-Gaussian in `r`, which the note does not count, so near the edge of the budget
-their `density` and `laplacian` leave float32's range a few scale radii out. The
-match is relative, so it can also fail where a result crosses zero, as the
-logarithmic potential does at `r^2 + r_s^2 = 1`. The `gradient` of Burkert, of
-`GaussianPotential` and of StoneOstriker15 loses accuracy at radii around 1e-18
-and below, where the small offset that keeps the norm differentiable at the
-origin is no longer small.
+from a few `a` off the bar's long axis for `b = 0.24 a` and `c = 0.14 a`, in
+most directions off by order 1 or more by 100 `a`, and at other distances for
+other shapes, the rotating bar of Monari et al. at large `Omega t`, and the
+`density` of the Gaussian potentials and of PowerLawCutoff far out, where their
+`exp` factor underflows float32 before the result does. These densities fall off
+like a Gaussian in `r`, which the note does not count, so near the edge of the
+budget their `density` and `laplacian` leave float32's range a few scale radii
+out. The match is relative, so it can also fail where a result crosses zero, as
+the logarithmic potential does at `r^2 + r_s^2 = 1`. The `gradient` of Burkert,
+of `GaussianPotential` and of StoneOstriker15 loses accuracy at radii around
+1e-18 and below, where the small offset that keeps the norm differentiable at
+the origin is no longer small.
 
 The tests also check the kernels at the corners of the budget, where the lengths
 or `G m` take all of it, with the parameters passed as arguments of the jitted

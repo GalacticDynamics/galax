@@ -24,6 +24,14 @@ def test_dtype_bound():
     """The bound leaves two decades under the normal range of the dtype."""
     assert gp.precision.dtype_bound(jnp.float32) == 35
     assert gp.precision.dtype_bound(jnp.float64) == 305
+    assert gp.precision.dtype_bound(jnp.bfloat16) == 35
+    assert gp.precision.dtype_bound(jnp.float16) == 2
+
+
+def test_fits_dtype_bfloat16():
+    """bfloat16 has float32's exponent range, so a galactic NFW fits it too."""
+    out = gp.precision.fits_dtype(GALACTIC_NFW, jnp.bfloat16, 1e-3, 1e3)
+    assert set(out.values()) == {None}
 
 
 def test_noted_keeps_custom_jvp_notes_apart():

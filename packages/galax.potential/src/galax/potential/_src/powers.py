@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+import quaxed.numpy as jnp
 import unxt as u
 
 
@@ -67,7 +68,7 @@ def dtype_bound(dtype: Any, /) -> int:
     Two decades under the normal range, so 35 for float32 and 305 for
     float64.
     """
-    fi = np.finfo(dtype)
+    fi = jnp.finfo(dtype)
     return math.floor(min(math.log10(fi.max), -math.log10(fi.tiny))) - 2
 
 
@@ -207,7 +208,7 @@ def fits_dtype(
     except ModuleNotFoundError:
         msg = f"{type(pot).__name__} has no kernel module galax.potential.{name}"
         raise TypeError(msg) from None
-    bound, fi = dtype_bound(dtype), np.finfo(dtype)
+    bound, fi = dtype_bound(dtype), jnp.finfo(dtype)
     ranges = list(_value_ranges(pot, t, r_min, r_max))
     g = next((hi for key, *_, hi in ranges if key == "G"), 1.0)
     problems = [

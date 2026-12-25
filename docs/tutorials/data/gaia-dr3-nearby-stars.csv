@@ -1,4 +1,6 @@
-# 100 random stars from Gaia DR3 (Gaia Collaboration, Vallenari et al. 2023),
+# 100 random stars from Gaia DR3 (Gaia Collaboration, Vallenari et al. 2023,
+# doi:10.1051/0004-6361/202243940) of the Gaia mission (Gaia Collaboration,
+# Prusti et al. 2016, doi:10.1051/0004-6361/201629272),
 # selected with the ADQL query
 #   SELECT TOP 100 * FROM gaiadr3.gaia_source
 #   WHERE radial_velocity IS NOT NULL AND parallax_over_error > 10

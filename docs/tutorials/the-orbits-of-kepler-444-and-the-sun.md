@@ -71,7 +71,8 @@ moves at 245.6 km/s along $y$, around the Galaxy.
 ## Kepler-444's position and velocity from Gaia
 
 These are the measurements of Kepler-444 in Gaia's third data release ([Gaia
-Collaboration, Vallenari et al. 2023][gaia-dr3]), where its source ID
+Collaboration, Vallenari et al. 2023][gaia-dr3]) from the Gaia mission ([Gaia
+Collaboration, Prusti et al. 2016][gaia-mission]), where its source ID
 is 2101486923385239808. The position is where the star was at the start of 2016,
 Gaia's reference epoch:
 
@@ -467,4 +468,5 @@ with jax.enable_x64(True):
   from.
 
 [gaia-dr3]: https://doi.org/10.1051/0004-6361/202243940
+[gaia-mission]: https://doi.org/10.1051/0004-6361/201629272
 [campante]: https://doi.org/10.1088/0004-637X/799/2/170

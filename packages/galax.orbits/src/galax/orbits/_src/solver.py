@@ -127,6 +127,16 @@ class OrbitSolver(AbstractSolver):
       max_steps='auto'
     )
 
+    ``max_steps`` also takes `diffraxtra.MaxSteps.AUTO` (or ``"auto"``). With
+    a `diffrax.StepTo` controller that is one step per grid interval:
+
+    >>> solver = go.OrbitSolver(
+    ...     stepsize_controller=dfx.StepTo(ts=jnp.linspace(0, 1000, 101)),
+    ...     max_steps=dfxtra.MaxSteps.AUTO)
+    >>> soln = solver.solve(field, w0, t1, dt0=None)
+    >>> soln.stats["max_steps"]
+    100
+
     """
 
     #: The solver for the differential equation.
@@ -150,8 +160,12 @@ class OrbitSolver(AbstractSolver):
 
     #: The maximum number of steps to take before quitting.
     #: Some `diffrax.SaveAt` options can be incompatible with `max_steps=None`,
-    #: so you can override the `max_steps` argument when calling `DiffEqSolver`
-    max_steps: int | Literal["auto"] | None = eqx.field(default=2**16, static=True)
+    #: so you can override the `max_steps` argument when calling `DiffEqSolver`.
+    #: `diffraxtra.MaxSteps.AUTO` (or ``"auto"``) takes ``len(ts) - 1`` steps
+    #: with a `diffrax.StepTo` controller and diffrax's default otherwise.
+    max_steps: int | dfxtra.MaxSteps | Literal["auto"] | None = eqx.field(
+        default=2**16, static=True
+    )
 
     # -------------------------------------------
 

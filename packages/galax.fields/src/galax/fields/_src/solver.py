@@ -324,7 +324,7 @@ def integrate_field(
 
         - `saveat` : `diffrax.SaveAt` object
         - `event` : `diffrax.Event` | None
-        - `max_steps` : int | "auto" | None
+        - `max_steps` : int | `diffraxtra.MaxSteps` | "auto" | None
         - `throw` : bool
         - `progress_meter` : `diffrax.AbstractProgressMeter`
         - `solver_state` : PyTree[Array] | None

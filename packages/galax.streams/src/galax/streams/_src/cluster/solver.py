@@ -13,6 +13,7 @@ import equinox as eqx
 import optimistix as optx
 from plum import dispatch
 
+import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
@@ -71,8 +72,12 @@ class MassSolver(AbstractSolver):
 
     #: The maximum number of steps to take before quitting.
     #: Some `diffrax.SaveAt` options can be incompatible with `max_steps=None`,
-    #: so you can override the `max_steps` argument when calling `DiffEqSolver`
-    max_steps: int | Literal["auto"] | None = eqx.field(default=2**12, static=True)
+    #: so you can override the `max_steps` argument when calling `DiffEqSolver`.
+    #: `diffraxtra.MaxSteps.AUTO` (or ``"auto"``) takes ``len(ts) - 1`` steps
+    #: with a `diffrax.StepTo` controller and diffrax's default otherwise.
+    max_steps: int | dfxtra.MaxSteps | Literal["auto"] | None = eqx.field(
+        default=2**12, static=True
+    )
 
     #: The units a bare function passed to `solve` is wrapped in, as a
     #: `CustomMassRateField`. A mass field already carries its own units, and

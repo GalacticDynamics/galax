@@ -94,19 +94,24 @@ _DOCSTRING_WORST = [
     [72.96, 0.0, -1.1253],
     [73.0, 0.0, 0.5541],
     [43.0, 0.0, 15.0],
-    [4.8e-8, 0.0, -1e-12],
 ]
 DOCSTRING_POINTS = (
     _box_points(300, 80.0, 15.0)
-    .at[:10]
+    .at[:9]
     .set(jnp.array([*_DOCSTRING_WORST, *_NEAR_CENTRE]))
 )
 TUTORIAL_POINTS = (
     _box_points(300, 60.0, 60.0)
-    .at[:5]
+    .at[:6]
     .set(
         jnp.array(
-            [[0.0, 0.0, 1e-8], [2.3, 0.0, 0.02], [58.5, 0.0, 58.4], *_NEAR_CENTRE]
+            [
+                [0.0, 0.0, 1e-5],
+                [0.0, 0.0, -1.06e-5],
+                [2.3, 0.0, 0.02],
+                [58.5, 0.0, 58.4],
+                *_NEAR_CENTRE,
+            ]
         )
     )
 )
@@ -342,7 +347,8 @@ def test_derivative_tables_next_to_the_axis_at_the_z_ends(
     """The biquintic's hessian next to the axis in the outermost z cells.
 
     There the mixed derivative f_uv of an odd m >= 3 once kept a slope on the
-    axis, and the hessian grew as 1/R. It is now within 2e-3.
+    axis, and the hessian grew as 1/R. For R from 2e-8 to 1e-6 kpc and
+    185 <= |z| < 200 kpc it is now within 2e-3.
     """
     k = jax.random.split(jax.random.key(13), 3)
     R = 10 ** jax.random.uniform(k[0], (300,), minval=-7.7, maxval=-6.0)

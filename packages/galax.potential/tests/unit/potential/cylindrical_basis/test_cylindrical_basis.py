@@ -4,8 +4,8 @@ Two oracles with closed forms: a Miyamoto-Nagai disk (axisymmetric, m = 0) and
 a Plummer sphere off the origin, whose azimuthal harmonics on the grid come from
 an FFT of the closed form in phi, so every m and both the cos and sin terms are
 checked against an independent formula. Where a docstring names a region, its
-bound is the next 1-2-5 step above the worst error on a dense sample of that
-region; elsewhere the bounds are tolerances over the test's own points.
+bound is a 1-2-5 step above the worst error on a dense sample of that region;
+elsewhere the bounds are tolerances over the test's own points.
 """
 
 import jax
@@ -112,8 +112,8 @@ TUTORIAL_POINTS = (
 )
 GRID_POINTS = (
     _box_points(300, 100.0, 100.0)
-    .at[:2]
-    .set(jnp.array([[100.0, 0.0, 100.0], [96.0, 0.0, 96.0]]))
+    .at[:4]
+    .set(jnp.array([[100.0, 0.0, 100.0], [96.0, 0.0, 96.0], *_NEAR_CENTRE]))
 )
 
 
@@ -164,6 +164,20 @@ def test_tutorial_bounds(mn80) -> None:
     pot, force, _, _ = _errors(mn80, _mn, GRID_POINTS)
     assert pot < 2e-5
     assert force < 1e-3
+
+
+def test_tutorial_jump_at_r_max(mn80) -> None:
+    """The tutorial's grid: crossing R = 100 kpc, the force jumps by under 10%.
+
+    The points cross the grid's edge at 81 heights from z = -100 to 100 kpc.
+    """
+    pot = lambda q: mn80._potential(q, 0.0)
+    xb = jnp.stack(
+        [jnp.full(81, 100.0), jnp.zeros(81), jnp.linspace(-100.0, 100.0, 81)], -1
+    )
+    grad = jax.vmap(jax.grad(pot))
+    df = jnp.linalg.norm(grad(xb * (1 + 1e-9)) - grad(xb * (1 - 1e-9)), axis=-1)
+    assert jnp.all(df < 0.1 * jnp.linalg.norm(jax.vmap(jax.grad(_mn))(xb), axis=-1))
 
 
 @pytest.fixture(scope="module")

@@ -16,6 +16,10 @@ the [reference](../reference/index.md).
 - [The spherical Jeans equation](spherical-jeans-equation.md): how `galax.df`
   solves it, which anisotropies a tracer can have, when the solution converges,
   and how accurate it is.
+- [How the Milky Way models were fit](how-the-milky-way-models-were-fit.md): the
+  measurements behind `galax.potential.MilkyWayPotential` and
+  `galax.potential.MilkyWayPotential2022`, and the fits that set some of their
+  parameters.
 
 ## Interoperability
 
@@ -32,8 +36,6 @@ the [reference](../reference/index.md).
 - Transforms and symmetry.
 - Stream solve options.
 - Action-angle methods.
-- How the Milky Way models were fit, for `MilkyWayPotential` and
-  `MilkyWayPotential2022`.
 - The conventions `galax` follows.
 - Hamiltonians in rotating reference frames, once `galax` can integrate orbits
   in them.

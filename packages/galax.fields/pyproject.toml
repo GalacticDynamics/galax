@@ -21,7 +21,7 @@ classifiers = [
 # `galax.dynamics` sits above this portion, so it is in no dependency group.
 dependencies = [
   "diffrax>=0.7.1",
-  "diffraxtra>=1.8.0",
+  "diffraxtra>=1.8.1",
   "equinox>=0.13.8",
   "jax>=0.7.2",
   "jaxtyping>=0.3.3",

@@ -642,7 +642,7 @@ wheels = [
 
 [[package]]
 name = "diffraxtra"
-version = "1.8.0"
+version = "1.8.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "diffrax" },
@@ -651,9 +651,9 @@ dependencies = [
     { name = "plum-dispatch" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/89/54/df471962945f5b227bfff2b2790a79b2dfd8db554827af3ddb0ad3a23d1b/diffraxtra-1.8.0.tar.gz", hash = "sha256:9af97d4402c2b11b90ffc3c51b9538605e07f1ad8bab9e5d79837f07ae021ed6", size = 506561, upload-time = "2026-12-22T00:15:55.496Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/81/b3d37cce56ee6cba2996618a336bb039f4d78dc0eb864ef2b857867f3bb0/diffraxtra-1.8.1.tar.gz", hash = "sha256:4452a6eb39d901b5c9540e7f6fe74c6159f130480f8ebb9992863ed5122c36a0", size = 506985, upload-time = "2026-12-25T06:43:40.921Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/47/7887b7114507accc1996f313b72ab82e0e08a5b9a0a3c52573ef90fb9c3d/diffraxtra-1.8.0-py3-none-any.whl", hash = "sha256:6b2accafec52629c98b946c2660961e0caa562f426b98c5be12b41ce08138c3d", size = 31086, upload-time = "2026-12-22T00:15:54.398Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/90/2e208dbb67ffd39d05c9d32707d5e0970e2bcc44add10cd658612085755a/diffraxtra-1.8.1-py3-none-any.whl", hash = "sha256:7e67d0f652be59a59f45f3ba9b81192924aef5050bd780afe7aaedaa44906726", size = 31599, upload-time = "2026-12-25T06:43:39.786Z" },
 ]
 
 [[package]]
@@ -1172,7 +1172,7 @@ requires-dist = [
     { name = "coordinax", specifier = ">=0.24.3,<0.25" },
     { name = "dataclassish", specifier = ">=0.8.0" },
     { name = "diffrax", specifier = ">=0.7.1" },
-    { name = "diffraxtra", specifier = ">=1.8.0" },
+    { name = "diffraxtra", specifier = ">=1.8.1" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "galax-coordinates", editable = "packages/galax.coordinates" },
     { name = "galax-df", editable = "packages/galax.df" },
@@ -1235,7 +1235,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "diffrax", specifier = ">=0.7.1" },
-    { name = "diffraxtra", specifier = ">=1.8.0" },
+    { name = "diffraxtra", specifier = ">=1.8.1" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "jax", specifier = ">=0.7.2" },
     { name = "jaxtyping", specifier = ">=0.3.3" },
@@ -1589,7 +1589,7 @@ requires-dist = [
     { name = "coordinax", specifier = ">=0.24.3,<0.25" },
     { name = "dataclassish", specifier = ">=0.8.0" },
     { name = "diffrax", specifier = ">=0.7.1" },
-    { name = "diffraxtra", specifier = ">=1.8.0" },
+    { name = "diffraxtra", specifier = ">=1.8.1" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "galax-coordinates", editable = "packages/galax.coordinates" },
     { name = "galax-fields", editable = "packages/galax.fields" },
@@ -1743,7 +1743,7 @@ requires-dist = [
     { name = "coordinax", specifier = ">=0.24.3,<0.25" },
     { name = "dataclassish", specifier = ">=0.8.0" },
     { name = "diffrax", specifier = ">=0.7.1" },
-    { name = "diffraxtra", specifier = ">=1.8.0" },
+    { name = "diffraxtra", specifier = ">=1.8.1" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "galax-coordinates", editable = "packages/galax.coordinates" },
     { name = "galax-fields", editable = "packages/galax.fields" },

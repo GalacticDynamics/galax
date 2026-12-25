@@ -53,7 +53,8 @@ class WholeStream(eqx.Module):
     """Integrate the whole stream and the progenitor as one system.
 
     One progenitor shared by every tracer. An implicit solver's Newton solve is
-    dense in the whole stream, so there `PerParticle` is much cheaper.
+    dense in the whole stream, so there `PerParticle` is much cheaper for more
+    than a few releases.
 
     The state holds the progenitor and every tracer. A tracer is frozen at its
     release state until its release time, then moves in the host plus the
@@ -159,9 +160,9 @@ class PerParticle(eqx.Module):
     release at once, `Scan` scans over chunks of ``batch_size`` releases (one
     by default; for adaptive steps, vmapped chunks with `jax.lax.map`).
     With fixed steps every chunk steps over the whole grid, as no-ops before
-    its releases, so with `Leapfrog` one release per chunk is much slower and
-    saves little gradient memory: use `VMap`, or a large ``batch_size``
-    (`benchmarks/spray_vs_legacy.py`).
+    its releases, so with `Leapfrog` use `VMap` or a large ``batch_size``: one
+    release per chunk is much slower, and saves little gradient memory over a
+    large one (`benchmarks/spray_vs_legacy.py`).
     """
 
     progenitor: SharedTrack | Copies
@@ -173,7 +174,9 @@ class PerParticle(eqx.Module):
             msg = f"loop must be jaxmore's VMap or Scan, not {self.loop!r}"
             raise TypeError(msg)
         if self.batch_size is not None and (
-            self.loop is not lstrat.Scan or self.batch_size < 1
+            self.loop is not lstrat.Scan
+            or not isinstance(self.batch_size, int)  # type: ignore[redundant-expr]
+            or self.batch_size < 1
         ):
             msg = (
                 "batch_size must be None or a positive int with loop=Scan, "

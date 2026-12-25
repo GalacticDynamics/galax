@@ -60,7 +60,9 @@ def test_unknown_loop_raises() -> None:
 
 
 @pytest.mark.parametrize(
-    ("loop", "batch_size"), [(lstrat.VMap, 2), (lstrat.Scan, 0)], ids=["vmap", "zero"]
+    ("loop", "batch_size"),
+    [(lstrat.VMap, 2), (lstrat.Scan, 0), (lstrat.Scan, 2.5)],
+    ids=["vmap", "zero", "float"],
 )
 def test_bad_batch_size_raises(loop, batch_size) -> None:
     with pytest.raises(ValueError, match="batch_size"):

@@ -833,6 +833,7 @@ EDGE_CI = {
     "mn3exponential",
     "longmuralibar",
     "triaxialhernquist",
+    "triaxialnfw",
     "lmj09logarithmic",
     "logarithmic",
     "henonheiles",

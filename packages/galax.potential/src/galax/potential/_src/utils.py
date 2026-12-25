@@ -686,10 +686,20 @@ def chandrasekhar_integral(
     def hessian(P: Any, x: Array, /) -> Any:
         a, c = nodes(P)
         w = w_of(a, x)
-        fp, fpp = jax.jvp(ft.partial(fprime, P[0]), (w,), (jnp.ones_like(w),))
-        v = a * x
+        # f'' grows as w^(-3/2) at the nodes near s = 0, beyond float32's range
+        # at small radii, while a ~ s^2 keeps the terms small. So the
+        # derivatives are taken along s^2, giving s^2 f' and s^4 f'', and the
+        # vectors are a / s^2. The first column of a is s^2.
+        s2 = a[..., 0]
+
+        def fprime_s2(w: Array, /) -> Any:
+            return jax.jvp(ft.partial(f, P[0]), (w,), (s2,))[1]
+
+        fp, fpp = jax.jvp(fprime_s2, (w,), (s2,))
+        b = a / s2[..., None]
+        v = b * x
         outer = (4 * c * fpp)[..., None, None] * v[..., :, None] * v[..., None, :]
-        diag = (2 * c * fp)[..., None] * a
+        diag = (2 * c * fp)[..., None] * b
         eye = jnp.eye(3, dtype=diag.dtype)
         return jnp.sum(outer, axis=0) + jnp.sum(diag, axis=0)[..., None] * eye
 

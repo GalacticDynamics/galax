@@ -491,19 +491,17 @@ def assert_f32_matches(got, want, *, rtol, err_msg=""):
 # the instances above. They are follow-ups. Each entry is the range of radii,
 # in kpc, where float32 is within the test tolerance.
 KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
-    # Relative error up to 1e-2 from 5e-4 kpc out, and of order 1 at 5e-6 kpc
-    # (r_s = 5 kpc).
+    # The relative error grows toward the centre (r_s = 5 kpc).
     ("nfw", "d2potential_dr2"): (0.03, np.inf),
     ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),
-    # gamma = 1: order 1 at 1e-3 kpc, 7e-4 at 0.075 kpc, 1e-4 at 0.25 kpc.
+    # gamma = 1: the relative error grows toward the centre.
     ("zhao", "d2potential_dr2"): (0.25, np.inf),
-    # From about 2 a near the z axis (a = 5 kpc), where the terms of the density
-    # cancel far out: of order 1e-2 at 10 a.
+    # From a few a off the bar's long axis (a = 5 kpc), where the terms of the
+    # density cancel far out.
     ("longmuralibar", "density"): (0.0, 10.0),
     ("longmuralibar", "laplacian"): (0.0, 10.0),
     # The exp factor underflows float32 while the density is still a normal
-    # number: zero at 8.7 to 9.5 r_s (triaxial), 9.4 to 10.2 r_c
-    # (PowerLawCutoff), 10.1 to 11.0 (axisymmetric) and 13.3 to 14.6 r_s.
+    # number, from about 9 scale radii out.
     ("gaussian", "density"): (0.0, 40.0),
     ("axisymmetricgaussian", "density"): (0.0, 40.0),
     ("triaxialgaussian", "density"): (0.0, 40.0),
@@ -512,7 +510,7 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
 
 # Losses only at the edge of the note. These densities fall off like a Gaussian
 # in r, below the scale the note bounds. At the edge the result leaves float32's
-# range from about 5 scale radii out (4.75 for the triaxial instance), so the
+# range from about 5 scale radii out (a little less for the triaxial one), so the
 # test checks them to 3 scale radii (15 kpc).
 EDGE_F32_LOSSES = KNOWN_F32_LOSSES | {
     ("gaussian", "density"): (0.0, 15.0),
@@ -1185,8 +1183,7 @@ def test_float32_axis_ratios_at_the_note(name, q):
 
 
 # TriaxialHernquist's density is the trace of its autodiff Hessian, whose terms
-# cancel in float32 when an axis ratio is 10 or more: a relative error up to
-# 1e-3 in any unit system (3.6e-4 at q = 10 along x in galactic units).
+# cancel in float32 when an axis ratio is 10 or more, in any unit system.
 AXIS_RATIO_LOSSES = {"density": 5e-4, "laplacian": 5e-4}
 
 

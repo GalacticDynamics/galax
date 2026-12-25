@@ -112,8 +112,8 @@ nodes.
 | 10                  | 130   | 3e-9  | 2, 2.5, 2   | 2.4, 2.5, 1.0 |
 | 12                  | 156   | 6e-11 | 2, 3, 2     | 2.8, 2.9, 1.2 |
 | 14                  | 182   | 2e-12 | 2.5, 4, 2.5 | 3.2, 3.4, 1.4 |
-| 16 (default)        | 208   | 3e-14 | 3.5, 4, 2.5 | 3.7, 3.9, 1.6 |
-| 20                  | 260   | 2e-15 | 4, 5, 3     | 4.6, 4.9, 1.9 |
+| 16 (default)        | 208   | 3e-14 | 3.5, 4, 4   | 3.7, 3.9, 1.6 |
+| 20                  | 260   | 2e-15 | 4, 5, 3     | 4.6, 4.9, 2.0 |
 
 For `triaxialgaussian` and `axisymmetricgaussian` a strongly flattened model
 needs many more nodes, and its error is largest inside about $0.1\,r_s$. From

@@ -746,6 +746,19 @@ def test_one_position_at_many_times(name, many):
             )
 
 
+@pytest.mark.parametrize("q", [(1.0, 1.0), FLAT["triaxialnfw"]])
+def test_triaxialnfw_hessian_near_the_centre(q):
+    """In float64 the Hessian near the centre matches the closed form or mpmath.
+
+    Its sum takes the derivatives along s^2 so that float32 doesn't overflow
+    at small radii, which moves float64 by round-off. We measured up to 8.5e-16
+    from 1e-8 to 1e-3 r_s.
+    """
+    for r in (1e-8, 1e-6, 1e-4):
+        p, xyz, _, _, hess = table_reference("triaxialnfw", q, r)
+        assert worst(gp.triaxialnfw.hessian(p, xyz), hess) <= 2e-15, r
+
+
 # The integral of the triaxial NFW carries its own gradient and Hessian in the
 # position, and differentiates its parameters by autodiff; the Gaussians use
 # autodiff throughout. These check the parameter path, which the tests above do

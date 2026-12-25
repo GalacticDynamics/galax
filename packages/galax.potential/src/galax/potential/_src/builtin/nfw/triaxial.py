@@ -117,7 +117,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     about :math:`10^6 r_s`. The 208 nodes cost time at every radius: on one CPU
     core in float64 the potential is up to 3.5 times slower than with the plain
     order-50 rule of earlier versions, the gradient up to 4 times and the
-    Hessian up to 2.5 times.
+    Hessian up to 4 times.
 
     ``integration_order`` trades accuracy for time, as in the table. The error
     is the largest relative error of the potential, gradient and Hessian in
@@ -173,13 +173,13 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         * - 16 (default)
           - 208
           - 3e-14
-          - 3.5, 4, 2.5
+          - 3.5, 4, 4
           - 3.7, 3.9, 1.6
         * - 20
           - 260
           - 2e-15
           - 4, 5, 3
-          - 4.6, 4.9, 1.9
+          - 4.6, 4.9, 2.0
 
     The functions are in `galax.potential.triaxialnfw`. The gradient and Hessian
     of this class come from automatic differentiation of the potential, whose

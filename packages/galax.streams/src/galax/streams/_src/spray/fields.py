@@ -29,8 +29,8 @@ def _grad(pot: gp.AbstractPotential, q: Array, t: Array) -> Array:
 def _terms(acc: Any, vel: Any, solver: dfxtra.DiffEqSolver) -> Any:
     """Terms of ``dq/dt = vel(t, p, args)``, ``dp/dt = acc(t, q, args)``.
 
-    `Leapfrog` takes two terms on ``(q, p)`` of shape ``(R, 3)``; any other
-    solver one term on ``w`` of shape ``(R, 6)``.
+    `Leapfrog` takes two terms on ``(q, p)``, each of shape ``(..., 3)``; any
+    other solver one term on ``w`` of shape ``(..., 6)``.
     """
     if isinstance(solver.solver, gf.Leapfrog):
         return dfx.ODETerm(vel), dfx.ODETerm(acc)
@@ -99,7 +99,7 @@ class _CopiesField(eqx.Module):
 
 
 class _TrackField(eqx.Module):
-    """One particle (a single row) moving in the host plus the progenitor.
+    """Particles, on any leading axes, moving in the host plus the progenitor.
 
     The progenitor potential is centred on ``track(t)``, the progenitor's
     position at time ``t``.

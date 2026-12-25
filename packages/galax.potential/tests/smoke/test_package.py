@@ -117,6 +117,7 @@ expected_all = [
     "ZhaoDensity",
     "SCFPotential",
     "SphericalBasisPotential",
+    "CylindricalBasisPotential",
     "AbstractSphericalHarmonicExpansionPotential",
     "AbstractRadialBasisExpansionPotential",
     # xfm

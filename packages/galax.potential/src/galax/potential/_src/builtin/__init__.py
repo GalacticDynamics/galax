@@ -9,6 +9,7 @@ See the public API in `galax.potential`.
 # and `mass_enclosed` is a `jax.jit` function in some and a kernel-factory
 # result in others. Nothing reads these names from here (see `galax.potential.<name>`).
 from .burkert import *
+from .cylindrical_basis import *
 from .flattened_gnfw import flattened_gnfw_halo as flattened_gnfw_halo
 from .gaussian import *
 from .harmonicoscillator import (

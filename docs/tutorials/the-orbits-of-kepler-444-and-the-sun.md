@@ -143,6 +143,7 @@ We stack the two starting points into one
 >>> w0 = gc.PhaseSpacePosition(
 ...     q=jnp.stack([convert(w_sun.q, u.Q), convert(w_star.q, u.Q)]),
 ...     p=jnp.stack([convert(w_sun.p, u.Q), convert(w_star.p, u.Q)]),
+...     frame=cxf.Galactocentric(),
 ... )
 ```
 
@@ -247,6 +248,7 @@ with jax.enable_x64(True):
     w0 = gc.PhaseSpacePosition(
         q=jnp.stack([convert(w_sun.q, u.Q), convert(w_star.q, u.Q)]),
         p=jnp.stack([convert(w_sun.p, u.Q), convert(w_star.p, u.Q)]),
+        frame=cxf.Galactocentric(),
     )
     t = u.Q(jnp.linspace(0.0, 4_000.0, 4_001), "Myr")
     orbits = go.compute_orbit(pot, w0, t)
@@ -299,8 +301,9 @@ Q([0.11, 2.  ], 'kpc')
 The Sun stays within 0.11 kpc of the midplane on an orbit with eccentricity
 0.09. Kepler-444's peaks average 1.6 kpc from the midplane, and the highest is 2
 kpc. Its orbit has eccentricity 0.48, with a mean pericenter of 3.1 kpc and a
-mean apocenter of 8.8 kpc. The star is 8.1 kpc from the center now. It passed
-apocenter about 20 Myr ago and is moving inward at about 70 km/s.
+mean apocenter of 8.8 kpc. The star is 8.1 kpc from the center now, a little
+inside its mean apocenter, and its 71 km/s along $x$ carries it toward the
+Galactic center.
 
 [Campante et al. (2015)][campante] found Kepler-444 to be 11.2 ± 1.0 Gyr old,
 more than twice the age of the Sun, and poor in elements heavier than helium.
@@ -461,8 +464,8 @@ with jax.enable_x64(True):
 - [The orbit of Draco](the-orbit-of-draco.md) integrates the orbit of a Milky
   Way satellite and samples its measurement errors.
 - [Summarize an orbit](../how-to/summarize-an-orbit.md) covers the other orbit
-  summaries, such as the orbital period, and how to get the smallest or largest
-  pericenter instead of the mean.
+  summaries, such as the orbital period, and how to get the smallest pericenter
+  or the largest apocenter instead of the mean.
 - [How the Milky Way models were fit](../explanation/how-the-milky-way-models-were-fit.md)
   explains where the parameters of `galax.potential.MilkyWayPotential2022` come
   from.

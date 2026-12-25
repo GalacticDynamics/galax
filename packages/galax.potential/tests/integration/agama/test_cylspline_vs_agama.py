@@ -152,10 +152,10 @@ def test_near_the_axis(pair, which: str, bound: float) -> None:
 def test_outside_the_grid(pair) -> None:
     """The exterior multipole against agama's closed-form Plummer.
 
-    Within 1e-4 in the potential and the force. The Plummer mass beyond the
-    grid (r > 100 kpc) is a fraction 1.5e-4 of the total, which no fit to the
-    boundary can know about. agama's own ``CylSpline`` is further from its
-    Plummer at these points.
+    At the three points of ``FAR``, within 1e-4 in the potential and the
+    force. The Plummer mass beyond the grid (r > 100 kpc) is a fraction 1.5e-4
+    of the total, which no fit to the boundary can know about. agama's own
+    ``CylSpline`` is further from its Plummer at these points.
     """
     plummer, _, values, _ = pair
     pot, grad = _compare(values, plummer, FAR)

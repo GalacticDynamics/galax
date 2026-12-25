@@ -755,9 +755,7 @@ def test_one_position_at_many_times(name, many):
 def test_triaxialnfw_hessian_near_the_centre(q):
     """In float64 the Hessian near the centre matches the closed form or mpmath.
 
-    Its sum takes the derivatives along s^2 so that float32 doesn't overflow
-    at small radii, which moves float64 by round-off. We measured up to 8.5e-16
-    from 1e-8 to 1e-3 r_s.
+    The check is to 2e-15 at 1e-8, 1e-6 and 1e-4 r_s along DIRECTION.
     """
     for r in (1e-8, 1e-6, 1e-4):
         p, xyz, _, _, hess = table_reference("triaxialnfw", q, r)

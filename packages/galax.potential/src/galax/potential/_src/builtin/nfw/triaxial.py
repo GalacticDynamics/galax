@@ -129,7 +129,8 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     gradient and the Hessian on one CPU core in float64, as a multiple of that
     of the plain order-50 rule of earlier versions, rounded up from
     measurements on a busy machine; the default row comes from more runs than
-    the others. The operation counts, from XLA, are the steadier comparison:
+    the others. Each Hessian time is at least 1.5 times the largest ratio we
+    measured. The operation counts, from XLA, are the steadier comparison:
     they grow in proportion to the number of nodes.
 
     .. list-table::
@@ -148,27 +149,27 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         * - 6
           - 78
           - 8e-6
-          - 1.5, 1.5, 1
+          - 1.5, 1.5, 1.5
           - 1.4, 1.5, 0.6
         * - 8
           - 104
           - 2e-7
-          - 2, 2, 1.5
+          - 2, 2, 2
           - 1.9, 2.0, 0.8
         * - 10
           - 130
           - 3e-9
-          - 2, 2.5, 2
+          - 2, 2.5, 2.5
           - 2.4, 2.5, 1.0
         * - 12
           - 156
           - 6e-11
-          - 2, 3, 2
+          - 2, 3, 3.5
           - 2.8, 2.9, 1.2
         * - 14
           - 182
           - 2e-12
-          - 2.5, 4, 2.5
+          - 2.5, 4, 3.5
           - 3.2, 3.4, 1.4
         * - 16 (default)
           - 208
@@ -178,7 +179,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         * - 20
           - 260
           - 2e-15
-          - 4, 5, 3
+          - 4, 5, 5
           - 4.6, 4.9, 2.0
 
     The functions are in `galax.potential.triaxialnfw`. The gradient and Hessian

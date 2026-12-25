@@ -33,6 +33,9 @@ function or class, look in the [reference](../reference/index.md).
 9. [The velocity dispersion of a tracer in a halo](velocity-dispersion-of-a-tracer.md):
    compute the radial velocity dispersion of a halo and of the stars in it with
    the spherical Jeans equation.
+10. [The orbits of Kepler-444 and the Sun](the-orbits-of-kepler-444-and-the-sun.md):
+    integrate the orbit of a star from Gaia data next to the Sun's, and compare
+    them with the orbits of 100 nearby stars.
 
 ## Not yet written
 
@@ -44,8 +47,6 @@ one at a time. These are still to come:
   integrated in the rotating frame, which turns with the bar, from the first
   half of gala's "Integrating orbits in a barred galaxy potential", once `galax`
   can integrate orbits in a rotating frame.
-- The orbits of the star Kepler-444 and of the Sun, compared through their
-  eccentricities and their largest heights above the disk.
 - A first stellar stream, from gala's mock-stream tutorials, once the
   `galax.streams` guides are written.
 - The circular restricted three-body problem, once `galax` can integrate orbits

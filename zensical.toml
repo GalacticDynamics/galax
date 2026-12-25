@@ -25,6 +25,7 @@ nav = [
     "tutorials/build-your-own-parameter.md",
     "tutorials/the-orbit-of-draco.md",
     "tutorials/velocity-dispersion-of-a-tracer.md",
+    "tutorials/the-orbits-of-kepler-444-and-the-sun.md",
   ] },
   { "How-to guides" = [
     "how-to/index.md",

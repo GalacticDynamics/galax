@@ -401,7 +401,7 @@ at 107 kpc, and its eccentricity is 0.4.
 ## Where to go from here
 
 - [Summarize an orbit](../how-to/summarize-an-orbit.md) covers the other orbit
-  summaries, such as the largest height above the disk and the orbital period.
+  summaries, such as the maximum height above the disk and the orbital period.
 - [What an orbit holds](../explanation/what-an-orbit-holds.md#how-the-summaries-are-estimated)
   explains how the pericenter and apocenter are estimated from the samples.
 - [Orbits in an NFW halo](orbits-in-an-nfw-halo.md) integrates a thousand orbits

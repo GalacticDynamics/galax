@@ -108,8 +108,7 @@ are read in the potential's unit system and are the fastest under `jax.jit`.
     Q(-0.05131905, 'kpc2 / Myr2')
     ```
 
-The closed form differs only in the seventh digit, a relative error below
-$10^{-6}$:
+The closed form differs only in the seventh digit:
 
 ```pycon
 >>> mn.potential(u.Q([8.0, 0.0, 0.5], "kpc"), u.Q(0.0, "Gyr"))
@@ -121,12 +120,12 @@ Q(-0.05131901, 'kpc2 / Myr2')
 Here is the relative error of the tabulated potential and of its force across
 the meridional plane. Over $R$ and $|z|$ up to 60 kpc, the axis and the centre
 included, the potential is good to better than $2 \times 10^{-6}$ and the force
-to better than $5 \times 10^{-5}$ of its value plus $2 \times 10^{-13}$
-kpc/Myr². That small floor is round-off, and it matters only at the centre,
-where the force goes to zero. The outermost cells of the grid are worse, up to
-$2 \times 10^{-5}$ in the potential and $10^{-3}$ in the force at its corners.
-The force comes from automatic differentiation of the spline, so it costs
-nothing extra to build.
+to better than $10^{-4}$ of its value plus $2 \times 10^{-13}$ kpc/Myr². That
+small floor is round-off, and it matters only at the centre, where the force
+goes to zero. The outermost cells of the grid are worse, up to
+$5 \times 10^{-5}$ in the potential and $2 \times 10^{-3}$ in the force at its
+corners. The force comes from automatic differentiation of the spline, so it
+costs nothing extra to build.
 
 ```python exec="on" html="on" session="tabulate"
 import jax
@@ -287,5 +286,5 @@ with jax.enable_x64(True):
 - `from_grid` also takes tables of $\partial_R \Phi$ and $\partial_z \Phi$, such
   as the negated force tables of an N-body code, and then builds a biquintic
   spline as agama does. For this disk on a grid of 41 nodes per half-axis, that
-  brings the worst error in the potential over the region plotted above from
+  brings the worst error in the potential over $R$ and $|z|$ up to 60 kpc from
   below $5 \times 10^{-5}$ to below $10^{-5}$.

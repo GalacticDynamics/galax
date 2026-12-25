@@ -96,25 +96,25 @@ form or a 40-digit mpmath integral. The errors are test tolerances at $10^{-3}$,
 $0.1$ and $10^4\,r_s$. The time is that of the potential, the gradient and the
 Hessian on one CPU core in float64, as a multiple of that of the plain order-50
 rule of earlier versions, rounded up from measurements on a busy machine; the
-default rows come from more runs than the others. For `triaxialnfw` each Hessian
-time is at least 1.5 times the largest ratio we measured. The operation counts,
-from XLA, are the steadier comparison.
+default rows come from more runs than the others. The operation counts, from
+XLA, are the steadier comparison. For `triaxialnfw` the Hessian has a dash in
+place of a time: compare its operation count.
 
 For `triaxialnfw` the error does not depend on the axis ratios (we measured the
 spherical model, (0.5, 0.3) and (0.2, 0.1)), and from 6 to 16 nodes per panel it
 is largest far out. Its operation counts grow in proportion to the number of
 nodes.
 
-| `integration_order` | nodes | error | time          | operations    |
-| ------------------- | ----- | ----- | ------------- | ------------- |
-| 4                   | 52    | 4e-4  | 1, 1, 1       | 0.9, 1.0, 0.4 |
-| 6                   | 78    | 8e-6  | 1.5, 1.5, 1.5 | 1.4, 1.5, 0.6 |
-| 8                   | 104   | 2e-7  | 2, 2, 2       | 1.9, 2.0, 0.8 |
-| 10                  | 130   | 3e-9  | 2, 2.5, 2.5   | 2.4, 2.5, 1.0 |
-| 12                  | 156   | 6e-11 | 2, 3, 3.5     | 2.8, 2.9, 1.2 |
-| 14                  | 182   | 2e-12 | 2.5, 4, 3.5   | 3.2, 3.4, 1.4 |
-| 16 (default)        | 208   | 3e-14 | 3.5, 4, 4     | 3.7, 3.9, 1.6 |
-| 20                  | 260   | 2e-15 | 4, 5, 5       | 4.6, 4.9, 2.0 |
+| `integration_order` | nodes | error | time        | operations    |
+| ------------------- | ----- | ----- | ----------- | ------------- |
+| 4                   | 52    | 4e-4  | 1, 1, -     | 0.9, 1.0, 0.4 |
+| 6                   | 78    | 8e-6  | 1.5, 1.5, - | 1.4, 1.5, 0.6 |
+| 8                   | 104   | 2e-7  | 2, 2, -     | 1.9, 2.0, 0.8 |
+| 10                  | 130   | 3e-9  | 2, 2.5, -   | 2.4, 2.5, 1.0 |
+| 12                  | 156   | 6e-11 | 2, 3, -     | 2.8, 2.9, 1.2 |
+| 14                  | 182   | 2e-12 | 2.5, 4, -   | 3.2, 3.4, 1.4 |
+| 16 (default)        | 208   | 3e-14 | 3.5, 4, -   | 3.7, 3.9, 1.6 |
+| 20                  | 260   | 2e-15 | 4, 5, -     | 4.6, 4.9, 2.0 |
 
 For `triaxialgaussian` and `axisymmetricgaussian` a strongly flattened model
 needs many more nodes, and its error is largest inside about $0.1\,r_s$. From

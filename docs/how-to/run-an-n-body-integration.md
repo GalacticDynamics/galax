@@ -14,8 +14,7 @@ If your particles only feel a potential and not each other, use
 `galax.orbits.compute_orbit` instead, as in
 [Orbits in an NFW halo](../tutorials/orbits-in-an-nfw-halo.md).
 
-`galax.nbody` needs 64-bit floats (see
-[Precision](../explanation/precision.md)), so turn them on first:
+`galax.nbody` needs 64-bit floats, so turn them on first:
 
 ```pycon
 >>> import jax

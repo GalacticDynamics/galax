@@ -117,7 +117,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     about :math:`10^6 r_s`. The 208 nodes cost time at every radius: on one CPU
     core in float64 the potential is up to 3.5 times slower than with the plain
     order-50 rule of earlier versions and the gradient up to 4 times, and
-    the Hessian takes 1.6 times as many operations.
+    the Hessian takes 1.6 times as many operations over a batch of positions.
 
     ``integration_order`` trades accuracy for time, as in the table. The error
     is the largest relative error of the potential, gradient and Hessian in
@@ -129,9 +129,9 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     the gradient on one CPU core in float64, as a multiple of that of the plain
     order-50 rule of earlier versions, rounded up from measurements on a busy
     machine; the default row comes from more runs than the others. The
-    Hessian has a dash in place of a time: compare its operation count. The
-    operation counts, from XLA, are the steadier comparison: they grow in
-    proportion to the number of nodes.
+    Hessian has a dash in place of a time. The operation counts, from XLA over
+    a batch of positions, are the steadier comparison: they grow in proportion
+    to the number of nodes.
 
     .. list-table::
         :header-rows: 1

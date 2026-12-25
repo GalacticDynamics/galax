@@ -96,9 +96,9 @@ form or a 40-digit mpmath integral. The errors are test tolerances at $10^{-3}$,
 $0.1$ and $10^4\,r_s$. The time is that of the potential, the gradient and the
 Hessian on one CPU core in float64, as a multiple of that of the plain order-50
 rule of earlier versions, rounded up from measurements on a busy machine; the
-default rows come from more runs than the others. The operation counts, from
-XLA, are the steadier comparison. For `triaxialnfw` the Hessian has a dash in
-place of a time: compare its operation count.
+default rows come from more runs than the others. The operation counts, from XLA
+over a batch of positions, are the steadier comparison. For `triaxialnfw` the
+Hessian has a dash in place of a time.
 
 For `triaxialnfw` the error does not depend on the axis ratios (we measured the
 spherical model, (0.5, 0.3) and (0.2, 0.1)), and from 6 to 16 nodes per panel it

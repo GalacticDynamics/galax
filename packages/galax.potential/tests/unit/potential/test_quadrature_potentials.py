@@ -485,7 +485,11 @@ def test_rho0(name):
 # classes of f5b3911e. The triaxial NFW entries were recorded again when its
 # integral got its own gradient and Hessian: against mpmath their largest error
 # went from 3.2e-7 to 1.5e-7. The tolerance is 2.4e-7, which is 2 to 4 ulp
-# depending on the entry.
+# depending on the entry. The triaxial NFW's Hessian now takes its derivatives
+# along s^2, so that float32 doesn't overflow near the centre. That moved its
+# float32 round-off, which differs between Linux and macOS: its hessian_zz at
+# 30 r_s is 3 ulp below these values on Linux and 2 ulp above on macOS (2.43e-7
+# and 1.62e-7), so its rows get 4e-7.
 BASE_FLOAT32 = {
     ("axisymmetricgaussian", 1.0, "z"): [
         -0.591322124004364,
@@ -528,7 +532,7 @@ BASE_FLOAT32 = {
 
 @pytest.mark.parametrize(("name", "r", "d"), list(BASE_FLOAT32))
 def test_float32_outputs_are_pinned(name, r, d):
-    """In float32 the functions stay within 2 to 4 ulp of the recorded outputs."""
+    """In float32 the functions stay within a few ulp of the recorded outputs."""
     p = as_dtype(with_q(name, *FLAT[name]).params(0.0), np.float32)
     direction = np.asarray(UNIT[d], float)
     xyz = direction / np.linalg.norm(direction) * r * float(p["r_s"])
@@ -537,7 +541,8 @@ def test_float32_outputs_are_pinned(name, r, d):
         x = np.asarray(xyz, np.float32)
         grad, hess = np.asarray(module.gradient(p, x)), np.asarray(module.hessian(p, x))
         got = [float(module.potential(p, x)), grad[2], hess[0, 0], hess[2, 2]]
-    np.testing.assert_allclose(got, BASE_FLOAT32[name, r, d], rtol=2.4e-7)
+    rtol = 4e-7 if name == "triaxialnfw" else 2.4e-7
+    np.testing.assert_allclose(got, BASE_FLOAT32[name, r, d], rtol=rtol)
 
 
 @pytest.mark.parametrize("name", CASES)

@@ -299,8 +299,8 @@ Q([0.11, 2.  ], 'kpc')
 The Sun stays within 0.11 kpc of the midplane on an orbit with eccentricity
 0.09. Kepler-444's peaks average 1.6 kpc from the midplane, and the highest is 2
 kpc. Its orbit has eccentricity 0.48, with a mean pericenter of 3.1 kpc and a
-mean apocenter of 8.8 kpc. The star is 8.1 kpc from the center now, so it is
-near apocenter.
+mean apocenter of 8.8 kpc. The star is 8.1 kpc from the center now. It passed
+apocenter about 20 Myr ago and is moving inward at about 70 km/s.
 
 [Campante et al. (2015)][campante] found Kepler-444 to be 11.2 ± 1.0 Gyr old,
 more than twice the age of the Sun, and poor in elements heavier than helium.

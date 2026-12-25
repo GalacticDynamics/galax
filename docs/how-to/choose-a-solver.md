@@ -1,0 +1,276 @@
+---
+description:
+  Choose the solver, tolerance or time step for an orbit or a field, and check
+  that the result is accurate enough.
+---
+
+# How to choose a solver
+
+`galax.orbits.compute_orbit` and `galax.fields.integrate_field` both take a
+`solver`. This guide shows when to keep the default, how to change its
+tolerance, and how to switch to a solver with a fixed step.
+
+- To integrate an orbit accurately, keep the default and tighten its tolerance
+  if you need to.
+- To keep the energy error from growing over a very long orbit, or to step on a
+  fixed grid, use the leapfrog solver.
+
+```pycon
+>>> import diffrax as dfx
+>>> import diffraxtra as dfxtra
+>>> import quaxed.numpy as jnp
+>>> import unxt as u
+>>> import coordinax as cx
+>>> import galax.coordinates as gc
+>>> import galax.fields as gf
+>>> import galax.orbits as go
+>>> import galax.potential as gp
+```
+
+## Start with the default
+
+By default `compute_orbit` uses `galax.orbits.OrbitSolver()`. This is the
+adaptive solver [`diffrax.Dopri8`][diffrax.Dopri8], which picks its own steps to
+meet an error tolerance. The times you pass only say where to save the orbit.
+
+This star moves between 2.3 and 8 kpc from the center of the Milky Way. We
+integrate it for 1 Gyr:
+
+```pycon
+>>> pot = gp.MilkyWayPotential()
+```
+
+=== "Arrays"
+
+    ```pycon
+    >>> w0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.1, 0.05]))  # kpc, kpc/Myr
+    >>> t = jnp.linspace(0.0, 1_000.0, 101)  # Myr
+    >>> orbit = go.compute_orbit(pot, w0, t)
+    ```
+
+=== "Quantities"
+
+    ```pycon
+    >>> w0 = (u.Q([8.0, 0, 0], "kpc"), u.Q([0, 0.1, 0.05], "kpc/Myr"))
+    >>> t = u.Q(jnp.linspace(0.0, 1_000.0, 101), "Myr")
+    >>> orbit = go.compute_orbit(pot, w0, t)
+    ```
+
+=== "Coordinates"
+
+    ```pycon
+    >>> w0 = gc.PhaseSpacePosition(
+    ...     q=cx.CartesianPos3D.from_([8.0, 0, 0], "kpc"),
+    ...     p=cx.CartesianVel3D.from_([0, 0.1, 0.05], "kpc/Myr"),
+    ... )
+    >>> t = u.Q(jnp.linspace(0.0, 1_000.0, 101), "Myr")
+    >>> orbit = go.compute_orbit(pot, w0, t)
+    ```
+
+This potential does not change with time, so the star's energy is constant and
+any change in it is the solver's error. Here the relative change stays below
+$10^{-7}$:
+
+```pycon
+>>> def energy_error(orbit):
+...     E = gp.total_energy(pot, orbit)
+...     return float(jnp.abs(E / E[0] - 1).max())
+...
+
+>>> energy_error(orbit) < 1e-7
+True
+```
+
+## Change the tolerance
+
+A small energy error does not guarantee a small position error. To check the
+positions, integrate again with a tighter tolerance and compare. `rtol` and
+`atol` are the relative and absolute tolerances of the step size controller, and
+the default is `1e-8` for both:
+
+```pycon
+>>> tight = go.OrbitSolver(stepsize_controller=dfx.PIDController(rtol=1e-12, atol=1e-12))
+>>> orbit_tight = go.compute_orbit(pot, w0, t, solver=tight)
+
+>>> def largest_offset(orbit1, orbit2):
+...     return (orbit1.q - orbit2.q).norm().max().ustrip("pc")
+...
+
+>>> bool(largest_offset(orbit, orbit_tight) < 1e-2)
+True
+```
+
+The two orbits agree to within 0.01 pc over 1 Gyr, so the default is accurate
+enough here. If they differ by more than you can accept, use the tighter
+tolerance and compare it with one that is tighter still.
+
+For 32-bit floats the default tolerance is too tight, and
+[Precision](../explanation/precision.md) gives one that works.
+
+## Use another adaptive solver
+
+Pass any adaptive diffrax solver, such as [`diffrax.Tsit5`][diffrax.Tsit5], as
+the first argument of `OrbitSolver`:
+
+```pycon
+>>> tsit5 = go.OrbitSolver(dfx.Tsit5())
+>>> orbit_tsit5 = go.compute_orbit(pot, w0, t, solver=tsit5)
+>>> bool(largest_offset(orbit_tsit5, orbit_tight) < 0.1)
+True
+```
+
+## Take fixed steps with leapfrog
+
+`galax.fields.Leapfrog` is a symplectic solver. Its energy error goes up and
+down along the orbit but does not keep growing. It cannot estimate its own
+error, so it needs `diffrax.ConstantStepSize()` and a step, `dt0`:
+
+```pycon
+>>> leapfrog = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+>>> orbit_1 = go.compute_orbit(pot, w0, t, solver=leapfrog, dt0=u.Q(1.0, "Myr"))
+```
+
+To choose the step, halve it and compare the two orbits:
+
+```pycon
+>>> orbit_2 = go.compute_orbit(pot, w0, t, solver=leapfrog, dt0=u.Q(0.5, "Myr"))
+>>> bool(largest_offset(orbit_1, orbit_2) < 20)
+True
+```
+
+The error of leapfrog falls by about four each time you halve the step. So the
+orbit with the 0.5 Myr step is off by about a third of the difference between
+the two.
+
+- Save at multiples of `dt0`, as we do here. Between steps `Leapfrog`
+  interpolates linearly, which adds to the error.
+- The step has to be short enough for the part of the orbit closest to the
+  center, where the star moves fastest.
+- `OrbitSolver` stops with an error after 65,536 steps. For a longer run, raise
+  `max_steps`.
+
+## Compare the solvers over 10 Gyr
+
+This figure shows the energy error of the same star over 10 Gyr. The blue line
+is the default solver and the orange line is leapfrog with a step of 1 Myr:
+
+```python exec="on" html="on"
+import io
+
+import diffrax as dfx
+import jax
+import matplotlib.pyplot as plt
+
+import quaxed.numpy as jnp
+import galax.fields as gf
+import galax.orbits as go
+import galax.potential as gp
+
+with jax.enable_x64(True):  # the docs build does not set jax_enable_x64
+    pot = gp.MilkyWayPotential()
+    w0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.1, 0.05]))
+    t = jnp.linspace(0.0, 10_000.0, 1_001)
+    leapfrog = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+
+    fig, ax = plt.subplots(figsize=(6, 3.5), layout="constrained")
+    for label, color, kw in (
+        ("Dopri8, tolerance 1e-8 (default)", "tab:blue", {}),
+        ("Leapfrog, 1 Myr", "tab:orange", {"solver": leapfrog, "dt0": 1.0}),
+    ):
+        E = gp.total_energy(pot, go.compute_orbit(pot, w0, t, **kw))
+        error = jnp.abs(E / E[0] - 1).ustrip("")
+        ax.semilogy(t[1:] / 1_000, error[1:], color=color, lw=0.8, label=label)
+ax.set(xlabel="$t$ [Gyr]", ylabel="relative energy error", ylim=(1e-12, 1e-1))
+ax.legend(loc="lower right")
+
+svg = io.StringIO()
+fig.savefig(svg, format="svg")
+plt.close(fig)
+print(svg.getvalue())
+```
+
+The error of the default solver grows slowly but stays below $10^{-7}$. The
+error of leapfrog stays level, at up to $10^{-3}$. The table gives upper bounds
+on the largest errors over the same 10 Gyr, saved every 10 Myr. The position
+error is the distance to an orbit integrated with `Dopri8` at a tolerance of
+1e-13. The cost is the approximate number of times the solver evaluates the
+force:
+
+| solver     | tolerance or step | force evaluations | energy error | position error |
+| ---------- | ----------------- | ----------------- | ------------ | -------------- |
+| `Dopri8`   | 1e-6              | 33,000            | 3e-6         | 3 pc           |
+| `Dopri8`   | 1e-8 (default)    | 52,000            | 2e-8         | 0.1 pc         |
+| `Dopri8`   | 1e-12             | 140,000           | 1e-11        | 1e-5 pc        |
+| `Tsit5`    | 1e-6              | 22,000            | 1e-5         | 200 pc         |
+| `Tsit5`    | 1e-8              | 46,000            | 3e-7         | 2 pc           |
+| `Leapfrog` | 1 Myr             | 10,000            | 1e-3         | 300 pc         |
+| `Leapfrog` | 0.5 Myr           | 20,000            | 3e-4         | 60 pc          |
+
+These numbers are for one orbit in one potential, so check your own orbit as
+above.
+
+## Take a gradient through the orbit
+
+The default `OrbitSolver` works with forward-mode derivatives, such as
+`jax.jacfwd`. For reverse mode, such as `jax.grad`, change the `adjoint`:
+
+```pycon
+>>> reverse = go.OrbitSolver(adjoint=dfx.RecursiveCheckpointAdjoint())
+```
+
+For second derivatives, see
+[How to save and differentiate a fixed-step orbit](fixed-step-orbit-hessians.md).
+
+## Integrate a field
+
+`galax.fields.integrate_field` has its own default: `Dopri8` with a tolerance of
+1e-7 and a smallest step of 0.05 in the field's time unit. If the tolerance asks
+for a shorter step, the solver takes the smallest step anyway and the error can
+be larger than the tolerance. To change this, pass a `diffraxtra.DiffEqSolver`
+with its own controller:
+
+```pycon
+>>> field = go.HamiltonianField(pot)
+>>> y0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.1, 0.05]))  # kpc, kpc/Myr
+>>> ts = jnp.linspace(0.0, 1_000.0, 101)  # Myr
+>>> solver = dfxtra.DiffEqSolver(
+...     dfx.Dopri8(), stepsize_controller=dfx.PIDController(rtol=1e-10, atol=1e-10)
+... )
+>>> soln = gf.integrate_field(field, y0, ts, solver=solver)
+```
+
+`integrate_field` has no `dt0`, so `diffrax.ConstantStepSize()` raises an error.
+For fixed steps, give the whole grid of steps to `diffrax.StepTo`. Its first and
+last times have to be those of `ts`:
+
+```pycon
+>>> grid = jnp.linspace(0.0, 1_000.0, 1_001)  # steps of 1 Myr
+>>> solver = dfxtra.DiffEqSolver(
+...     gf.Leapfrog(), stepsize_controller=dfx.StepTo(ts=grid), max_steps="auto"
+... )
+>>> soln = gf.integrate_field(field, y0, ts, solver=solver)
+>>> bool(jnp.allclose(soln.ys[0][:, 0], orbit_1.q.x.ustrip("kpc")))
+True
+```
+
+The tutorial [Integrating fields](../tutorials/integrate-a-field.md) covers
+fields and their units.
+
+## Fix a solver error
+
+| Message                                                                              | What to do                                                                   |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| "The maximum number of solver steps was reached"                                     | Raise `max_steps`, loosen the tolerance, or take a longer step.              |
+| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | Pass `stepsize_controller=diffrax.ConstantStepSize()` and `dt0`.             |
+| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, use `diffrax.StepTo`. |
+| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use `jax.jacfwd`, or `adjoint=diffrax.RecursiveCheckpointAdjoint()`.         |
+
+## Compare with gala
+
+- gala uses `LeapfrogIntegrator` by default for a static frame, with the step
+  you pass as `dt`. `galax` uses an adaptive solver, so there is no `dt` to
+  choose.
+- `LeapfrogIntegrator` corresponds to `galax.fields.Leapfrog`, and `dt` to
+  `dt0`.
+- For `DOPRI853Integrator`, use the default `Dopri8`. It is a different method
+  of the same order. gala's tolerances are 1e-10 by default.

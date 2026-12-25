@@ -1,9 +1,10 @@
-r"""Radial representation of the multipole coefficient profiles.
+r"""Hermite splines stored as knot values plus knot derivatives.
 
-Profiles are stored as knot values plus knot derivatives with respect to
-:math:`\log r`, not as a fitted spline object, so a `ParameterField` can carry
-them as ordinary arrays that may vary with time while keeping C2 accuracy.
-Evaluation applies the cubic Hermite basis to those arrays.
+The radial multipole profiles are stored against :math:`\log r`, and the
+cylindrical tables against the mapped :math:`(u, v)` grid, as arrays rather
+than fitted spline objects, so a `ParameterField` can carry them and they may
+vary with time. Evaluation applies the cubic or quintic Hermite basis to those
+arrays, in one dimension or as a tensor product in two.
 """
 
 __all__: tuple[str, ...] = ()

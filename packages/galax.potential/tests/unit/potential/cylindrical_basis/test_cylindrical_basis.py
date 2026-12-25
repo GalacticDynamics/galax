@@ -358,10 +358,11 @@ def test_derivative_tables_even_in_z(mn40_quintic) -> None:
 
 
 def test_outside_the_grid(offset_plummer) -> None:
-    """The exterior multipole: within 3e-5 of the closed form out to 5000 kpc.
+    """The exterior multipole: within 3e-5 of the closed form at these points.
 
-    The Plummer mass beyond the grid (r > 200 kpc) is a fraction 4e-5 of the
-    total, which no fit to the boundary can know about.
+    The points reach out to 5000 kpc. The Plummer mass beyond the grid
+    (r > 200 kpc) is a fraction 4e-5 of the total, which no fit to the boundary
+    can know about.
     """
     x = jnp.array(
         [

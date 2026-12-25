@@ -135,12 +135,13 @@ NEAR_AXIS = np.array(
 
 @pytest.mark.parametrize(("which", "bound"), [("values", 1e-4), ("derivs", 1e-6)])
 def test_near_the_axis(pair, which: str, bound: float) -> None:
-    """Against agama's closed-form Plummer, in the first cells off the axis.
+    """Against agama's closed-form Plummer, at points next to the axis.
 
-    The potential is within 1e-6, and the force within 1e-4 from the values
-    and 1e-6 with the derivative tables. agama's exports write dPhi/dR = 0 on
-    the axis for m = 1, where the true slope is not zero; used as given, that
-    slope made the force error of order one.
+    At the four points of ``NEAR_AXIS``, in the first cells off the axis, the
+    potential is within 1e-6, and the force within 1e-4 from the values and
+    1e-6 with the derivative tables. agama's exports write dPhi/dR = 0 on the
+    axis for m = 1, where the true slope is not zero; used as given, that slope
+    made the force error of order one.
     """
     plummer, _, values, derivs = pair
     pot, grad = _compare(values if which == "values" else derivs, plummer, NEAR_AXIS)

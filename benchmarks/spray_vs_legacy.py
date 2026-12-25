@@ -23,7 +23,8 @@ The table gives the worst of the kept repeats, rounded up: a bound, not a
 typical value. A measurement is dropped if the load from outside it, its load
 less its own mean busy threads (CPU over wall time), was above ``MAX_LOAD``.
 That estimate is rough, since the 1-minute average lags. A case with fewer than
-two kept repeats is flagged. Run with::
+two kept repeats is flagged. A case whose every repeat failed is left out of
+the table; the run prints each failure. Run with::
 
     uv run python benchmarks/spray_vs_legacy.py --host nfw --out nfw.jsonl
     uv run python benchmarks/spray_vs_legacy.py --report nfw.jsonl

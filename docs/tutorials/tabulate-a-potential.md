@@ -24,9 +24,12 @@ expansion. Given without $S_{nm}$ and $T_{nm}$, the tables are read as a
 potential's own harmonics: the cos terms at $n = 0$ and the sin terms at
 $n = 1$.
 
-We start with the imports:
+The examples turn on 64-bit floats, which
+[Precision](../explanation/precision.md) explains. We start with the imports:
 
 ```pycon
+>>> import jax
+>>> jax.config.update("jax_enable_x64", True)
 >>> import coordinax as cx
 >>> import quaxed.numpy as jnp
 >>> import unxt as u
@@ -116,73 +119,77 @@ Q(-0.05131901, 'kpc2 / Myr2')
 ## How close is it?
 
 Here is the relative error of the tabulated potential and of its force across
-the meridional plane. Over the region plotted, $R$ and $|z|$ up to 60 kpc, the
-potential is good to better than $2 \times 10^{-6}$ and the force to better than
-$5 \times 10^{-5}$ of its value plus $2 \times 10^{-13}$ kpc/Myr². That small
-floor is round-off, and it matters only at the centre, where the force goes to
-zero. The outermost cells of the grid are worse, up to $2 \times 10^{-5}$ in the
-potential and $10^{-3}$ in the force at its corners. The force comes from
-automatic differentiation of the spline, so it costs nothing extra to build.
+the meridional plane. Over $R$ and $|z|$ up to 60 kpc, the axis and the centre
+included, the potential is good to better than $2 \times 10^{-6}$ and the force
+to better than $5 \times 10^{-5}$ of its value plus $2 \times 10^{-13}$
+kpc/Myr². That small floor is round-off, and it matters only at the centre,
+where the force goes to zero. The outermost cells of the grid are worse, up to
+$2 \times 10^{-5}$ in the potential and $10^{-3}$ in the force at its corners.
+The force comes from automatic differentiation of the spline, so it costs
+nothing extra to build.
 
 ```python exec="on" html="on" session="tabulate"
-import io
-
 import jax
-import matplotlib
 
-matplotlib.use("agg")
-import matplotlib.pyplot as plt
-import numpy as np
+# The doctests run with 64-bit floats; so do the figures.
+with jax.enable_x64(True):
+    import io
+    import matplotlib
 
-import quaxed.numpy as jnp
-import unxt as u
-import galax.potential as gp
+    matplotlib.use("agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
 
-jax.config.update("jax_enable_x64", True)
+    import quaxed.numpy as jnp
+    import unxt as u
+    import galax.potential as gp
 
-mn = gp.MiyamotoNagaiPotential(
-    m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"), b=u.Q(0.3, "kpc"), units="galactic"
-)
-R = jnp.concat([jnp.zeros(1), jnp.geomspace(0.01, 100.0, 80)])
-z = jnp.concat([jnp.zeros(1), jnp.geomspace(0.01, 100.0, 80)])
-RR, zz = jnp.meshgrid(R, z, indexing="ij")
-table = mn._potential(jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1), 0.0)
-pot = gp.CylindricalBasisPotential.from_grid(
-    u.Q(R, "kpc"),
-    u.Q(z, "kpc"),
-    u.Q(table[..., None, None], "kpc2/Myr2"),
-    jnp.ones((1, 1)),
-    jnp.zeros((1, 1)),
-    R_scale=u.Q(1.0, "kpc"),
-    z_scale=u.Q(0.3, "kpc"),
-    units="galactic",
-)
-
-Rq = np.geomspace(0.05, 60.0, 60)
-zq = np.geomspace(0.01, 60.0, 60)
-Rg, zg = np.meshgrid(Rq, zq, indexing="ij")
-x = jnp.stack([Rg, np.zeros_like(Rg), zg], axis=-1).reshape(-1, 3)
-f_tab = lambda q: pot._potential(q, 0.0)
-f_mn = lambda q: mn._potential(q, 0.0)
-err_phi = np.abs(f_tab(x) / f_mn(x) - 1).reshape(Rg.shape)
-g_tab, g_mn = jax.vmap(jax.grad(f_tab))(x), jax.vmap(jax.grad(f_mn))(x)
-err_g = (np.linalg.norm(g_tab - g_mn, axis=1) / np.linalg.norm(g_mn, axis=1)).reshape(
-    Rg.shape
-)
-
-fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), sharey=True, layout="constrained")
-for ax, err, title in zip(axes, (err_phi, err_g), ("potential", "force")):
-    im = ax.contourf(
-        Rg, zg, np.log10(err + 1e-17), levels=np.arange(-10, -2), extend="both"
+    mn = gp.MiyamotoNagaiPotential(
+        m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"), b=u.Q(0.3, "kpc"), units="galactic"
     )
-    ax.set(
-        xscale="log", yscale="log", xlabel="R [kpc]", title=f"relative error, {title}"
+    R = jnp.concat([jnp.zeros(1), jnp.geomspace(0.01, 100.0, 80)])
+    z = jnp.concat([jnp.zeros(1), jnp.geomspace(0.01, 100.0, 80)])
+    RR, zz = jnp.meshgrid(R, z, indexing="ij")
+    table = mn._potential(jnp.stack([RR, jnp.zeros_like(RR), zz], axis=-1), 0.0)
+    pot = gp.CylindricalBasisPotential.from_grid(
+        u.Q(R, "kpc"),
+        u.Q(z, "kpc"),
+        u.Q(table[..., None, None], "kpc2/Myr2"),
+        jnp.ones((1, 1)),
+        jnp.zeros((1, 1)),
+        R_scale=u.Q(1.0, "kpc"),
+        z_scale=u.Q(0.3, "kpc"),
+        units="galactic",
     )
-axes[0].set_ylabel("z [kpc]")
-fig.colorbar(im, ax=axes, label="log10 error")
-buffer = io.StringIO()
-fig.savefig(buffer, format="svg", bbox_inches="tight")
-print(buffer.getvalue())
+
+    Rq = np.geomspace(0.05, 60.0, 60)
+    zq = np.geomspace(0.01, 60.0, 60)
+    Rg, zg = np.meshgrid(Rq, zq, indexing="ij")
+    x = jnp.stack([Rg, np.zeros_like(Rg), zg], axis=-1).reshape(-1, 3)
+    f_tab = lambda q: pot._potential(q, 0.0)
+    f_mn = lambda q: mn._potential(q, 0.0)
+    err_phi = np.abs(f_tab(x) / f_mn(x) - 1).reshape(Rg.shape)
+    g_tab, g_mn = jax.vmap(jax.grad(f_tab))(x), jax.vmap(jax.grad(f_mn))(x)
+    err_g = (
+        np.linalg.norm(g_tab - g_mn, axis=1) / np.linalg.norm(g_mn, axis=1)
+    ).reshape(Rg.shape)
+
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), sharey=True, layout="constrained")
+    for ax, err, title in zip(axes, (err_phi, err_g), ("potential", "force")):
+        im = ax.contourf(
+            Rg, zg, np.log10(err + 1e-17), levels=np.arange(-10, -2), extend="both"
+        )
+        ax.set(
+            xscale="log",
+            yscale="log",
+            xlabel="R [kpc]",
+            title=f"relative error, {title}",
+        )
+    axes[0].set_ylabel("z [kpc]")
+    fig.colorbar(im, ax=axes, label="log10 error")
+    buffer = io.StringIO()
+    fig.savefig(buffer, format="svg", bbox_inches="tight")
+    print(buffer.getvalue())
 ```
 
 Beyond the grid, at $R > 100$ kpc or $|z| > 100$ kpc, each table continues as an
@@ -243,30 +250,33 @@ True
 The contours of the potential in the disk plane show the bar:
 
 ```python exec="on" html="on" session="tabulate"
-bar = 0.3 * table * (RR / 3.0) ** 2 * jnp.exp(-RR / 3.0)
-cos_tables = jnp.stack([table, jnp.zeros_like(table), bar], axis=-1)
-tables = jnp.stack([cos_tables, jnp.zeros_like(cos_tables)], axis=2)
-barred = gp.CylindricalBasisPotential.from_grid(
-    u.Q(R, "kpc"),
-    u.Q(z, "kpc"),
-    u.Q(tables, "kpc2/Myr2"),
-    R_scale=u.Q(1.0, "kpc"),
-    z_scale=u.Q(0.3, "kpc"),
-    units="galactic",
-)
-s = np.linspace(-10, 10, 161)
-X, Y = np.meshgrid(s, s)
-xy = jnp.stack([X, Y, np.zeros_like(X)], axis=-1).reshape(-1, 3)
-phi = barred._potential(xy, 0.0).reshape(X.shape)
+with jax.enable_x64(True):
+    bar = 0.3 * table * (RR / 3.0) ** 2 * jnp.exp(-RR / 3.0)
+    cos_tables = jnp.stack([table, jnp.zeros_like(table), bar], axis=-1)
+    tables = jnp.stack([cos_tables, jnp.zeros_like(cos_tables)], axis=2)
+    barred = gp.CylindricalBasisPotential.from_grid(
+        u.Q(R, "kpc"),
+        u.Q(z, "kpc"),
+        u.Q(tables, "kpc2/Myr2"),
+        R_scale=u.Q(1.0, "kpc"),
+        z_scale=u.Q(0.3, "kpc"),
+        units="galactic",
+    )
+    s = np.linspace(-10, 10, 161)
+    X, Y = np.meshgrid(s, s)
+    xy = jnp.stack([X, Y, np.zeros_like(X)], axis=-1).reshape(-1, 3)
+    phi = barred._potential(xy, 0.0).reshape(X.shape)
 
-fig, ax = plt.subplots(figsize=(4.6, 4), layout="constrained")
-cs = ax.contourf(X, Y, phi, levels=20)
-ax.contour(X, Y, phi, levels=20, colors="k", linewidths=0.4)
-ax.set(aspect="equal", xlabel="x [kpc]", ylabel="y [kpc]", title="potential at z = 0")
-fig.colorbar(cs, ax=ax, label="kpc$^2$ / Myr$^2$")
-buffer = io.StringIO()
-fig.savefig(buffer, format="svg", bbox_inches="tight")
-print(buffer.getvalue())
+    fig, ax = plt.subplots(figsize=(4.6, 4), layout="constrained")
+    cs = ax.contourf(X, Y, phi, levels=20)
+    ax.contour(X, Y, phi, levels=20, colors="k", linewidths=0.4)
+    ax.set(
+        aspect="equal", xlabel="x [kpc]", ylabel="y [kpc]", title="potential at z = 0"
+    )
+    fig.colorbar(cs, ax=ax, label="kpc$^2$ / Myr$^2$")
+    buffer = io.StringIO()
+    fig.savefig(buffer, format="svg", bbox_inches="tight")
+    print(buffer.getvalue())
 ```
 
 ## Where to go from here

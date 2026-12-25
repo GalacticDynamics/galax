@@ -52,10 +52,10 @@ ProgenitorPotential: TypeAlias = (
 class WholeStream(eqx.Module):
     """Integrate the whole stream and the progenitor as one system.
 
-    One progenitor shared by every tracer. With fixed steps and an explicit
-    solver its gradient is the fastest of the modes, or tied
-    (`benchmarks/spray_vs_legacy.py`). An implicit solver's Newton solve is
-    dense in the whole stream, so there `PerParticle` is much cheaper.
+    One progenitor shared by every tracer. Which mode is fastest depends on the
+    solver and the size of the stream (`benchmarks/spray_vs_legacy.py`). An
+    implicit solver's Newton solve is dense in the whole stream, so there
+    `PerParticle` is much cheaper.
 
     The state holds the progenitor and every tracer. A tracer is frozen at its
     release state until its release time, then moves in the host plus the

@@ -14,7 +14,8 @@ If your particles only feel a potential and not each other, use
 `galax.orbits.compute_orbit` instead, as in
 [Orbits in an NFW halo](../tutorials/orbits-in-an-nfw-halo.md).
 
-`galax.nbody` needs 64-bit floats, so turn them on first:
+`galax.nbody` needs 64-bit floats (see
+[Precision](../explanation/precision.md)), so turn them on first:
 
 ```pycon
 >>> import jax
@@ -37,26 +38,6 @@ is `"massive"` (the default) for particles that pull on the others, or
 Here the body has $10^7\,M_\odot$ and moves at 1.5 km/s along $y$. The star is a
 tracer 100 pc away, moving 5 km/s faster:
 
-=== "Quantities"
-
-    ```pycon
-    >>> body = gn.Component(
-    ...     name="body",
-    ...     q=u.Q([[0.0, 0.0, 0.0]], "kpc"),
-    ...     p=u.Q([[0.0, 1.5, 0.0]], "km/s"),
-    ...     m=u.Q(1e7, "Msun"),
-    ...     h=u.Q(200.0, "pc"),
-    ... )
-    >>> star = gn.Component(
-    ...     name="star",
-    ...     q=u.Q([[0.1, 0.0, 0.0]], "kpc"),
-    ...     p=u.Q([[0.0, 6.5, 0.0]], "km/s"),
-    ...     m=0.0,
-    ...     h=u.Q(200.0, "pc"),
-    ...     kind="tracer",
-    ... )
-    ```
-
 === "Arrays"
 
     Plain arrays are read in the units you give the system below. For
@@ -77,6 +58,26 @@ tracer 100 pc away, moving 5 km/s faster:
     ...     p=jnp.array([[0.0, 6.5, 0.0]]) * kms,
     ...     m=0.0,
     ...     h=0.2,
+    ...     kind="tracer",
+    ... )
+    ```
+
+=== "Quantities"
+
+    ```pycon
+    >>> body = gn.Component(
+    ...     name="body",
+    ...     q=u.Q([[0.0, 0.0, 0.0]], "kpc"),
+    ...     p=u.Q([[0.0, 1.5, 0.0]], "km/s"),
+    ...     m=u.Q(1e7, "Msun"),
+    ...     h=u.Q(200.0, "pc"),
+    ... )
+    >>> star = gn.Component(
+    ...     name="star",
+    ...     q=u.Q([[0.1, 0.0, 0.0]], "kpc"),
+    ...     p=u.Q([[0.0, 6.5, 0.0]], "km/s"),
+    ...     m=0.0,
+    ...     h=u.Q(200.0, "pc"),
     ...     kind="tracer",
     ... )
     ```
@@ -141,7 +142,8 @@ the potential, which must have the same units. With no background, use
 positions and the time you give it, as a number in the field's time unit, here
 Myr. It warns if your `dt` is larger. The safe step is shorter where the
 acceleration is larger, the softening length is smaller, or the background is
-denser. A particle with `h = 0` is checked only against the background density.
+denser. A particle with `h = 0` is checked only against the background density,
+so with no background it is not checked at all.
 
 `system.particles` holds the positions `q` and velocities `p` of all the
 particles as plain arrays:
@@ -252,8 +254,8 @@ change its `kind` and give it a mass:
 >>> pair_sol = gn.evolve(pair_field, w.q, w.p, 0.0, u.Q(0.5, "Myr"), 2000, save_every=2)
 ```
 
-The body no longer moves in a straight line. The star pulls it up to 67 pc along
-$x$:
+The body no longer moves in a straight line. The star pulls it back and forth
+along $x$, as far as 67 pc:
 
 ```pycon
 >>> q = pair.split(pair_sol.ys[0], axis=-2)
@@ -277,8 +279,9 @@ True
 ```
 
 Tracers have no mass, so this energy says nothing about them. To check a tracer,
-halve the step and compare the positions. For the first run, the positions at
-the two step sizes agree to within 1 pc at every save:
+run again with half the step. Double the number of steps and `save_every`, so
+that both runs save at the same times, and compare the positions. For the first
+run, every coordinate at the two step sizes agrees to within 1 pc at every save:
 
 ```pycon
 >>> w = system.particles
@@ -390,6 +393,7 @@ at `dt` with any solver.
 - A particle whose potential is `None` in gala is a component with
   `kind="tracer"`.
 - gala's `external_potential` is the second argument of `NBodyField.from_`.
+- gala's `frame`, for a rotating frame, has no counterpart in `galax.nbody`.
 - gala integrates with `DOPRI853Integrator` by default, which sets its own step
   from an error tolerance. `evolve` takes steps of exactly `dt`, so a `dt` from
   a gala script may be too large.

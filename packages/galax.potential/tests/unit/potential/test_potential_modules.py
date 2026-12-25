@@ -498,7 +498,7 @@ KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
     # gamma = 1: order 1 at 1e-3 kpc, 7e-4 at 0.075 kpc, 1e-4 at 0.25 kpc.
     ("zhao", "d2potential_dr2"): (0.25, np.inf),
     # From about 2 a near the z axis (a = 5 kpc), where the terms of the density
-    # cancel far out: up to 2e-2 at 10 a.
+    # cancel far out: of order 1e-2 at 10 a.
     ("longmuralibar", "density"): (0.0, 10.0),
     ("longmuralibar", "laplacian"): (0.0, 10.0),
     # The exp factor underflows float32 while the density is still a normal

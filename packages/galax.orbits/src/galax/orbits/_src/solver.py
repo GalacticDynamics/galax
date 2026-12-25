@@ -11,7 +11,7 @@ import functools as ft
 from dataclasses import KW_ONLY
 
 from jaxtyping import PyTree
-from typing import Any, TypeAlias, final, override
+from typing import Any, Literal, TypeAlias, final, override
 
 import diffrax as dfx
 import equinox as eqx
@@ -151,7 +151,7 @@ class OrbitSolver(AbstractSolver):
     #: The maximum number of steps to take before quitting.
     #: Some `diffrax.SaveAt` options can be incompatible with `max_steps=None`,
     #: so you can override the `max_steps` argument when calling `DiffEqSolver`
-    max_steps: int | None = eqx.field(default=2**16, static=True)
+    max_steps: int | Literal["auto"] | None = eqx.field(default=2**16, static=True)
 
     # -------------------------------------------
 

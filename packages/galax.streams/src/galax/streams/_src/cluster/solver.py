@@ -6,7 +6,7 @@ from dataclasses import KW_ONLY
 
 from collections.abc import Mapping
 from jaxtyping import PyTree
-from typing import Any, Final, override
+from typing import Any, Final, Literal, override
 
 import diffrax as dfx
 import equinox as eqx
@@ -72,7 +72,7 @@ class MassSolver(AbstractSolver):
     #: The maximum number of steps to take before quitting.
     #: Some `diffrax.SaveAt` options can be incompatible with `max_steps=None`,
     #: so you can override the `max_steps` argument when calling `DiffEqSolver`
-    max_steps: int | None = eqx.field(default=2**12, static=True)
+    max_steps: int | Literal["auto"] | None = eqx.field(default=2**12, static=True)
 
     #: The units a bare function passed to `solve` is wrapped in, as a
     #: `CustomMassRateField`. A mass field already carries its own units, and

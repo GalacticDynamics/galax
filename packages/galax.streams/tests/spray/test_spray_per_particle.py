@@ -61,12 +61,21 @@ def test_unknown_loop_raises() -> None:
 
 @pytest.mark.parametrize(
     ("loop", "batch_size"),
-    [(lstrat.VMap, 2), (lstrat.Scan, 0), (lstrat.Scan, 2.5)],
-    ids=["vmap", "zero", "float"],
+    [(lstrat.VMap, 2), (lstrat.Scan, 0)],
+    ids=["vmap", "zero"],
 )
 def test_bad_batch_size_raises(loop, batch_size) -> None:
     with pytest.raises(ValueError, match="batch_size"):
         gsp.PerParticle(gsp.Copies(), loop, batch_size)
+
+
+def test_batch_size_is_an_index() -> None:
+    """Any integer type is taken as a plain int; a float is not."""
+    mode = gsp.PerParticle(gsp.Copies(), lstrat.Scan, np.int64(2))
+    assert type(mode.batch_size) is int
+    assert mode.batch_size == 2
+    with pytest.raises(TypeError):
+        gsp.PerParticle(gsp.Copies(), lstrat.Scan, 2.5)
 
 
 @pytest.mark.parametrize(

@@ -10,6 +10,7 @@ __all__ = [
     "to_mockstream",
 ]
 
+import operator
 import warnings
 from dataclasses import KW_ONLY
 
@@ -167,16 +168,18 @@ class PerParticle(eqx.Module):
 
     progenitor: SharedTrack | Copies
     loop: type[lstrat.Scan | lstrat.VMap] = eqx.field(default=lstrat.VMap, static=True)
-    batch_size: int | None = eqx.field(default=None, static=True)
+    batch_size: int | None = eqx.field(
+        default=None,
+        static=True,
+        converter=lambda b: None if b is None else operator.index(b),
+    )
 
     def __check_init__(self) -> None:
         if self.loop not in (lstrat.Scan, lstrat.VMap):
             msg = f"loop must be jaxmore's VMap or Scan, not {self.loop!r}"
             raise TypeError(msg)
         if self.batch_size is not None and (
-            self.loop is not lstrat.Scan
-            or not isinstance(self.batch_size, int)  # type: ignore[redundant-expr]
-            or self.batch_size < 1
+            self.loop is not lstrat.Scan or self.batch_size < 1
         ):
             msg = (
                 "batch_size must be None or a positive int with loop=Scan, "

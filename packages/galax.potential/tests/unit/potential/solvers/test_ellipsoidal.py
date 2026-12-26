@@ -19,7 +19,7 @@ T0 = u.Q(0.0, "Gyr")
 SOLVER = gp.solvers.EllipsoidalQuadrature()
 
 # (potential class, density class, parameters, bound on the potential and the
-# gradient at unit axis ratios). The bounds are 3x or more over the largest
+# gradient at unit axis ratios). The bounds are 2.5x or more over the largest
 # relative error of 400 points from 0.01 to 100 r_s in random directions. Most
 # are rounding in the identity Psi = -(Phi + r Phi') / 2 pi G, which cancels far
 # out. Jaffe's Psi diverges logarithmically at the centre; the graded rule's
@@ -132,7 +132,7 @@ def test_hessian_trace_is_poisson(pair: tuple) -> None:
     # 3x or more over the largest error of these points.
     assert (
         np.max(np.abs(np.trace(H, axis1=-2, axis2=-1) - four_pi_G * rho) / scale)
-        < 1e-11
+        < 3e-14
     )
 
 
@@ -154,7 +154,7 @@ def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
     inside Psi, and the Gaussians' base mass is m_tot / (q1 q2).
     """
     general = gp.SolvedPotential(pot.source, pot.solver)
-    # 3x or more over the largest difference of these points.
+    # 2.5x or more over the largest difference of these points.
     assert _rel(general.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-14
     assert (
         _rel(
@@ -179,7 +179,7 @@ def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
 def test_closed_form_psi_is_the_identity(density: object, psi_a: object) -> None:
     """Route (a), the closed form, equals route (b), the identity.
 
-    Compared on Psi itself from 0.01 to 30 r_s, within 1e-12 or 1e-15 of
+    Compared on Psi itself from 0.01 to 30 r_s, within 3e-15 or 1e-15 of
     Psi(0), the scale of the identity's cancellation, and on the stretched
     potential, by the graded rule for both, from 0.01 to 100 r_s.
     """
@@ -188,13 +188,14 @@ def test_closed_form_psi_is_the_identity(density: object, psi_a: object) -> None
     p = {**density.params(0.0), "G": 1.0}
     w = jnp.geomspace(0.01, 30.0, 200) ** 2 * 25.0
     atol = 1e-15 * float(psi_a(p, 0.0))
-    np.testing.assert_allclose(psi_b(p, w), psi_a(p, w), rtol=1e-12, atol=atol)
+    # 2x or more over the largest differences.
+    np.testing.assert_allclose(psi_b(p, w), psi_a(p, w), rtol=3e-15, atol=atol)
 
     xyz = u.ustrip("kpc", XYZ)
     args = (p, xyz, 0.8, 0.6, 1.0)
     phi_a = gp.solvers.ellipsoidal_quadrature(psi_a, *args)
     phi_b = gp.solvers.ellipsoidal_quadrature(psi_b, *args)
-    np.testing.assert_allclose(phi_b, phi_a, rtol=1e-12)
+    np.testing.assert_allclose(phi_b, phi_a, rtol=2e-15)
 
 
 def test_under_jit_vmap_and_grad() -> None:
@@ -277,6 +278,40 @@ def test_time_varying_parameters_with_cutoff() -> None:
             np.testing.assert_allclose(got, np.stack(one), rtol=1e-15)
 
 
+def test_density_of_potential_with_array_parameters() -> None:
+    """`DensityOf` a potential whose arrays are tables, not scalars.
+
+    A piecewise-constant mass and a multipole profile carry arrays that are not
+    a batch; the batch comes from the time and the position only. At unit axis
+    ratios the solve returns the potential. The bounds are 3x or more over the
+    largest error of these points.
+    """
+    m = gp.params.PiecewiseConstant(
+        edges=u.Q(jnp.asarray([0.0, 1.0, 3.0, 4.0]), "Gyr"),
+        values=u.Q(jnp.asarray([1e11, 3e11, 2e11]), "Msun"),
+    )
+    pot = gp.PlummerPotential(m_tot=m, r_s=RS, units=G)
+    src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(1.0, 1.0))
+    solved = gp.solve(src, SOLVER)
+    ts = u.Q(jnp.asarray([0.5, 2.0, 3.5]), "Gyr")
+    assert _rel(solved.potential(XYZ[0], ts), pot.potential(XYZ[0], ts)) < 5e-16
+    assert _rel(solved.potential(XYZ, ts[1]), pot.potential(XYZ, ts[1])) < 2e-12
+
+    hern = gp.HernquistPotential(m_tot=M, r_s=RS, units=G)
+    profile = gp.MultipoleProfilePotential.from_potential(
+        hern,
+        r_min=u.Q(1e-2, "kpc"),
+        r_max=u.Q(1e4, "kpc"),
+        n_r=256,
+        l_max=0,
+        spatial_symmetry=gp.SpatialSymmetry.SPHERICAL,
+    )
+    src = gp.TransformedDensity(gp.DensityOf(profile), gp.ops.ZStretch(1.0))
+    xyz = XYZ[50:350]
+    got = gp.solve(src, SOLVER).potential(xyz, T0)
+    assert _rel(got, profile.potential(xyz, T0)) < 1e-10
+
+
 def test_errors() -> None:
     """A non-spherical base, a non-stretch operator, a non-Newtonian law raise."""
     rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
@@ -312,6 +347,14 @@ def test_errors() -> None:
             gp.solve(src, SOLVER)
         with pytest.raises(ValueError, match="point mass"):
             gp.solvers.ellipsoidal_psi(gp.DensityOf(pot), 0.0)
+    # A hard cutoff inside a composite puts its jump inside the integral.
+    cut = gp.HardCutoffNFWPotential(m=M, r_s=RS, r_t=u.Q(20.0, "kpc"), units=G)
+    mixed = gp.CompositePotential(
+        halo=cut, bulge=gp.HernquistPotential(m_tot=M, r_s=RS, units=G)
+    )
+    src = gp.TransformedDensity(gp.DensityOf(mixed), gp.ops.Stretch(0.8, 0.6))
+    with pytest.raises(ValueError, match="jumps to zero"):
+        gp.solve(src, SOLVER)
     # An unregistered pair.
     with pytest.raises(NotImplementedError, match="No rule solves a HernquistDensity"):
         gp.solve(rho, SOLVER)

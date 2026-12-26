@@ -64,8 +64,8 @@ def test_mass_scales_by_det_f() -> None:
     """A stretched density keeps its value along the moved points: M -> a b M.
 
     Checked by a tensor Gauss-Legendre quadrature of a Gaussian density over a
-    box of 10 scale lengths along each stretched axis, which holds all but
-    about 1e-20 of the mass.
+    box reaching 10 scale lengths along each stretched axis, which holds all
+    but about 5e-23 of the mass.
     """
     m, r_s, a, b = 1e10, 1.0, 0.7, 0.4
     rho = gp.GaussianDensity(m_tot=u.Q(m, "Msun"), r_s=u.Q(r_s, "kpc"), units=G)

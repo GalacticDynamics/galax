@@ -28,6 +28,7 @@ from galax.potential._src.density import DensityOf
 from galax.potential._src.ops.stretch import Stretch, ZStretch, _ratio
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
+    broadcast_to_batch,
     chandrasekhar_integral,
     gauss_legendre,
     safe_sqrt,
@@ -68,14 +69,17 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     returns $\Phi_s$ itself, constant included. It needs $m \Phi_s(m) \to 0$
     at the centre, which a point mass breaks, so `galax.potential.DensityOf` a
     `galax.potential.KeplerPotential`, alone or inside a composite or
-    transformed potential, raises a `ValueError`.
+    transformed potential, raises a `ValueError`. So does the density of a
+    `galax.potential.HardCutoffNFWPotential` inside one, whose jump at ``r_t``
+    would fall inside the integral.
 
     Parameters
     ----------
     order : int
         Nodes on each of the 13 panels of the graded Gauss-Legendre rule, which
-        works for any tail of the density. Static. Default 16, 208 nodes in all,
-        as `galax.potential.TriaxialNFWPotential` uses.
+        works for any tail of the density, though not for a jump in it.
+        Static. Default 16, 208 nodes in all, as
+        `galax.potential.TriaxialNFWPotential` uses.
     cutoff_order : int
         Order of the plain Gauss-Legendre rule used instead when $\Psi$ comes
         with a cutoff radius beyond which the density is negligible: the
@@ -93,9 +97,11 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     `galax.potential.TriaxialGaussianPotential`, except that the integral stops
     exactly where the ellipsoidal radius reaches the cutoff, rather than at the
     class's upper bound for that point, so that the hard-cutoff NFW's jump is
-    an end of the integral. The gradient and Hessian are sums over the nodes of
-    the derivatives of the integrand, which equals automatic differentiation of
-    the quadrature. At exactly the origin the Hessian is NaN for every base but
+    an end of the integral. With the graded rule the gradient and Hessian are
+    sums over the nodes of the derivatives of the integrand, which equals
+    automatic differentiation of the quadrature. With a cutoff they are
+    automatic differentiation of the quadrature, which includes how its end
+    moves with the position. At exactly the origin the Hessian is NaN for every base but
     the Gaussian, and the gradient is zero or, for some bases such as NFW, NaN.
     For `galax.potential.ZhaoDensity` the potential there is NaN too, as it is
     for `galax.potential.ZhaoPotential`.
@@ -228,10 +234,7 @@ def _cut_integral(
     bisection on $t = s^2$ finds the root, and one Newton step from it carries
     the derivative of $s_*$ in the position, which the Hessian needs.
     """
-    # As in `chandrasekhar_integral`: `xyz` takes the batch of parameters that
-    # vary in time, as for one position at many times.
-    shapes = (jnp.shape(v) for v in jax.tree.leaves((p, q1, q2, support)))
-    xyz = jnp.broadcast_to(xyz, (*jnp.broadcast_shapes(xyz.shape[:-1], *shapes), 3))
+    xyz = broadcast_to_batch(psi, p, xyz, q1, q2, support)
     x2, y2, z2 = xyz[..., 0] ** 2, xyz[..., 1] ** 2, xyz[..., 2] ** 2
     a1, a2 = q1**2 - 1, q2**2 - 1
 
@@ -348,8 +351,7 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     support is the one registered for the potential's class, or `None`.
     """
     pot = base.potential
-    if _has_point_mass(pot):
-        raise ValueError(_POINT_MASS_MSG)
+    _check_identity(pot)
     cut = _SUPPORTS.get(type(pot))
     support = None if cut is None else cut(pot.params(t))
     usys = pot.units
@@ -367,22 +369,41 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     return identity_psi(phi), {"leaves": leaves, "t": t, "G": G}, support
 
 
-def _has_point_mass(pot: Any, /) -> bool:
+def _parts(pot: Any, /) -> Any:
+    """Yield the potentials inside composites and transformed potentials."""
     # Imported here: the built-in potentials import this module.
     from galax.potential._src.base_multi import AbstractCompositePotential
-    from galax.potential._src.builtin.kepler import KeplerPotential
 
     if isinstance(pot, AbstractCompositePotential):
-        return any(_has_point_mass(p) for p in pot.values())
-    if isinstance(pot, AbstractTransformedPotential):
-        return _has_point_mass(pot.base_potential)
-    return isinstance(pot, KeplerPotential)
+        for p in pot.values():
+            yield from _parts(p)
+    elif isinstance(pot, AbstractTransformedPotential):
+        yield from _parts(pot.base_potential)
+    else:
+        yield pot
 
 
-_POINT_MASS_MSG = (
-    "The identity for Psi needs m Phi(m) -> 0 at the centre, which a point mass "
-    "breaks: no Psi for the density of a KeplerPotential."
-)
+def _check_identity(pot: Any, /) -> None:
+    """Raise for the density of a potential that the identity cannot solve."""
+    from galax.potential._src.builtin.kepler import KeplerPotential
+    from galax.potential._src.builtin.nfw.truncated import HardCutoffNFWPotential
+
+    parts = list(_parts(pot))
+    if any(isinstance(p, KeplerPotential) for p in parts):
+        msg = (
+            "The identity for Psi needs m Phi(m) -> 0 at the centre, which a "
+            "point mass breaks: no Psi for the density of a KeplerPotential."
+        )
+        raise ValueError(msg)
+    if type(pot) not in _SUPPORTS and any(
+        isinstance(p, HardCutoffNFWPotential) for p in parts
+    ):
+        msg = (
+            "The density of a HardCutoffNFWPotential jumps to zero at r_t, which "
+            "the integral ends at only for the potential on its own: inside a "
+            "composite or transformed potential the jump falls inside it."
+        )
+        raise ValueError(msg)
 
 
 # ---------------------------------------------------------------------------
@@ -406,8 +427,9 @@ def solve(
 
     Raises a `TypeError` for an operator that is not a stretch, a `ValueError`
     for a base that is not spherical or is the density of a potential with a
-    `galax.potential.KeplerPotential` in it, and a `NotImplementedError` for a
-    law other than `Newtonian`.
+    `galax.potential.KeplerPotential` in it, or with a
+    `galax.potential.HardCutoffNFWPotential` that is not on its own, and a
+    `NotImplementedError` for a law other than `Newtonian`.
     """
     if not isinstance(solver.law, Newtonian):
         msg = f"EllipsoidalQuadrature solves Newtonian gravity only, not {solver.law}."
@@ -424,9 +446,8 @@ def solve(
             f"{source.base_density.spatial_symmetry.value!r}."
         )
         raise ValueError(msg)
-    base = source.base_density
-    if isinstance(base, DensityOf) and _has_point_mass(base.potential):
-        raise ValueError(_POINT_MASS_MSG)
+    if isinstance(source.base_density, DensityOf):
+        _check_identity(source.base_density.potential)
     return SolvedPotential(source, solver, constants=constants)
 
 

@@ -4,7 +4,7 @@ A potential is registered with `galax.potential.solvers.is_poisson_solution`
 only once it is shown to be the Newtonian potential of its own density, with
 Phi -> 0 far away. That is checked here against Newton's shell theorem,
 
-    Phi(r) = -4 pi G [M(<r) / r + int_r^inf rho(r') r' dr'],
+    Phi(r) = -G M(<r) / r - 4 pi G int_r^inf rho(r') r' dr',
 
 integrated independently of the potential's closed form.
 """

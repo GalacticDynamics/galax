@@ -6,7 +6,7 @@ those units; galpy: its natural units, with lengths in kpc). The galpy
 amplitude is set by matching the densities at one point, so the comparison
 checks the shape of the density and its potential, not the two libraries'
 mass conventions. galpy is run with ``glorder=400``: at its default of 50 its
-own quadrature error, up to 1e-7 here, would hide galax's.
+own quadrature error, up to 4e-5 in the gradient here, would hide galax's.
 """
 
 import numpy as np

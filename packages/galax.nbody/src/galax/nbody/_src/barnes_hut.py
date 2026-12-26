@@ -86,6 +86,8 @@ class _Tree(NamedTuple):
     n_in: Array  # particles in the tree; the rest are sorted last
     box_lo: Array  # (3,) box of the massive particles, the key grid
     box_hi: Array  # (3,)
+    rank: Array  # (N,) input -> sorted index
+    leaf: Array  # (N,) sorted, the particle's leaf; -1 if not in the tree
 
 
 class _Leaves(NamedTuple):
@@ -354,10 +356,14 @@ def _source_tree(q: Array, m: Array, h: Array, cfg: _Config) -> _Tree:
         jnp.concatenate(a) for a in zip(*levels, strict=True)
     )
     H2 = MH / jnp.where(M > 0, M, 1)
+    sorted_ = jnp.arange(N, dtype=jnp.int32)
+    rank = jnp.zeros(N, jnp.int32).at[order].set(sorted_)
+    heads0 = jnp.zeros(N, jnp.int32).at[jnp.where(in_use, start, N)].add(1, mode="drop")
+    leaf_of = jnp.where(sorted_ < n_in, jnp.cumsum(heads0, dtype=jnp.int32) - 1, -1)
     return _Tree(
         order, ps, ms, hs, start, count, nleaf,
         M, X, S, H2, lo, hi, first, nleafs, child, nchild,
-        key_hi, key_lo, depth, n_in, box_lo, box_hi,
+        key_hi, key_lo, depth, n_in, box_lo, box_hi, rank, leaf_of,
     )  # fmt: skip
 
 
@@ -769,6 +775,49 @@ def _chunk(
     return far + near
 
 
+def _own(
+    tree: _Tree,
+    a: tuple[Array, ...],
+    ok: Array,
+    lo: Array,
+    hi: Array,
+    direct: Array,
+    *,
+    potential: bool,
+) -> Array:
+    """Return the pair term of each target's own source that a cell holds.
+
+    `_PairFn` leaves a target's own source out of the direct sums, but a target
+    far from that source meets it in an accepted cell. No cell holding a source
+    is accepted while the source lies in the target leaf's box (``lo``, ``hi``;
+    ``theta < 2 / sqrt(3)``), so the usual chunk, of targets at their sources,
+    skips the search of the direct lists. ``ok`` marks the real target slots.
+    """
+    N = tree.order.shape[0]
+    own = a[4]
+    on = ok & (own >= 0) & (own < N)
+    r = tree.rank[jnp.where(on, own, 0)]
+    leaf = jnp.where(on, tree.leaf[r], -1)
+    pos = tuple(tree.pos[r, n] for n in range(3))
+    inside = on
+    for n, p in enumerate(pos):
+        inside = inside & (p >= lo[:, None, n]) & (p <= hi[:, None, n])
+    check = (leaf >= 0) & ~inside
+
+    def remove() -> Array:
+        listed = jnp.any(direct[:, None, :] == leaf[:, :, None], axis=2)
+        mass = jnp.where(check & ~listed, tree.mass[r], 0)
+        b = (*pos, tree.h[r], mass, jnp.full_like(own, -2))
+        return jnp.stack(_PairFn(potential)(a, b, None, None), axis=-1)
+
+    out: Array = lax.cond(
+        jnp.any(check),
+        remove,
+        lambda: jnp.zeros((*own.shape, 1 if potential else 3), a[0].dtype),
+    )
+    return out
+
+
 def _batch_shape(n0: int, cfg: _Config) -> tuple[int, int]:
     """(leaves per chunk, chunks per batch); no more chunks than needed.
 
@@ -813,9 +862,11 @@ def _evaluate(
             k, t, c, d = args
 
             def run() -> Array:
-                idx, _ = _slots(leaves.start[t], leaves.count[t], T)
+                idx, ok = _slots(leaves.start[t], leaves.count[t], T)
                 a = tuple(x[idx] for x in targets)
-                return _chunk(tree, a, c, d, cfg, potential=potential)
+                out = _chunk(tree, a, c, d, cfg, potential=potential)
+                box = leaves.lo[t], leaves.hi[t]
+                return out - _own(tree, a, ok, *box, d, potential=potential)
 
             out: Array = lax.cond(
                 first + k * Q < leaves.nleaf,

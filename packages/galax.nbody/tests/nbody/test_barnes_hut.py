@@ -321,6 +321,37 @@ def test_shuffled_subset_and_single_target(system, reference, nt) -> None:
     close(got, reference["accelerations"][pick], 1e-10)
 
 
+@pytest.mark.parametrize(("where", "tol"), [("far", 5e-4), ("permuted", 5e-3)])
+def test_own_source_away_from_its_target(system, where, tol) -> None:
+    """The source of ``self_index`` is left out wherever its target is.
+
+    A target far from its own source meets it in an accepted cell. Eight
+    sources are heavy enough for that to show: without the correction the
+    errors reach 8e-2.
+    """
+    s, t = system
+    s = gn.Sources(q=s.q, m=jnp.where(t.self_index < 8, 50 * s.m, s.m), h=s.h)
+    q = {
+        "far": s.q + jnp.array([30.0, 0.0, 0.0]),
+        "permuted": s.q[np.random.default_rng(15).permutation(N)],
+    }[where]
+    t = gn.Targets(q=q, h=t.h, self_index=t.self_index)
+    for name in NAMES:
+        want = run(REF, name, s, t)
+        close(run(EXACT, name, s, t), want, 1e-10)
+        # measured up to 1.3e-4 (far) and 1.2e-3 (permuted)
+        assert np.max(rel_errors(run(TREE64, name, s, t), want)) < tol
+
+    args = arrays(s, t)
+    w = weights((N, 3))
+    got = grad(XLA64, "accelerations", t.self_index, args, w)
+    want = grad(REF, "accelerations", t.self_index, args, w)
+    # in the masses and the target positions; measured 1.2e-3 and 2.5e-4 (far),
+    # against 1.1e-1 and 7.3e-3 without the correction
+    assert norm_error(got[1], want[1]) < 5e-3
+    assert norm_error(got[3], want[3]) < 1e-3
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_parked_zero_mass_rows(name) -> None:
     """Rows parked at ``1e10 * (1 + i)`` with no mass, as `NBodyField` does."""

@@ -189,7 +189,7 @@ class RigidBodyField(AbstractOrbitField):
     0 there.
 
     The friction uses the density of the host's whole potential, which for
-    `MilkyWayPotential` includes the disk and bulge as well as the halo.
+    `MilkyWayPotential` includes the disk, halo, bulge and nucleus.
 
     **References**
 

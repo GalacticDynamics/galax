@@ -197,9 +197,10 @@ the field:
 Q(112.7, 'km / s')
 ```
 
-This is the isotropic Jeans dispersion. It approximates, rather than equals, the
-moment of a distribution function. Outside the grid the spline gives NaN, so
-make the grid span every separation the bodies reach.
+This dispersion assumes an isotropic halo, and it treats the Milky Way's
+potential as spherical by evaluating it along the $x$ axis. Chandrasekhar's
+formula also assumes that the host's velocities are Maxwellian. Outside the grid
+the spline gives NaN, so make the grid span every separation the bodies reach.
 
 The figure compares the LMC's distance from the Milky Way's centre without
 friction, with the constant choices above, and with the Jeans spline and
@@ -305,13 +306,10 @@ derivatives, build the mass from a smooth step such as
 
 ## Add another force
 
-`forces` takes any force, not only friction. A force is an `equinox.Module` with
-two static names, `target` and `source`, and a method
-`acceleration(t, dx, dv, potential, /)`. The field calls it with the time and
-the target's position and velocity relative to the source, as plain arrays in
-the field's units, and with the source's potential. It returns the target's
-acceleration in the field's units. Here is a drag on the LMC that is
-proportional to its velocity relative to the Milky Way:
+`forces` takes any force, not only friction: an `equinox.Module` with static
+`target` and `source` names and an `acceleration` method, called as described in
+the [reference](../reference/api/nbody/rigid-body-field.md). Here is a drag on
+the LMC that is proportional to its velocity relative to the Milky Way:
 
 ```pycon
 >>> class Drag(eqx.Module):
@@ -322,10 +320,8 @@ proportional to its velocity relative to the Milky Way:
 ...         return -self.rate * dv
 ...
 >>> drag = Drag("lmc", "mw", 1e-3)
->>> q = jnp.array([[0.0, 0, 0], [-0.6, -41.3, -27.1]])
->>> p = jnp.array([[0.0, 0, 0], [-0.065351, -0.218656, 0.211292]])
 >>> with_drag = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(fric, drag))
->>> (with_drag.acceleration(0.0, q, p) - field.acceleration(0.0, q, p))[1]
+>>> (with_drag.acceleration(0.0, q0, p0) - field.acceleration(0.0, q0, p0))[1]
 Array([ 6.53510e-05,  2.18656e-04, -2.11292e-04], dtype=float64)
 ```
 

@@ -71,7 +71,8 @@ def test_bad_bodies_raise():
         friction(target="mw")
 
 
-def test_default_coupling_is_all_pairs():
+def test_coupling_is_stored_as_indices():
+    """`feels` is stored aligned with `names`; the default is all pairs."""
     field = gn.RigidBodyField({"mw": MW, "lmc": LMC, "sgr": SGR})
     assert field.feels == ((1, 2), (0, 2), (0, 1))
     assert tango().feels == ((1,), (0,), (0, 1))

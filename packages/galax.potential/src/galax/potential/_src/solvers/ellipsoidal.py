@@ -32,6 +32,7 @@ from galax.potential._src.utils import (
     gauss_legendre,
     safe_sqrt,
 )
+from galax.potential._src.xfm.base import AbstractTransformedPotential
 from galax.potential._src.xfm.xop import TransformedDensity
 
 PsiFn = Callable[[Any, Any], Any]
@@ -66,8 +67,8 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     constant for a base of infinite mass. At unit axis ratios the identity
     returns $\Phi_s$ itself, constant included. It needs $m \Phi_s(m) \to 0$
     at the centre, which a point mass breaks, so `galax.potential.DensityOf` a
-    `galax.potential.KeplerPotential`, or a composite with one, raises a
-    `ValueError`.
+    `galax.potential.KeplerPotential`, alone or inside a composite or
+    transformed potential, raises a `ValueError`.
 
     Parameters
     ----------
@@ -96,6 +97,8 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     the derivatives of the integrand, which equals automatic differentiation of
     the quadrature. At exactly the origin the Hessian is NaN for every base but
     the Gaussian, and the gradient is zero or, for some bases such as NFW, NaN.
+    For `galax.potential.ZhaoDensity` the potential there is NaN too, as it is
+    for `galax.potential.ZhaoPotential`.
 
     $\Psi$ carries the amplitude of the density, so in float32 its second
     derivative at the innermost nodes can overflow near the centre, and the
@@ -104,9 +107,11 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     and the Gaussian classes keep a dimensionless integrand and avoid it.
 
     For the identity, the bounds that the tests check at unit axis ratios,
-    from 0.01 to 100 scale radii, are 2e-12 in the potential and gradient for
-    most of the density classes, set by rounding in $\Phi_s + m \Phi_s'$,
-    which cancels far out. `galax.potential.PowerLawCutoffDensity` has 1e-9.
+    from 0.01 to 100 scale radii, are 1e-12 in the potential and gradient for
+    most of the density classes, and 2e-12 for
+    `galax.potential.PlummerDensity`, set by rounding in
+    $\Phi_s + m \Phi_s'$, which cancels far out.
+    `galax.potential.PowerLawCutoffDensity` has 1e-9.
     `galax.potential.JaffeDensity`, whose $\Psi$ diverges logarithmically at
     the centre, has a constant offset of up to 2e-6 of the potential, which
     leaves the gradient within 1e-12.
@@ -223,6 +228,10 @@ def _cut_integral(
     bisection on $t = s^2$ finds the root, and one Newton step from it carries
     the derivative of $s_*$ in the position, which the Hessian needs.
     """
+    # As in `chandrasekhar_integral`: `xyz` takes the batch of parameters that
+    # vary in time, as for one position at many times.
+    shapes = (jnp.shape(v) for v in jax.tree.leaves((p, q1, q2, support)))
+    xyz = jnp.broadcast_to(xyz, (*jnp.broadcast_shapes(xyz.shape[:-1], *shapes), 3))
     x2, y2, z2 = xyz[..., 0] ** 2, xyz[..., 1] ** 2, xyz[..., 2] ** 2
     a1, a2 = q1**2 - 1, q2**2 - 1
 
@@ -338,11 +347,7 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     """
     pot = base.potential
     if _has_point_mass(pot):
-        msg = (
-            "The identity for Psi needs m Phi(m) -> 0 at the centre, which a "
-            "point mass breaks: no Psi for the density of a KeplerPotential."
-        )
-        raise ValueError(msg)
+        raise ValueError(_POINT_MASS_MSG)
     cut = _POTENTIAL_SUPPORTS.get(type(pot))
     support = None if cut is None else cut(pot.params(t))
     usys = pot.units
@@ -374,7 +379,15 @@ def _has_point_mass(pot: Any, /) -> bool:
 
     if isinstance(pot, AbstractCompositePotential):
         return any(_has_point_mass(p) for p in pot.values())
+    if isinstance(pot, AbstractTransformedPotential):
+        return _has_point_mass(pot.base_potential)
     return isinstance(pot, KeplerPotential)
+
+
+_POINT_MASS_MSG = (
+    "The identity for Psi needs m Phi(m) -> 0 at the centre, which a point mass "
+    "breaks: no Psi for the density of a KeplerPotential."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -397,8 +410,9 @@ def solve(
     """Solve a stretched spherical density by `EllipsoidalQuadrature`.
 
     Raises a `TypeError` for an operator that is not a stretch, a `ValueError`
-    for a base that is not spherical, and a `NotImplementedError` for a law
-    other than `Newtonian`.
+    for a base that is not spherical or is the density of a potential with a
+    `galax.potential.KeplerPotential` in it, and a `NotImplementedError` for a
+    law other than `Newtonian`.
     """
     if not isinstance(solver.law, Newtonian):
         msg = f"EllipsoidalQuadrature solves Newtonian gravity only, not {solver.law}."
@@ -415,6 +429,9 @@ def solve(
             f"{source.base_density.spatial_symmetry.value!r}."
         )
         raise ValueError(msg)
+    base = source.base_density
+    if isinstance(base, DensityOf) and _has_point_mass(base.potential):
+        raise ValueError(_POINT_MASS_MSG)
     return SolvedPotential(source, solver, constants=constants)
 
 

@@ -1,8 +1,11 @@
 """Tests for `galax.potential.solve` with `EllipsoidalQuadrature`."""
 
+from typing import Any
+
 import jax
 import numpy as np
 import pytest
+from unxts.parametric import ParametricQuantity
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -239,9 +242,39 @@ def test_hard_cutoff_converges() -> None:
     assert _rel(solved.potential(XYZ, T0), ref.potential(XYZ, T0)) < 1e-13
     assert _rel(solved.gradient(XYZ, T0), ref.gradient(XYZ, T0)) < 1e-13
     out = u.Q([[3.0, 4.0, 40.0], [30.0, 5.0, 2.0], [0.0, 0.0, 15.0]], "kpc")
-    H = np.asarray(solved.hessian(out, T0).value)
+    H = np.asarray(u.ustrip("1/Myr2", solved.hessian(out, T0)))
     tr = np.trace(H, axis1=-2, axis2=-1)
     assert np.max(np.abs(tr) / np.max(np.abs(H), axis=(-2, -1))) < 1e-14
+
+
+def test_time_varying_parameters_with_cutoff() -> None:
+    """One position at many times matches each time alone, on the cutoff path.
+
+    An axis ratio and a scale radius vary in time, so the parameters and the
+    cutoff radius carry the batch of times. 50 times, the cutoff order, would
+    line the node axis up with the time axis if the position did not take it.
+    """
+
+    def q1(t: Any) -> Any:
+        return 0.5 + 0.4 * u.ustrip("Gyr", t)
+
+    def r_s(t: Any) -> ParametricQuantity["length"]:
+        return u.Q(1.0 + 0.5 * u.ustrip("Gyr", t), "kpc")
+
+    x = u.Q([8.0, 3.0, 2.0], "kpc")
+    for rho, xop in (
+        (
+            gp.GaussianDensity(m_tot=M, r_s=u.Q(1.0, "kpc"), units=G),
+            gp.ops.Stretch(q1, 0.6),
+        ),
+        (gp.GaussianDensity(m_tot=M, r_s=r_s, units=G), gp.ops.Stretch(0.8, 0.6)),
+    ):
+        pot = gp.solve(gp.TransformedDensity(rho, xop), SOLVER)
+        for n in (4, SOLVER.cutoff_order):
+            ts = u.Q(jnp.linspace(0.0, 1.0, n), "Gyr")
+            one = [u.ustrip("kpc2/Myr2", pot.potential(x, t)) for t in ts]
+            got = u.ustrip("kpc2/Myr2", pot.potential(x, ts))
+            np.testing.assert_allclose(got, np.stack(one), rtol=1e-15)
 
 
 def test_errors() -> None:
@@ -266,15 +299,19 @@ def test_errors() -> None:
             gp.TransformedDensity(rho, gp.ops.ZStretch(0.5)),
             gp.solvers.EllipsoidalQuadrature(law=NotNewton()),
         )
-    # The identity fails for a point mass, alone or in a composite.
+    # The identity fails for a point mass, alone, in a composite or transformed,
+    # at the solve and at `ellipsoidal_psi`.
     kepler = gp.KeplerPotential(m_tot=M, units=G)
     both = gp.CompositePotential(
         bh=kepler, bulge=gp.HernquistPotential(m_tot=M, r_s=RS, units=G)
     )
-    for pot in (kepler, both):
+    moved = gp.TransformedPotential(kepler, cx.ops.Identity())
+    for pot in (kepler, both, moved):
         src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(0.8, 0.6))
         with pytest.raises(ValueError, match="point mass"):
-            gp.solve(src, SOLVER).potential(XYZ[0], T0)
+            gp.solve(src, SOLVER)
+        with pytest.raises(ValueError, match="point mass"):
+            gp.solvers.ellipsoidal_psi(gp.DensityOf(pot), 0.0)
     # An unregistered pair.
     with pytest.raises(NotImplementedError, match="No rule solves a HernquistDensity"):
         gp.solve(rho, SOLVER)

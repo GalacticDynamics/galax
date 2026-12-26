@@ -4,6 +4,7 @@ import diffrax as dfx
 import jax
 import jax.numpy as jnp
 import pytest
+from equinox.internal import ω  # noqa: PLC2403
 
 import diffraxtra as dfxtra
 import unxt as u
@@ -497,3 +498,201 @@ def test_solve_from_state_reuses_the_stored_force(monkeypatch, request):
     solver.solve(field, state, u.Q(100.0, "Myr"), dt0=10.0).ys[0].block_until_ready()
     jax.effects_barrier()
     assert len(n_evals) == 10
+
+
+# ===================================================================
+# Adaptive step sizes
+
+
+def _kepler(t, q, args):
+    return -q / jnp.sum(q**2, axis=-1, keepdims=True) ** 1.5
+
+
+KEPLER_TERMS = (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(_kepler))
+
+
+def _kepler_y0(e):
+    """Pericentre of a G M = 1, a = 1 Kepler orbit of eccentricity ``e``."""
+    return (jnp.array([1.0 - e, 0.0]), jnp.array([0.0, jnp.sqrt((1 + e) / (1 - e))]))
+
+
+def _exact_step(y0, t0, t1):
+    """Return the Kepler flow from ``y0`` over ``[t0, t1]``, to about 1e-14."""
+    term = dfx.ODETerm(lambda t, y, args: (y[1], _kepler(t, y[0], args)))
+    sol = dfx.diffeqsolve(
+        term,
+        dfx.Dopri8(),
+        t0,
+        t1,
+        (t1 - t0) / 8,
+        y0,
+        stepsize_controller=dfx.PIDController(rtol=1e-14, atol=1e-14),
+        max_steps=10_000,
+    )
+    return jax.tree.map(lambda x: x[-1], sol.ys)
+
+
+class _MainLeapfrog(gf.Leapfrog):
+    """Main's fixed-step `Leapfrog` (state: the force only, no error estimate)."""
+
+    def init(self, terms, t0, t1, y0, args):
+        return terms[1].vf(t0, y0[0], args)
+
+    def step(self, terms, t0, t1, y0, args, solver_state, made_jump):
+        f, g = terms
+        q0, p0 = y0
+        a0 = solver_state
+        cf, cg = f.contr(t0, t1), g.contr(t0, t1)
+        half_cg = (0.5 * cg**ω).ω
+        p_half = (p0**ω + g.prod(a0, half_cg) ** ω).ω
+        q1 = (q0**ω + f.vf_prod(t0, p_half, args, cf) ** ω).ω
+        a1 = g.vf(t1, q1, args)
+        p1 = (p_half**ω + g.prod(a1, half_cg) ** ω).ω
+        y1 = (q1, p1)
+        return y1, None, {"y0": y0, "y1": y1}, a1, dfx.RESULTS.successful
+
+
+def test_leapfrog_is_adaptive():
+    """`Leapfrog` gives an order-3 error estimate, so `PIDController` takes it."""
+    solver = gf.Leapfrog()
+    assert isinstance(solver, dfx.AbstractAdaptiveSolver)
+    assert solver.order(KEPLER_TERMS) == 2
+    assert solver.error_order(KEPLER_TERMS) == 3
+    sol = dfx.diffeqsolve(
+        KEPLER_TERMS,
+        solver,
+        0.0,
+        2 * jnp.pi,
+        0.01,
+        _kepler_y0(0.5),
+        stepsize_controller=dfx.PIDController(rtol=1e-8, atol=1e-8),
+        max_steps=100_000,
+    )
+    assert sol.result == dfx.RESULTS.successful
+
+
+def _one_step_with_history(y0, h):
+    """Take a step of size ``h`` from ``y0``, then the measured step of size ``h``.
+
+    Returns the measured step's start state, end state and error estimate.
+    """
+    solver = gf.Leapfrog()
+    state = solver.init(KEPLER_TERMS, 0.0, h, y0, None)
+    y_h, _, _, state, _ = solver.step(
+        KEPLER_TERMS, 0.0, h, y0, None, state, made_jump=False
+    )
+    y_2h, err, _, _, _ = solver.step(
+        KEPLER_TERMS, h, 2 * h, y_h, None, state, made_jump=False
+    )
+    return y_h, y_2h, err
+
+
+def test_leapfrog_error_estimate_scales_with_order():
+    """Both parts of the estimate shrink as ``h**3`` and match the true error.
+
+    The measured step has history, so both parts use their order-3 formulas.
+    """
+    y0 = _exact_step(_kepler_y0(0.5), 0.0, 0.7)  # off pericentre: all terms on
+    hs = 0.04 * 2.0 ** -jnp.arange(5)
+    est, true = [], []
+    for h in hs:
+        y_h, y_2h, err = _one_step_with_history(y0, h)
+        exact = _exact_step(y_h, h, 2 * h)
+        est.append([jnp.linalg.norm(e) for e in err])
+        true.append([jnp.linalg.norm(a - b) for a, b in zip(y_2h, exact, strict=True)])
+        rel = [
+            jnp.linalg.norm(e - (a - b)) / jnp.linalg.norm(a - b)
+            for e, a, b in zip(err, y_2h, exact, strict=True)
+        ]
+    est, true = jnp.log(jnp.array(est)), jnp.log(jnp.array(true))
+    for part in (0, 1):
+        slope = jnp.polyfit(jnp.log(hs), est[:, part], 1)[0]
+        assert abs(slope - 3) < 0.2, (part, slope)
+        assert abs(jnp.polyfit(jnp.log(hs), true[:, part], 1)[0] - 3) < 0.2
+    # At the smallest step the estimate is the true error to 2% (0.7% sampled).
+    assert max(rel) < 0.02, rel
+
+
+@pytest.mark.parametrize("t1", [10.0, -10.0], ids=["forward", "backward"])
+def test_leapfrog_fixed_step_bitwise(t1):
+    """With fixed steps, every state is bit-for-bit main's."""
+    kw = {
+        "stepsize_controller": dfx.ConstantStepSize(),
+        "saveat": dfx.SaveAt(steps=True),
+        "max_steps": 1000,
+    }
+    y0 = _kepler_y0(0.5)
+    dt0 = jnp.copysign(0.0137, t1)
+    got = dfx.diffeqsolve(KEPLER_TERMS, gf.Leapfrog(), 0.0, t1, dt0, y0, **kw).ys
+    want = dfx.diffeqsolve(KEPLER_TERMS, _MainLeapfrog(), 0.0, t1, dt0, y0, **kw).ys
+    assert jnp.array_equal(got[0], want[0], equal_nan=True)
+    assert jnp.array_equal(got[1], want[1], equal_nan=True)
+
+
+def test_leapfrog_error_estimate_dtype():
+    """A float32 step gives a float32 error estimate."""
+    y0 = jax.tree.map(lambda x: x.astype(jnp.float32), _kepler_y0(0.5))
+    t0, t1 = jnp.float32(0.0), jnp.float32(0.01)
+    solver = gf.Leapfrog()
+    state = solver.init(KEPLER_TERMS, t0, t1, y0, None)
+    y1, err, _, state, _ = solver.step(
+        KEPLER_TERMS, t0, t1, y0, None, state, made_jump=False
+    )
+    _, err2, _, _, _ = solver.step(
+        KEPLER_TERMS, t1, 2 * t1, y1, None, state, made_jump=False
+    )
+    for e in (*err, *err2):
+        assert e.dtype == jnp.float32
+
+
+def test_leapfrog_adaptive_gradient_is_finite():
+    """`jax.grad` through an adaptive solve is finite (no NaN from ``k = 0``)."""
+
+    def final_x(vy0):
+        y0 = (jnp.array([0.5, 0.0]), jnp.array([0.0, vy0]))
+        sol = dfx.diffeqsolve(
+            KEPLER_TERMS,
+            gf.Leapfrog(),
+            0.0,
+            3.0,
+            0.01,
+            y0,
+            stepsize_controller=dfx.PIDController(rtol=1e-8, atol=1e-8),
+            max_steps=100_000,
+        )
+        return sol.ys[0][-1, 0]
+
+    grad = jax.grad(final_x)(jnp.sqrt(3.0))
+    assert jnp.isfinite(grad)
+
+
+def test_leapfrog_step_without_init():
+    """``solver_state=None`` is a fresh start: the first-order fallback estimate."""
+    y0 = _kepler_y0(0.5)
+    h = 0.01
+    solver = gf.Leapfrog()
+    y1, err, _, _, _ = solver.step(
+        KEPLER_TERMS, 0.0, h, y0, None, None, made_jump=False
+    )
+    a0, a1 = _kepler(0.0, y0[0], None), _kepler(h, y1[0], None)
+    assert jnp.allclose(err[0], -(h**2) / 6 * (a1 - a0), rtol=1e-12, atol=0)
+    assert jnp.allclose(err[1], h / 2 * (a1 - a0), rtol=1e-12, atol=0)
+
+
+def test_leapfrog_one_force_evaluation_per_step_adaptive():
+    """Under `PIDController`, one force per accepted or rejected step."""
+    force, n_evals = _counting_force()
+    sol = dfx.diffeqsolve(
+        (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(force)),
+        gf.Leapfrog(),
+        0.0,
+        10.0,
+        0.5,
+        (1.0, -0.5),
+        stepsize_controller=dfx.PIDController(rtol=1e-6, atol=1e-6),
+        max_steps=10_000,
+    )
+    jax.effects_barrier()
+    n_steps = sol.stats["num_accepted_steps"] + sol.stats["num_rejected_steps"]
+    assert sol.stats["num_rejected_steps"] > 0  # the count covers rejections
+    assert len(n_evals) == 1 + int(n_steps)

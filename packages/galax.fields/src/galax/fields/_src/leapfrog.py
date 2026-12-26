@@ -1,4 +1,3 @@
-# ruff: noqa: ARG002
 """Leapfrog (velocity Verlet) solver for diffrax.
 
 diffrax has no second-order symplectic solver (`diffrax.LeapfrogMidpoint` is a
@@ -14,7 +13,13 @@ from typing import Any, ClassVar, TypeAlias
 
 import equinox.internal as eqxi
 import jax
-from diffrax import RESULTS, AbstractSolver, AbstractTerm, LocalLinearInterpolation
+import jax.numpy as jnp
+from diffrax import (
+    RESULTS,
+    AbstractAdaptiveSolver,
+    AbstractTerm,
+    LocalLinearInterpolation,
+)
 from equinox.internal import ω  # noqa: PLC2403
 
 # diffrax doesn't publicly export these; they're type hints only (no runtime
@@ -26,25 +31,22 @@ BoolScalarLike: TypeAlias = Any
 DenseInfo: TypeAlias = Any
 RealScalarLike: TypeAlias = Any
 
-_ErrorEstimate: TypeAlias = None
-_SolverState: TypeAlias = VF | None  # the force g(t0, q0) for the next step
+_ErrorEstimate: TypeAlias = tuple[Any, Any]
+# The force at the step start, the force at the previous accepted step's start,
+# and that step's control (0: no previous step).
+_SolverState: TypeAlias = tuple[VF, VF, RealScalarLike] | None
 
 Ya: TypeAlias = PyTree[Float[ArrayLike, "?*y"], " Y"]
 Yb: TypeAlias = PyTree[Float[ArrayLike, "?*y"], " Y"]
 
 
-class Leapfrog(AbstractSolver):  # type: ignore[misc]
+class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     """Leapfrog (velocity Verlet) symplectic integrator.
 
     This is a 2nd order symplectic integration method, also known as
     kick-drift-kick leapfrog or velocity Verlet. Like `diffrax.SemiImplicitEuler`
     it takes two terms and a state ``y = (q, p)``, the first term giving ``dq/dt``
     from ``p`` and the second ``dp/dt`` from ``q``.
-
-    It provides no error estimate, so it does not support adaptive step sizing:
-    pair it with `diffrax.ConstantStepSize`. An adaptive controller such as
-    `diffrax.PIDController` raises a `RuntimeError` for a solver without error
-    estimates.
 
     Assuming that:
 
@@ -65,7 +67,33 @@ class Leapfrog(AbstractSolver):  # type: ignore[misc]
     afresh. When resuming a solve from a saved ``solver_state`` after an event or
     a change to ``y``, pass ``made_jump=jnp.array(True)``: with
     ``ConstantStepSize`` a Python ``True`` stays static, so every step would
-    evaluate the force afresh.
+    evaluate the force afresh. The solver state is the force at the step start,
+    the force at the previous accepted step's start and that step's control.
+
+    Each step also estimates its local error, at no extra evaluation of ``g``,
+    so it works with an adaptive controller such as `diffrax.PIDController`.
+    With ``a = g(t, q)`` along the path and step ``h``, the local errors are, to
+    leading order,
+
+        q1 - q(t1) = -h**3/6 da/dt
+        p1 - p(t1) = h**3/12 d2a/dt2
+
+    The estimate takes ``da/dt`` from ``(a1 - a0) / h`` and ``d2a/dt2`` from a
+    second difference with the force at the previous accepted step's start, so
+    `error_order` is 3. On the first step, after a jump, and after a step of
+    zero length or the other direction, there is no previous force, and the
+    estimate of the ``p`` error is ``h/2 (a1 - a0)``, the difference from an
+    explicit Euler step. For small ``h`` that is larger than the true error, so
+    the controller only shrinks the step. The estimate needs a scalar control,
+    as from `diffrax.ODETerm`. With `diffrax.ConstantStepSize` nothing reads
+    the estimate, and the states are those of the plain step above.
+
+    With adaptive steps the step size depends on the state, so the solve is no
+    longer symplectic: the energy error drifts instead of staying bounded. Use
+    fixed steps when the energy over many orbits matters. Between steps the
+    solution is interpolated linearly, which adds an error of order ``h**2`` to
+    saves between steps; ``diffrax.ClipStepSizeController(step_ts=ts)`` puts a
+    step on each save time.
 
     Examples
     --------
@@ -82,6 +110,16 @@ class Leapfrog(AbstractSolver):  # type: ignore[misc]
     >>> bool(jnp.allclose(q1, 1.0, atol=1e-4)), bool(jnp.allclose(p1, 0.0, atol=1e-2))
     (True, True)
 
+    The same orbit with steps chosen to a tolerance:
+
+    >>> sol = dfx.diffeqsolve(terms, gf.Leapfrog(), t0=0.0, t1=2 * jnp.pi, dt0=0.01,
+    ...                       y0=(jnp.array(1.0), jnp.array(0.0)),
+    ...                       stepsize_controller=dfx.PIDController(rtol=1e-6,
+    ...                                                             atol=1e-6))
+    >>> q1, p1 = sol.ys
+    >>> bool(jnp.allclose(q1, 1.0, atol=1e-4)), bool(jnp.allclose(p1, 0.0, atol=1e-2))
+    (True, True)
+
     """
 
     term_structure: ClassVar = (AbstractTerm, AbstractTerm)
@@ -92,6 +130,9 @@ class Leapfrog(AbstractSolver):  # type: ignore[misc]
     def order(self, _: Any) -> int:
         return 2
 
+    def error_order(self, _: Any) -> int:
+        return 3
+
     def init(
         self,
         terms: tuple[AbstractTerm, AbstractTerm],
@@ -101,7 +142,8 @@ class Leapfrog(AbstractSolver):  # type: ignore[misc]
         args: Args,
     ) -> _SolverState:
         _, g = terms
-        return g.vf(t0, y0[0], args)
+        a0 = g.vf(t0, y0[0], args)
+        return a0, a0, jnp.zeros_like(g.contr(t0, t1))
 
     def step(
         self,
@@ -119,7 +161,11 @@ class Leapfrog(AbstractSolver):  # type: ignore[misc]
         # Force at (t0, q0): stored from the last step, or afresh if none.
         # `made_jump` is a static False unless jumps are possible or the caller
         # passed a Python bool.
-        a0 = g.vf(t0, q0, args) if solver_state is None else solver_state
+        if solver_state is None:
+            a0 = g.vf(t0, q0, args)
+            a_prev, k = a0, jnp.asarray(0.0)
+        else:
+            a0, a_prev, k = solver_state
         if made_jump is not False:
             # `unvmap_any`: under vmap, only evaluate if some lane jumped; then
             # every lane takes the fresh force (equal to the stored one when the
@@ -127,6 +173,7 @@ class Leapfrog(AbstractSolver):  # type: ignore[misc]
             a0 = jax.lax.cond(
                 eqxi.unvmap_any(made_jump), lambda: g.vf(t0, q0, args), lambda: a0
             )
+            k = jnp.where(made_jump, 0, k)  # the previous force is stale
 
         # Use the terms' control, not ``t1 - t0``: for ``t1 < t0`` diffrax
         # flips time and wraps the terms, and only ``contr`` carries the sign
@@ -140,8 +187,21 @@ class Leapfrog(AbstractSolver):  # type: ignore[misc]
         p1 = (p_half**ω + g.prod(a1, half_cg) ** ω).ω
 
         y1 = (q1, p1)
+
+        # Leading-order local error (class docstring), from the forces at hand.
+        h = cg
+        da = a1**ω - a0**ω
+        q_err = (-(h**2) / 6 * da).ω
+        has_prev = h * k > 0  # a previous step of the same direction
+        # Safe denominators where there's no previous step, so gradients stay finite.
+        ratio = h / jnp.where(has_prev, k, 1)
+        coeff = h**2 / jnp.where(has_prev, 6 * (h + k), 1)
+        p_prev = (coeff * (da - ratio * (a0**ω - a_prev**ω))).ω
+        p_first = (0.5 * h * da).ω
+        p_err = jax.tree.map(lambda x, y: jnp.where(has_prev, x, y), p_prev, p_first)
+
         dense_info = {"y0": y0, "y1": y1}
-        return y1, None, dense_info, a1, RESULTS.successful
+        return y1, (q_err, p_err), dense_info, (a1, a0, h), RESULTS.successful
 
     def func(
         self,

@@ -38,6 +38,9 @@ function or class, look in the [reference](../reference/index.md).
 - [How to save and differentiate a fixed-step orbit](fixed-step-orbit-hessians.md):
   `ScanAdjoint`, saving every k-th step with `saveat=`, and Hessians with
   respect to the initial conditions.
+- [How to run an N-body integration](run-an-n-body-integration.md): massive
+  particles and tracers, alone or in a background potential, and how to check
+  the time step.
 
 ## Distribution functions
 
@@ -56,7 +59,6 @@ function or class, look in the [reference](../reference/index.md).
 - How to choose a solver for orbits and fields.
 - How to combine potentials.
 - How to define your own potential.
-- How to run an N-body integration.
 - How to solve a density for its potential, once densities and solvers land.
 - How to place and rotate a potential with transforms.
 - How to choose the solve options for streams, once the `galax.streams` guides

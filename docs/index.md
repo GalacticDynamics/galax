@@ -220,7 +220,8 @@ your own JAX code. Every potential also gives its mass
 - Actions, angles and frequencies, from isochrone and harmonic-oscillator toy
   models and with the O2GF method, in `galax.actionangle`.
 - Mock stellar streams from a progenitor cluster, in `galax.streams`.
-- Direct N-body integration with softening, in `galax.nbody`.
+- Direct N-body integration with softening, in `galax.nbody`
+  ([How to run an N-body integration](how-to/run-an-n-body-integration.md)).
 - Radial velocity dispersions from the spherical Jeans equation, with constant
   or radially varying anisotropy, in [`galax.df`](reference/api/df/index.md)
   ([The velocity dispersion of a tracer in a halo](tutorials/velocity-dispersion-of-a-tracer.md)).

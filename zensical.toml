@@ -84,6 +84,7 @@ nav = [
       "reference/api/potential/io.md",
       "reference/api/potential/plot.md",
       "reference/api/potential/harmonic.md",
+      "reference/api/potential/precision.md",
       "reference/api/potential/papers.md",
     ] },
     "reference/glossary.md",

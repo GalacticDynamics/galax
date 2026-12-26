@@ -149,7 +149,7 @@ def mn80():
 
 
 def test_matches_miyamoto_nagai(mn80) -> None:
-    """Potential within 2e-6, force within 1e-4 and hessian within 1e-2."""
+    """On ``MN_POINTS``: potential within 2e-6, force within 1e-4, hessian 1e-2."""
     pot, force, hess, _ = _errors(mn80, _mn, MN_POINTS)
     assert pot < 2e-6
     assert force < 1e-4
@@ -220,7 +220,7 @@ def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
 
 
 def test_derivative_tables_are_matched_at_the_nodes(mn40_quintic) -> None:
-    """With given derivatives the force at a node is exactly the given one."""
+    """With given derivatives the force at three off-axis nodes is the given one."""
     pot = mn40_quintic
     R, z = _half_grid(40), _half_grid(40)
     iR, iz = jnp.array([3, 10, 20]), jnp.array([5, 12, 1])
@@ -293,7 +293,8 @@ def offset_plummer_derivs() -> gp.CylindricalBasisPotential:
 def test_matches_offset_plummer(offset_plummer) -> None:
     """Every m <= 16, cos and sin.
 
-    Potential within 2e-6, force within 2e-4 and hessian within 1e-2.
+    On its 300 points, potential within 2e-6, force within 2e-4 and hessian
+    within 1e-2.
     """
     x = _random_points(300, (-1.5, 2.2), 20.0)
     pot, force, hess, _ = _errors(offset_plummer, _plummer, x)
@@ -305,7 +306,8 @@ def test_matches_offset_plummer(offset_plummer) -> None:
 def test_derivative_tables_every_m(offset_plummer_derivs) -> None:
     """The biquintic, from exact dPhi/dR and dPhi/dz tables, m <= 16.
 
-    Potential within 1e-6, force within 1e-4 and hessian within 1e-3.
+    On its 300 points, potential within 1e-6, force within 1e-4 and hessian
+    within 1e-3.
     """
     x = _random_points(300, (-1.5, 2.2), 20.0)
     pot, force, hess, _ = _errors(offset_plummer_derivs, _plummer, x)
@@ -540,7 +542,7 @@ def test_grad_and_vmap_through_the_tables() -> None:
 
 
 def test_float32() -> None:
-    """Tables and positions in float32: the potential within 1e-5.
+    """Tables and positions in float32: on ``MN_POINTS``, potential within 1e-5.
 
     The hessian is not checked: on a grid this fine, spline second derivatives
     of tables rounded to float32 are off by order one, whatever the

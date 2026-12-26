@@ -25,9 +25,13 @@ from .base import AbstractPotentialSolver, SolvedPotential, solve, solved_potent
 from .laws import AbstractForceLaw, Newtonian
 from galax.potential._src.base import AbstractDensity, default_constants
 from galax.potential._src.density import DensityOf
-from galax.potential._src.ops.stretch import Stretch, ZStretch
+from galax.potential._src.ops.stretch import Stretch, ZStretch, _ratio
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import chandrasekhar_integral
+from galax.potential._src.utils import (
+    chandrasekhar_integral,
+    gauss_legendre,
+    safe_sqrt,
+)
 from galax.potential._src.xfm.xop import TransformedDensity
 
 PsiFn = Callable[[Any, Any], Any]
@@ -60,7 +64,10 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     potential, use the identity $\Psi(m^2) = -(\Phi_s(m) + m \Phi_s'(m)) / 2 \pi
     G$ from their paired potential $\Phi_s$, which is defined only up to a
     constant for a base of infinite mass. At unit axis ratios the identity
-    returns $\Phi_s$ itself, constant included.
+    returns $\Phi_s$ itself, constant included. It needs $m \Phi_s(m) \to 0$
+    at the centre, which a point mass breaks, so `galax.potential.DensityOf` a
+    `galax.potential.KeplerPotential`, or a composite with one, raises a
+    `ValueError`.
 
     Parameters
     ----------
@@ -79,13 +86,16 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
 
     Notes
     -----
-    The rules and their accuracy are those of
-    `galax.potential.TriaxialNFWPotential` (graded) and
-    `galax.potential.TriaxialGaussianPotential` (with a cutoff); their
-    docstrings give the error and time for each order. The gradient and Hessian
-    are sums over the nodes of the derivatives of the integrand, which equals
-    automatic differentiation of the quadrature. At exactly the origin the
-    gradient is zero, and the Hessian is NaN for a density with a cusp.
+    The graded rule and its accuracy are those of
+    `galax.potential.TriaxialNFWPotential`, whose docstring gives the error and
+    time for each order. With a cutoff the rule is that of
+    `galax.potential.TriaxialGaussianPotential`, except that the integral stops
+    exactly where the ellipsoidal radius reaches the cutoff, rather than at the
+    class's upper bound for that point, so that the hard-cutoff NFW's jump is
+    an end of the integral. The gradient and Hessian are sums over the nodes of
+    the derivatives of the integrand, which equals automatic differentiation of
+    the quadrature. At exactly the origin the Hessian is NaN for every base but
+    the Gaussian, and the gradient is zero or, for some bases such as NFW, NaN.
 
     $\Psi$ carries the amplitude of the density, so in float32 its second
     derivative at the innermost nodes can overflow near the centre, and the
@@ -151,8 +161,8 @@ def ellipsoidal_quadrature(
         \frac{\Psi(w(s))}{\sqrt{[(q_1^2 - 1) s^2 + 1][(q_2^2 - 1) s^2 + 1]}}\, ds,
     $$
 
-    with $w(s) = s^2 [x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 / (1 + (q_2^2 - 1)
-    s^2)]$. See `galax.potential.solvers.EllipsoidalQuadrature`.
+    with $w(s)$ the squared radius on the integration path. See
+    `galax.potential.solvers.EllipsoidalQuadrature` for $w(s)$ and the rules.
 
     Parameters
     ----------
@@ -195,8 +205,56 @@ def ellipsoidal_quadrature(
     True
 
     """
-    integral = chandrasekhar_integral(psi, p, xyz, q1, q2, order, support=support)
+    if support is None:
+        integral = chandrasekhar_integral(psi, p, xyz, q1, q2, order)
+    else:
+        integral = _cut_integral(psi, p, xyz, q1, q2, order, support)
     return -2 * jnp.pi * G * q1 * q2 * integral
+
+
+def _cut_integral(
+    psi: PsiFn, p: Any, xyz: Any, q1: Any, q2: Any, order: int, support: Any, /
+) -> Any:
+    r"""Chandrasekhar's integral up to where the ellipsoidal radius is ``support``.
+
+    The end $s_*$ solves $w(s_*) = \mathrm{support}^2$, or is 1 for a position
+    inside that ellipsoid, so a density that jumps to zero there, like the
+    hard-cutoff NFW, leaves no kink in the integrand. $w$ grows with $s$:
+    bisection on $t = s^2$ finds the root, and one Newton step from it carries
+    the derivative of $s_*$ in the position, which the Hessian needs.
+    """
+    x2, y2, z2 = xyz[..., 0] ** 2, xyz[..., 1] ** 2, xyz[..., 2] ** 2
+    a1, a2 = q1**2 - 1, q2**2 - 1
+
+    def excess(t: Any) -> Any:
+        return t * (x2 + y2 / (1 + a1 * t) + z2 / (1 + a2 * t)) - support**2
+
+    inside = excess(jnp.ones_like(x2)) <= 0
+    # w(t) lies between t r^2 / max(1, q)^2 and t r^2 / min(1, q)^2.
+    r2 = jnp.where(inside, 1.0, x2 + y2 + z2)
+    lo = support**2 * jnp.minimum(1.0, jnp.minimum(q1, q2)) ** 2 / r2
+    hi = jnp.minimum(1.0, support**2 * jnp.maximum(1.0, jnp.maximum(q1, q2)) ** 2 / r2)
+
+    def bisect(_: int, bracket: tuple[Any, Any]) -> tuple[Any, Any]:
+        lo, hi = bracket
+        mid = (lo + hi) / 2
+        above = excess(mid) > 0
+        return jnp.where(above, lo, mid), jnp.where(above, mid, hi)
+
+    lo, hi = jax.lax.stop_gradient(jax.lax.fori_loop(0, 40, bisect, (lo, hi)))
+    t0 = jnp.where(inside, 1.0, (lo + hi) / 2)
+    value, slope = jax.jvp(excess, (t0,), (jnp.ones_like(t0),))
+    s_end = jnp.sqrt(jnp.where(inside, 1.0, t0 - value / jnp.where(inside, 1.0, slope)))
+
+    batch = (1,) * (xyz.ndim - 1)
+
+    def integrand(v: Any) -> Any:
+        s = v.reshape(v.shape + batch) * s_end
+        f1, f2 = 1 + a1 * s**2, 1 + a2 * s**2
+        w = s**2 * (x2 + y2 / f1 + z2 / f2)
+        return s_end * psi(p, w) / jnp.sqrt(f1 * f2)
+
+    return gauss_legendre(integrand, order, dtype=jnp.result_type(xyz.dtype, float))
 
 
 def identity_psi(potential: PsiFn, /) -> PsiFn:
@@ -215,55 +273,30 @@ def identity_psi(potential: PsiFn, /) -> PsiFn:
 
     >>> psi = gp.solvers.identity_psi(gp.plummer.potential)
     >>> p = {"m_tot": 1.0, "r_s": 1.0, "G": 1.0}
-    >>> bool(jnp.isclose(psi(p, 3.0), 1 / (2 * jnp.pi * 4.0**1.5), rtol=1e-14))
+    >>> w = jnp.asarray(3.0)
+    >>> bool(jnp.isclose(psi(p, w), 1 / (2 * jnp.pi * 4.0**1.5), rtol=1e-14))
     True
 
     """
 
     def psi(p: Any, w: Any) -> Any:
-        m = _radius(w)
+        m = safe_sqrt(w)
         phi, m_dphi = jax.jvp(ft.partial(potential, p), (m,), (m,))
         return -(phi + m_dphi) / (2 * jnp.pi * p["G"])
 
     return psi
 
 
-def _radius(w: Any, /) -> Any:
-    """Return ``sqrt(w + tiny)``, with ``tiny`` the smallest normal number.
-
-    At the origin every node has ``w = 0``, where the derivative of the square
-    root is infinite and the gradient would be NaN. Shifted by ``tiny``, which
-    changes no ``w`` above about 1e-292 in float64, a density with a core gets
-    its finite derivatives there. For a density with a cusp the gradient at
-    the origin is zero and the Hessian is NaN.
-    """
-    return jnp.sqrt(w + jnp.finfo(jnp.result_type(w)).tiny)
-
-
 # ---------------------------------------------------------------------------
 # Psi by the type of the base. Route (a), a closed form, is registered per
-# density class; route (b), the identity, is the table filled in
-# `register_psi` and the rule for `DensityOf`.
+# density class; route (b), the identity, is the table that `register.py` fills
+# and the rule for `DensityOf`.
 
-_IDENTITY_POTENTIALS: dict[type, tuple[PsiFn, Callable[[Any], Any] | None]] = {}
-# The same supports, for `DensityOf` a potential, by the potential's class.
+# The module ``potential`` function of each density class that uses the identity.
+_IDENTITY_POTENTIALS: dict[type, PsiFn] = {}
+# ``support(p)`` of `DensityOf` a potential, by the potential's class: the radius
+# beyond which its density is negligible.
 _POTENTIAL_SUPPORTS: dict[type, Callable[[Any], Any]] = {}
-
-
-def register_identity_psi(
-    cls: type, potential: PsiFn, /, support: Callable[[Any], Any] | None = None
-) -> None:
-    """Use `identity_psi` of the module function ``potential`` for ``cls``.
-
-    ``support(p)``, if given, is the radius beyond which the density is
-    negligible.
-    """
-    _IDENTITY_POTENTIALS[cls] = (potential, support)
-
-
-def register_potential_support(cls: type, support: Callable[[Any], Any], /) -> None:
-    """Use ``support(p)`` as the support radius of `DensityOf` a ``cls``."""
-    _POTENTIAL_SUPPORTS[cls] = support
 
 
 @dispatch
@@ -288,16 +321,11 @@ def ellipsoidal_psi(base: AbstractDensity, t: Any, /) -> tuple[PsiFn, Any, Any]:
 
     """
     try:
-        potential, support = _IDENTITY_POTENTIALS[type(base)]
+        potential = _IDENTITY_POTENTIALS[type(base)]
     except KeyError:
         msg = f"No Psi for {type(base).__name__}; register an `ellipsoidal_psi` rule."
         raise NotImplementedError(msg) from None
-    p = base.params(t)
-    return (
-        identity_psi(potential),
-        {**p, "G": 1.0},
-        None if support is None else support(p),
-    )
+    return identity_psi(potential), {**base.params(t), "G": 1.0}, None
 
 
 @dispatch
@@ -309,6 +337,12 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     support is the one registered for the potential's class, or `None`.
     """
     pot = base.potential
+    if _has_point_mass(pot):
+        msg = (
+            "The identity for Psi needs m Phi(m) -> 0 at the centre, which a "
+            "point mass breaks: no Psi for the density of a KeplerPotential."
+        )
+        raise ValueError(msg)
     cut = _POTENTIAL_SUPPORTS.get(type(pot))
     support = None if cut is None else cut(pot.params(t))
     usys = pot.units
@@ -321,7 +355,7 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     def psi(pp: Any, w: Any) -> Any:
         leaves, t, G = pp
         pot = eqx.combine(jax.tree.unflatten(treedef, leaves), static)
-        m = _radius(w)
+        m = safe_sqrt(w)
 
         def phi(r: Any) -> Any:
             zero = jnp.zeros_like(r)
@@ -333,15 +367,23 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     return psi, (leaves, t, G), support
 
 
+def _has_point_mass(pot: Any, /) -> bool:
+    # Imported here: the built-in potentials import this module.
+    from galax.potential._src.base_multi import AbstractCompositePotential
+    from galax.potential._src.builtin.kepler import KeplerPotential
+
+    if isinstance(pot, AbstractCompositePotential):
+        return any(_has_point_mass(p) for p in pot.values())
+    return isinstance(pot, KeplerPotential)
+
+
 # ---------------------------------------------------------------------------
 
 
 def _axis_ratios(xop: Stretch | ZStretch, t: Any, /) -> tuple[Any, Any]:
     if isinstance(xop, Stretch):
-        a, b = xop.y_over_x(t), xop.z_over_x(t)
-    else:
-        a, b = u.Q(1.0, ""), xop.q_z(t)
-    return u.ustrip(AllowValue, "", a), u.ustrip(AllowValue, "", b)
+        return _ratio(xop.y_over_x, t), _ratio(xop.z_over_x, t)
+    return 1.0, _ratio(xop.q_z, t)
 
 
 @dispatch

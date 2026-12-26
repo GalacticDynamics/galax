@@ -144,18 +144,21 @@ SPECIFIC = [
 def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
     """Each #1108 class equals `SolvedPotential(pot.source, pot.solver)`.
 
-    Both compute the same integral with the same rule. They differ in rounding
-    only: the class applies the amplitude after the sum, the general solve
+    Both compute the same integral with the same nodes, except that for the
+    Gaussians the class stops at an upper bound for where the ellipsoidal
+    radius reaches 10 r_s and the general solve exactly there. They differ by
+    rounding: the class applies the amplitude after the sum, the general solve
     inside Psi, and the Gaussians' base mass is m_tot / (q1 q2).
     """
     general = gp.SolvedPotential(pot.source, pot.solver)
+    # 3x or more over the largest difference of these points.
     assert _rel(general.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-14
     assert (
         _rel(
             general.gradient(XYZ[XYZ.value[:, 1] != 0], T0),
             pot.gradient(XYZ[XYZ.value[:, 1] != 0], T0),
         )
-        < 1e-14
+        < 3e-14
     )
     keep = np.asarray(pot.density(XYZ, T0).value) > 1e-200
     assert _rel(general.density(XYZ[keep], T0), pot.density(XYZ[keep], T0)) < 5e-13
@@ -221,6 +224,26 @@ def test_under_jit_vmap_and_grad() -> None:
     assert jax.tree.leaves(gp.solvers.EllipsoidalQuadrature(order=8)) == []
 
 
+def test_hard_cutoff_converges() -> None:
+    """A stretched hard-cutoff NFW at the default order is the order-400 solve.
+
+    The integral ends exactly where the ellipsoidal radius reaches r_t, so the
+    jump of the density is not inside it. Outside the cutoff the trace of the
+    Hessian is zero, which needs the derivative of that end in the position.
+    """
+    rho = gp.HardCutoffNFWDensity(m=M, r_s=RS, r_t=u.Q(20.0, "kpc"), units=G)
+    src = gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6))
+    solved = gp.solve(src, SOLVER)
+    ref = gp.solve(src, gp.solvers.EllipsoidalQuadrature(cutoff_order=400))
+    # 3x or more over the largest error of these points.
+    assert _rel(solved.potential(XYZ, T0), ref.potential(XYZ, T0)) < 1e-13
+    assert _rel(solved.gradient(XYZ, T0), ref.gradient(XYZ, T0)) < 1e-13
+    out = u.Q([[3.0, 4.0, 40.0], [30.0, 5.0, 2.0], [0.0, 0.0, 15.0]], "kpc")
+    H = np.asarray(solved.hessian(out, T0).value)
+    tr = np.trace(H, axis1=-2, axis2=-1)
+    assert np.max(np.abs(tr) / np.max(np.abs(H), axis=(-2, -1))) < 1e-14
+
+
 def test_errors() -> None:
     """A non-spherical base, a non-stretch operator, a non-Newtonian law raise."""
     rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
@@ -243,6 +266,15 @@ def test_errors() -> None:
             gp.TransformedDensity(rho, gp.ops.ZStretch(0.5)),
             gp.solvers.EllipsoidalQuadrature(law=NotNewton()),
         )
+    # The identity fails for a point mass, alone or in a composite.
+    kepler = gp.KeplerPotential(m_tot=M, units=G)
+    both = gp.CompositePotential(
+        bh=kepler, bulge=gp.HernquistPotential(m_tot=M, r_s=RS, units=G)
+    )
+    for pot in (kepler, both):
+        src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(0.8, 0.6))
+        with pytest.raises(ValueError, match="point mass"):
+            gp.solve(src, SOLVER).potential(XYZ[0], T0)
     # An unregistered pair.
     with pytest.raises(NotImplementedError, match="No rule solves a HernquistDensity"):
         gp.solve(rho, SOLVER)

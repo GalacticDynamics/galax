@@ -6,10 +6,11 @@ from plum import dispatch
 
 from .base import is_poisson_solution
 from .ellipsoidal import (
+    _IDENTITY_POTENTIALS,
+    _POTENTIAL_SUPPORTS,
     PsiFn,
     ellipsoidal_psi,
-    register_identity_psi,
-    register_potential_support,
+    identity_psi,
 )
 from galax.potential._src.builtin import (
     burkert,
@@ -28,32 +29,42 @@ from galax.potential._src.builtin.nfw import (
     truncated as hardcutoffnfw,
 )
 
-# Psi route (b), the identity, from each spherical density's own module.
-for _mod, _cls in [
-    (burkert, burkert.BurkertDensity),
-    (gaussian_base, gaussian_base.GaussianDensity),
-    (hernquist, hernquist.HernquistDensity),
-    (isochrone, isochrone.IsochroneDensity),
-    (jaffe, jaffe.JaffeDensity),
-    (nfw_base, nfw_base.NFWDensity),
-    (gnfw, gnfw.gNFWDensity),
-    (plummer, plummer.PlummerDensity),
-    (powerlawcutoff, powerlawcutoff.PowerLawCutoffDensity),
-    (stoneostriker15, stoneostriker15.CoredTruncatedIsothermalDensity),
-    (zhao, zhao.ZhaoDensity),
-]:
-    register_identity_psi(_cls, _mod.potential)
-
-# The density is zero beyond r_t. Stopping the integral there keeps the jump
-# out of the quadrature, which otherwise converges slowly across it.
-register_identity_psi(
-    hardcutoffnfw.HardCutoffNFWDensity,
-    hardcutoffnfw.potential,
-    support=lambda p: p["r_t"],
+# Psi route (b), the identity, from each spherical density's own module. NFW,
+# Gaussian and the hard-cutoff NFW have their own rules below.
+_IDENTITY_POTENTIALS.update(
+    {
+        burkert.BurkertDensity: burkert.potential,
+        hernquist.HernquistDensity: hernquist.potential,
+        isochrone.IsochroneDensity: isochrone.potential,
+        jaffe.JaffeDensity: jaffe.potential,
+        gnfw.gNFWDensity: gnfw.potential,
+        plummer.PlummerDensity: plummer.potential,
+        powerlawcutoff.PowerLawCutoffDensity: powerlawcutoff.potential,
+        stoneostriker15.CoredTruncatedIsothermalDensity: stoneostriker15.potential,
+        zhao.ZhaoDensity: zhao.potential,
+    }
 )
-register_potential_support(hardcutoffnfw.HardCutoffNFWPotential, lambda p: p["r_t"])
-# The Gaussian density is below exp(-50) of its central value beyond 10 r_s.
-register_potential_support(gaussian_base.GaussianPotential, lambda p: 10.0 * p["r_s"])
+# The hard-cutoff NFW density is zero beyond r_t, and the Gaussian below
+# exp(-50) of its central value beyond 10 r_s.
+_POTENTIAL_SUPPORTS.update(
+    {
+        hardcutoffnfw.HardCutoffNFWPotential: lambda p: p["r_t"],
+        gaussian_base.GaussianPotential: lambda p: 10.0 * p["r_s"],
+    }
+)
+
+
+@ellipsoidal_psi.dispatch
+def ellipsoidal_psi(
+    base: hardcutoffnfw.HardCutoffNFWDensity, t: Any, /
+) -> tuple[PsiFn, Any, Any]:
+    """Return the identity, cut off at r_t, where the density jumps to zero.
+
+    Stopping the integral exactly there keeps the jump out of the quadrature,
+    which otherwise converges slowly across it.
+    """
+    p = base.params(t)
+    return identity_psi(hardcutoffnfw.potential), {**p, "G": 1.0}, p["r_t"]
 
 
 # Psi route (a), the closed forms. They override route (b).

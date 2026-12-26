@@ -63,7 +63,8 @@ def _shell_potential(pot: gp.AbstractPotential, r: float) -> float:
     every power of 10 from 1e-12 to 1e12 kpc, at ``r`` and at the scale radii,
     so that a kink (the cutoff of the hard-cutoff NFW) falls on an edge. Below
     1e-12 kpc the mass of every density here is below 1e-12 of the total, and
-    beyond 1e12 kpc the tail is below 1e-11 of Phi(r).
+    beyond 1e12 kpc the tail is below 2e-10 of Phi(r), set by the r^-3 tails of
+    NFW and gNFW at 500 kpc.
     """
     edges = {10.0**k for k in range(-12, 13)} | {r, 1.5, 5.0, 20.0}
     edges = np.asarray(sorted(edges))

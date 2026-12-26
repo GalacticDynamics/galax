@@ -15,7 +15,7 @@ from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.core import Custom
 from galax.potential._src.params.field import converter_parameter
-from galax.potential._src.symmetry import TimeSymmetry
+from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry, invariances
 from galax.potential._src.xfm.xop import invariances_kept, time_symmetry_kept
 
 
@@ -176,13 +176,11 @@ class ZStretch(cxo.AbstractOperator):  # type: ignore[misc]
 # ---------------------------------------------------------------------------
 # Symmetry rules, read from the operator's type and its parameters' types.
 
-_PLANE_REFLECTIONS = frozenset({"x_reflection", "y_reflection", "z_reflection"})
-
 
 @invariances_kept.dispatch
 def invariances_kept(xop: Stretch, base: frozenset[str], /) -> frozenset[str]:  # noqa: ARG001
     """Keep only the base's plane reflections."""
-    return base & _PLANE_REFLECTIONS
+    return base & invariances(SpatialSymmetry.PLANE_REFLECTION)
 
 
 @invariances_kept.dispatch

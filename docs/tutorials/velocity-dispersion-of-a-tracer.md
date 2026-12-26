@@ -1,7 +1,8 @@
 ---
 description:
   Compute the radial velocity dispersion of a dark-matter halo and of the stars
-  in it with the spherical Jeans equation.
+  in it with the spherical Jeans equation, and the dispersion that a telescope
+  would measure.
 ---
 
 # The velocity dispersion of a tracer in a halo
@@ -9,8 +10,9 @@ description:
 In this tutorial we will compute how fast the particles of a dark-matter halo
 move in the radial direction, at one radius and then at many. Then we will do
 the same for a population of stars that sits in the halo, first with isotropic
-orbits and then with orbits that change shape with radius. At the end we will
-check that the answer satisfies the Jeans equation.
+orbits and then with orbits that change shape with radius. We will check that
+the answer satisfies the Jeans equation, and at the end we will compute the
+dispersion of the stars that a telescope would measure.
 
 The examples turn on 64-bit floats, which
 [Precision](../explanation/precision.md) explains. We start with the imports:
@@ -218,11 +220,84 @@ True
 
 The two sides agree to better than one part in $10^{10}$.
 
+## Look at the stars from far away
+
+For a distant galaxy we can't measure $\sigma_r$. A spectrum gives the
+velocities along our line of sight, for all the stars at one projected distance
+$R$ from the centre.
+[`line_of_sight_velocity_dispersion`](../reference/api/df/spherical_jeans/line_of_sight_velocity_dispersion.md)
+takes the same arguments as `radial_velocity_dispersion`, with $R$ in place of
+$r$:
+
+```pycon
+>>> sigma_los = gdf.spherical_jeans.line_of_sight_velocity_dispersion
+>>> R = u.Q([1.0, 8.0, 50.0], "kpc")
+>>> sigma_los(halo, R, t, density=stars).uconvert("km/s")
+Q([ 70.48240803, 101.16684206, 105.22972467], 'km / s')
+>>> sigma_los(halo, R, t, beta=om, density=stars).uconvert("km/s")
+Q([95.50910798, 93.25156967, 71.0000081 ], 'km / s')
+```
+
+Notice that the Osipkov-Merritt stars have the larger dispersion at 1 kpc and
+the smaller one at 50 kpc. At 1 kpc their $\sigma_r$ is already the larger one,
+as we saw above, and we look along some of the radial orbits. At 50 kpc we look
+across most of them.
+
+A spectrum taken through a round aperture mixes the stars at all the projected
+radii inside it.
+[`aperture_velocity_dispersion`](../reference/api/df/spherical_jeans/aperture_velocity_dispersion.md)
+takes the radius of the aperture. Compare one of 3 kpc with one of 1000 kpc,
+which holds nearly all the stars:
+
+```pycon
+>>> sigma_ap = gdf.spherical_jeans.aperture_velocity_dispersion
+>>> R_ap = u.Q([3.0, 1000.0], "kpc")
+>>> sigma_ap(halo, R_ap, t, density=stars).uconvert("km/s")
+Q([74.20327794, 92.0153772 ], 'km / s')
+>>> sigma_ap(halo, R_ap, t, beta=om, density=stars).uconvert("km/s")
+Q([97.95770758, 92.03785506], 'km / s')
+```
+
+In the small aperture the two populations differ by more than 20 km/s. In the
+large one they agree to better than 0.1%, because the virial theorem fixes the
+dispersion of the whole population whatever the shapes of its orbits.
+
+Plot both dispersions for the three anisotropies:
+
+```python exec="on" html="on" session="velocity-dispersion-of-a-tracer"
+import jax
+
+# The doctests run with 64-bit floats; so do the figures.
+with jax.enable_x64(True):
+    fig, axes = plt.subplots(1, 2, figsize=(8, 3.5), layout="constrained", sharey=True)
+    for ax, func, xlabel in [
+        (axes[0], gdf.spherical_jeans.line_of_sight_velocity_dispersion, "R [kpc]"),
+        (axes[1], gdf.spherical_jeans.aperture_velocity_dispersion, r"$R_{ap}$ [kpc]"),
+    ]:
+        for label, beta in [
+            (r"$\beta = 0$", 0.0),
+            (r"$\beta = -0.5$", -0.5),
+            ("Osipkov-Merritt", gdf.anisotropy.OsipkovMerritt(u.Q(3.0, "kpc"))),
+        ]:
+            sigma = func(halo, r, t, beta=beta, density=stars)
+            ax.plot(r_kpc, u.ustrip("km/s", sigma), label=label)
+        ax.set_xscale("log")
+        ax.set_xlabel(xlabel)
+    axes[0].set_ylabel("velocity dispersion [km/s]")
+    axes[0].set_title("line of sight")
+    axes[1].set_title("aperture")
+    axes[1].legend(frameon=False)
+    show(fig)
+```
+
+On the left the three curves cross near 6 kpc. On the right they come together
+as the aperture grows.
+
 ## Next steps
 
 - [How to choose an anisotropy model](../how-to/choose-an-anisotropy-model.md)
   compares the four anisotropy models and shows how to write your own.
 - [The spherical Jeans equation](../explanation/spherical-jeans-equation.md)
-  explains how `galax` computes $\sigma_r$ and where it is accurate.
+  explains how `galax` computes these dispersions and where they are accurate.
 - The [`galax.df` reference](../reference/api/df/index.md) lists every function
   and model.

@@ -7,11 +7,11 @@ description:
 # galax.df
 
 `galax.df` holds equilibrium models of a tracer population in a potential. It
-gives the radial velocity dispersion of a spherical tracer from the Jeans
-equation, with constant or radially varying velocity anisotropy. Each method has
-its own public module. Among the galax packages it depends only on
-`galax.coordinates` and `galax.potential`, and `galax.dynamics` installs it
-without re-exporting its names.
+gives the radial, line-of-sight and aperture velocity dispersions of a spherical
+tracer from the Jeans equation, with constant or radially varying velocity
+anisotropy. Each method has its own public module. Among the galax packages it
+depends only on `galax.coordinates` and `galax.potential`, and `galax.dynamics`
+installs it without re-exporting its names.
 
 ## Reference
 

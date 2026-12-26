@@ -118,7 +118,7 @@ test = [
   "optional-dependencies>=0.4.0",
   # High-precision references for galax.potential's `test_derivative_precision.py`,
   # galax.orbits' `test_dynamical_friction.py` and galax.df's
-  # `test_spherical_jeans.py`.
+  # `test_spherical_jeans.py` and `test_projected.py`.
   "mpmath>=1.3",
   "nox>=2024.10.9",
   "prek>=0.5.3",

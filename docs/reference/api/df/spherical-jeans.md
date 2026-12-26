@@ -9,13 +9,14 @@ description:
 `galax.df.spherical_jeans` computes velocity moments of a tracer in a spherical
 potential from the Jeans equation. The tracer's density can be the potential's
 own or another density, and its velocity anisotropy is a number or a model from
-[`galax.df.anisotropy`](anisotropy.md). The integral runs out to infinity by
-fixed-order quadrature, so `radial_velocity_dispersion` jits, vmaps and
-differentiates.
+[`galax.df.anisotropy`](anisotropy.md). The integrals run out to infinity by
+fixed-order quadrature, so the functions jit, vmap and differentiate.
 
-| Name                                                                          | Description                                                   |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| [`radial_velocity_dispersion`](spherical_jeans/radial_velocity_dispersion.md) | Radial velocity dispersion from the spherical Jeans equation. |
+| Name                                                                                        | Description                                                          |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| [`radial_velocity_dispersion`](spherical_jeans/radial_velocity_dispersion.md)               | Radial velocity dispersion from the spherical Jeans equation.        |
+| [`line_of_sight_velocity_dispersion`](spherical_jeans/line_of_sight_velocity_dispersion.md) | Line-of-sight velocity dispersion from the spherical Jeans equation. |
+| [`aperture_velocity_dispersion`](spherical_jeans/aperture_velocity_dispersion.md)           | Velocity dispersion inside a circular aperture.                      |
 
 The radial velocity dispersion of a Hernquist tracer in a Hernquist halo, for
 three anisotropies:

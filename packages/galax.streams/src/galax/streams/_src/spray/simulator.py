@@ -502,23 +502,29 @@ def evolve_per_particle(
         return jnp.concat(y, axis=-1) if split else y
 
     if is_lattice(solver):
+        implicit = isinstance(solver.solver, dfx.AbstractImplicitSolver)
 
         def chunk(start: int) -> Callable[[Array, Array], Array]:
             def one_chunk(w: Array, i: Array) -> Array:
                 gate = lambda x: _FromRelease(x, i)
                 return solve(w, lattice, gate=gate, start=start)
 
-            if not isinstance(solver.solver, dfx.AbstractImplicitSolver):
-                return one_chunk
-
             # One Newton solve over a chunk would be dense in the whole chunk,
             # so an implicit solver solves each particle on its own (vmapped).
-            def one(w: Array, i: Array) -> Array:
+            def one_particle(w: Array, i: Array) -> Array:
                 return one_chunk(w[None, None], i[None])[0, 0]
 
-            return jax.vmap(jax.vmap(one, in_axes=(0, None)))
+            return (
+                jax.vmap(jax.vmap(one_particle, in_axes=(0, None)))
+                if implicit
+                else one_chunk
+            )
 
-        size = (batch_size or 1) if loop is lstrat.Scan else i0.shape[0]
+        size = (
+            (1 if batch_size is None else batch_size)
+            if loop is lstrat.Scan
+            else i0.shape[0]
+        )
         if release_index is not None and len(release_index) != i0.shape[0]:
             msg = (
                 f"release_index has {len(release_index)} entries for "
@@ -537,11 +543,11 @@ def evolve_per_particle(
 
     grid = jnp.where(ok, grid, 0.0)
 
-    def one(w: Array, i: Array) -> Array:
+    def to_end(w: Array, i: Array) -> Array:
         t0 = jnp.where(jnp.all(jnp.isfinite(w)), grid[i], grid[-1])
         return solve(w, jnp.stack([t0, grid[-1]]))
 
-    pair = jax.vmap(one, in_axes=(0, None))
+    pair = jax.vmap(to_end, in_axes=(0, None))
     if loop is lstrat.Scan:
         w: Array = jax.lax.map(lambda x: pair(*x), (w0, i0), batch_size=batch_size)
     else:

@@ -24,7 +24,8 @@ about potentials.
 - [Milky Way models](milky-way-models.md).
 - [Composites and transforms](composites-and-transforms.md).
 - [Operators](ops.md), [parameters](params.md), [converting potentials](io.md),
-  [plotting](plot.md) and [spherical harmonics](harmonic.md).
+  [plotting](plot.md), [spherical harmonics](harmonic.md) and
+  [float range checks](precision.md).
 - [Paper functions](papers.md), with the
   [table of papers](../../potential/papers.md).
 - [Kernel module contract](../../potential/kernel-contract.md): the plain

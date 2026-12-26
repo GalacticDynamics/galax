@@ -21,6 +21,7 @@ modules = [
   "galax.potential.io",
   "galax.potential.plot",
   "galax.potential.harmonic",
+  "galax.potential.precision",
   "galax.potential.multipole_profile",
   "galax.potential.scf",
 ]
@@ -246,6 +247,14 @@ members = [
   "galax.potential.harmonic.lm_keys",
   "galax.potential.harmonic.real_ylm",
   "galax.potential.harmonic.solve_poisson_lm",
+]
+
+[package."galax.potential".areas.precision]
+members = [
+  "galax.potential.precision.fits_dtype",
+  "galax.potential.precision.Powers",
+  "galax.potential.precision.powers_of",
+  "galax.potential.precision.dtype_bound",
 ]
 
 [package."galax.potential".areas.papers]

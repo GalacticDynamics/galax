@@ -27,6 +27,9 @@ function or class, look in the [reference](../reference/index.md).
   satellite, choose the frame and degrees, and tabulate the tide.
 - [How to choose the quadrature order of a Gaussian potential](choose-a-quadrature-order.md):
   the error and cost of each `integration_order`, and a check on your own model.
+- [How to add a far field](add-a-far-field.md): replace a mass by its multipole
+  expansion outside a sphere, from a density or from particles, and pair it with
+  an inner expansion.
 
 ## Orbits
 

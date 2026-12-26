@@ -24,16 +24,19 @@ function or class, look in the [reference](../reference/index.md).
 6. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
    a cluster's own frame under its host's tide, and check it against the full
    calculation.
-7. [Build your own parameter](build-your-own-parameter.md): give a halo a mass
+7. [Orbits around a flattened galaxy, with its far field](orbits-with-a-far-field.md):
+   replace a galaxy's stars by their far field, see where it works, and
+   integrate orbits in it.
+8. [Build your own parameter](build-your-own-parameter.md): give a halo a mass
    that grows, first with a function and then with a class of your own, and
    watch a star's orbit shrink in it.
-8. [The orbit of Draco](the-orbit-of-draco.md): integrate the orbit of a Milky
+9. [The orbit of Draco](the-orbit-of-draco.md): integrate the orbit of a Milky
    Way satellite galaxy from its measured position and velocity, and see how its
    measurement errors spread the orbit's pericenter, apocenter and eccentricity.
-9. [The velocity dispersion of a tracer in a halo](velocity-dispersion-of-a-tracer.md):
-   compute the radial velocity dispersion of a halo and of the stars in it with
-   the spherical Jeans equation.
-10. [The orbits of Kepler-444 and the Sun](the-orbits-of-kepler-444-and-the-sun.md):
+10. [The velocity dispersion of a tracer in a halo](velocity-dispersion-of-a-tracer.md):
+    compute the radial velocity dispersion of a halo and of the stars in it with
+    the spherical Jeans equation.
+11. [The orbits of Kepler-444 and the Sun](the-orbits-of-kepler-444-and-the-sun.md):
     integrate the orbit of a star from Gaia data next to the Sun's, and compare
     them with the orbits of 100 nearby stars.
 

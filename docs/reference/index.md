@@ -34,6 +34,8 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 - [Mass models and densities](api/potential/mass-models.md):
   `AbstractMassModel`, `AbstractDensity`, `DensityOf`, `SpatialSymmetry` and
   `TimeSymmetry`.
+- [Operators](api/potential/ops.md): `galax.potential.ops`, with a page for
+  [`FarField`](api/potential/ops/FarField.md).
 - Potential kernel modules, one page each:
   [`harmonicoscillator`](api/potential/harmonicoscillator.md),
   [`henonheiles`](api/potential/henonheiles.md),

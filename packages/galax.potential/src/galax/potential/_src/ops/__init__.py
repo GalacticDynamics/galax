@@ -3,6 +3,7 @@
 See the public API in `galax.potential.ops`.
 """
 
-__all__ = ["TidalExpansion"]
+__all__ = ["FarField", "TidalExpansion"]
 
+from .farfield import FarField
 from .tidal import TidalExpansion

@@ -10,6 +10,9 @@ the [reference](../reference/index.md).
 
 - [Precision](precision.md): how `galax` follows the dtype of its inputs, and
   when float32 is not enough.
+- [Tidal and far-field expansions](tidal-and-far-field-expansions.md): what
+  `FarField` and `TidalExpansion` compute, where each converges, and what they
+  leave out.
 - [What an orbit holds](what-an-orbit-holds.md): what an `Orbit` stores, how its
   arrays are shaped, and how the pericenter, apocenter, eccentricity, maximum
   height and period are estimated from its samples.

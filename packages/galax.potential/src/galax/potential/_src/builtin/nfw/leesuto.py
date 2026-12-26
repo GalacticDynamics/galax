@@ -19,7 +19,7 @@ import math
 from dataclasses import KW_ONLY
 
 from collections.abc import Callable
-from typing import Any, Final, final
+from typing import Annotated, Any, Final, final
 
 import equinox as eqx
 import jax
@@ -41,8 +41,14 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import safe_vector_norm, ustrip_float, with_r_derivative
+from galax.potential._src.utils import (
+    inverse_length_unit,
+    safe_vector_norm,
+    ustrip_float,
+    with_r_derivative,
+)
 
 LOG2: Final = math.log(2.0)
 
@@ -264,7 +270,9 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BtFloatSz0:
+def potential(
+    p: gt.Params, xyz: gt.BBtSz3, /
+) -> Annotated[gt.BtFloatSz0, Powers(length=2, mass=2)]:
     r"""Specific potential energy of the Lee & Suto triaxial NFW halo.
 
     .. math::
@@ -285,7 +293,10 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BtFloatSz0:
     # Compute parameters
     # https://github.com/adrn/gala/blob/2067009de41518a71c674d0252bc74a7b2d78a36/gala/potential/potential/builtin/builtin_potentials.c#L1472
 
-    # Parse inputs
+    # In narrow dtypes, in a length unit near r_s, so that the derivatives'
+    # intermediate terms stay near 1. Only r / r_s and the angles enter below.
+    inv = inverse_length_unit(p["r_s"], xyz)
+    xyz = xyz * inv[..., None]
     r = safe_vector_norm(xyz)
 
     v_c2 = p["G"] * p["m"] / p["r_s"]
@@ -298,7 +309,7 @@ def potential(p: gt.Params, xyz: gt.BBtSz3, /) -> gt.BtFloatSz0:
     phi0 = v_c2 / (LOG2 - 0.5 + (LOG2 - 0.75) * (e_b2 + e_c2))
 
     # The potential at the given position
-    s = r / p["r_s"]
+    s = r / (p["r_s"] * inv)
 
     # The angular factors
     costh2 = xyz[..., 2] ** 2 / r**2  # z^2 / r^2
@@ -434,7 +445,7 @@ cancels by less than a factor 5.
 
 # Derived quantities. There is no closed-form density: it is Poisson's equation
 # applied to the autodiff Laplacian of `potential`.
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
-laplacian = cartesian_laplacian(potential)
-density = poisson_density(laplacian)
+gradient = cartesian_gradient(potential, powers=Powers(length=5, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=6, mass=2))
+laplacian = cartesian_laplacian(potential, powers=Powers(length=6, mass=2))
+density = poisson_density(laplacian, powers=Powers(length=6, mass=2))

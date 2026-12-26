@@ -11,6 +11,7 @@ expected_all = [
     "papers",
     "params",
     "plot",
+    "precision",
     "scf",
     # per-potential modules
     "axisymmetricgaussian",

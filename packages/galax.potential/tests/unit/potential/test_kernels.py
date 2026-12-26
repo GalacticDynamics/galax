@@ -6,6 +6,7 @@ import jax
 
 import quaxed.numpy as jnp
 
+import galax.potential as gp
 from galax.potential._src import kernels as k
 from galax.potential._src.utils import shell_d2phi_dr2, shell_dphi_dr
 
@@ -259,3 +260,48 @@ def test_static_kwarg_poisson_density_equals_trace_hessian():
     assert jnp.allclose(
         k.poisson_laplacian(rho)(p, xyz, order=7), lap_(p, xyz, order=7)
     )
+
+
+# The Powers note
+
+
+def _factories():
+    """Every factory, applied to a toy source of the right kind."""
+    return {
+        "radial_gradient": lambda **kw: k.radial_gradient(phi, **kw),
+        "radial_second_derivative": lambda **kw: k.radial_second_derivative(dphi, **kw),
+        "mass_from_dpotential": lambda **kw: k.mass_from_dpotential(dphi, **kw),
+        "spherical_gradient": lambda **kw: k.spherical_gradient(dphi, **kw),
+        "spherical_hessian": lambda **kw: k.spherical_hessian(dphi, d2phi, lap, **kw),
+        "poisson_laplacian": lambda **kw: k.poisson_laplacian(phi3, **kw),
+        "poisson_density": lambda **kw: k.poisson_density(phi3, **kw),
+        "cartesian_gradient": lambda **kw: k.cartesian_gradient(phi3, **kw),
+        "cartesian_hessian": lambda **kw: k.cartesian_hessian(phi3, **kw),
+        "cartesian_laplacian": lambda **kw: k.cartesian_laplacian(phi3, **kw),
+    }
+
+
+def test_factories_set_the_powers_note():
+    """``powers=`` puts the note on the built function's return annotation."""
+    note = gp.precision.Powers(length=4)
+    for name, build in _factories().items():
+        assert gp.precision.powers_of(build(powers=note)) == note, name
+        assert gp.precision.powers_of(build()) is None, name
+
+
+def test_poisson_laplacian_takes_the_density_note():
+    """``4 pi G rho`` forms the density, so it needs at least the density's note."""
+    note = gp.precision.Powers(length=4, other=3)
+    density = k.poisson_density(phi3, powers=note)
+    assert gp.precision.powers_of(k.poisson_laplacian(density)) == note
+    loose = k.poisson_laplacian(density, powers=gp.precision.Powers(length=5))
+    assert gp.precision.powers_of(loose) == gp.precision.Powers(length=5)
+
+
+def test_powers_note_keeps_static_kwargs():
+    """A noted Cartesian helper still forwards a keyword-only ``order``."""
+    xyz = jnp.array([1.0, 2.0, 3.0])
+    f = k.cartesian_hessian(phi_order, powers=gp.precision.Powers(length=3))
+    assert str(inspect.signature(f)) == "(p, xyz, /, *, order=3)"
+    assert not jnp.allclose(f(p, xyz), f(p, xyz, order=6))
+    assert gp.precision.powers_of(f) == gp.precision.Powers(length=3)

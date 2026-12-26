@@ -17,7 +17,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import jax
 
@@ -37,6 +37,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
 from galax.potential._src.utils import ustrip_float
 
@@ -273,7 +274,9 @@ def L_of_r(r: gt.Sz0, r_b: gt.Sz0, /) -> gt.Sz0:
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.Sz3, t: gt.Sz0, /) -> gt.Sz0:
+def potential(
+    p: gt.Params, xyz: gt.Sz3, t: gt.Sz0, /
+) -> Annotated[gt.Sz0, Powers(length=2, other=3)]:
     r"""Specific potential energy (Monari et al. 2016, eq. 1).
 
     .. math::
@@ -300,7 +303,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, t: gt.Sz0, /) -> gt.Sz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.Sz3, t: gt.Sz0, /) -> gt.Sz0:
+def density(
+    p: gt.Params, xyz: gt.Sz3, t: gt.Sz0, /
+) -> Annotated[gt.Sz0, Powers(length=4, other=3)]:
     r"""Density derived from the potential above via Poisson's equation.
 
     .. math::
@@ -327,5 +332,5 @@ def density(p: gt.Params, xyz: gt.Sz3, t: gt.Sz0, /) -> gt.Sz0:
 
 # Derived quantities, built from the kernels above.
 laplacian = poisson_laplacian(density)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+gradient = cartesian_gradient(potential, powers=Powers(length=6, other=4))
+hessian = cartesian_hessian(potential, powers=Powers(length=7, other=5))

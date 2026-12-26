@@ -485,7 +485,11 @@ def test_rho0(name):
 # classes of f5b3911e. The triaxial NFW entries were recorded again when its
 # integral got its own gradient and Hessian: against mpmath their largest error
 # went from 3.2e-7 to 1.5e-7. The tolerance is 2.4e-7, which is 2 to 4 ulp
-# depending on the entry.
+# depending on the entry. The triaxial NFW's Hessian now takes its derivatives
+# along s^2, so that float32 doesn't overflow near the centre. That moved its
+# float32 round-off, which differs between Linux and macOS: its hessian_zz at
+# 30 r_s is 3 ulp below these values on Linux and 2 ulp above on macOS (2.43e-7
+# and 1.62e-7), so its rows get 4e-7.
 BASE_FLOAT32 = {
     ("axisymmetricgaussian", 1.0, "z"): [
         -0.591322124004364,
@@ -528,7 +532,7 @@ BASE_FLOAT32 = {
 
 @pytest.mark.parametrize(("name", "r", "d"), list(BASE_FLOAT32))
 def test_float32_outputs_are_pinned(name, r, d):
-    """In float32 the functions stay within 2 to 4 ulp of the recorded outputs."""
+    """In float32 the functions stay within a few ulp of the recorded outputs."""
     p = as_dtype(with_q(name, *FLAT[name]).params(0.0), np.float32)
     direction = np.asarray(UNIT[d], float)
     xyz = direction / np.linalg.norm(direction) * r * float(p["r_s"])
@@ -537,7 +541,8 @@ def test_float32_outputs_are_pinned(name, r, d):
         x = np.asarray(xyz, np.float32)
         grad, hess = np.asarray(module.gradient(p, x)), np.asarray(module.hessian(p, x))
         got = [float(module.potential(p, x)), grad[2], hess[0, 0], hess[2, 2]]
-    np.testing.assert_allclose(got, BASE_FLOAT32[name, r, d], rtol=2.4e-7)
+    rtol = 4e-7 if name == "triaxialnfw" else 2.4e-7
+    np.testing.assert_allclose(got, BASE_FLOAT32[name, r, d], rtol=rtol)
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -661,6 +666,18 @@ def test_class_takes_axis_ratios_that_vary_with_time(name):
             )
 
 
+@pytest.mark.parametrize("name", CASES)
+def test_hessian_of_a_batch_of_positions(name):
+    """The Hessian of a batch of positions is that of each position."""
+    module, p = getattr(gp, name), CASES[name].params(0.0)
+    xyz = jnp.asarray(DIRECTION) * float(p["r_s"]) * jnp.asarray([[0.3], [3.0], [30.0]])
+    got = jax.hessian(lambda x: jnp.sum(module.potential(p, x)))(xyz)
+    for i in range(3):
+        np.testing.assert_allclose(
+            got[i, :, i], module.hessian(p, xyz[i]), rtol=1e-14, atol=0
+        )
+
+
 # The error columns of the tables of `integration_order` in the notes of
 # TriaxialNFWPotential and TriaxialGaussianPotential: order -> the bound for the
 # spherical model and axis ratios (0.5, 0.3), and the bound for (0.2, 0.1).
@@ -732,6 +749,17 @@ def test_one_position_at_many_times(name, many):
             np.testing.assert_allclose(
                 got[i], getattr(pot, method)(xyz, t[i]), rtol=1e-14, atol=0
             )
+
+
+@pytest.mark.parametrize("q", [(1.0, 1.0), FLAT["triaxialnfw"]])
+def test_triaxialnfw_hessian_near_the_centre(q):
+    """In float64 the Hessian near the centre matches the closed form or mpmath.
+
+    The check is to 2e-15 at 1e-8, 1e-6 and 1e-4 r_s along DIRECTION.
+    """
+    for r in (1e-8, 1e-6, 1e-4):
+        p, xyz, _, _, hess = table_reference("triaxialnfw", q, r)
+        assert worst(gp.triaxialnfw.hessian(p, xyz), hess) <= 2e-15, r
 
 
 # The integral of the triaxial NFW carries its own gradient and Hessian in the

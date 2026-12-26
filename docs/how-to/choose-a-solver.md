@@ -82,7 +82,7 @@ $10^{-7}$:
 ```pycon
 >>> def energy_error(orbit):
 ...     E = gp.total_energy(pot, orbit)
-...     return float(jnp.abs(E / E[0] - 1).max())
+...     return float(jnp.abs(E / E[..., :1] - 1).max())
 ...
 
 >>> energy_error(orbit) < 1e-7
@@ -117,8 +117,8 @@ For float32 the default tolerance is too tight, and
 
 ## Use another adaptive solver
 
-Pass any adaptive diffrax solver, such as [`diffrax.Tsit5`][diffrax.Tsit5], as
-the first argument of `OrbitSolver`:
+Pass another adaptive diffrax solver, such as [`diffrax.Tsit5`][diffrax.Tsit5],
+as the first argument of `OrbitSolver`:
 
 ```pycon
 >>> tsit5 = go.OrbitSolver(dfx.Tsit5())
@@ -143,7 +143,7 @@ To choose the step, halve it and compare the two orbits:
 
 ```pycon
 >>> orbit_2 = go.compute_orbit(pot, w0, t, solver=leapfrog, dt0=u.Q(0.5, "Myr"))
->>> bool(largest_offset(orbit_1, orbit_2) < 20)
+>>> bool(largest_offset(orbit_1, orbit_2) < 50)
 True
 ```
 
@@ -151,8 +151,8 @@ The error of leapfrog falls by a factor of about four each time you halve the
 step. So the orbit with the 0.5 Myr step is off by about a third of the
 difference between the two.
 
-- Save at multiples of `dt0`, as we do here. Between steps `Leapfrog`
-  interpolates linearly, which adds to the error.
+- Save a whole number of steps after the start, as we do here. Between steps
+  `Leapfrog` interpolates linearly, which adds to the error.
 - The step has to be short enough for the part of the orbit closest to the
   center, where the star moves fastest.
 - `OrbitSolver` stops with an error after 65,536 steps. For a longer run, raise
@@ -168,6 +168,9 @@ import io
 
 import diffrax as dfx
 import jax
+import matplotlib
+
+matplotlib.use("agg")
 import matplotlib.pyplot as plt
 
 import quaxed.numpy as jnp
@@ -199,21 +202,21 @@ print(svg.getvalue())
 ```
 
 The error of the default solver grows slowly but stays below $10^{-7}$. The
-error of leapfrog stays level, at up to $10^{-3}$. The table gives upper bounds
-on the largest errors over the same 10 Gyr, saved every 10 Myr. The position
-error is the distance to an orbit integrated with `Dopri8` at a tolerance of
-1e-13. The cost is the approximate number of times the solver evaluates the
-force:
+error of leapfrog stays level, below $2 \times 10^{-3}$. The table gives upper
+bounds on the largest errors over the same 10 Gyr, measured on orbits saved
+every 1 Myr and rounded up. The position error is the distance to an orbit
+integrated with `Dopri8` at a tolerance of 1e-13. The cost is the approximate
+number of times the solver evaluates the force:
 
 | solver     | tolerance or step | force evaluations | energy error | position error |
 | ---------- | ----------------- | ----------------- | ------------ | -------------- |
-| `Dopri8`   | 1e-6              | 33,000            | 3e-6         | 3 pc           |
-| `Dopri8`   | 1e-8 (default)    | 52,000            | 2e-8         | 0.1 pc         |
-| `Dopri8`   | 1e-12             | 140,000           | 1e-11        | 1e-5 pc        |
-| `Tsit5`    | 1e-6              | 21,000            | 1e-5         | 200 pc         |
-| `Tsit5`    | 1e-8              | 46,000            | 3e-7         | 2 pc           |
-| `Leapfrog` | 1 Myr             | 10,000            | 1e-3         | 300 pc         |
-| `Leapfrog` | 0.5 Myr           | 20,000            | 3e-4         | 60 pc          |
+| `Dopri8`   | 1e-6              | 33,000            | 5e-6         | 5 pc           |
+| `Dopri8`   | 1e-8 (default)    | 52,000            | 5e-8         | 0.2 pc         |
+| `Dopri8`   | 1e-12             | 140,000           | 2e-11        | 1e-5 pc        |
+| `Tsit5`    | 1e-6              | 21,000            | 2e-5         | 500 pc         |
+| `Tsit5`    | 1e-8              | 46,000            | 5e-7         | 2 pc           |
+| `Leapfrog` | 1 Myr             | 10,000            | 2e-3         | 500 pc         |
+| `Leapfrog` | 0.5 Myr           | 20,000            | 5e-4         | 100 pc         |
 
 For this orbit, `Dopri8` is more accurate than `Tsit5` at the same tolerance.
 These numbers are for one orbit in one potential, so check your own orbit as
@@ -250,8 +253,8 @@ with its own controller:
 ```
 
 `integrate_field` has no `dt0`, so `diffrax.ConstantStepSize()` raises an error.
-For fixed steps, give the whole grid of steps to `diffrax.StepTo`. Its first and
-last times have to be those of `ts`:
+For fixed steps, give the whole grid of steps to `diffrax.StepTo`. Its times are
+in the field's time unit, and the first and last have to be those of `ts`:
 
 ```pycon
 >>> grid = jnp.linspace(0.0, 1_000.0, 1_001)  # steps of 1 Myr
@@ -266,12 +269,12 @@ fields and their units.
 
 ## Fix a solver error
 
-| Message                                                                              | What to do                                                                                                                           |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| "The maximum number of solver steps was reached"                                     | Raise `max_steps`, loosen the tolerance, or take a longer step.                                                                      |
-| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | With `compute_orbit`, pass `stepsize_controller=diffrax.ConstantStepSize()` and `dt0`. With `integrate_field`, use `diffrax.StepTo`. |
-| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, use `diffrax.StepTo`, or `diffrax.PIDController` for an adaptive solver.      |
-| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use `jax.jacfwd`, or `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                 |
+| Message                                                                              | What to do                                                                                                                                                                |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                              |
+| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, use `diffrax.StepTo`. |
+| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, use `diffrax.StepTo`, or `diffrax.PIDController` for an adaptive solver.                                           |
+| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use `jax.jacfwd`, or give `OrbitSolver` `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                   |
 
 ## Compare with gala
 

@@ -104,8 +104,9 @@ Pass the three files by keyword, here from a dictionary:
 ```
 
 The expansion is a `galax.potential.SphericalBasisPotential`. Here the centre
-moves, so it is wrapped in a `galax.potential.TranslatedPotential` that follows
-the centre. When the centre stays at the origin you get the
+moves, so it is wrapped in a
+[`galax.potential.TranslatedPotential`][galax.potential.TranslatedPotential]
+that follows the centre. When the centre stays at the origin you get the
 `SphericalBasisPotential` itself.
 
 ## Evaluate it
@@ -173,8 +174,9 @@ potential:
 >>> pot = load_spherical(**files, units=usys)
 ```
 
-All parts of a `galax.potential.CompositePotential` share one unit system, so
-build the other parts with `units=pot.units`:
+All parts of a
+[`galax.potential.CompositePotential`][galax.potential.CompositePotential] share
+one unit system, so build the other parts with `units=pot.units`:
 
 ```pycon
 >>> halo = gp.NFWPotential(m=u.Q(1e11, "Msun"), r_s=u.Q(5.0, "kpc"), units=pot.units)

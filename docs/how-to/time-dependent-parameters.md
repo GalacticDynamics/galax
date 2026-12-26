@@ -7,8 +7,9 @@ inside. That one idea covers all the cases below, and it is why a potential
 whose mass grows needs no special potential class.
 
 `galax` has built-in parameters for a few common shapes. Anything else you write
-yourself, either as a function passed to `galax.potential.params.Custom` or as a
-class of your own. The tutorial
+yourself, either as a function passed to
+[`galax.potential.params.Custom`][galax.potential.params.Custom] or as a class
+of your own. The tutorial
 [Build your own parameter](../tutorials/build-your-own-parameter.md) does both
 for a growing halo and integrates an orbit in it.
 

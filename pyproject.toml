@@ -421,7 +421,8 @@ ignore = [
   "T20",    # a CLI script reporting results via print is the point
 ]
 "scripts/**" = [
-  "T20", # CLI scripts report results via print; that is the point
+  "INP001", # standalone scripts, not a package
+  "T20",    # CLI scripts report results via print; that is the point
 ]
 # `galax` and `galax.interop` are PEP 420 namespace directories, so any
 # loose module in them is correctly "part of an implicit namespace

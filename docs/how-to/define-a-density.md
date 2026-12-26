@@ -25,8 +25,8 @@ from
 
 ## Write the class
 
-Subclass `gp.AbstractDensity`. Give it a `units` field, the parameters of the
-profile, and a `_density` method:
+Subclass [`gp.AbstractDensity`][galax.potential.AbstractDensity]. Give it a
+`units` field, the parameters of the profile, and a `_density` method:
 
 ```pycon
 >>> class MyHernquistDensity(gp.AbstractDensity):
@@ -47,11 +47,11 @@ system. Here the parameters are plain numbers too, so give them in that system:
 with `units="galactic"`, masses are in solar masses and lengths in kiloparsecs.
 
 If the profile has a symmetry, declare it as a class attribute with a member of
-`gp.SpatialSymmetry`. The equivalent string, such as `"spherical"`, also works,
-but the enum lets your editor and type checker catch a misspelling. Declare
-`SpatialSymmetry.SPHERICAL` only for a profile that depends on $r$ alone. Leave
-`spatial_symmetry` out if the profile has none; it then defaults to
-`SpatialSymmetry.NONE`.
+[`gp.SpatialSymmetry`][galax.potential.SpatialSymmetry]. The equivalent string,
+such as `"spherical"`, also works, but the enum lets your editor and type
+checker catch a misspelling. Declare `SpatialSymmetry.SPHERICAL` only for a
+profile that depends on $r$ alone. Leave `spatial_symmetry` out if the profile
+has none; it then defaults to `SpatialSymmetry.NONE`.
 
 If the profile doesn't depend on time, declare
 `time_symmetry = gp.TimeSymmetry.STATIC` too. A static density may be called
@@ -76,8 +76,9 @@ if it declares `time_symmetry = gp.TimeSymmetry.STATIC`.
 
 ## Check it against a potential
 
-If a potential in `galax` has the same profile, wrap it in `gp.DensityOf` and
-compare the two at a set of points, in the same units:
+If a potential in `galax` has the same profile, wrap it in
+[`gp.DensityOf`][galax.potential.DensityOf] and compare the two at a set of
+points, in the same units:
 
 ```pycon
 >>> pot = gp.HernquistPotential(

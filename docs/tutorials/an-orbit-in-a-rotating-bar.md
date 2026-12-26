@@ -39,7 +39,8 @@ $4.1 \times 10^{10}\,M_\odot$. The bar takes the place of the bulge. Passing
 `disk={"m_tot": ...}` to `galax.potential.MilkyWayPotential2022` builds a Milky
 Way model with that disk parameter changed, which we call `lighter`.
 `lighter["disk"]` picks out one part of it by name, and
-`galax.potential.CompositePotential` puts the parts together.
+[`galax.potential.CompositePotential`][galax.potential.CompositePotential] puts
+the parts together.
 
 ```pycon
 >>> mw = gp.MilkyWayPotential2022()

@@ -14,10 +14,14 @@ that point. Add the result to the potential of the mass that is not expanded.
 The [explanation](../../../explanation/tidal-and-far-field-expansions.md)
 describes where each one converges.
 
-| Name                          | Description                                               |
-| ----------------------------- | --------------------------------------------------------- |
-| [`FarField`](ops/FarField.md) | The far field of a mass, as an outer multipole expansion. |
-| `TidalExpansion`              | The Taylor expansion of a potential about a centre.       |
+<!-- api-table:start -->
+<!-- prettier-ignore-start -->
+| Name | Summary |
+| --- | --- |
+| [`ops.FarField`][galax.potential.ops.FarField] | The far field of a mass, as an outer multipole expansion. |
+| `galax.potential.ops.TidalExpansion` | |
+<!-- prettier-ignore-end -->
+<!-- api-table:end -->
 
 `TidalExpansion` gets its page when its docstring moves to Markdown. Until then,
 [How to add a tidal field](../../../how-to/add-a-tidal-field.md) covers it.

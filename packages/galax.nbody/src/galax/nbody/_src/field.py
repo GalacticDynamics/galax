@@ -76,7 +76,7 @@ class NBodyField(AbstractOrbitField):
     does the same, because it passes the stored plain arrays back in unchanged.
     To change units, build a new field from Quantities.
 
-    .. warning::
+    !!! warning
 
         The call method currently returns a `tuple[Array[float, (3,)],
         Array[float, (3,)]]`. In future, when `unxt.Quantity` is registered with

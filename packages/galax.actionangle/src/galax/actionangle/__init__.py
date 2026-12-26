@@ -1,4 +1,4 @@
-""":mod:`galax.actionangle`."""
+"""`galax.actionangle`."""
 
 __all__ = [
     "ActionsAnglesFrequencies",

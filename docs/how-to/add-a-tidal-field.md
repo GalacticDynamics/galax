@@ -59,8 +59,8 @@ quantity:
     ```
 
 A moving centre is a length parameter of time. To follow a saved orbit, build a
-`galax.potential.params.TimeDependentTranslationParameter` from the times and
-positions:
+[`galax.potential.params.TimeDependentTranslationParameter`][galax.potential.params.TimeDependentTranslationParameter]
+from the times and positions:
 
 ```pycon
 >>> ts = u.Q([0.0, 10.0, 20.0, 30.0], "Myr")
@@ -145,9 +145,10 @@ A host halo has density everywhere, so check $4\pi G\rho(c)$ against the tidal
 terms before using the table.
 
 To put the trace back at degree 2, add a uniform-density sphere with the host's
-density at the centre: a `galax.potential.HarmonicOscillatorPotential` with
-$\omega^2 = 4\pi G\rho(c)/3$, centred on $c$. The tidal tensor already holds the
-traceless part, so this restores the full Hessian:
+density at the centre: a
+[`galax.potential.HarmonicOscillatorPotential`][galax.potential.HarmonicOscillatorPotential]
+with $\omega^2 = 4\pi G\rho(c)/3$, centred on $c$. The tidal tensor already
+holds the traceless part, so this restores the full Hessian:
 
 ```pycon
 >>> G = host.constants["G"].ustrip("kpc3 / (Msun Myr2)")

@@ -9,8 +9,10 @@ description:
 Every parameter of a `galax` potential is a function of time. `galax` has
 [built-in parameters](../how-to/time-dependent-parameters.md#linear-in-time-integrated-rates-and-ramps)
 for a few common shapes, and for anything else you build your own. There are two
-ways to do that: pass a function to `galax.potential.params.Custom`, or write a
-subclass of `galax.potential.params.AbstractParameter`.
+ways to do that: pass a function to
+[`galax.potential.params.Custom`][galax.potential.params.Custom], or write a
+subclass of
+[`galax.potential.params.AbstractParameter`][galax.potential.params.AbstractParameter].
 
 In this tutorial we do both for one story: a dark-matter halo that grows by
 accretion. We put a star on a circular orbit in the halo, let the halo grow, and

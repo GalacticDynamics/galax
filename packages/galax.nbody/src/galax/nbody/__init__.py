@@ -1,4 +1,4 @@
-""":mod:`galax.nbody`."""
+"""`galax.nbody`."""
 
 __all__ = [
     "NBodyField",

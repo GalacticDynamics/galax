@@ -30,62 +30,62 @@ from galax.potential._src.utils import ustrip_float
 class CylindricalBasisPotential(AbstractSinglePotential):
     r"""Azimuthal-harmonic expansion whose meridional basis is tabulated.
 
-    .. math::
+    $$
+    \Phi(R, z, \phi, t) = \sum_{n, m} \left[ S_{nm}(t)\, \cos m\phi
+        + T_{nm}(t)\, \sin m\phi \right] \Phi_{nm}(R, z)
+    $$
 
-        \Phi(R, z, \phi, t) = \sum_{n, m} \left[ S_{nm}(t)\, \cos m\phi
-            + T_{nm}(t)\, \sin m\phi \right] \Phi_{nm}(R, z)
-
-    with the tables :math:`\Phi_{nm}` known at the nodes of an :math:`(R, z)`
+    with the tables $\Phi_{nm}$ known at the nodes of an $(R, z)$
     grid. This is the cylindrical sibling of `SphericalBasisPotential`
     and galax's counterpart of agama's ``CylSpline``. It takes either layout:
 
-    - EXP's cylindrical basis: :math:`\Phi_{nm}` are the basis functions and
-      :math:`S_{nm}, T_{nm}` its coefficients. EXP keeps separate cos and sin
-      tables, so each set takes its own ``n``, with :math:`T = 0` on the cos
-      tables and :math:`S = 0` on the sin tables.
+    - EXP's cylindrical basis: $\Phi_{nm}$ are the basis functions and
+      $S_{nm}, T_{nm}$ its coefficients. EXP keeps separate cos and sin
+      tables, so each set takes its own ``n``, with $T = 0$ on the cos
+      tables and $S = 0$ on the sin tables.
     - A potential's azimuthal harmonics, as agama's ``CylSpline`` stores them:
       ``n = 0`` holds the cos tables and ``n = 1`` the sin tables, with
-      :math:`S = [1, 0]` and :math:`T = [0, 1]` for every ``m``. This is what
+      $S = [1, 0]$ and $T = [0, 1]$ for every ``m``. This is what
       `from_grid` builds when no coefficients are passed.
 
-    **Interpolation.** Each table is a :math:`C^2` bicubic spline in
-    :math:`u = \operatorname{asinh}(R / a_R)` and
-    :math:`v = \operatorname{asinh}(z / a_z)`. When `from_grid` is also given
-    the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
-    each table is instead the :math:`C^2` biquintic spline through the values
+    **Interpolation.** Each table is a $C^2$ bicubic spline in
+    $u = \operatorname{asinh}(R / a_R)$ and
+    $v = \operatorname{asinh}(z / a_z)$. When `from_grid` is also given
+    the tables $\partial_R \Phi_{nm}$ and $\partial_z \Phi_{nm}$,
+    each table is instead the $C^2$ biquintic spline through the values
     and those derivatives, built like agama's ``CylSpline`` with three
-    differences: it is applied to the raw harmonics; its splines in :math:`u`
+    differences: it is applied to the raw harmonics; its splines in $u$
     run across the axis, which agama treats as an end, under the axis rules
-    below; and the mixed derivative :math:`\partial_u \partial_v` at each
+    below; and the mixed derivative $\partial_u \partial_v$ at each
     node is taken from the spline across the shorter cell where agama
     averages two estimates. On a Miyamoto-Nagai
-    disk at 41 x 81 nodes (log-spaced to 100 kpc, with :math:`a_R = 1` kpc
-    and :math:`a_z = 0.3` kpc), over :math:`R < 80` kpc and :math:`|z| < 15`
+    disk at 41 x 81 nodes (log-spaced to 100 kpc, with $a_R = 1$ kpc
+    and $a_z = 0.3$ kpc), over $R < 80$ kpc and $|z| < 15$
     kpc, the biquintic's potential and force errors are under 1e-6 and 1e-4
     and its median hessian error under 5e-4, against 5e-5, 2e-3 and 1e-2 for
     the bicubic from values alone. A force bound rtol means
-    :math:`|\Delta F| \le 2 \times 10^{-13}\,\mathrm{kpc/Myr^2} + \mathrm{rtol}\,|F|`:
+    $|\Delta F| \le 2 \times 10^{-13}\,\mathrm{kpc/Myr^2} + \mathrm{rtol}\,|F|$:
     the force goes to zero at the centre, where round-off sets its error. The
     hessian is worst near the outer edge of the grid. The sum is
     linear in the tables, so time-dependent coefficients need no refit: a
     snapshot series is one potential.
 
-    **The axis.** A harmonic of a smooth potential goes as :math:`R^m` near
-    :math:`R = 0`. `from_grid` sets the m >= 1 tables to zero on the axis and
+    **The axis.** A harmonic of a smooth potential goes as $R^m$ near
+    $R = 0$. `from_grid` sets the m >= 1 tables to zero on the axis and
     gives the splines zero slope there for m != 1 and zero curvature for
     m = 1; with derivative tables, each harmonic gets the parity of
-    :math:`R^m` across the axis, and on the axis the given
-    :math:`\partial_R \Phi_{nm}` is replaced by the slope of the values'
-    spline and the m >= 1 :math:`\partial_z \Phi_{nm}` by 0. So the
+    $R^m$ across the axis, and on the axis the given
+    $\partial_R \Phi_{nm}$ is replaced by the slope of the values'
+    spline and the m >= 1 $\partial_z \Phi_{nm}$ by 0. So the
     potential, gradient and hessian are
     finite and accurate on the axis and next to it.
 
-    **Outside the grid** (:math:`R > R_\max`, or :math:`z` beyond either end
+    **Outside the grid** ($R > R_\max$, or $z$ beyond either end
     of the grid) each table continues as an exterior multipole,
-    :math:`\sum_{l \le l_\mathrm{ext}} W_{nlm} (r / r_0)^{-(l+1)} Y_l^m`, with
-    :math:`r_0` the radius of the largest sphere inside the grid and :math:`W_{nlm}`
+    $\sum_{l \le l_\mathrm{ext}} W_{nlm} (r / r_0)^{-(l+1)} Y_l^m$, with
+    $r_0$ the radius of the largest sphere inside the grid and $W_{nlm}$
     least-squares fitted to the table on the grid boundary, as agama's
-    ``CylSpline`` does. Harmonics with :math:`m > l_\mathrm{ext}` have no
+    ``CylSpline`` does. Harmonics with $m > l_\mathrm{ext}$ have no
     exterior part. The fit sees only the mass inside the grid and is not
     exact, so the potential and force jump at the grid boundary: little when
     the grid holds the mass, by percents when a few percent lies outside. The
@@ -129,18 +129,18 @@ class CylindricalBasisPotential(AbstractSinglePotential):
         dimensions="length", doc="Height knots, strictly increasing."
     )
     R_scale: AbstractParameter = ParameterField(  # type: ignore[assignment]
-        dimensions="length", doc=r"Scale :math:`a_R` of the radial map."
+        dimensions="length", doc=r"Scale $a_R$ of the radial map."
     )
     z_scale: AbstractParameter = ParameterField(  # type: ignore[assignment]
-        dimensions="length", doc=r"Scale :math:`a_z` of the vertical map."
+        dimensions="length", doc=r"Scale $a_z$ of the vertical map."
     )
     Phi_nm: AbstractParameter = ParameterField(  # type: ignore[assignment]
         dimensions="specific energy",
-        doc=r"Tables :math:`\Phi_{nm}`, shape ``(n_R, n_z, n_max+1, m_max+1)``.",
+        doc=r"Tables $\Phi_{nm}$, shape ``(n_R, n_z, n_max+1, m_max+1)``.",
     )
     Phi_nm_derivs: AbstractParameter = ParameterField(  # type: ignore[assignment]
         dimensions="specific energy",
-        doc=r"Knot derivatives :math:`\partial_u^a \partial_v^b \Phi_{nm}`, "
+        doc=r"Knot derivatives $\partial_u^a \partial_v^b \Phi_{nm}$, "
         r"``(a, b) != (0, 0)`` in row-major order, shape "
         r"``(k^2 - 1, n_R, n_z, n_max+1, m_max+1)``: ``k = 2`` (bicubic) or "
         r"``k = 3`` (biquintic).",
@@ -151,13 +151,11 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     )
     Snm: AbstractParameter = ParameterField(  # type: ignore[assignment]
         dimensions="dimensionless",
-        doc=r"Coefficients of the :math:`\cos m\phi` terms, "
-        "shape ``(n_max+1, m_max+1)``.",
+        doc=r"Coefficients of the $\cos m\phi$ terms, " "shape ``(n_max+1, m_max+1)``.",
     )
     Tnm: AbstractParameter = ParameterField(  # type: ignore[assignment]
         dimensions="dimensionless",
-        doc=r"Coefficients of the :math:`\sin m\phi` terms, "
-        "shape ``(n_max+1, m_max+1)``.",
+        doc=r"Coefficients of the $\sin m\phi$ terms, " "shape ``(n_max+1, m_max+1)``.",
     )
 
     _: KW_ONLY
@@ -231,8 +229,8 @@ class CylindricalBasisPotential(AbstractSinglePotential):
         ----------
         R_knots, z_knots
             Grid nodes (length). ``R_knots`` starts at 0. If ``z_knots`` starts
-            at 0, the tables are taken as even in :math:`z` and mirrored to
-            :math:`z < 0`, as agama does.
+            at 0, the tables are taken as even in $z$ and mirrored to
+            $z < 0$, as agama does.
         Phi_nm
             Tables (specific energy), shape ``(n_R, n_z, n_max+1, m_max+1)``:
             indexed by ``R`` first, so build them with
@@ -243,18 +241,18 @@ class CylindricalBasisPotential(AbstractSinglePotential):
             potential's own harmonics: ``n_max + 1 = 2``, with the cos tables at
             ``n = 0`` and the sin tables at ``n = 1``.
         dPhi_dR, dPhi_dz
-            Optional tables of :math:`\partial_R \Phi_{nm}` and
-            :math:`\partial_z \Phi_{nm}` (acceleration), same shape as
+            Optional tables of $\partial_R \Phi_{nm}$ and
+            $\partial_z \Phi_{nm}$ (acceleration), same shape as
             ``Phi_nm``; EXP's force tables are their negatives. Give both or
             neither. On the axis, ``dPhi_dR`` comes from the values' spline
             (zero except for m = 1) and the m >= 1 ``dPhi_dz`` is zero; neither
             is read from the tables.
         R_scale, z_scale
-            Scales of the maps :math:`u = \operatorname{asinh}(R / a_R)` and
-            :math:`v = \operatorname{asinh}(z / a_z)` (length). ``R_scale``
+            Scales of the maps $u = \operatorname{asinh}(R / a_R)$ and
+            $v = \operatorname{asinh}(z / a_z)$ (length). ``R_scale``
             defaults to the middle ``R_knots`` node, ``z_scale`` to
             ``R_scale``. EXP's vertical map (its default ``cmapz = 1``) is
-            :math:`v` with :math:`a_z` its ``hcyl``.
+            $v$ with $a_z$ its ``hcyl``.
         l_ext
             Highest degree of the exterior multipole.
         units, **kwargs
@@ -402,18 +400,18 @@ def _axis_polynomial(
 ) -> Array:
     r"""Second-order Taylor polynomial of the grid potential about the axis.
 
-    .. math::
+    $$
+    C_0 + C_1' x + S_1' y + \tfrac12 \left[ C_0'' (x^2 + y^2)
+        + C_2'' (x^2 - y^2) + 2 S_2'' x y \right]
+    $$
 
-        C_0 + C_1' x + S_1' y + \tfrac12 \left[ C_0'' (x^2 + y^2)
-            + C_2'' (x^2 - y^2) + 2 S_2'' x y \right]
-
-    with :math:`C_m, S_m` the contracted harmonics and primes their
-    :math:`R`-derivatives at :math:`R = 0`, all functions of :math:`z`. In
-    :math:`u = \operatorname{asinh}(R/a_R)`, :math:`\partial_R = a_R^{-1}
-    \partial_u` and :math:`\partial_R^2 = a_R^{-2} \partial_u^2` at
-    :math:`R = 0`, taken from the first cell's patch. ``nodes`` holds the
+    with $C_m, S_m$ the contracted harmonics and primes their
+    $R$-derivatives at $R = 0$, all functions of $z$. In
+    $u = \operatorname{asinh}(R/a_R)$, $\partial_R = a_R^{-1}
+    \partial_u$ and $\partial_R^2 = a_R^{-2} \partial_u^2$ at
+    $R = 0$, taken from the first cell's patch. ``nodes`` holds the
     first two ``R`` knots and the ``m <= 2`` harmonics. Higher harmonics vanish
-    to this order for a smooth potential; whatever :math:`R^2` part the
+    to this order for a smooth potential; whatever $R^2$ part the
     splines of ``m >= 3`` keep is dropped.
     """
     a_R = p["R_scale"]
@@ -466,21 +464,21 @@ def _fit_knot_derivatives(
     r"""Knot derivatives of ``f``, as `CylindricalBasisPotential.Phi_nm_derivs`.
 
     From values alone, the bicubic spline's
-    :math:`(\partial_v, \partial_u, \partial_{uv})`, with not-a-knot ends
-    and, at :math:`R = 0`, the end condition a harmonic of a smooth potential
-    needs, :math:`\Phi_m = O(R^m)`: zero slope for :math:`m \ne 1` and zero
-    curvature for :math:`m = 1`.
+    $(\partial_v, \partial_u, \partial_{uv})$, with not-a-knot ends
+    and, at $R = 0$, the end condition a harmonic of a smooth potential
+    needs, $\Phi_m = O(R^m)$: zero slope for $m \ne 1$ and zero
+    curvature for $m = 1$.
 
     With ``fR, fz``, the biquintic of agama's ``CylSpline``
     (``QuinticSpline2d::setupWoutMixedDeriv``): second derivatives along each
     axis from quintic splines of the values and the given slopes
     (`fit_quintic_d2`), the mixed ones from natural cubic splines of those,
-    averaged where agama averages them, but for :math:`f_{uv}`, which comes
-    from the spline across the shorter cell. Splines in :math:`u` run over the
-    grid mirrored to :math:`R < 0` with each quantity's parity, so the axis is an
+    averaged where agama averages them, but for $f_{uv}$, which comes
+    from the spline across the shorter cell. Splines in $u$ run over the
+    grid mirrored to $R < 0$ with each quantity's parity, so the axis is an
     interior row. agama does not mirror: there the axis is an end. On the axis
-    :math:`f_u` comes from the values' spline, :math:`f_v` is 0 for m >= 1 and
-    :math:`f_{uv}` is kept only for m = 1.
+    $f_u$ comes from the values' spline, $f_v$ is 0 for m >= 1 and
+    $f_{uv}$ is kept only for m = 1.
     """
     u_k, v_k = jnp.arcsinh(R / a_R), jnp.arcsinh(z / a_z)
     m = jnp.arange(f.shape[-1])
@@ -584,12 +582,12 @@ def _fit_knot_derivatives(
 def _fit_exterior(R: Array, z: Array, f: Array, l_ext: int, /) -> Array:
     r"""Least-squares exterior multipole of each table on the grid boundary.
 
-    For each ``m`` and table ``n``, the coefficients :math:`W_{nlm}`,
-    :math:`m \le l \le l_\mathrm{ext}`, of
-    :math:`\sum_l W_{nlm} (r/r_0)^{-(l+1)} \Re Y_l^m` best matching the table
-    at the boundary nodes in the plane :math:`\phi = 0`. The same coefficients
-    serve the sin terms, since :math:`\Im Y_l^m` at :math:`\phi` is
-    :math:`\Re Y_l^m` at :math:`\phi - \pi/(2m)`.
+    For each ``m`` and table ``n``, the coefficients $W_{nlm}$,
+    $m \le l \le l_\mathrm{ext}$, of
+    $\sum_l W_{nlm} (r/r_0)^{-(l+1)} \Re Y_l^m$ best matching the table
+    at the boundary nodes in the plane $\phi = 0$. The same coefficients
+    serve the sin terms, since $\Im Y_l^m$ at $\phi$ is
+    $\Re Y_l^m$ at $\phi - \pi/(2m)$.
     """
     n_R, n_z = f.shape[:2]
     # Each corner once, in the R_max column.

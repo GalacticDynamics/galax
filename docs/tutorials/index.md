@@ -40,7 +40,7 @@ function or class, look in the [reference](../reference/index.md).
 11. [The orbits of Kepler-444 and the Sun](the-orbits-of-kepler-444-and-the-sun.md):
     integrate the orbit of a star from Gaia data next to the Sun's, and compare
     them with the orbits of 100 nearby stars.
-11. [A potential from tables on an (R, z) grid](tabulate-a-potential.md):
+12. [A potential from tables on an (R, z) grid](tabulate-a-potential.md):
     tabulate a disk, check it against the closed form, and add a bar.
 
 ## Not yet written

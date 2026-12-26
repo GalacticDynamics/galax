@@ -136,6 +136,44 @@ def test_whole_stream_adaptive() -> None:
     assert jnp.all(jnp.isfinite(g))
 
 
+@pytest.mark.parametrize(
+    "mode", [gsp.WholeStream(), gsp.PerParticle(gsp.Copies())], ids=["whole", "copies"]
+)
+def test_leapfrog_adaptive(mode) -> None:
+    """`Leapfrog` with `PIDController` runs the adaptive path, gradient included.
+
+    It matches the adaptive `Dopri8` stream, and so does its gradient.
+    """
+    sched = gsp.Uniform(jnp.asarray(500.0), 8)
+    df = gsp.Fardal2015DF()
+    leap = dfxtra.DiffEqSolver(
+        gf.Leapfrog(),
+        stepsize_controller=dfx.PIDController(rtol=1e-9, atol=1e-9),
+        adjoint=dfx.RecursiveCheckpointAdjoint(),
+        max_steps=100_000,
+    )
+    sims = [
+        gsp.SpraySimulator(df, mode, progenitor_potential=plummer, solver=s)
+        for s in (leap, adaptive(1e-10, 10_000))
+    ]
+
+    def loss(sim, w):
+        r = sim(KEY, HOST, w, MSAT, sched)
+        return jnp.sum(r.lead[:, :3]) + jnp.sum(r.trail[:, :3]), r
+
+    (_, lf), g_lf = jax.value_and_grad(lambda w: loss(sims[0], w), has_aux=True)(
+        W_TODAY
+    )
+    (_, ad), g_ad = jax.value_and_grad(lambda w: loss(sims[1], w), has_aux=True)(
+        W_TODAY
+    )
+    d = jnp.linalg.norm(
+        jnp.concat([lf.lead - ad.lead, lf.trail - ad.trail])[:, :3], axis=1
+    )
+    assert jnp.median(d) < 1e-4, jnp.median(d)
+    np.testing.assert_allclose(g_lf, g_ad, rtol=1e-3, atol=1e-6)
+
+
 def test_vmap_over_keys_and_t_age() -> None:
     sim = gsp.SpraySimulator(
         gsp.Chen2024DF(), gsp.WholeStream(), progenitor_potential=plummer

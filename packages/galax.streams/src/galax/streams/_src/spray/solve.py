@@ -102,7 +102,8 @@ def _solve(
     An adaptive solve over zero time takes no steps, so diffrax drops the
     tangents of its times. Each saved state (at ``saveat.ts``, else at the end)
     gets the first-order one, ``f(y0) (dt_save - dt0)``, which is exact at zero
-    span; the values are unchanged. The terms are then a single term.
+    span; the values are unchanged. ``f`` is the solver's vector field, so a
+    solver with two terms (`galax.fields.Leapfrog`) works too.
     """
     if is_lattice(solver):
         gate = (lambda x: x) if gate is None else gate
@@ -151,7 +152,8 @@ def _solve(
         t0, t1 = step_ts[0], step_ts[-1]
         save = step_ts[-1:] if saveat.subs.ts is None else saveat.subs.ts
         dt = (save - sg(save)) - (t0 - sg(t0))  # zeros, with the tangents
-        dy = jax.vmap(lambda d: terms.vf_prod(t0, y0, args, d))(dt)
+        vf = solver.solver.func(terms, t0, y0, args)
+        dy = jax.vmap(lambda d: jax.tree.map(lambda v: v * d, vf))(dt)
         ys = jax.tree.map(lambda a, b: jnp.where(t0 == t1, a + b, a), ys, dy)
     return ys
 

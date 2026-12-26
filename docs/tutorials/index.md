@@ -35,7 +35,8 @@ function or class, look in the [reference](../reference/index.md).
    measurement errors spread the orbit's pericenter, apocenter and eccentricity.
 10. [The velocity dispersion of a tracer in a halo](velocity-dispersion-of-a-tracer.md):
     compute the radial velocity dispersion of a halo and of the stars in it with
-    the spherical Jeans equation.
+    the spherical Jeans equation, and the dispersion of the stars that a
+    telescope would measure.
 11. [The orbits of Kepler-444 and the Sun](the-orbits-of-kepler-444-and-the-sun.md):
     integrate the orbit of a star from Gaia data next to the Sun's, and compare
     them with the orbits of 100 nearby stars.

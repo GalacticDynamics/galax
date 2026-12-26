@@ -222,8 +222,9 @@ your own JAX code. Every potential also gives its mass
 - Mock stellar streams from a progenitor cluster, in `galax.streams`.
 - Direct N-body integration with softening, in `galax.nbody`
   ([How to run an N-body integration](how-to/run-an-n-body-integration.md)).
-- Radial velocity dispersions from the spherical Jeans equation, with constant
-  or radially varying anisotropy, in [`galax.df`](reference/api/df/index.md)
+- Radial, line-of-sight and aperture velocity dispersions from the spherical
+  Jeans equation, with constant or radially varying anisotropy, in
+  [`galax.df`](reference/api/df/index.md)
   ([The velocity dispersion of a tracer in a halo](tutorials/velocity-dispersion-of-a-tracer.md)).
 - Conversion to and from [gala](https://gala.adrian.pw/en/latest/) and
   [galpy](https://docs.galpy.org) potentials, and from astropy coordinates.

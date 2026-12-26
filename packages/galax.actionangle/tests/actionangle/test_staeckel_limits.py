@@ -1717,11 +1717,10 @@ def test_axis_inside_foci_central_point_mass():
     nu_max to 1e-13, lam_min = D2, and the jacfwd and jacrev of lam_max
     and nu_max equal to 1e-10 of each entry plus 1e-12 of each output's
     largest entry. That bound holds for this program, which also returns
-    the outputs as aux. For Kepler, on the second and last rows lam_max -
-    D2 ~ 1e-6, known to 1 ulp in ~1e9, and the tangent follows that float64
-    root: the same function without the aux output splits by up to 2e-10
-    on d/dD2 on every CI runner. On the third row the z and v_z tangents
-    of lam_max and nu_max match central differences (h = 1e-4) to 1e-5.
+    the outputs as aux: for Kepler on the last row (R = 2e-9), the same
+    function without the aux output splits by up to 2e-10 on d/dD2 on
+    every CI runner. On the third row the z and v_z tangents of lam_max
+    and nu_max match central differences (h = 1e-4) to 1e-5.
     The fifth row (v_z = 0) is its own nu turning point, nu_max = z^2.
     Kepler with L_z != 0 at R = 3e-8 to 1e-4: all three limits to 1e-13.
     """

@@ -8,8 +8,8 @@ description:
 
 A model of a galaxy is usually a sum of parts, such as a disk, a bulge and a
 dark matter halo. This guide adds potentials into one
-`galax.potential.CompositePotential`, starts from the Milky Way models that
-`galax` provides, and replaces or removes one component.
+[`CompositePotential`][galax.potential.CompositePotential], starts from the
+Milky Way models that `galax` provides, and replaces or removes one component.
 
 ```pycon
 >>> import jax.numpy as jnp
@@ -157,8 +157,10 @@ the component on the right replaces the one on the left, without a warning:
 1
 ```
 
-So give the components different names before you add them. To keep a whole
-model as one component, pass it to `CompositePotential` under a name of its own:
+The same happens when a Milky Way model, described below, is on the left and a
+`CompositePotential` is on the right. So give the components different names
+before you add them. To keep a whole model as one component, pass it to
+`CompositePotential` under a name of its own:
 
 ```pycon
 >>> pair = gp.CompositePotential(first=one, second=one)
@@ -167,15 +169,18 @@ Q(2., '')
 ```
 
 `+` raises a `TypeError` if the potential on its left is a transformed one, such
-as `galax.potential.TranslatedPotential`, or a
-`galax.potential.ops.TidalExpansion` or `galax.potential.ops.FarField`. Pass
-those to `CompositePotential` instead.
+as [`TranslatedPotential`][galax.potential.TranslatedPotential], or a
+`galax.potential.ops.TidalExpansion` or
+[`FarField`][galax.potential.ops.FarField]. Pass those to `CompositePotential`
+instead.
 
 ## Start from a Milky Way model
 
 `galax.potential.MilkyWayPotential`, `galax.potential.MilkyWayPotential2022`,
 `galax.potential.BovyMWPotential2014` and `galax.potential.LM10Potential` are
-ready-made sums:
+ready-made sums. The
+[Milky Way models](../reference/api/potential/milky-way-models.md) page lists
+them:
 
 ```pycon
 >>> mw = gp.MilkyWayPotential()
@@ -222,7 +227,9 @@ models:
 ```
 
 To swap a component for another potential, unpack the model and give the new
-component the old name. Here a logarithmic halo takes the place of the NFW halo:
+component the old name. Here a
+[`LogarithmicPotential`][galax.potential.LogarithmicPotential] takes the place
+of the NFW halo:
 
 ```pycon
 >>> log_halo = gp.LogarithmicPotential(
@@ -256,6 +263,9 @@ parameters keep their physical values:
 >>> with_point = gp.CompositePotential({**mw, "black hole": point})
 ```
 
+This does not work on a transformed potential. Convert the potential inside it
+before you transform it.
+
 The Milky Way classes do not check the unit systems, and give wrong values if
 they differ. Their default components are in the `"galactic"` system, so leave
 out `units=` when you make one of these models, and pass it only `"galactic"`
@@ -278,4 +288,5 @@ Q(1., '')
   potential with `gp.CompositePotential({**pot, "disk": disk})`.
 - `pot.replace_units(units)` in `gala` converts the unit system. In `galax`,
   convert each component with `replace(p, units=units)`.
-- `+` gives the components random names in both packages.
+- `+` gives a single potential a random name in both packages. The components of
+  a composite on its left keep their names.

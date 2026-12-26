@@ -53,10 +53,12 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     :math:`v = \operatorname{asinh}(z / a_z)`. When `from_grid` is also given
     the tables :math:`\partial_R \Phi_{nm}` and :math:`\partial_z \Phi_{nm}`,
     each table is instead the :math:`C^2` biquintic spline through the values
-    and those derivatives, built as agama's ``CylSpline`` builds its own but
-    applied to the raw harmonics, and with the mixed derivative
-    :math:`\partial_u \partial_v` at each node taken from the spline across
-    the shorter cell where agama averages two estimates. On a Miyamoto-Nagai
+    and those derivatives, built like agama's ``CylSpline`` with three
+    differences: it is applied to the raw harmonics; its splines in :math:`u`
+    run across the axis, which agama treats as an end, under the axis rules
+    below; and the mixed derivative :math:`\partial_u \partial_v` at each
+    node is taken from the spline across the shorter cell where agama
+    averages two estimates. On a Miyamoto-Nagai
     disk at 41 x 81 nodes (log-spaced to 100 kpc, with :math:`a_R = 1` kpc
     and :math:`a_z = 0.3` kpc), over :math:`R < 80` kpc and :math:`|z| < 15`
     kpc, the biquintic's potential and force errors are under 1e-6 and 1e-4
@@ -72,13 +74,16 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     :math:`R = 0`. `from_grid` sets the m >= 1 tables to zero on the axis and
     gives the splines zero slope there for m != 1 and zero curvature for
     m = 1; with derivative tables, each harmonic gets the parity of
-    :math:`R^m` across the axis. So the potential, gradient and hessian are
+    :math:`R^m` across the axis, and on the axis the given
+    :math:`\partial_R \Phi_{nm}` is replaced by the slope of the values'
+    spline and the m >= 1 :math:`\partial_z \Phi_{nm}` by 0. So the
+    potential, gradient and hessian are
     finite and accurate on the axis and next to it.
 
     **Outside the grid** (:math:`R > R_\max`, or :math:`z` beyond either end
     of the grid) each table continues as an exterior multipole,
     :math:`\sum_{l \le l_\mathrm{ext}} W_{nlm} (r / r_0)^{-(l+1)} Y_l^m`, with
-    :math:`r_0` the largest sphere inside the grid and :math:`W_{nlm}`
+    :math:`r_0` the radius of the largest sphere inside the grid and :math:`W_{nlm}`
     least-squares fitted to the table on the grid boundary, as agama's
     ``CylSpline`` does. Harmonics with :math:`m > l_\mathrm{ext}` have no
     exterior part. The fit sees only the mass inside the grid and is not
@@ -473,7 +478,9 @@ def _fit_knot_derivatives(
     averaged where agama averages them, but for :math:`f_{uv}`, which comes
     from the spline across the shorter cell. Splines in :math:`u` run over the
     grid mirrored to :math:`R < 0` with each quantity's parity, so the axis is an
-    interior row. agama does not mirror: there the axis is an end.
+    interior row. agama does not mirror: there the axis is an end. On the axis
+    :math:`f_u` comes from the values' spline, :math:`f_v` is 0 for m >= 1 and
+    :math:`f_{uv}` is kept only for m = 1.
     """
     u_k, v_k = jnp.arcsinh(R / a_R), jnp.arcsinh(z / a_z)
     m = jnp.arange(f.shape[-1])
@@ -553,8 +560,8 @@ def _fit_knot_derivatives(
     # across the shorter cell: next to the axis far from the plane the u cells
     # can be 10-100 times shorter than the v cells, as on the test grids, and
     # there the average's error reached the size of the hessian. A node's cell
-    # is the mean of its two spacings, as jnp.gradient takes it; a tie takes
-    # the u spline.
+    # is the mean of its two spacings (one-sided at the ends), as jnp.gradient
+    # takes it; a tie takes the u spline.
     shorter_u = (
         jnp.gradient(uu)[n_R - 1 :, None, None, None]
         <= jnp.gradient(v_k)[:, None, None]

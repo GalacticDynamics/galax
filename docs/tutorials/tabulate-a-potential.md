@@ -285,6 +285,6 @@ with jax.enable_x64(True):
   [How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md).
 - `from_grid` also takes tables of $\partial_R \Phi$ and $\partial_z \Phi$, such
   as the negated force tables of an N-body code, and then builds a biquintic
-  spline as agama does. For this disk on a grid of 41 nodes per half-axis, that
+  spline like agama's. For this disk on a grid of 41 nodes per half-axis, that
   brings the worst error in the potential over $R$ and $|z|$ up to 60 kpc from
   below $5 \times 10^{-5}$ to below $10^{-5}$.

@@ -219,46 +219,24 @@ def test_failed_particle_is_nan(loop) -> None:
     assert jnp.all(jnp.isfinite(out[1]))
 
 
+IMPLICIT = dfxtra.DiffEqSolver(
+    dfx.Kvaerno3(root_finder=optx.Newton(rtol=1e-8, atol=1e-8)),
+    stepsize_controller=dfx.ConstantStepSize(),
+)
+
+
+@pytest.mark.parametrize("solver", [LEAP, IMPLICIT], ids=["leapfrog", "implicit"])
 @pytest.mark.parametrize(
     ("loop", "batch_size"),
     [(lstrat.VMap, None), (lstrat.Scan, 2)],
     ids=["vmap", "scan"],
 )
-def test_nan_release_on_lattice_is_its_own(loop, batch_size) -> None:
-    """With Leapfrog a chunk is one solve: a NaN release blanks only its rows."""
-    terms, w0, idx, lattice = _copies_setup()
-    good = evolve_per_particle(
-        terms, LEAP, w0, idx, lattice, loop, batch_size, max_bands=2
-    )
-    bad = evolve_per_particle(
-        terms,
-        LEAP,
-        w0.at[2, 0, 0].set(jnp.nan),
-        idx,
-        lattice,
-        loop,
-        batch_size,
-        max_bands=2,
-    )
-    assert jnp.all(jnp.isnan(bad[2, 0, 0]))
-    keep = jnp.ones(5, bool).at[2].set(False)
-    np.testing.assert_array_equal(bad[keep], good[keep])
+def test_nan_release_blanks_only_itself(solver, loop, batch_size) -> None:
+    """A NaN release blanks only its own rows, whatever the solver.
 
-
-@pytest.mark.parametrize(
-    ("loop", "batch_size"),
-    [(lstrat.VMap, None), (lstrat.Scan, 2)],
-    ids=["vmap", "scan"],
-)
-def test_implicit_solves_each_particle(loop, batch_size) -> None:
-    """An implicit solver solves each particle alone: a NaN one blanks only itself.
-
-    One Newton solve over a chunk would couple every particle in it.
+    A chunk is one Leapfrog solve; an implicit solver solves each particle alone,
+    since one Newton solve over a chunk would couple every particle in it.
     """
-    solver = dfxtra.DiffEqSolver(
-        dfx.Kvaerno3(root_finder=optx.Newton(rtol=1e-8, atol=1e-8)),
-        stepsize_controller=dfx.ConstantStepSize(),
-    )
     _, w0, idx, lattice = _copies_setup()
     terms = _CopiesField(HOST, plummer(MSAT)).terms(solver)
     good = evolve_per_particle(
@@ -274,9 +252,9 @@ def test_implicit_solves_each_particle(loop, batch_size) -> None:
         batch_size,
         max_bands=2,
     )
+    assert jnp.all(jnp.isfinite(good))
     assert jnp.all(jnp.isnan(bad[2, 0, 0]))
     keep = jnp.ones(5, bool).at[2].set(False)
-    assert jnp.all(jnp.isfinite(good))
     np.testing.assert_array_equal(bad[keep], good[keep])
     np.testing.assert_array_equal(bad[2, 1], good[2, 1])  # its trail
 

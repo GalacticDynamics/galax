@@ -97,14 +97,14 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     `galax.potential.TriaxialGaussianPotential`, except that the integral stops
     exactly where the ellipsoidal radius reaches the cutoff, rather than at the
     class's upper bound for that point, so that the hard-cutoff NFW's jump is
-    an end of the integral. With the graded rule the gradient and Hessian are
-    sums over the nodes of the derivatives of the integrand, which equals
-    automatic differentiation of the quadrature. With a cutoff they are
-    automatic differentiation of the quadrature, which includes how its end
-    moves with the position. At exactly the origin the Hessian is NaN for every base but
-    the Gaussian, and the gradient is zero or, for some bases such as NFW, NaN.
-    For `galax.potential.ZhaoDensity` the potential there is NaN too, as it is
-    for `galax.potential.ZhaoPotential`.
+    an end of the integral. The gradient and Hessian are automatic
+    differentiation of the quadrature, which with a cutoff includes how its end
+    moves with the position. With the graded rule they are computed as sums
+    over the nodes of the derivatives of the integrand. At exactly the origin
+    the Hessian is NaN for every base but the Gaussian, and the gradient is
+    zero or, for some bases such as NFW, NaN. For `galax.potential.ZhaoDensity`
+    the potential there is NaN too, as it is for
+    `galax.potential.ZhaoPotential`.
 
     $\Psi$ carries the amplitude of the density, so in float32 its second
     derivative at the innermost nodes can overflow near the centre, and the

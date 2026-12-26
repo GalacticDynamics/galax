@@ -216,10 +216,11 @@ def solve(
     `galax.potential.AbstractPotential`
         Usually a `galax.potential.SolvedPotential`. For a `Newtonian` solve
         of `galax.potential.DensityOf` a potential that
-        `galax.potential.solvers.is_poisson_solution` accepts, with the same
-        constants, it is that potential itself, with no numerical solve. That
-        result keeps its own type, parameters and closed-form derivatives, and
-        has no ``source`` or ``solver``.
+        `galax.potential.solvers.is_poisson_solution` accepts, it is that
+        potential with ``constants`` in place of its own and its parts', with
+        no numerical solve: its density does not depend on $G$. That result
+        keeps its own type, parameters and closed-form derivatives, and has no
+        ``source`` or ``solver``.
 
     Raises
     ------
@@ -234,8 +235,8 @@ def solve(
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                             units="galactic")
     >>> solver = gp.solvers.EllipsoidalQuadrature()
-    >>> gp.solve(gp.DensityOf(pot), solver) is pot
-    True
+    >>> type(gp.solve(gp.DensityOf(pot), solver)).__name__
+    'HernquistPotential'
 
     A source with no rule raises:
 
@@ -265,23 +266,18 @@ def solve(
     See the main rule for the conditions.
     """
     pot = source.potential
-    if (
-        isinstance(solver.law, Newtonian)
-        and is_poisson_solution(pot)
-        and _same_constants(pot.constants, constants, pot.units)
-    ):
-        return pot
+    if isinstance(solver.law, Newtonian) and is_poisson_solution(pot):
+        return _with_constants(pot, constants)
     return solve.invoke(AbstractDensity, type(solver))(
         source, solver, constants=constants
     )
 
 
-def _same_constants(a: Any, b: Any, usys: u.AbstractUnitSystem, /) -> bool:
-    """Whether a potential's constants ``a`` equal ``b`` converted as it would."""
-    return a.keys() == b.keys() and all(
-        bool(
-            u.ustrip(AllowValue, a[k].unit, _jax_constant(b[k], usys))
-            == u.ustrip(AllowValue, a[k].unit, a[k])
-        )
-        for k in a
-    )
+def _with_constants(pot: AbstractPotential, constants: Any, /) -> AbstractPotential:
+    """``pot`` with ``constants``, converted as its constructor does; parts too."""
+    new = ImmutableMap({k: _jax_constant(v, pot.units) for k, v in constants.items()})
+    if isinstance(pot, CompositePotential):
+        parts = {k: _with_constants(p, constants) for k, p in pot.items()}
+        where = lambda c: (c._data, c.constants)  # noqa: SLF001
+        return eqx.tree_at(where, pot, (parts, new))  # type: ignore[no-any-return]
+    return eqx.tree_at(lambda p: p.constants, pot, new)  # type: ignore[no-any-return]

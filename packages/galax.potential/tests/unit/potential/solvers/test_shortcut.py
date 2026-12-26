@@ -9,6 +9,7 @@ Phi -> 0 far away. That is checked here against Newton's shell theorem,
 integrated independently of the potential's closed form.
 """
 
+import equinox as eqx
 import jax
 import numpy as np
 import pytest
@@ -44,10 +45,6 @@ REGISTERED = [
     (
         gp.StoneOstriker15Potential(m_tot=M, r_c=u.Q(1.5, "kpc"), r_h=RS, units=G),
         gp.CoredTruncatedIsothermalDensity,
-    ),
-    (
-        gp.ZhaoPotential(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
-        gp.ZhaoDensity,
     ),
 ]
 
@@ -101,13 +98,40 @@ def test_registered_is_the_poisson_solution(pair: tuple) -> None:
 def test_shortcut_returns_the_potential(pair: tuple) -> None:
     """A Newtonian solve of the density of a registered potential is it."""
     pot, _ = pair
-    assert gp.solve(gp.DensityOf(pot), SOLVER) is pot
+    assert eqx.tree_equal(gp.solve(gp.DensityOf(pot), SOLVER), pot)
+
+
+def test_shortcut_under_jit() -> None:
+    """The shortcut reads no values, so it works on a traced potential."""
+    pot = REGISTERED[2][0]
+    x = u.Q([8.0, 3.0, 2.0], "kpc")
+    phi = jax.jit(lambda p: gp.solve(gp.DensityOf(p), SOLVER).potential(x, 0.0))
+    assert phi(pot) == pot.potential(x, 0.0)
+
+
+def test_shortcut_takes_the_constants() -> None:
+    """Another G gives the potential with that G, and so for every part of a sum."""
+    hern = REGISTERED[2][0]
+    unit = "kpc3 / (Msun Myr2)"
+    twice = {"G": u.Q(2 * u.ustrip(unit, default_constants["G"]), unit)}
+    x = u.Q([8.0, 3.0, 2.0], "kpc")
+    out = gp.solve(gp.DensityOf(hern), SOLVER, constants=twice)
+    np.testing.assert_allclose(
+        u.ustrip("kpc2/Myr2", out.potential(x, 0.0)),
+        2 * u.ustrip("kpc2/Myr2", hern.potential(x, 0.0)),
+        rtol=1e-15,
+    )
+    # A part with its own G gets the solve's G, as its density does not use G.
+    odd = gp.HernquistPotential(m_tot=M, r_s=RS, units=G, constants=twice)
+    pot = gp.CompositePotential(a=odd, b=REGISTERED[5][0])
+    out = gp.solve(gp.DensityOf(pot), SOLVER)
+    assert eqx.tree_equal(out, gp.CompositePotential(a=hern, b=REGISTERED[5][0]))
 
 
 def test_shortcut_for_a_composite() -> None:
     """A sum is a Poisson solution when every part is."""
     pot = gp.CompositePotential(a=REGISTERED[2][0], b=REGISTERED[5][0])
-    assert gp.solve(gp.DensityOf(pot), SOLVER) is pot
+    assert eqx.tree_equal(gp.solve(gp.DensityOf(pot), SOLVER), pot)
     mixed = gp.CompositePotential(
         a=REGISTERED[2][0],
         b=gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G),
@@ -124,12 +148,6 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
     [
         # A law other than Newton's gives a different potential.
         (REGISTERED[2][0], gp.solvers.EllipsoidalQuadrature(law=_NotNewton()), None),
-        # Another G gives a different potential.
-        (
-            REGISTERED[2][0],
-            SOLVER,
-            {"G": 2 * default_constants["G"]},
-        ),
         # Not registered.
         (
             gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G),
@@ -137,6 +155,12 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
             None,
         ),
         (gp.KeplerPotential(m_tot=M, units=G), SOLVER, None),
+        # Not every Zhao potential goes to 0 far away, and the rule reads the type.
+        (
+            gp.ZhaoPotential(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
+            SOLVER,
+            None,
+        ),
         (
             gp.MultipolePotential(
                 m_tot=M,
@@ -152,7 +176,7 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
             None,
         ),
     ],
-    ids=["law", "constants", "logarithmic", "kepler", "multipole"],
+    ids=["law", "logarithmic", "kepler", "zhao", "multipole"],
 )
 def test_shortcut_does_not_fire(pot: object, solver: object, constants: object) -> None:
     """Otherwise the solve runs, and with no rule for a bare `DensityOf` it raises."""

@@ -75,7 +75,8 @@ def ellipsoidal_psi(
 
 
 # The potentials checked to be the Newtonian solutions of their own densities,
-# in tests/unit/potential/solvers/test_shortcut.py.
+# in tests/unit/potential/solvers/test_shortcut.py. The rule reads only the type,
+# so `ZhaoPotential` is left out: for beta <= 2 it does not go to 0 far away.
 
 
 @dispatch
@@ -90,8 +91,7 @@ def is_poisson_solution(
     | hardcutoffnfw.HardCutoffNFWPotential
     | plummer.PlummerPotential
     | powerlawcutoff.PowerLawCutoffPotential
-    | stoneostriker15.StoneOstriker15Potential
-    | zhao.ZhaoPotential,
+    | stoneostriker15.StoneOstriker15Potential,
     /,
 ) -> bool:
     """Return True: the test checks each of these."""

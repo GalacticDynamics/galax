@@ -91,3 +91,5 @@ def test_ratios_are_dimensionless_parameters() -> None:
     assert isinstance(op.inverse.z_over_x, gp.params.Constant)
     with pytest.raises(ValueError, match="dimensionless"):
         gp.ops.Stretch(u.Q(1.0, "kpc"))
+    with pytest.raises(ValueError, match="dimensionless"):
+        gp.ops.Stretch(gp.params.Constant(u.Q(2.0, "kpc")))

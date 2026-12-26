@@ -21,9 +21,10 @@ from galax.potential._src.xfm.xop import invariances_kept, time_symmetry_kept
 
 def _dimensionless(value: Any, /) -> AbstractParameter:
     """Convert to a dimensionless parameter; a bare number is dimensionless."""
-    if isinstance(value, u.AbstractQuantity):
-        if u.dimension_of(value) != u.dimension("dimensionless"):
-            msg = f"A stretch ratio is dimensionless, not {value.unit}."
+    q = value.value if isinstance(value, Constant) else value
+    if isinstance(q, u.AbstractQuantity):
+        if u.dimension_of(q) != u.dimension("dimensionless"):
+            msg = f"A stretch ratio is dimensionless, not {q.unit}."
             raise ValueError(msg)
     elif not isinstance(value, AbstractParameter) and not callable(value):
         value = u.Q(value, "")

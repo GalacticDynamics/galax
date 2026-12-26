@@ -369,6 +369,16 @@ step grows as the number of massive particles times the number of all particles.
 `galax.nbody.PallasDirectSum` instead, by passing `backend=gn.PallasDirectSum()`
 to `NBodyField.from_`. On a CPU it runs `DirectSum`.
 
+From a few $10^5$ particles on a GPU, `backend=gn.BarnesHut()` is faster. It
+builds a tree and takes groups of distant particles together: on an RTX 3080
+Laptop in float32, one force evaluation took 95 ms at 262k particles and 323 ms
+at 1M, against 219 ms and 3.5 s for `PallasDirectSum`. On a CPU it overtakes
+`DirectSum` from a few $10^4$ particles. The forces are approximate. `theta`
+sets how approximate, and at the default 0.6 the median relative error is
+typically $2 \times 10^{-4}$. It supports only Plummer softening, and computes
+in float32 by default. Its lists have fixed capacities. If one overflows, the
+results are NaN, and its `stats` method tells which capacity to raise.
+
 ## Change the softening kernel or the solver
 
 All the particles share one softening kernel, Plummer's by default. To use

@@ -1,0 +1,1114 @@
+"""Barnes-Hut force backend: monopole + quadrupole octree with static shapes.
+
+Sources are Morton sorted and cut into leaves of at most ``leaf_size``
+particles, with the octree levels above them in flat arrays. Targets get their
+own sort and leaves. For every batch of target leaves, interaction lists are
+built level by level, evaluated in chunks and dropped. Array shapes depend only
+on the numbers of particles and the static settings.
+
+The tree and the lists are fixed topology, under ``stop_gradient``. Values
+differentiate through the moments and the pair and multipole sums.
+"""
+
+__all__ = ["BarnesHut"]
+
+import dataclasses
+import functools as ft
+
+from collections.abc import Callable
+from jaxtyping import Array
+from typing import Any, NamedTuple
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+from jax import lax
+
+from .backend import AbstractForceBackend
+from .direct import (
+    DirectSum,
+    _as_chunk_size,
+    direct_sum_accelerations,
+    direct_sum_potential,
+)
+from .kernels import AbstractSofteningKernel, PlummerKernel, _rsqrt
+from .pallas_direct import _Launch, _use_triton, pair_sum
+from .particles import Sources, Targets
+
+_BITS = 21  # Morton bits per dimension
+_LEVELS = _BITS + 1  # octree levels, root included
+_CELL_TIER = 256  # shortest evaluation length of a cell list
+_SRC_TIER = 512  # same, of a source-particle list
+_GROWTH = 1.25  # ratio between evaluation lengths
+
+
+class _Config(NamedTuple):
+    """Static (hashable) solver settings; see `BarnesHut`."""
+
+    theta: float
+    precision: str
+    pallas: bool
+    leaf_size: int
+    frontier: int
+    cells: int
+    direct: int
+    leaf_factor: float
+    leaf_floor: int
+    chunk: int | None
+    batch: int | None
+
+
+class _Tree(NamedTuple):
+    """Source octree. Nodes ``0 .. n0 - 1`` are the leaves; then level by level."""
+
+    order: Array  # (N,) sorted -> input index
+    pos: Array  # (N, 3) sorted
+    mass: Array  # (N,)
+    h: Array  # (N,)
+    start: Array  # (n0,) first sorted index of each leaf
+    count: Array  # type: ignore[assignment]  # (n0,) particles in leaf, 0 if unused
+    nleaf: Array  # leaves required; more than n0 is an overflow
+    M: Array  # (nnode,) node mass
+    X: Array  # (nnode, 3) centre of mass
+    S: Array  # (nnode, 6) second moment about X: xx yy zz xy xz yz
+    H2: Array  # (nnode,) mass-weighted mean of h^2
+    lo: Array  # (nnode, 3) box of the massive particles; +inf / -inf if none
+    hi: Array  # (nnode, 3)
+    first: Array  # (nnode,) first leaf covered
+    nleafs: Array  # (nnode,) number of leaves covered
+    child: Array  # (nnode,) node id of the first child
+    nchild: Array  # (nnode,) number of children, contiguous
+    key_hi: Array  # (N,) sorted Morton keys, two words
+    key_lo: Array
+    depth: Array  # (N,) key bits that define the particle's leaf cell
+    n_in: Array  # particles in the tree; the rest are sorted last
+    box_lo: Array  # (3,) box of the massive particles, the key grid
+    box_hi: Array  # (3,)
+
+
+class _Leaves(NamedTuple):
+    """Target leaves."""
+
+    order: Array  # (Nt,) sorted -> input index
+    start: Array  # (n0,)
+    count: Array  # type: ignore[assignment]  # (n0,)
+    nleaf: Array
+    lo: Array  # (n0, 3)
+    hi: Array  # (n0, 3)
+
+
+def _leaf_capacity(n: int, cfg: _Config) -> int:
+    """Return the number of source leaf slots for ``n`` particles."""
+    return min(n, int(-(-cfg.leaf_factor * n // cfg.leaf_size)) + cfg.leaf_floor)
+
+
+def _target_capacity(n_t: int, n_s: int, cfg: _Config) -> int:
+    """Return the number of target leaf slots.
+
+    Target leaves are no coarser than the source leaf around them, so sparse
+    targets need up to about one leaf per source leaf.
+    """
+    extra = int(-(-cfg.leaf_factor * n_t // cfg.leaf_size)) + cfg.leaf_floor
+    return min(n_t, extra + _leaf_capacity(n_s, cfg))
+
+
+def _level_sizes(n0: int) -> tuple[int, ...]:
+    return tuple(min(8**j, n0) for j in range(_LEVELS))
+
+
+def _level_offsets(n0: int) -> tuple[int, ...]:
+    """Return the node id of the first node of every level."""
+    out = [n0]
+    for n in _level_sizes(n0)[:-1]:
+        out.append(out[-1] + n)
+    return tuple(out)
+
+
+# ---------------------------------------------------------------------------
+# Keys and leaves. A key is 63 bits in two uint32 words (31 high, 32 low), so
+# that nothing needs x64.
+
+
+def _grid(x: Array, lo: Array, scale: Array) -> Array:
+    """Return the integer cell (N, 3) of ``x`` on the ``2^21`` grid."""
+    return jnp.clip((x - lo) * scale, 0, 2**_BITS - 1).astype(jnp.uint32)
+
+
+def _spread(v: Array) -> Array:
+    """Insert two zero bits between the low 10 bits of ``v``."""
+    for shift, mask in (
+        (16, 0x030000FF),
+        (8, 0x0300F00F),
+        (4, 0x030C30C3),
+        (2, 0x09249249),
+    ):
+        v = (v | (v << shift)) & mask
+    return v
+
+
+def _morton(g: Array) -> tuple[Array, Array]:
+    """Interleave cells (N, 3) of 21 bits into the key words ``(hi, lo)``."""
+
+    def interleave(v: Array) -> Array:
+        s = _spread(v)
+        return (s[:, 0] << 2) | (s[:, 1] << 1) | s[:, 2]
+
+    mid = (g >> 10) & 1  # bit 10 of each axis straddles the two words
+    lo = interleave(g & 0x3FF) | (mid[:, 2] << 30) | (mid[:, 1] << 31)
+    hi = (interleave(g >> 11) << 1) | mid[:, 0]
+    return hi, lo
+
+
+def _common_depth(hi_a: Array, lo_a: Array, hi_b: Array, lo_b: Array) -> Array:
+    """Return the number of leading key bits (0..63) two keys share."""
+    x = hi_a ^ hi_b
+    d = jnp.where(
+        x != 0,
+        lax.clz(x).astype(jnp.int32) - 1,
+        31 + lax.clz(lo_a ^ lo_b).astype(jnp.int32),
+    )
+    return jnp.minimum(d, 63)
+
+
+def _lexsort(*keys: Array) -> Array:
+    """Sort by several keys, least significant first.
+
+    Successive stable single-key sorts: XLA's GPU radix sort takes one key.
+    """
+    order = jnp.argsort(keys[0]).astype(jnp.int32)
+    for k in keys[1:]:
+        order = order[jnp.argsort(k[order])]
+    return order
+
+
+def _leaves(
+    hi: Array,
+    lo: Array,
+    group: Array,
+    floor: Array,
+    n_valid: Array,
+    n0: int,
+    size: int,
+) -> tuple[Array, Array, Array, Array]:
+    """Cut sorted keys into leaves of at most ``size``.
+
+    A leaf is a binary radix cell. It holds one ``group`` only and is at least
+    ``floor`` bits deep. Only the first ``n_valid`` keys are used. Returns
+    ``(start, count, number of leaves needed, depth of every key)``.
+    """
+    N = hi.shape[0]
+    i = jnp.arange(N, dtype=jnp.int32)
+
+    def shared(a: slice, b: slice) -> Array:
+        d = _common_depth(hi[a], lo[a], hi[b], lo[b])
+        return jnp.where(group[a] == group[b], d, -1)
+
+    # A cell holds > size keys iff it contains some pair (j, j + size). The leaf
+    # depth of key i is one bit below the deepest such cell around it.
+    wide = jnp.full(N, -1, jnp.int32)
+    if size < N:
+        pair = shared(slice(None, -size), slice(size, None))
+        wide = wide.at[: N - size].set(jnp.where(i[size:] < n_valid, pair, -1))
+    deepest = lax.reduce_window(
+        wide, jnp.int32(-1), lax.max, (size + 1,), (1,), [(size, 0)]
+    )
+    depth = jnp.minimum(jnp.maximum(deepest + 1, floor), 63)
+    new_cell = jnp.concatenate(
+        [jnp.ones(1, bool), shared(slice(1, None), slice(None, -1)) < depth[1:]]
+    )
+    first = lax.cummax(jnp.where(new_cell, i, 0))
+    valid = i < n_valid
+    head = ((i - first) % size == 0) & valid  # also splits coincident keys
+    leaf = jnp.cumsum(head, dtype=jnp.int32) - 1
+    start = jnp.zeros(n0, jnp.int32).at[jnp.where(head, leaf, n0)].set(i, mode="drop")
+    count = jnp.zeros(n0, jnp.int32).at[jnp.where(valid, leaf, n0)].add(1, mode="drop")
+    return start, count, jnp.sum(head, dtype=jnp.int32), depth
+
+
+def _slots(start: Array, count: Array, width: int) -> tuple[Array, Array]:
+    """Sorted index and validity of ``width`` particle slots of some leaves.
+
+    Invalid slots repeat the leaf's first particle.
+    """
+    b = jnp.arange(width, dtype=jnp.int32)
+    ok = b < count[..., None]
+    return jnp.where(ok, start[..., None] + b, start[..., None]), ok
+
+
+# ---------------------------------------------------------------------------
+# Source tree
+
+
+def _outer6(d: Array) -> Array:
+    x, y, z = d[..., 0], d[..., 1], d[..., 2]
+    return jnp.stack([x * x, y * y, z * z, x * y, x * z, y * z], axis=-1)
+
+
+def _leaf_moments(m: Array, h: Array, p: Array, ok: Array) -> tuple[Array, ...]:
+    """``(M, X, S, m h^2, lo, hi)`` of (n0, B) particle slots."""
+    m = jnp.where(ok, m, 0)
+    M = jnp.sum(m, axis=1)
+    ref = p[:, :1]  # sum offsets from a particle, for float32 accuracy
+    safe = jnp.where(M > 0, M, 1)[:, None]
+    X = ref[:, 0] + jnp.sum(m[..., None] * (p - ref), axis=1) / safe
+    S = jnp.sum(m[..., None] * _outer6(p - X[:, None]), axis=1)
+    MH = jnp.sum(m * h * h, axis=1)
+    box = lax.stop_gradient(p)
+    massive = (ok & (m != 0))[..., None]
+    lo = jnp.min(jnp.where(massive, box, jnp.inf), axis=1)
+    hi = jnp.max(jnp.where(massive, box, -jnp.inf), axis=1)
+    return M, X, S, MH, lo, hi
+
+
+def _level(
+    leaf: tuple[Array, ...], node: Array, head: Array, n: int
+) -> tuple[Array, ...]:
+    """Moments of the ``n`` nodes of one level, summed straight from the leaves.
+
+    ``node`` is the node of every leaf (``n`` for unused ones: dropped) and
+    ``head`` marks the first leaf of every node.
+    """
+    Ml, Xl, Sl, MHl, lol, hil = leaf
+    n0, dtype = Ml.shape[0], Ml.dtype
+    i = jnp.arange(n0, dtype=jnp.int32)
+    first = jnp.zeros(n, jnp.int32).at[jnp.where(head, node, n)].set(i, mode="drop")
+    nleafs = jnp.zeros(n, jnp.int32).at[node].add(1, mode="drop")
+    M = jnp.zeros(n, dtype).at[node].add(Ml, mode="drop")
+    MH = jnp.zeros(n, dtype).at[node].add(MHl, mode="drop")
+    safe = jnp.where(M > 0, M, 1)[:, None]
+    ref = Xl[first]
+    off = Ml[:, None] * (Xl - ref[node])
+    X = ref + jnp.zeros((n, 3), dtype).at[node].add(off, mode="drop") / safe
+    terms = Sl + Ml[:, None] * _outer6(Xl - X[node])  # parallel-axis theorem
+    S = jnp.zeros((n, 6), dtype).at[node].add(terms, mode="drop")
+    lo = jnp.full((n, 3), jnp.inf, dtype).at[node].min(lol, mode="drop")
+    hi = jnp.full((n, 3), -jnp.inf, dtype).at[node].max(hil, mode="drop")
+    return M, X, S, MH, lo, hi, first, nleafs
+
+
+def _source_tree(q: Array, m: Array, h: Array, cfg: _Config) -> _Tree:
+    """Build the octree of finite sources with non-negative masses.
+
+    Massless particles outside the box of the massive ones are sorted last and
+    left out. Those inside stay, so that mass derivatives reach them.
+    """
+    N = q.shape[0]
+    x = lax.stop_gradient(q)
+    massive = m != 0
+    some = jnp.any(massive)
+    box_lo = jnp.min(jnp.where(massive[:, None], x, jnp.inf), axis=0)
+    box_hi = jnp.max(jnp.where(massive[:, None], x, -jnp.inf), axis=0)
+    box_lo, box_hi = jnp.where(some, box_lo, 0), jnp.where(some, box_hi, 0)
+    inside = jnp.all((x >= box_lo) & (x <= box_hi), axis=-1)
+    used = massive | (some & inside)
+    span = jnp.max(box_hi - box_lo)
+    scale = 2**_BITS / jnp.where(span > 0, span, 1)
+    key_hi, key_lo = _morton(_grid(x, box_lo, scale))
+    key_hi = jnp.where(used, key_hi, jnp.uint32(0xFFFFFFFF))
+    order = _lexsort(key_lo, key_hi)
+    ps, ms, hs = q[order], m[order], h[order]
+    key_hi, key_lo = key_hi[order], key_lo[order]
+    n_in = jnp.sum(used, dtype=jnp.int32)
+
+    n0 = _leaf_capacity(N, cfg)
+    zero = jnp.zeros(N, jnp.int32)
+    start, count, nleaf, depth = _leaves(
+        key_hi, key_lo, zero, zero, n_in, n0, cfg.leaf_size
+    )
+    idx, ok = _slots(start, count, cfg.leaf_size)
+    leaf = _leaf_moments(ms[idx], hs[idx], ps[idx], ok)
+
+    # a leaf starts a node at level j if it shares < 3j bits with its neighbour
+    i = jnp.arange(n0, dtype=jnp.int32)
+    in_use = i < nleaf
+    h0, l0 = key_hi[start], key_lo[start]
+    common = jnp.concatenate(
+        [
+            jnp.full(1, -1, jnp.int32),
+            _common_depth(h0[1:], l0[1:], h0[:-1], l0[:-1]),
+        ]
+    )
+    sizes, offs = _level_sizes(n0), _level_offsets(n0)
+    heads = [in_use & (common < 3 * j) for j in range(_LEVELS)]
+    nodes = [
+        jnp.where(in_use, jnp.cumsum(hd, dtype=jnp.int32) - 1, n)
+        for hd, n in zip(heads, sizes, strict=True)
+    ]
+    levels = []
+    for j, n in enumerate(sizes):
+        moments = _level(leaf, nodes[j], heads[j], n)
+        first, nleafs = moments[-2:]
+        child, nchild = jnp.zeros(n, jnp.int32), jnp.zeros(n, jnp.int32)
+        if j + 1 < _LEVELS:
+            c0 = nodes[j + 1][first]
+            c1 = nodes[j + 1][first + jnp.maximum(nleafs, 1) - 1]
+            child = c0 + offs[j + 1]
+            nchild = jnp.where(nleafs > 0, c1 - c0 + 1, 0)
+        levels.append((*moments, child, nchild))
+
+    one, none = jnp.ones(n0, jnp.int32), jnp.zeros(n0, jnp.int32)
+    levels.insert(0, (*leaf, i, one, none, none))
+    M, X, S, MH, lo, hi, first, nleafs, child, nchild = (
+        jnp.concatenate(a) for a in zip(*levels, strict=True)
+    )
+    H2 = MH / jnp.where(M > 0, M, 1)
+    return _Tree(
+        order, ps, ms, hs, start, count, nleaf,
+        M, X, S, H2, lo, hi, first, nleafs, child, nchild,
+        key_hi, key_lo, depth, n_in, box_lo, box_hi,
+    )  # fmt: skip
+
+
+def _source_depth(tree: _Tree, hi: Array, lo: Array) -> Array:
+    """Return, per key, the depth of the source leaf or empty cell holding it."""
+    N = tree.order.shape[0]
+    a = jnp.zeros(hi.shape, jnp.int32)
+    b = jnp.full(hi.shape, N, jnp.int32)
+    for _ in range(N.bit_length()):  # first source key >= (hi, lo)
+        mid = a + (b - a) // 2
+        km = tree.key_hi[mid]
+        less = (km < hi) | ((km == hi) & (tree.key_lo[mid] < lo))
+        active = a < b
+        a = jnp.where(active & less, mid + 1, a)
+        b = jnp.where(active & ~less, mid, b)
+
+    def probe(j: Array, exists: Array) -> tuple[Array, Array]:
+        c = _common_depth(tree.key_hi[j], tree.key_lo[j], hi, lo)
+        c = jnp.where(exists, c, -1)
+        d = tree.depth[j]
+        return c, d
+
+    below, above = a > 0, a < tree.n_in
+    c0, d0 = probe(jnp.maximum(a - 1, 0), below)
+    c1, d1 = probe(jnp.minimum(a, N - 1), above)
+    empty = jnp.maximum(c0, c1) + 1
+    return jnp.where(below & (c0 >= d0), d0, jnp.where(above & (c1 >= d1), d1, empty))
+
+
+def _target_leaves(x: Array, ok: Array, tree: _Tree, cfg: _Config) -> _Leaves:
+    """Sort the targets and cut them into leaves.
+
+    Targets inside the source box use the source key grid, so their leaves line
+    up with the source cells and are no coarser than them. The others are
+    grouped by the side(s) of the box they are on, which keeps a leaf's box off
+    the sources, and keyed in a logarithmically compressed coordinate, so that
+    very distant ones don't cost the rest their resolution. Targets with
+    ``ok`` false go last, in no leaf.
+    """
+    Nt = x.shape[0]
+    x = lax.stop_gradient(x)
+    span = jnp.max(tree.box_hi - tree.box_lo)
+    scale = 2**_BITS / jnp.where(span > 0, span, 1)
+
+    side = jnp.where(x < tree.box_lo, 1, jnp.where(x > tree.box_hi, 2, 0))
+    group = (side[:, 0] + 3 * side[:, 1] + 9 * side[:, 2]).astype(jnp.int32)
+    group = jnp.where(ok, group, 27)
+    half = jnp.where(span > 0, 0.5 * span, 1)
+    v = (x - 0.5 * (tree.box_lo + tree.box_hi)) / half
+    u = jnp.sign(v) * jnp.log1p(jnp.abs(v))
+    outside = ok & (group != 0)
+    top = jnp.max(jnp.where(outside[:, None], jnp.abs(u), 0))
+    top = jnp.where(top > 0, top, 1)
+    cell = jnp.where(
+        (group == 0)[:, None],
+        _grid(x, tree.box_lo, scale),
+        _grid(u, -top, 2 ** (_BITS - 1) / top),
+    )
+    hi, lo = _morton(cell)
+    order = _lexsort(lo, hi, group)
+    hi, lo, group = hi[order], lo[order], group[order]
+
+    floor = jnp.where(group == 0, _source_depth(tree, hi, lo), 0)
+    n0 = _target_capacity(Nt, tree.order.shape[0], cfg)
+    n_valid = jnp.sum(ok, dtype=jnp.int32)
+    start, count, nleaf, _ = _leaves(hi, lo, group, floor, n_valid, n0, cfg.leaf_size)
+    idx, used = _slots(start, count, cfg.leaf_size)
+    p = x[order][idx]
+    blo = jnp.min(jnp.where(used[..., None], p, jnp.inf), axis=1)
+    bhi = jnp.max(jnp.where(used[..., None], p, -jnp.inf), axis=1)
+    return _Leaves(order, start, count, nleaf, blo, bhi)
+
+
+# ---------------------------------------------------------------------------
+# Interaction lists
+
+
+def _list_capacity(n0: int, cfg: _Config) -> tuple[int, int]:
+    """(cells, direct) list lengths; a list can't be longer than the leaf count."""
+    return min(cfg.cells, n0), min(cfg.direct, n0)
+
+
+def _append(
+    out: Array, count: Array, values: Array, mask: Array
+) -> tuple[Array, Array]:
+    """Write ``values[mask]`` to ``out`` from ``count`` on.
+
+    Entries beyond the capacity are not stored; the returned count includes
+    them, which is how overflow is detected.
+    """
+    slot = count + jnp.cumsum(mask, dtype=jnp.int32) - 1
+    slot = jnp.where(mask, slot, out.shape[0])  # out of bounds -> not written
+    out = out.at[slot].set(values, mode="drop")
+    return out, count + jnp.sum(mask, dtype=jnp.int32)
+
+
+def _accept(tree: _Tree, nodes: Array, tmin: Array, tmax: Array, theta: float) -> Array:
+    """Return which of ``nodes`` pass the opening test against a target box."""
+    X, lo, hi = tree.X[nodes], tree.lo[nodes], tree.hi[nodes]
+    gap = jnp.maximum(jnp.maximum(tmin - X, X - tmax), 0)
+    d = jnp.sqrt(jnp.sum(gap * gap, axis=-1))
+    size = jnp.max(hi - lo, axis=-1)
+    off = X - 0.5 * (lo + hi)
+    s = jnp.sqrt(jnp.sum(off * off, axis=-1))
+    # size > 0: a zero-size leaf (e.g. one particle) must not accept itself
+    return (d >= size / theta + s) & (size > 0)
+
+
+def _expand_leaves(
+    tree: _Tree, nodes: Array, on: Array, size: int
+) -> tuple[Array, Array]:
+    """Return the leaf ids under ``nodes[on]``, packed into ``size`` slots."""
+    n = jnp.where(on, tree.nleafs[nodes], 0)
+    slot = jnp.arange(size, dtype=jnp.int32)
+    which = jnp.repeat(
+        jnp.arange(nodes.shape[0], dtype=jnp.int32), n, total_repeat_length=size
+    )
+    before = jnp.cumsum(n, dtype=jnp.int32) - n
+    leaf = tree.first[nodes[which]] + slot - before[which]
+    return leaf, slot < jnp.sum(n, dtype=jnp.int32)
+
+
+def _sort_nodes(
+    tree: _Tree,
+    nodes: Array,
+    state: tuple[Array, ...],
+    box: tuple[Array, Array],
+    theta: float,
+    width: int,
+) -> tuple[Array, ...]:
+    """Send each of ``nodes`` (-1: none) to a list or to the nodes to open.
+
+    The lists are the cell list and the direct list. Nodes without mass are
+    dropped.
+    """
+    cells, ncell, direct, ndir = state
+    valid = (nodes >= 0) & (tree.lo[nodes, 0] <= tree.hi[nodes, 0])
+    acc = valid & _accept(tree, nodes, *box, theta)
+    one = valid & (tree.nleafs[nodes] == 1)  # terminal: recorded by leaf id
+    leaf = tree.first[nodes]
+    cells, ncell = _append(cells, ncell, jnp.where(one, leaf, nodes), acc)
+    direct, ndir = _append(direct, ndir, leaf, one & ~acc)
+    opened = valid & ~acc & ~one
+    if width:
+        new, nnew = _append(jnp.full(width, -1, jnp.int32), jnp.int32(0), nodes, opened)
+    else:  # deepest level: coincident keys, sum all their leaves directly
+        leaves, ok = _expand_leaves(tree, nodes, opened, direct.shape[0] + 1)
+        direct, ndir = _append(direct, ndir, leaves, ok)
+        new, nnew = nodes[:0], jnp.int32(0)
+    return new, cells, ncell, direct, ndir, nnew
+
+
+def _lists(
+    tree: _Tree, tmin: Array, tmax: Array, theta: float, cfg: _Config
+) -> tuple[Array, Array, Array]:
+    """Return the interaction lists of the target boxes (k, 3).
+
+    Returns cells (k, Kc) node ids, direct (k, Kd) leaf ids, both padded with
+    -1, and (k, 3) used lengths: the most nodes opened on one level, the cell
+    list and the direct list.
+    """
+    tree = jax.tree.map(lax.stop_gradient, tree)
+    k, n0 = tmin.shape[0], tree.count.shape[0]
+    sizes, offs = _level_sizes(n0), _level_offsets(n0)
+    widths = [min(n, cfg.frontier) for n in sizes[:-1]] + [0]
+    kc, kd = _list_capacity(n0, cfg)
+
+    root = jnp.where(tmin[:, :1] <= tmax[:, :1], offs[0], -1).astype(jnp.int32)
+    state: tuple[Array, ...] = (
+        jnp.full((k, kc), -1, jnp.int32),
+        jnp.zeros(k, jnp.int32),
+        jnp.full((k, kd), -1, jnp.int32),
+        jnp.zeros(k, jnp.int32),
+    )
+
+    def top(
+        nodes: Array, s: tuple[Array, ...], lo: Array, hi: Array
+    ) -> tuple[Array, ...]:
+        return _sort_nodes(tree, nodes, s, (lo, hi), theta, widths[0])
+
+    opened, *rest, peak = jax.vmap(top)(root, state, tmin, tmax)
+    state = tuple(rest)
+
+    for width in widths[1:]:
+
+        def one(
+            front: Array,
+            s: tuple[Array, ...],
+            lo: Array,
+            hi: Array,
+            width: int = width,
+        ) -> tuple[Array, ...]:
+            child = jnp.arange(8, dtype=jnp.int32)
+            ok = (front >= 0)[:, None] & (child < tree.nchild[front][:, None])
+            nodes = jnp.where(ok, tree.child[front][:, None] + child, -1).ravel()
+            return _sort_nodes(tree, nodes, s, (lo, hi), theta, width)
+
+        def visit(carry: Any, one: Callable[..., Any] = one) -> Any:
+            front, s, peak = carry
+            front, *s, n = jax.vmap(one)(front, s, tmin, tmax)
+            return front, tuple(s), jnp.maximum(peak, n)
+
+        def skip(carry: Any, width: int = width) -> Any:
+            return (jnp.full((k, width), -1, jnp.int32), *carry[1:])
+
+        opened, state, peak = lax.cond(
+            jnp.any(opened >= 0), visit, skip, (opened, state, peak)
+        )
+    cells, ncell, direct, ndir = state
+    return cells, direct, jnp.stack([peak, ncell, ndir], axis=1)
+
+
+# ---------------------------------------------------------------------------
+# Evaluation. The pair functions follow `pair_sum`'s contract and are also
+# called directly, on broadcast operands, for the plain-JAX path. Frozen
+# dataclasses: hashable, so jit caches hit.
+
+
+@dataclasses.dataclass(frozen=True)
+class _PairFn:
+    """Plummer pair with softening ``max(h_i, h_j)``.
+
+    ``a = (x, y, z, h, self_index)``, ``b = (x, y, z, h, m, index)``; padded
+    sources have ``m = 0``. Skipped pairs are masked with a double ``where``.
+    """
+
+    potential: bool
+
+    def exact_tiles(self, a: Any, bb: int, n: int) -> None:
+        del a, bb, n  # masking is by index, in every tile
+
+    def __call__(
+        self, a: Any, b: Any, ia: Any, jb: Any, *, exact: bool = True
+    ) -> tuple[Array, ...]:
+        del ia, jb, exact
+        xt, yt, zt, ht, it = a
+        xs, ys, zs, hs, ms, js = b
+        x, y, z = xs - xt, ys - yt, zs - zt
+        r2 = x * x + y * y + z * z
+        h = jnp.maximum(ht, hs)
+        e2 = h * h
+        skip = (it == js) | ((ms == 0) & (r2 + e2 == 0))
+        inv = _rsqrt(jnp.where(skip, jnp.ones_like(r2), r2) + e2)
+        s = jnp.where(skip, jnp.zeros_like(r2), ms) * inv
+        if self.potential:
+            return (-s,)
+        # m / r^2 times a unit vector: m / r^3 underflows float32 far away
+        t = s * inv
+        return t * (x * inv), t * (y * inv), t * (z * inv)
+
+
+@dataclasses.dataclass(frozen=True)
+class _CellFn:
+    """Monopole and quadrupole of a node.
+
+    ``a = (x, y, z, h, self_index)``, ``b = (X, Y, Z, H2, M, Sxx, Syy, Szz,
+    Sxy, Sxz, Syz)``; padded nodes have ``M = 0`` and ``S = 0``. The softening
+    is ``max(h_i^2, H2)``.
+    """
+
+    potential: bool
+
+    def exact_tiles(self, a: Any, bb: int, n: int) -> None:
+        del a, bb, n
+
+    def __call__(
+        self, a: Any, b: Any, ia: Any, jb: Any, *, exact: bool = True
+    ) -> tuple[Array, ...]:
+        del ia, jb, exact
+        xt, yt, zt, ht, _ = a
+        X, Y, Z, H2, M, Sxx, Syy, Szz, Sxy, Sxz, Syz = b
+        x, y, z = xt - X, yt - Y, zt - Z
+        x = jnp.where(M == 0, jnp.ones_like(x), x)  # padding: keep r > 0
+        inv = _rsqrt(x * x + y * y + z * z + jnp.maximum(ht * ht, H2))
+        ux, uy, uz = x * inv, y * inv, z * inv
+        sx = Sxx * ux + Sxy * uy + Sxz * uz
+        sy = Sxy * ux + Syy * uy + Syz * uz
+        sz = Sxz * ux + Syz * uy + Szz * uz
+        uSu = ux * sx + uy * sy + uz * sz
+        tr = Sxx + Syy + Szz
+        w = inv * inv
+        if self.potential:
+            return (-inv * (M + 0.5 * (3 * uSu - tr) * w),)
+        radial = M + (7.5 * uSu - 1.5 * tr) * w
+        c = 3 * w
+        return (
+            (c * sx - radial * ux) * w,
+            (c * sy - radial * uy) * w,
+            (c * sz - radial * uz) * w,
+        )
+
+
+def _launch(dtype: Any) -> _Launch:
+    """`PallasDirectSum`'s default launch settings."""
+    backend = jax.default_backend()
+    tpu, interpret = backend == "tpu", backend not in ("gpu", "tpu")
+    mosaic = not (tpu or interpret or _use_triton())
+    return _Launch(
+        block_a=8 if tpu else 64 if mosaic else 16,
+        block_b=128 if tpu else 32 if mosaic else 64,
+        num_warps=4,
+        num_stages=None,
+        interpret=interpret,
+        fused=dtype == jnp.float64,
+    )
+
+
+def _tile_width(cfg: _Config, dtype: Any) -> int:
+    """Target slots per leaf: whole Pallas target tiles, else ``leaf_size``."""
+    if not cfg.pallas:
+        return cfg.leaf_size
+    block = _launch(dtype).block_a
+    return -(-cfg.leaf_size // block) * block
+
+
+def _sum(fn: Any, a: tuple[Array, ...], b: tuple[Array, ...], cfg: _Config) -> Array:
+    """``fn`` summed over sources: (Q, T) targets, (Q, K) sources -> (Q, T, n)."""
+    if cfg.pallas:
+        out = pair_sum(fn, a, b, _launch(a[0].dtype))
+    else:
+        cols = tuple(x[:, :, None] for x in a)
+        rows = tuple(x[:, None, :] for x in b)
+        out = [jnp.sum(t, axis=2) for t in fn(cols, rows, None, None)]
+    return jnp.stack(out, axis=-1)
+
+
+def _sources(tree: _Tree, direct: Array, size: int) -> Array:
+    """Expand source leaves (D,) to ``size`` packed sorted particle indices."""
+    on = direct >= 0
+    k = jnp.where(on, direct, 0)
+    n = jnp.where(on, tree.count[k], 0)
+    slot = jnp.arange(size, dtype=jnp.int32)
+    which = jnp.repeat(
+        jnp.arange(direct.shape[0], dtype=jnp.int32), n, total_repeat_length=size
+    )
+    before = jnp.cumsum(n, dtype=jnp.int32) - n
+    j = tree.start[k[which]] + slot - before[which]
+    return jnp.where(slot < jnp.sum(n, dtype=jnp.int32), j, -1)
+
+
+def _tiers(cap: int, first: int) -> tuple[int, ...]:
+    """Return static list lengths from ``first`` to ``cap``, `_GROWTH` apart."""
+    out = []
+    while first < cap:
+        out.append(first)
+        first = -(-int(first * _GROWTH) // 64) * 64
+    return (*out, cap)
+
+
+def _switch(
+    length: Array, sizes: tuple[int, ...], run: Callable[[int], Array], zero: Array
+) -> Array:
+    """``run(size)`` with the shortest static ``size`` that holds ``length``."""
+    tier = jnp.sum(length > jnp.array(sizes, jnp.int32), dtype=jnp.int32)
+    tier = jnp.minimum(tier, len(sizes) - 1)  # overflow: flagged by the caller
+    out: Array = lax.switch(
+        jnp.where(length > 0, tier + 1, 0),
+        # checkpoint: otherwise reverse mode allocates every branch's residuals,
+        # including the capacity-sized one
+        [lambda: zero] + [jax.checkpoint(ft.partial(run, z)) for z in sizes],
+    )
+    return out
+
+
+def _chunk(
+    tree: _Tree,
+    a: tuple[Array, ...],
+    cells: Array,
+    direct: Array,
+    cfg: _Config,
+    *,
+    potential: bool,
+) -> Array:
+    """Return the sums (Q, T, n) over the lists of targets ``a``, each (Q, T)."""
+    N = tree.order.shape[0]
+    ncell = jnp.max(jnp.sum(cells >= 0, axis=1, dtype=jnp.int32))
+    count = jnp.where(direct >= 0, tree.count[direct], 0)
+    nsrc = jnp.max(jnp.sum(count, axis=1, dtype=jnp.int32))
+    zero = jnp.zeros((*a[0].shape, 1 if potential else 3), a[0].dtype)
+
+    def multipoles(size: int) -> Array:  # lists are packed from the front
+        k = cells[:, :size]
+        on = k >= 0
+        k = jnp.where(on, k, 0)
+        b = (
+            *(tree.X[k, n] for n in range(3)),
+            tree.H2[k],
+            jnp.where(on, tree.M[k], 0),
+            *(jnp.where(on, tree.S[k, n], 0) for n in range(6)),
+        )
+        return _sum(_CellFn(potential), a, b, cfg)
+
+    def particles(size: int) -> Array:
+        j = jax.vmap(lambda d: _sources(tree, d, size))(direct)
+        on = j >= 0
+        k = jnp.where(on, j, 0)
+        b = (
+            *(tree.pos[k, n] for n in range(3)),
+            tree.h[k],
+            jnp.where(on, tree.mass[k], 0),
+            jnp.where(on, tree.order[k], -1),
+        )
+        return _sum(_PairFn(potential), a, b, cfg)
+
+    cell_cap, direct_cap = cells.shape[1], direct.shape[1]
+    src_cap = min(direct_cap * cfg.leaf_size, N)
+    far = _switch(ncell, _tiers(cell_cap, _CELL_TIER), multipoles, zero)
+    near = _switch(nsrc, _tiers(src_cap, _SRC_TIER), particles, zero)
+    return far + near
+
+
+def _batch_shape(n0: int, cfg: _Config) -> tuple[int, int]:
+    """(leaves per chunk, chunks per batch); no more chunks than needed.
+
+    Pallas is faster with more leaves per launch, while XLA's memory grows with
+    them.
+    """
+    Q = cfg.chunk or (256 if cfg.pallas else 64)
+    return Q, min(cfg.batch or (32 if cfg.pallas else 64), -(-n0 // Q))
+
+
+def _evaluate(
+    tree: _Tree,
+    leaves: _Leaves,
+    targets: tuple[Array, ...],
+    cfg: _Config,
+    *,
+    potential: bool,
+) -> tuple[Array, Array]:
+    """Return the sums (Nt, n) in input order and the maximum used lengths.
+
+    ``targets`` are the columns of `_PairFn`'s ``a``, in the sorted order.
+    """
+    Nt, n0 = leaves.order.shape[0], leaves.count.shape[0]
+    n_out = 1 if potential else 3
+    dtype = targets[0].dtype
+    T = _tile_width(cfg, dtype)
+    # sized for the usual number of leaves, not for all `n0` slots: lists are
+    # built for every slot of a batch, and batches past `nleaf` are skipped
+    Q, m = _batch_shape(_leaf_capacity(Nt, cfg), cfg)
+    L = Q * m
+
+    def batch(first: Array) -> tuple[Array, Array]:
+        """Return the sums of the leaves first .. first + L - 1, from their lists."""
+        t = first + jnp.arange(L, dtype=jnp.int32)
+        real = t < n0
+        t = jnp.where(real, t, 0)
+        cells, direct, used = _lists(tree, leaves.lo[t], leaves.hi[t], cfg.theta, cfg)
+        cells = jnp.where(real[:, None], cells, -1)
+        direct = jnp.where(real[:, None], direct, -1)
+
+        def chunk(args: tuple[Array, ...]) -> Array:
+            k, t, c, d = args
+
+            def run() -> Array:
+                idx, _ = _slots(leaves.start[t], leaves.count[t], T)
+                a = tuple(x[idx] for x in targets)
+                return _chunk(tree, a, c, d, cfg, potential=potential)
+
+            out: Array = lax.cond(
+                first + k * Q < leaves.nleaf,
+                run,
+                lambda: jnp.zeros((Q, T, n_out), dtype),
+            )
+            return out
+
+        parts = (x.reshape((m, Q) + x.shape[1:]) for x in (t, cells, direct))
+        out = lax.map(jax.checkpoint(chunk), (jnp.arange(m, dtype=jnp.int32), *parts))
+        return out.reshape(L, T, n_out), jnp.max(used, axis=0)
+
+    def guarded(first: Array) -> tuple[Array, Array]:
+        out: tuple[Array, Array] = lax.cond(
+            first < leaves.nleaf,
+            lambda: batch(first),
+            lambda: (jnp.zeros((L, T, n_out), dtype), jnp.zeros(3, jnp.int32)),
+        )
+        return out
+
+    firsts = jnp.arange(-(-n0 // L), dtype=jnp.int32) * L
+    out, used = lax.map(jax.checkpoint(guarded), firsts)
+    out = out.reshape(-1, T, n_out)[:n0]
+    idx, ok = _slots(leaves.start, leaves.count, T)
+    dst = jnp.where(ok, leaves.order[idx], Nt).ravel()  # Nt -> dropped
+    total = (
+        jnp.zeros((Nt, n_out), dtype).at[dst].set(out.reshape(-1, n_out), mode="drop")
+    )
+    return total, jnp.max(used, axis=0)
+
+
+# ---------------------------------------------------------------------------
+# Forces
+
+
+@jax.custom_jvp
+def _invalid_term(invalid: Array, inputs: Array) -> Array:
+    """NaN if ``invalid``, else 0, to add to a result.
+
+    ``inputs`` is the sum of everything the result depends on. An invalid result
+    has NaN derivatives in all of it, including particles that a truncated tree
+    left out; a valid one gets exactly zero from here.
+    """
+    return jnp.where(invalid, jnp.nan, jnp.zeros_like(inputs))
+
+
+@_invalid_term.defjvp
+def _invalid_term_jvp(
+    primals: tuple[Array, Array], tangents: tuple[Any, Array]
+) -> tuple[Array, Array]:
+    (invalid, inputs), (_, t) = primals, tangents
+    # two `where`s: the transpose of one alone would give 0 * NaN when valid
+    scale = jnp.where(invalid, jnp.nan, jnp.zeros_like(t))
+    return _invalid_term(invalid, inputs), jnp.where(invalid, scale * t, 0)
+
+
+@ft.partial(jax.jit, static_argnames=("cfg", "potential"))
+def _solve(
+    sources: Sources,
+    targets: Targets,
+    G: float | Array,
+    *,
+    cfg: _Config,
+    potential: bool,
+) -> tuple[Array, dict[str, Any]]:
+    """Return the accelerations (Nt, 3) or potentials (Nt,), and the statistics."""
+    if jnp.ndim(G) != 0:
+        msg = "BarnesHut needs a scalar G"
+        raise ValueError(msg)
+    n_t, n_s = targets.q.shape[0], sources.q.shape[0]
+    if {targets.h.shape, targets.self_index.shape} != {(n_t,)} or {
+        sources.m.shape,
+        sources.h.shape,
+    } != {(n_s,)}:
+        msg = "every Sources and Targets field needs one row per particle"
+        raise ValueError(msg)
+    run = direct_sum_potential if potential else direct_sum_accelerations
+    # DirectSum's dtype
+    out_dtype = jax.eval_shape(
+        ft.partial(run, kernel=PlummerKernel(), G=1.0, chunk_size=1),
+        sources,
+        targets,
+    ).dtype
+    q_dtype = jnp.result_type(targets.q, sources.q, 0.0)
+    dtype = jax.dtypes.canonicalize_dtype(cfg.precision)
+
+    ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
+    qt = jnp.where(ok[:, None], targets.q, 0).astype(q_dtype)
+    qs = sources.q.astype(q_dtype)
+    m, h = sources.m, sources.h
+    fin = jnp.all(jnp.isfinite(qs), axis=-1) & jnp.isfinite(m) & jnp.isfinite(h)
+    bad_sources = ~jnp.all(fin) | jnp.any(m < 0)
+    qs = jnp.where(fin[:, None], qs, 0)
+    m, h = jnp.where(fin & (m >= 0), m, 0), jnp.where(fin, h, 0)
+    if jnp.dtype(dtype).itemsize < jnp.dtype(q_dtype).itemsize:
+        # Recentre before narrowing, as `PallasDirectSum` does.
+        w = m.astype(q_dtype)
+        wtot = jnp.sum(w)
+        com = lax.stop_gradient(
+            jnp.where(
+                wtot > 0,
+                jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
+                jnp.median(qs, axis=0),
+            )
+        )
+        qt, qs = qt - com, qs - com
+        # a finite target must stay finite, with finite r^2, after narrowing
+        big = jnp.sqrt(jnp.finfo(dtype).max) / 4  # type: ignore[no-untyped-call]
+        qt = jnp.clip(qt, -big, big)
+    qt, qs = qt.astype(dtype), qs.astype(dtype)
+
+    tree = _source_tree(qs, m.astype(dtype), h.astype(dtype), cfg)
+    leaves = _target_leaves(qt, ok, tree, cfg)
+    order = leaves.order
+    columns = (
+        *(qt[order, n] for n in range(3)),
+        targets.h.astype(dtype)[order],
+        targets.self_index.astype(jnp.int32)[order],
+    )
+    out, used = _evaluate(tree, leaves, columns, cfg, potential=potential)
+
+    n0, nt0 = tree.count.shape[0], leaves.count.shape[0]
+    used_all = {
+        "frontier": used[0],
+        "cells": used[1],
+        "direct": used[2],
+        "leaves": tree.nleaf,
+        "target_leaves": leaves.nleaf,
+    }
+    kc, kd = _list_capacity(n0, cfg)
+    capacity = {
+        "frontier": cfg.frontier,
+        "cells": kc,
+        "direct": kd,
+        "leaves": n0,
+        "target_leaves": nt0,
+    }
+    overflow = {k: used_all[k] > capacity[k] for k in capacity}
+    invalid = bad_sources | jnp.any(jnp.stack(list(overflow.values())))
+    stats = {
+        "invalid": invalid,
+        "bad_sources": bad_sources,
+        "overflow": overflow,
+        "used": used_all,
+        "capacity": capacity,
+    }
+
+    # G in the wider of the two dtypes, before the cast
+    res_dtype = jnp.result_type(G, out_dtype)
+    out = out.astype(jnp.promote_types(out.dtype, res_dtype))
+    inputs = jnp.asarray(
+        G
+        + sum(
+            jnp.sum(x) for x in (sources.q, sources.m, sources.h, targets.q, targets.h)
+        )
+    )
+    out = G * out + _invalid_term(invalid, inputs.astype(out.dtype))
+    out = jnp.where(ok[:, None], out, jnp.nan).astype(res_dtype)
+    return (out[:, 0] if potential else out), stats
+
+
+class BarnesHut(AbstractForceBackend):
+    """Octree gravity with monopoles and quadrupoles, for large particle numbers.
+
+    A node is accepted by a target leaf when the distance from the leaf's box to
+    the node's centre of mass is at least ``size / theta + s``, with ``size``
+    the longest side of the node's box and ``s`` the offset of the centre of
+    mass from the box centre. Targets need not be the sources.
+
+    The softening is per particle: ``max(h_i, h_j)`` between pairs, and
+    ``max(h_i^2, <h^2>)`` against a node, with the mass-weighted mean over the
+    node. Only `PlummerKernel` is supported, and masses must be non-negative.
+    Sources with zero mass exert nothing. Their mass derivative is approximate,
+    and zero for one outside the box of the massive particles or in a leaf
+    that holds no mass.
+
+    The tree and interaction lists are fixed under differentiation; values
+    differentiate in the source positions, masses and softenings and the target
+    positions and softenings.
+
+    Every list has a static capacity. If one overflows, or a source is not
+    finite or has a negative mass, every result (and derivative) is NaN;
+    `stats` says which, at the cost of one potential evaluation.
+    ``leaf_factor`` and ``leaf_floor`` set the number of leaf slots,
+    ``leaf_factor * N / leaf_size + leaf_floor``. A known limit: a few targets
+    spread across a face of the sources' bounding box and very close to it can
+    overflow ``frontier`` or ``direct`` when the sources are dense there; raise
+    them.
+
+    The first call for a given set of array shapes compiles, which takes tens
+    of seconds at large N.
+
+    ``precision`` is the dtype of the tree and the sums (``"float64"`` means
+    float32 when x64 is off); the result has `DirectSum`'s dtype.
+    ``evaluation`` picks the sums: ``"pallas"`` (`pair_sum`), ``"xla"`` (plain
+    JAX) or ``"auto"``, Pallas on GPU. ``chunk`` is the number of target leaves
+    per evaluation and ``batch`` the number of chunks whose lists are built
+    together; ``None`` picks them by ``evaluation``.
+
+    Examples
+    --------
+    >>> import jax.numpy as jnp
+    >>> import galax.nbody as gn
+    >>> q = jnp.array([[0.0, 0, 0], [2, 0, 0]])
+    >>> s = gn.Sources(q=q, m=jnp.ones(2), h=jnp.zeros(2))
+    >>> t = gn.Targets(q=s.q, h=s.h, self_index=jnp.arange(2))
+    >>> b = gn.BarnesHut(evaluation="xla")
+    >>> b.potential(b.prepare(s), t, G=1.0)
+    Array([-0.5, -0.5], dtype=float64)
+
+    """
+
+    theta: float = eqx.field(default=0.6, static=True)
+    precision: str = eqx.field(default="float32", static=True)
+    kernel: AbstractSofteningKernel = eqx.field(default=PlummerKernel(), static=True)
+    evaluation: str = eqx.field(default="auto", static=True)
+    leaf_size: int = eqx.field(default=64, static=True, converter=_as_chunk_size)
+    frontier: int = eqx.field(default=256, static=True, converter=_as_chunk_size)
+    cells: int = eqx.field(default=8192, static=True, converter=_as_chunk_size)
+    direct: int = eqx.field(default=2048, static=True, converter=_as_chunk_size)
+    leaf_factor: float = eqx.field(default=2.0, static=True)
+    leaf_floor: int = eqx.field(default=128, static=True)
+    chunk: int | None = eqx.field(default=None, static=True)
+    batch: int | None = eqx.field(default=None, static=True)
+
+    def __check_init__(self) -> None:
+        # from 2 / sqrt(3) on, a node containing the target could be accepted
+        if not 0 < self.theta < 1.15:
+            msg = f"theta must lie in (0, 1.15), got {self.theta!r}"
+            raise ValueError(msg)
+        if self.precision not in ("float32", "float64"):
+            msg = f"precision must be 'float32' or 'float64', got {self.precision!r}"
+            raise ValueError(msg)
+        if type(self.kernel) is not PlummerKernel:
+            msg = f"BarnesHut supports only PlummerKernel, got {self.kernel!r}"
+            raise ValueError(msg)
+        if self.evaluation not in ("auto", "pallas", "xla"):
+            msg = (
+                f"evaluation must be 'auto', 'pallas' or 'xla', got {self.evaluation!r}"
+            )
+            raise ValueError(msg)
+
+    def _config(self) -> _Config:
+        pallas = self.evaluation == "pallas" or (
+            self.evaluation == "auto" and jax.default_backend() == "gpu"
+        )
+        values = {
+            name: getattr(self, name) for name in _Config._fields if name != "pallas"
+        }
+        return _Config(pallas=pallas, **values)
+
+    def prepare(self, sources: Sources) -> Sources:
+        """Return ``sources`` unchanged; the tree is built at evaluation."""
+        return sources
+
+    def _run(
+        self, s: Sources, t: Targets, G: float | Array, *, potential: bool
+    ) -> Array:
+        if 0 in (s.q.shape[0], t.q.shape[0]):  # nothing to build
+            fb = DirectSum(kernel=self.kernel, grad=self.grad)
+            return (fb.potential if potential else fb.accelerations)(s, t, G=G)
+        cfg = self._config()
+
+        def fn(s: Sources, t: Targets) -> Array:
+            with jax.numpy_dtype_promotion("standard"):  # also under "strict"
+                out: Array = _solve(s, t, G, cfg=cfg, potential=potential)[0]
+            return out
+
+        out: Array = self.grad.apply(fn, s, t)
+        return out
+
+    def accelerations(
+        self, prepared: Sources, targets: Targets, *, G: float | Array
+    ) -> Array:
+        """Return the accelerations (Nt, 3) at ``targets``."""
+        return self._run(prepared, targets, G, potential=False)
+
+    def potential(
+        self, prepared: Sources, targets: Targets, *, G: float | Array
+    ) -> Array:
+        """Return the potentials (Nt,) at ``targets``."""
+        return self._run(prepared, targets, G, potential=True)
+
+    def stats(self, prepared: Sources, targets: Targets) -> dict[str, Any]:
+        """Return whether a call is invalid, and each capacity against its use.
+
+        ``"used"`` and ``"capacity"`` hold the most nodes opened on one level
+        (``frontier``), the longest cell and direct lists of any target leaf,
+        and the source and target leaf counts. A list capacity is at most the
+        number of source leaf slots.
+        """
+        if 0 in (prepared.q.shape[0], targets.q.shape[0]):
+            return {"invalid": jnp.zeros((), bool), "used": {}, "capacity": {}}
+        prepared, targets = jax.tree.map(lax.stop_gradient, (prepared, targets))
+        with jax.numpy_dtype_promotion("standard"):
+            out = _solve(prepared, targets, 1.0, cfg=self._config(), potential=True)
+        stats: dict[str, Any] = out[1]
+        return stats

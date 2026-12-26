@@ -7,6 +7,7 @@ __all__ = [
     "Particles",
     "DirectSum",
     "PallasDirectSum",
+    "BarnesHut",
     "PlummerKernel",
     "NewtonianKernel",
     "PlummerP1Kernel",
@@ -26,6 +27,7 @@ __all__ = [
 ]
 
 from ._src.backend import AbstractForceBackend
+from ._src.barnes_hut import BarnesHut
 from ._src.diagnostics import total_energy
 from ._src.direct import DirectSum
 from ._src.evolve import check_timestep, evolve

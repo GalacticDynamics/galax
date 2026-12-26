@@ -244,15 +244,65 @@ give different answers, split the page in two.
 
 ### Where a new feature's docs go
 
-| You are adding                                            | Tutorial                                | How-to guide                                         | Explanation                                         | Reference                                                                                                                   |
-| --------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| a public function, class or module                        | only if it is a new reader's first step | `how-to/<task>.md` when there is a task worth naming | `explanation/<topic>.md` for the why and the limits | its docstring, and a page under `reference/api/<package>/` for a new public module                                          |
-| a potential from a paper (`galax.potential.papers.doi_*`) |                                         |                                                      |                                                     | a row in [Potentials from papers](../docs/reference/potential/papers.md), and the function's docstring                      |
-| a potential kernel module                                 |                                         |                                                      |                                                     | its module docstring; the shared rules stay in the [kernel module contract](../docs/reference/potential/kernel-contract.md) |
+A PR that adds or changes a public name ships, in the same PR:
+
+- a Markdown docstring with numpy sections and a runnable `Examples` section;
+- its API page and its row in its area's table (see
+  [API reference pages](#api-reference-pages));
+- a line on the package hub, `reference/api/<package>/index.md`, if it adds a
+  new area or module;
+- an update to every existing page that states behaviour the PR changes.
+
+A PR to a package that is not yet in `scripts/api_pages.toml` skips the API
+page, the area row and the hub line. They come with the PR that adds the package
+to that file.
+
+The tutorial, how-to guide or explanation that the feature needs can come in a
+docs PR after the code PR. The code PR adds that page to the "Not yet written"
+list of its section's landing page and of the package hub, and the docs PR must
+merge before the next release. A new package ships its hub in its first PR.
+
+Every package has these pages:
+
+| Page                                                                                                                     | Required                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| the hub, `reference/api/<package>/index.md`: what the package is for, links to all its pages, its "Not yet written" list | always                                                                                                         |
+| a page for every public class and function, and an area page for every public area                                       | always; the object pages and the area tables are generated                                                     |
+| a runnable `Examples` section in every public docstring                                                                  | always                                                                                                         |
+| a tutorial that uses the package's main entry point                                                                      | for the packages a new reader reaches for directly: potential, orbits, streams, actionangle, nbody, df, fields |
+| a how-to guide for each task worth naming                                                                                | for every package with a task a user would search for                                                          |
+| explanation of the package's conventions and limits (units, frames, signs, accuracy, what it does not do)                | when the package has any that a user could get wrong                                                           |
 
 The landing pages of the tutorials, how-to, explanation and reference sections
 have a "Not yet written" list. When you write one of those pages, take it off
 the list, and add the page to `nav` in `zensical.toml`.
+
+### API reference pages
+
+`scripts/gen_api_pages.py` writes one page per public object, and the table on
+each area page, from the map in `scripts/api_pages.toml`. When you add a public
+name, add it to its area in that file, run
+
+```bash
+uv run python scripts/gen_api_pages.py
+```
+
+and commit the pages it writes. `tests/repo/test_api_pages.py` fails if a public
+name is in no area or a page is out of date. An object gets its page once its
+docstrings have no reST left and every object it links to has a page; until then
+its area table lists it as code. Write each area page's introduction by hand,
+above the table markers; the script only rewrites the table. Object pages and
+kernel-module pages are not in `nav`; area pages and the hub are, so add a new
+area page to `nav` in `zensical.toml`. A public submodule whose objects should
+each get a page, like `galax.potential.params`, goes in the package's `modules`
+list in `scripts/api_pages.toml`; any other public submodule is a kernel module
+and gets one page.
+
+A new function in `galax.potential.papers` also gets a row in
+[Potentials from papers](../docs/reference/potential/papers.md). A new kernel
+module gets its own module docstring; the rules that all kernel modules share
+stay in the
+[kernel module contract](../docs/reference/potential/kernel-contract.md).
 
 ### Rules for every page
 
@@ -273,8 +323,8 @@ the list, and add the page to `nav` in `zensical.toml`.
   equation.
 - Link pages with relative `.md` paths, and objects with autorefs:
   ``[`NFWPotential`][galax.potential.NFWPotential]``. A link that does not
-  resolve fails the strict build. Until a package has API pages, write its
-  objects as code, `` `galax.potential.NFWPotential` ``.
+  resolve fails the strict build. Until an object has its API page, write it as
+  code, `` `galax.potential.NFWPotential` ``.
 - Write tutorials and explanation for the newest reader first: someone who knows
   some Python and physics but is new to galactic dynamics or to `galax`. How-to
   guides and reference can assume the basics.
@@ -284,6 +334,11 @@ the list, and add the page to `nav` in `zensical.toml`.
 - Use one word for each meaning, the one in the
   [glossary](../docs/reference/glossary.md) where it has one, and one symbol for
   each quantity.
+- Give every tutorial plots. Each step that passes an input to `galax` shows it
+  three ways, in content tabs: Arrays, Quantities and Coordinates. All three
+  must run.
+- Write quantities as `u.Q`, never `u.Quantity`.
+- Do not add "adapted from gala" credit lines.
 - Quote a runtime or an error only if you measured it. Give it as a bound or a
   test tolerance rather than the number from one run, and say how you measured
   it. A number from a paper cites the paper.
@@ -295,8 +350,13 @@ the list, and add the page to `nav` in `zensical.toml`.
 Docstrings are Markdown, with numpy-style sections (`Parameters`, `Returns`,
 `Examples`, ...), and follow the page rules above. Use `!!! note` for notes. A
 docstring that contains a backslash is a raw string, `r"""..."""`. Some packages
-still have reST docstrings; they move to Markdown package by package, and their
-API pages are added then.
+still have reST docstrings; they move to Markdown package by package. Every
+source file that still has reST markup is listed in
+`tests/repo/rest_docstring_files.txt`, and the list only shrinks:
+`tests/repo/test_docstring_markup.py` fails on reST in a file that is not on the
+list, and on a listed file that has none left. Write new files in Markdown, and
+when you convert a file, remove its line. A file that moves or is renamed keeps
+its line under its new path.
 
 ## The code graph
 

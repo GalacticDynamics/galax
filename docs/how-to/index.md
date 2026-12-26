@@ -33,6 +33,8 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Orbits
 
+- [How to choose a solver](choose-a-solver.md): the default, its tolerance,
+  fixed steps with leapfrog, and solvers for fields.
 - [How to summarize an orbit](summarize-an-orbit.md): the pericenter, apocenter,
   eccentricity, maximum height and period, and how the sampling sets their
   accuracy.
@@ -59,7 +61,6 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Not yet written
 
-- How to choose a solver for orbits and fields.
 - How to combine potentials.
 - How to define your own potential.
 - How to solve a density for its potential, once densities and solvers land.

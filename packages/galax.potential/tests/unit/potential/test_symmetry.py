@@ -145,6 +145,12 @@ BUILTINS = [
         u.Q(_R_KNOTS, "kpc"), _SCF_TABLE, _NLM, jnp.zeros_like(_NLM), units=G
     ),
     gp.SatohPotential(m_tot=M, a=RS, b=u.Q(1, "kpc"), units=G),
+    gp.SolvedPotential(
+        gp.TransformedDensity(
+            gp.HernquistDensity(m_tot=M, r_s=RS, units=G), gp.ops.Stretch(0.8, 0.6)
+        ),
+        gp.solvers.EllipsoidalQuadrature(order=8),
+    ),
     gp.CylindricalBasisPotential.from_grid(
         u.Q(_CYL_R, "kpc"), u.Q(_CYL_Z, "kpc"), _CYL_TABLE, units=G
     ),
@@ -373,6 +379,27 @@ def test_no_stronger_symmetry_than_declared(
         (
             gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
             "none",
+        ),
+        # The shared transform rules, for potentials and densities alike.
+        (gp.TransformedPotential(_HERNQUIST, cx.ops.Identity()), "spherical"),
+        (
+            gp.TransformedPotential(_HERNQUIST, gp.ops.Stretch(0.8, 0.6)),
+            "plane_reflection",
+        ),
+        (
+            gp.TransformedPotential(_HERNQUIST, gp.ops.ZStretch(0.7)),
+            "zrotation_zreflection",
+        ),
+        (gp.TransformedPotential(_MN, gp.ops.Stretch(0.8, 0.6)), "plane_reflection"),
+        (gp.TransformedPotential(_BAR, gp.ops.Stretch(0.8, 0.6)), "zreflection"),
+        (gp.TransformedPotential(_BAR, gp.ops.ZStretch(0.7)), "zreflection"),
+        (
+            gp.TransformedDensity(gp.DensityOf(_HERNQUIST), gp.ops.Stretch(0.8, 0.6)),
+            "plane_reflection",
+        ),
+        (
+            gp.TransformedDensity(gp.DensityOf(_MN), gp.ops.ZStretch(0.7)),
+            "zrotation_zreflection",
         ),
     ],
     ids=lambda x: x if isinstance(x, str) else _ids(x),
@@ -603,6 +630,25 @@ _PATH = gp.params.TimeDependentTranslationParameter.from_(
             "none",
         ),
         (gp.DensityOf(_ROT), "zrotating"),
+        # A stretch in y does not commute with a rotation about z; one in z does.
+        (gp.TransformedPotential(_HERNQUIST, gp.ops.Stretch(0.8, 0.6)), "static"),
+        (gp.TransformedPotential(_ROT, gp.ops.Stretch(0.8, 0.6)), "none"),
+        (gp.TransformedPotential(_ROT, gp.ops.Stretch(1.0, 0.6)), "none"),
+        (gp.TransformedPotential(_ROT, gp.ops.ZStretch(0.7)), "zrotating"),
+        (
+            gp.TransformedPotential(
+                _HERNQUIST, gp.ops.Stretch(gp.params.Custom(lambda t: 0.8 + 0 * t))
+            ),
+            "none",
+        ),
+        (
+            gp.TransformedPotential(
+                _ROT, gp.ops.ZStretch(gp.params.Custom(lambda t: 0.7 + 0 * t))
+            ),
+            "none",
+        ),
+        (gp.TransformedDensity(gp.DensityOf(_ROT), gp.ops.ZStretch(0.7)), "zrotating"),
+        (gp.TransformedDensity(gp.DensityOf(_ROT), gp.ops.Stretch(0.8)), "none"),
     ],
     ids=lambda x: x if isinstance(x, str) else _ids(x),
 )

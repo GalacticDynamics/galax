@@ -34,20 +34,29 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.builtin.gaussian.base import GaussianDensity
 from galax.potential._src.kernels import (
     cartesian_gradient,
     cartesian_hessian,
     poisson_laplacian,
 )
+from galax.potential._src.ops.stretch import Stretch
 from galax.potential._src.params.base import AbstractParameter
+from galax.potential._src.params.constant import Constant
+from galax.potential._src.params.core import Custom
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
+from galax.potential._src.solvers.base import AbstractSolvedPotential
+from galax.potential._src.solvers.ellipsoidal import EllipsoidalQuadrature
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import chandrasekhar_integral
+from galax.potential._src.xfm.xop import TransformedDensity
 
 
 @final
-class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
+class TriaxialGaussianPotential(
+    LaplacianFromDensityMixin, AbstractSinglePotential, AbstractSolvedPotential
+):
     r"""Triaxial Gaussian potential.
 
     A mass distribution of finite total mass whose density is a Gaussian in the
@@ -180,6 +189,15 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
           - 3, 3, 2.5
           - 3.5, 3.8, 3.1
 
+    It is a solved potential: its ``source`` is
+    `galax.potential.GaussianDensity`, of mass ``m_tot / (q1 q2)``, stretched by
+    `galax.potential.ops.Stretch`, and its ``solver`` is
+    `galax.potential.solvers.EllipsoidalQuadrature`, so
+    ``gp.SolvedPotential(pot.source, pot.solver)`` gives the same potential.
+    The module function computes the same integral with the dimensionless
+    integrand and the amplitude applied after the sum, which keeps the float32
+    Hessian finite near the centre.
+
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.
 
@@ -234,6 +252,26 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
 
     spatial_symmetry = SpatialSymmetry.PLANE_REFLECTION
     """`SpatialSymmetry.PLANE_REFLECTION`: the potential is even in $x$, $y$ and $z$."""
+
+    @property
+    def source(self) -> TransformedDensity:  # type: ignore[override]
+        """`galax.potential.GaussianDensity` stretched by `galax.potential.ops.Stretch`.
+
+        The stretch multiplies the mass by ``q1 * q2``, so the base has mass
+        ``m_tot / (q1 * q2)``, and this potential keeps ``m_tot`` as its total
+        mass.
+        """
+        m = mass_over_ratios(self.m_tot, self.q1, self.q2)
+        base = GaussianDensity(m_tot=m, r_s=self.r_s, units=self.units)
+        return TransformedDensity(base, Stretch(self.q1, self.q2))
+
+    @property
+    def solver(self) -> EllipsoidalQuadrature:  # type: ignore[override]
+        """`galax.potential.solvers.EllipsoidalQuadrature` with ``integration_order``.
+
+        Its plain rule with a cutoff is the one this class uses.
+        """
+        return EllipsoidalQuadrature(cutoff_order=self.integration_order)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def rho0(
@@ -346,6 +384,16 @@ def potential(
         support=10.0 * r_s,
     )
     return (-2.0 * jnp.pi * p["G"] * rho0_of_m(p) * r_s**2 * q1 * q2) * integral  # type: ignore[no-any-return]
+
+
+def mass_over_ratios(m: Any, *ratios: Any) -> Any:
+    """Return the parameter ``m / prod(ratios)``, a `Constant` if all of them are."""
+    if all(isinstance(x, Constant) for x in (m, *ratios)):
+        out = m.value
+        for q in ratios:
+            out = out / q.value
+        return Constant(out)
+    return Custom(lambda t: ft.reduce(lambda a, q: a / q(t), ratios, m(t)))
 
 
 # Derived quantities, built from the kernels above.

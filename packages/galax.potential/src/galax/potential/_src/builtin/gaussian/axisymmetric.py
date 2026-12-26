@@ -33,8 +33,10 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
+from galax.potential._src.builtin.gaussian.base import GaussianDensity
 from galax.potential._src.builtin.gaussian.triaxial import (
     density as _triaxial_density,
+    mass_over_ratios,
     potential as _triaxial_potential,
     rho0_of_m as _triaxial_rho0_of_m,
 )
@@ -43,14 +45,20 @@ from galax.potential._src.kernels import (
     cartesian_hessian,
     poisson_laplacian,
 )
+from galax.potential._src.ops.stretch import ZStretch
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
+from galax.potential._src.solvers.base import AbstractSolvedPotential
+from galax.potential._src.solvers.ellipsoidal import EllipsoidalQuadrature
 from galax.potential._src.symmetry import SpatialSymmetry
+from galax.potential._src.xfm.xop import TransformedDensity
 
 
 @final
-class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
+class AxisymmetricGaussianPotential(
+    LaplacianFromDensityMixin, AbstractSinglePotential, AbstractSolvedPotential
+):
     r"""Axisymmetric (oblate or prolate) Gaussian potential.
 
     A flattened or elongated mass distribution of finite total mass whose
@@ -119,6 +127,15 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     table of the error and the time for each order. This model is the triaxial
     one with :math:`q_1 = 1`.
 
+    It is a solved potential: its ``source`` is
+    `galax.potential.GaussianDensity`, of mass ``m_tot / q2``, stretched by
+    `galax.potential.ops.ZStretch`, and its ``solver`` is
+    `galax.potential.solvers.EllipsoidalQuadrature`, so
+    ``gp.SolvedPotential(pot.source, pot.solver)`` gives the same potential.
+    The module function computes the same integral with the dimensionless
+    integrand and the amplitude applied after the sum, which keeps the float32
+    Hessian finite near the centre.
+
     The functions are in `galax.potential.axisymmetricgaussian`. The gradient
     and Hessian of this class come from automatic differentiation of the
     potential.
@@ -168,6 +185,25 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
 
     spatial_symmetry = SpatialSymmetry.ZROTATION_ZREFLECTION
     """`SpatialSymmetry.ZROTATION_ZREFLECTION`: the density depends on $R$ and $|z|$."""
+
+    @property
+    def source(self) -> TransformedDensity:  # type: ignore[override]
+        """Return `galax.potential.GaussianDensity` stretched along z.
+
+        The stretch multiplies the mass by ``q2``, so the base has mass
+        ``m_tot / q2``, and this potential keeps ``m_tot`` as its total mass.
+        """
+        m = mass_over_ratios(self.m_tot, self.q2)
+        base = GaussianDensity(m_tot=m, r_s=self.r_s, units=self.units)
+        return TransformedDensity(base, ZStretch(self.q2))
+
+    @property
+    def solver(self) -> EllipsoidalQuadrature:  # type: ignore[override]
+        """`galax.potential.solvers.EllipsoidalQuadrature` with ``integration_order``.
+
+        Its plain rule with a cutoff is the one this class uses.
+        """
+        return EllipsoidalQuadrature(cutoff_order=self.integration_order)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def rho0(

@@ -1,0 +1,248 @@
+"""Tests for `galax.potential.solve` with `EllipsoidalQuadrature`."""
+
+import jax
+import numpy as np
+import pytest
+
+import quaxed.numpy as jnp
+import unxt as u
+
+import galax.potential as gp
+
+G = "galactic"
+M = u.Q(1e12, "Msun")
+RS = u.Q(5.0, "kpc")
+T0 = u.Q(0.0, "Gyr")
+SOLVER = gp.solvers.EllipsoidalQuadrature()
+
+# (potential class, density class, parameters, bound on the potential and the
+# gradient at unit axis ratios). The bounds are 3x or more over the largest
+# relative error of 400 points from 0.01 to 100 r_s in random directions. Most
+# are rounding in the identity Psi = -(Phi + r Phi') / 2 pi G, which cancels far
+# out. Jaffe's Psi diverges logarithmically at the centre; the graded rule's
+# error there is the same at every position, so it is a constant offset and
+# leaves the gradient alone.
+PAIRS = [
+    (gp.BurkertPotential, gp.BurkertDensity, {"m": M, "r_s": RS}, 1e-12),
+    (gp.GaussianPotential, gp.GaussianDensity, {"m_tot": M, "r_s": RS}, 1e-12),
+    (gp.HernquistPotential, gp.HernquistDensity, {"m_tot": M, "r_s": RS}, 1e-12),
+    (gp.IsochronePotential, gp.IsochroneDensity, {"m_tot": M, "r_s": RS}, 1e-12),
+    (gp.JaffePotential, gp.JaffeDensity, {"m_tot": M, "r_s": RS}, (2e-6, 1e-12)),
+    (gp.NFWPotential, gp.NFWDensity, {"m": M, "r_s": RS}, 1e-12),
+    (gp.gNFWPotential, gp.gNFWDensity, {"m": M, "r_s": RS, "gamma": 0.5}, 1e-12),
+    (
+        gp.HardCutoffNFWPotential,
+        gp.HardCutoffNFWDensity,
+        {"m": M, "r_s": RS, "r_t": u.Q(20.0, "kpc")},
+        1e-12,
+    ),
+    (gp.PlummerPotential, gp.PlummerDensity, {"m_tot": M, "r_s": RS}, 2e-12),
+    (
+        gp.PowerLawCutoffPotential,
+        gp.PowerLawCutoffDensity,
+        {"m_tot": M, "alpha": 1.5, "r_c": RS},
+        1e-9,
+    ),
+    (
+        gp.StoneOstriker15Potential,
+        gp.CoredTruncatedIsothermalDensity,
+        {"m_tot": M, "r_c": u.Q(1.5, "kpc"), "r_h": RS},
+        1e-12,
+    ),
+    (
+        gp.ZhaoPotential,
+        gp.ZhaoDensity,
+        {"m": M, "r_s": RS, "alpha": 0.5, "beta": 4.0, "gamma": 1.0},
+        1e-12,
+    ),
+]
+
+
+def _points(n: int = 400) -> u.Q:
+    d = jax.random.normal(jax.random.key(1), (n, 3))
+    d = d / jnp.linalg.norm(d, axis=-1, keepdims=True)
+    return u.Q(d * jnp.geomspace(0.01, 100.0, n)[:, None] * 5.0, "kpc")
+
+
+XYZ = _points()
+
+
+def _rel(a: u.Q, b: u.Q) -> float:
+    a, b = np.asarray(a.value), np.asarray(b.value)
+    if a.ndim == 2:
+        return float(
+            np.max(np.linalg.norm(a - b, axis=-1) / np.linalg.norm(b, axis=-1))
+        )
+    return float(np.max(np.abs(a - b) / np.abs(b)))
+
+
+@pytest.mark.parametrize("pair", PAIRS, ids=[p[1].__name__ for p in PAIRS])
+def test_unit_ratios_give_the_base(pair: tuple) -> None:
+    """At unit axis ratios the solve returns the base's potential and density.
+
+    Also for `DensityOf` the potential, whose Psi comes from the potential
+    object rather than the module function.
+    """
+    P, D, params, bound = pair
+    b_pot, b_grad = bound if isinstance(bound, tuple) else (bound, bound)
+    pot = P(**params, units=G)
+    for src in (
+        gp.TransformedDensity(D(**params, units=G), gp.ops.Stretch(1.0, 1.0)),
+        gp.TransformedDensity(gp.DensityOf(pot), gp.ops.ZStretch(1.0)),
+    ):
+        solved = gp.solve(src, SOLVER)
+        assert _rel(solved.potential(XYZ, T0), pot.potential(XYZ, T0)) < b_pot
+        assert _rel(solved.gradient(XYZ, T0), pot.gradient(XYZ, T0)) < b_grad
+        assert jnp.array_equal(
+            u.ustrip("Msun/kpc3", solved.density(XYZ, T0)),
+            u.ustrip("Msun/kpc3", src.density(XYZ, T0)),
+        )
+
+
+def test_unit_ratios_infinite_mass() -> None:
+    """A logarithmic potential, Phi defined up to a constant, is returned as is."""
+    pot = gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G)
+    src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(1.0, 1.0))
+    solved = gp.solve(src, SOLVER)
+    # 3x over the largest error of the same 400 points.
+    assert _rel(solved.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-13
+    assert _rel(solved.gradient(XYZ, T0), pot.gradient(XYZ, T0)) < 2e-14
+
+
+@pytest.mark.parametrize(
+    "pair", [PAIRS[2], PAIRS[5], PAIRS[8]], ids=["Hernquist", "NFW", "Plummer"]
+)
+def test_hessian_trace_is_poisson(pair: tuple) -> None:
+    """The trace of the Hessian of a stretched solve is 4 pi G rho.
+
+    Measured against the size of the Hessian, since far out the density is
+    far smaller than the terms of the trace. Points from 0.01 to 10 r_s.
+    """
+    _, D, params, _ = pair
+    src = gp.TransformedDensity(D(**params, units=G), gp.ops.Stretch(0.7, 0.4))
+    solved = gp.solve(src, SOLVER)
+    xyz = XYZ[::10][:30]
+    H = np.asarray(solved.hessian(xyz, T0).value)
+    rho = np.asarray(solved.density(xyz, T0).value)
+    four_pi_G = 4 * np.pi * float(u.ustrip("kpc3/(Msun Myr2)", solved.constants["G"]))
+    scale = np.max(np.abs(H), axis=(-2, -1))
+    # 3x or more over the largest error of these points.
+    assert (
+        np.max(np.abs(np.trace(H, axis1=-2, axis2=-1) - four_pi_G * rho) / scale)
+        < 1e-11
+    )
+
+
+SPECIFIC = [
+    gp.TriaxialNFWPotential(m=M, r_s=RS, q1=0.8, q2=0.6, units=G),
+    gp.TriaxialGaussianPotential(m_tot=M, r_s=RS, q1=0.8, q2=0.6, units=G),
+    gp.AxisymmetricGaussianPotential(m_tot=M, r_s=RS, q2=0.6, units=G),
+]
+
+
+@pytest.mark.parametrize("pot", SPECIFIC, ids=lambda p: type(p).__name__)
+def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
+    """Each #1108 class equals `SolvedPotential(pot.source, pot.solver)`.
+
+    Both compute the same integral with the same rule. They differ in rounding
+    only: the class applies the amplitude after the sum, the general solve
+    inside Psi, and the Gaussians' base mass is m_tot / (q1 q2).
+    """
+    general = gp.SolvedPotential(pot.source, pot.solver)
+    assert _rel(general.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-14
+    assert (
+        _rel(
+            general.gradient(XYZ[XYZ.value[:, 1] != 0], T0),
+            pot.gradient(XYZ[XYZ.value[:, 1] != 0], T0),
+        )
+        < 1e-14
+    )
+    keep = np.asarray(pot.density(XYZ, T0).value) > 1e-200
+    assert _rel(general.density(XYZ[keep], T0), pot.density(XYZ[keep], T0)) < 5e-13
+    assert general.spatial_symmetry is pot.spatial_symmetry
+
+
+@pytest.mark.parametrize(
+    ("density", "psi_a"),
+    [
+        (gp.NFWDensity(m=M, r_s=RS, units=G), gp.nfw.psi),
+        (gp.GaussianDensity(m_tot=M, r_s=RS, units=G), gp.gaussian.psi),
+    ],
+    ids=["NFW", "Gaussian"],
+)
+def test_closed_form_psi_is_the_identity(density: object, psi_a: object) -> None:
+    """Route (a), the closed form, equals route (b), the identity.
+
+    Compared on Psi itself from 0.01 to 30 r_s, within 1e-12 or 1e-15 of
+    Psi(0), the scale of the identity's cancellation, and on the stretched
+    potential, by the graded rule for both, from 0.01 to 100 r_s.
+    """
+    module = gp.nfw if psi_a is gp.nfw.psi else gp.gaussian
+    psi_b = gp.solvers.identity_psi(module.potential)
+    p = {**density.params(0.0), "G": 1.0}
+    w = jnp.geomspace(0.01, 30.0, 200) ** 2 * 25.0
+    atol = 1e-15 * float(psi_a(p, 0.0))
+    np.testing.assert_allclose(psi_b(p, w), psi_a(p, w), rtol=1e-12, atol=atol)
+
+    xyz = u.ustrip("kpc", XYZ)
+    args = (p, xyz, 0.8, 0.6, 1.0)
+    phi_a = gp.solvers.ellipsoidal_quadrature(psi_a, *args)
+    phi_b = gp.solvers.ellipsoidal_quadrature(psi_b, *args)
+    np.testing.assert_allclose(phi_b, phi_a, rtol=1e-12)
+
+
+def test_under_jit_vmap_and_grad() -> None:
+    """jit, vmap and grad over positions and axis ratios; the orders are static."""
+    rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
+    xyz = jnp.asarray([3.0, 2.0, 1.0])
+
+    def phi(q1: jax.Array, x: jax.Array) -> jax.Array:
+        src = gp.TransformedDensity(rho, gp.ops.Stretch(q1, 0.5))
+        return gp.SolvedPotential(src, SOLVER).potential(x, 0.0)
+
+    # jit and vmap agree with the plain call.
+    xs = jnp.stack([xyz, 2 * xyz, 3 * xyz])
+    plain = jnp.stack([phi(0.8, x) for x in xs])
+    np.testing.assert_allclose(
+        jax.jit(jax.vmap(phi, (None, 0)))(0.8, xs), plain, rtol=1e-15
+    )
+
+    # grad in position: the gradient method; in an axis ratio: finite differences.
+    g = jax.grad(phi, argnums=1)(0.8, xyz)
+    src = gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.5))
+    np.testing.assert_allclose(
+        g, gp.SolvedPotential(src, SOLVER).gradient(xyz, 0.0), rtol=1e-14
+    )
+    h = 1e-5
+    fd = (phi(0.8 + h, xyz) - phi(0.8 - h, xyz)) / (2 * h)
+    np.testing.assert_allclose(jax.grad(phi)(0.8, xyz), fd, rtol=1e-8)
+
+    # The orders are static, not traced.
+    assert jax.tree.leaves(gp.solvers.EllipsoidalQuadrature(order=8)) == []
+
+
+def test_errors() -> None:
+    """A non-spherical base, a non-stretch operator, a non-Newtonian law raise."""
+    rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
+    disk = gp.DensityOf(
+        gp.MiyamotoNagaiPotential(m_tot=M, a=RS, b=u.Q(1, "kpc"), units=G)
+    )
+    with pytest.raises(ValueError, match="spherical base"):
+        gp.solve(gp.TransformedDensity(disk, gp.ops.ZStretch(0.5)), SOLVER)
+    import coordinax as cx
+
+    shift = cx.ops.GalileanSpatialTranslation.from_([1, 0, 0], "kpc")
+    with pytest.raises(TypeError, match="Stretch or ZStretch"):
+        gp.solve(gp.TransformedDensity(rho, shift), SOLVER)
+
+    class NotNewton(gp.solvers.AbstractLinearForceLaw):
+        pass
+
+    with pytest.raises(NotImplementedError, match="Newtonian gravity only"):
+        gp.solve(
+            gp.TransformedDensity(rho, gp.ops.ZStretch(0.5)),
+            gp.solvers.EllipsoidalQuadrature(law=NotNewton()),
+        )
+    # An unregistered pair.
+    with pytest.raises(NotImplementedError, match="No rule solves a HernquistDensity"):
+        gp.solve(rho, SOLVER)

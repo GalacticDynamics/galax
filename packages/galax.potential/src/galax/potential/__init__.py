@@ -57,6 +57,7 @@ __all__ = [
     "precision",
     "satoh",
     "scf",
+    "solvers",
     "stoneostriker15",
     "triaxialgaussian",
     "triaxialhernquist",
@@ -71,6 +72,11 @@ __all__ = [
     "AbstractCompositePotential",
     # density
     "DensityOf",
+    "TransformedDensity",
+    # solvers
+    "AbstractSolvedPotential",
+    "SolvedPotential",
+    "solve",
     # symmetry
     "SpatialSymmetry",
     "TimeSymmetry",
@@ -139,6 +145,7 @@ __all__ = [
     "MilkyWayPotential",
     "MilkyWayPotential2022",
     # xfm
+    "AbstractTransformed",
     "AbstractTransformedPotential",
     "FlattenedInThePotential",
     "TransformedPotential",
@@ -196,6 +203,7 @@ from . import (
     precision,
     satoh,
     scf,
+    solvers,
     stoneostriker15,
     triaxialgaussian,
     triaxialhernquist,
@@ -287,10 +295,13 @@ from ._src.builtin import (
 from ._src.composite import CompositePotential
 from ._src.density import AbstractSingleDensity, DensityOf
 from ._src.mass_model import AbstractMassModel
+from ._src.solvers import AbstractSolvedPotential, SolvedPotential, solve
 from ._src.symmetry import SpatialSymmetry, TimeSymmetry
 from ._src.xfm import (
+    AbstractTransformed,
     AbstractTransformedPotential,
     FlattenedInThePotential,
+    TransformedDensity,
     TransformedPotential,
     TranslatedPotential,
     TriaxialInThePotential,
@@ -300,9 +311,10 @@ from .setup_package import load_interop_plugins
 # Register functions by module import
 # isort: split
 from ._src import register_funcs
+from ._src.solvers import register as _register_solvers
 
 # Cleanup
-del register_funcs
+del register_funcs, _register_solvers
 
 # Interoperability with third-party libraries. Importing a registered module is
 # what performs its `plum` dispatch registration; entry points let separately

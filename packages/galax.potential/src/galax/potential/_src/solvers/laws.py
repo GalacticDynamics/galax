@@ -1,0 +1,40 @@
+"""Force laws: the Green's function that turns a density into a potential."""
+
+__all__ = ["AbstractForceLaw", "AbstractLinearForceLaw", "Newtonian"]
+
+from typing import final
+
+import equinox as eqx
+
+
+class AbstractForceLaw(eqx.Module):
+    """The law that gives the potential of a density.
+
+    A force law is the physics, the Green's function. A solver
+    (`galax.potential.solvers.AbstractPotentialSolver`) is a numerical method
+    that holds a law and supports the laws it has a kernel for.
+    """
+
+
+class AbstractLinearForceLaw(AbstractForceLaw):
+    """A force law whose potential is linear in the density.
+
+    Linearity is read from this type, never from values: rules that solve a
+    sum part by part, or pull a scale out of a solve, apply only to these laws.
+    """
+
+
+@final
+class Newtonian(AbstractLinearForceLaw):
+    r"""Newtonian gravity: $\nabla^2 \Phi = 4 \pi G \rho$, with $\Phi \to 0$ far away.
+
+    The gravitational constant $G$ is not part of the law. It is in the
+    ``constants`` of the potential a solve returns.
+
+    Examples
+    --------
+    >>> import galax.potential as gp
+    >>> gp.solvers.Newtonian()
+    Newtonian()
+
+    """

@@ -38,6 +38,10 @@ central density. The full expressions, limits and references are in
       - the central density :math:`\rho_0`, from ``p["m_tot"]`` and ``p["r_s"]``
     * - ``m_of_rho0(p)``
       - the total mass, from ``p["rho0"]`` and ``p["r_s"]``
+    * - ``psi(p, w)``
+      - the integral of the density over the squared radius from ``w`` out,
+        ``2 rho_0 r_s^2 exp(-w / 2 r_s^2)``, which
+        :func:`~galax.potential.solvers.ellipsoidal_quadrature` takes
 
 .. rubric:: Units and shapes
 
@@ -69,6 +73,7 @@ __all__ = [
     "m_of_rho0",
     "mass_enclosed",
     "potential",
+    "psi",
     "rho0_of_m",
 ]
 
@@ -84,5 +89,6 @@ from ._src.builtin.gaussian.base import (
     m_of_rho0,
     mass_enclosed,
     potential,
+    psi,
     rho0_of_m,
 )

@@ -1,0 +1,93 @@
+"""Tests for `galax.potential.ops.Stretch` and `ZStretch`."""
+
+import jax
+import numpy as np
+import pytest
+
+import quaxed.numpy as jnp
+import unxt as u
+
+import galax.potential as gp
+
+G = "galactic"
+T0 = u.Q(0.0, "Gyr")
+_HERNQUIST = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"), units=G)
+
+
+def test_stretch_is_active() -> None:
+    """A stretch moves the point (x, y, z) to (x, a y, b z), and back."""
+    op = gp.ops.Stretch(y_over_x=2.0, z_over_x=0.5)
+    q = u.Q([1.0, 1.0, 1.0], "kpc")
+    _, moved = op(T0, q)
+    assert jnp.array_equal(u.ustrip("kpc", moved), jnp.asarray([1.0, 2.0, 0.5]))
+    _, back = op.inverse(T0, moved)
+    assert jnp.array_equal(u.ustrip("kpc", back), jnp.asarray([1.0, 1.0, 1.0]))
+
+    _, moved = gp.ops.ZStretch(q_z=0.5)(T0, q)
+    assert jnp.array_equal(u.ustrip("kpc", moved), jnp.asarray([1.0, 1.0, 0.5]))
+
+
+def test_stretched_potential_is_the_old_wrapper() -> None:
+    """`TransformedPotential` with a stretch is `TriaxialInThePotential`.
+
+    The base is evaluated at (x, y / a, z / b), so the potential stretches
+    with the points. Not bitwise: one multiplies by 1 / a, the other divides.
+    """
+    xyz = u.Q(jax.random.normal(jax.random.key(0), (20, 3)), "kpc") * 4
+    new = gp.TransformedPotential(_HERNQUIST, gp.ops.Stretch(0.8, 0.6))
+    old = gp.TriaxialInThePotential(_HERNQUIST, y_over_x=0.8, z_over_x=0.6)
+    np.testing.assert_allclose(
+        u.ustrip("kpc2/Myr2", new.potential(xyz, T0)),
+        u.ustrip("kpc2/Myr2", old.potential(xyz, T0)),
+        rtol=1e-15,
+    )
+    new = gp.TransformedPotential(_HERNQUIST, gp.ops.ZStretch(0.6))
+    old = gp.FlattenedInThePotential(_HERNQUIST, q_z=0.6)
+    np.testing.assert_allclose(
+        u.ustrip("kpc2/Myr2", new.potential(xyz, T0)),
+        u.ustrip("kpc2/Myr2", old.potential(xyz, T0)),
+        rtol=1e-15,
+    )
+
+
+def test_time_dependent_ratio_with_a_batch_of_times() -> None:
+    """A ratio that depends on time is read at each point's own time."""
+    op = gp.ops.Stretch(y_over_x=lambda t: 1 + u.ustrip(u.unit("Gyr"), t))
+    t = u.Q([0.0, 1.0, 2.0], "Gyr")
+    _, moved = op(t, u.Q([[1.0, 1.0, 1.0]] * 3, "kpc"))
+    assert jnp.array_equal(u.ustrip("kpc", moved)[:, 1], jnp.asarray([1.0, 2.0, 3.0]))
+    _, back = op.inverse(t, moved)
+    np.testing.assert_allclose(u.ustrip("kpc", back), 1.0, rtol=1e-15)
+
+
+def test_mass_scales_by_det_f() -> None:
+    """A stretched density keeps its value along the moved points: M -> a b M.
+
+    Checked by a tensor Gauss-Legendre quadrature of a Gaussian density over a
+    box of 10 scale lengths along each stretched axis, which holds all but
+    about 1e-20 of the mass.
+    """
+    m, r_s, a, b = 1e10, 1.0, 0.7, 0.4
+    rho = gp.GaussianDensity(m_tot=u.Q(m, "Msun"), r_s=u.Q(r_s, "kpc"), units=G)
+    erho = gp.TransformedDensity(rho, gp.ops.Stretch(a, b))
+    x, w = np.polynomial.legendre.leggauss(64)
+    half = 10 * r_s * np.asarray([1.0, a, b])
+    nodes = [jnp.asarray(x * h) for h in half]
+    weights = [jnp.asarray(w * h) for h in half]
+    xyz = jnp.stack(jnp.meshgrid(*nodes, indexing="ij"), axis=-1)
+    wgt = (
+        weights[0][:, None, None]
+        * weights[1][None, :, None]
+        * weights[2][None, None, :]
+    )
+    mass = jnp.sum(wgt * erho.density(xyz.reshape(-1, 3), 0.0).reshape(wgt.shape))
+    np.testing.assert_allclose(float(mass), a * b * m, rtol=1e-12)
+
+
+def test_ratios_are_dimensionless_parameters() -> None:
+    """A number becomes a `Constant`, kept by the inverse; a length is refused."""
+    op = gp.ops.Stretch(0.8, 0.6)
+    assert isinstance(op.y_over_x, gp.params.Constant)
+    assert isinstance(op.inverse.z_over_x, gp.params.Constant)
+    with pytest.raises(ValueError, match="dimensionless"):
+        gp.ops.Stretch(u.Q(1.0, "kpc"))

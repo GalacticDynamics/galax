@@ -1,11 +1,17 @@
 """Wrapper to add frame operations to a potential."""
 
-__all__ = ["TransformedPotential", "time_symmetry_kept"]
+__all__ = [
+    "AbstractTransformed",
+    "TransformedDensity",
+    "TransformedPotential",
+    "invariances_kept",
+    "time_symmetry_kept",
+]
 
-
+import abc
 from dataclasses import replace
 
-from typing import Any, TypeAlias, final
+from typing import TYPE_CHECKING, Any, TypeAlias, final
 
 import equinox as eqx
 from plum import dispatch
@@ -15,12 +21,86 @@ import unxt as u
 
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
-from galax.potential._src.base import AbstractPotential
-from galax.potential._src.symmetry import TimeSymmetry
+from galax.potential._src.base import AbstractDensity, AbstractPotential
+from galax.potential._src.mass_model import AbstractMassModel
+from galax.potential._src.symmetry import (
+    SpatialSymmetry,
+    TimeSymmetry,
+    from_invariances,
+    invariances,
+)
+
+
+class AbstractTransformed(AbstractMassModel):
+    """A mass model moved by a coordinate operator, ``f(x, t) = f_base(F_t^-1(t, x))``.
+
+    The shared half of `galax.potential.TransformedPotential` and
+    `galax.potential.TransformedDensity`. Their spatial and time symmetries
+    come from rules written once per operator type, `invariances_kept` and
+    `time_symmetry_kept`, which read the operator's type and never its values.
+    """
+
+    xop: eqx.AbstractVar[cxo.AbstractOperator]
+    """The operator that moves the base. It is active: it moves points."""
+
+    if TYPE_CHECKING:
+        # As on `AbstractMassModel`: the subclasses' own fields make `__init__`.
+        def __init__(self, *args: Any, **kwargs: Any) -> None: ...
+
+    @property
+    @abc.abstractmethod
+    def base(self) -> AbstractMassModel:
+        """The model that is moved."""
+        raise NotImplementedError  # pragma: no cover
+
+    @property
+    def spatial_symmetry(self) -> SpatialSymmetry:
+        """The base's invariances that the operator keeps.
+
+        See `invariances_kept` for the rules.
+        """
+        return from_invariances(
+            invariances_kept(self.xop, invariances(self.base.spatial_symmetry))
+        )
+
+    @property
+    def time_symmetry(self) -> TimeSymmetry:
+        """The base's time symmetry, as far as the operator keeps it.
+
+        See `time_symmetry_kept` for the rules.
+
+        Examples
+        --------
+        >>> import unxt as u
+        >>> import coordinax as cx
+        >>> import galax.potential as gp
+
+        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+        >>> op = cx.ops.GalileanSpatialTranslation.from_([3, 0, 0], "kpc")
+        >>> gp.TransformedPotential(pot, op).time_symmetry
+        <TimeSymmetry.STATIC: 'static'>
+
+        A boost moves the potential over time:
+
+        >>> op = cx.ops.GalileanBoost.from_([0, 200, 0], "km/s")
+        >>> gp.TransformedPotential(pot, op).time_symmetry
+        <TimeSymmetry.NONE: 'none'>
+
+        """
+        return time_symmetry_kept(self.xop, self.base)  # type: ignore[no-any-return]
+
+
+def _apply_inverse(
+    xop: cxo.AbstractOperator, units: u.AbstractUnitSystem, xyz: Any, t: Any, /
+) -> tuple[Any, Any]:
+    """Move ``(t, xyz)`` back by ``xop``: the point of the base to evaluate."""
+    xyz = u.Q.from_(xyz, units["length"])
+    t = u.Q.from_(t, units["time"])
+    return xop.inverse(t, xyz)  # type: ignore[no-any-return]
 
 
 @final
-class TransformedPotential(AbstractTransformedPotential):
+class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
     """Transformation of the potential.
 
     Examples
@@ -192,30 +272,9 @@ class TransformedPotential(AbstractTransformedPotential):
     """
 
     @property
-    def time_symmetry(self) -> TimeSymmetry:
-        """The base's time symmetry, as far as the operator keeps it.
-
-        See `time_symmetry_kept` for the rules.
-
-        Examples
-        --------
-        >>> import unxt as u
-        >>> import coordinax as cx
-        >>> import galax.potential as gp
-
-        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
-        >>> op = cx.ops.GalileanSpatialTranslation.from_([3, 0, 0], "kpc")
-        >>> gp.TransformedPotential(pot, op).time_symmetry
-        <TimeSymmetry.STATIC: 'static'>
-
-        A boost moves the potential over time:
-
-        >>> op = cx.ops.GalileanBoost.from_([0, 200, 0], "km/s")
-        >>> gp.TransformedPotential(pot, op).time_symmetry
-        <TimeSymmetry.NONE: 'none'>
-
-        """
-        return time_symmetry_kept(self.xop, self.base_potential)  # type: ignore[no-any-return]
+    def base(self) -> AbstractPotential:
+        """The base potential."""
+        return self.base_potential
 
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         """Compute the potential energy at the given position(s).
@@ -236,14 +295,65 @@ class TransformedPotential(AbstractTransformedPotential):
             The potential energy at the given position(s).
 
         """
-        # Make inverse operator  # TODO: pre-compute and cache
-        inv = self.xop.inverse
-        # Transform the position, time.
-        xyz = u.Q.from_(xyz, self.units["length"])  # TODO: no munge
-        t = u.Q.from_(t, self.units["time"])  # TODO: no munge
-        tp, qp = inv(t, xyz)
+        tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
         # Evaluate the potential energy at the transformed position, time.
         return self.base_potential._potential(qp, tp)  # noqa: SLF001
+
+
+@final
+class TransformedDensity(AbstractTransformed, AbstractDensity):
+    r"""A density moved by a coordinate operator.
+
+    $\rho(x, t) = \rho_\mathrm{base}(F_t^{-1}(t, x))$, the mirror of
+    `galax.potential.TransformedPotential`. The operator is active, so it moves
+    the density's points. The units are the base's, and the symmetries follow
+    the same rules as for a transformed potential.
+
+    Under a `galax.potential.ops.Stretch` the density keeps its value along
+    the moved points, so the total mass is multiplied by $\det F$ = ``y_over_x
+    * z_over_x``. Scale the base's mass to keep it.
+
+    Parameters
+    ----------
+    base_density : `galax.potential.AbstractDensity`
+        The density that is moved.
+    xop : `coordinax.ops.AbstractOperator`
+        The operator that moves it. Default: the identity.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.NFWDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"),
+    ...                     units="galactic")
+    >>> erho = gp.TransformedDensity(rho, gp.ops.Stretch(1.0, 0.5))
+    >>> t = u.Q(0, "Gyr")
+    >>> bool(erho.density(u.Q([0, 0, 4], "kpc"), t)
+    ...      == rho.density(u.Q([0, 0, 8], "kpc"), t))
+    True
+
+    """
+
+    base_density: AbstractDensity
+    """The density that is moved."""
+
+    xop: cxo.AbstractOperator = eqx.field(default=cxo.Identity())
+    """The operator that moves the base. It is active: it moves points."""
+
+    @property
+    def base(self) -> AbstractDensity:
+        """The base density."""
+        return self.base_density
+
+    @property
+    def units(self) -> u.AbstractUnitSystem:
+        """The unit system of the base."""
+        return self.base_density.units
+
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
+        return self.base_density._density(qp, tp)  # noqa: SLF001
 
 
 #####################################################################
@@ -276,7 +386,51 @@ def simplify_op(pot: TransformedPotential, /) -> TransformedPotential:
     )
 
     """
-    return replace(pot, xop=cxo.simplify_op(pot.xop))  # type: ignore[call-arg]
+    return replace(pot, xop=cxo.simplify_op(pot.xop))
+
+
+# ---------------------------------------------------------------------------
+# Spatial invariances kept by an operator. Decided from the operator's type
+# only, never from its values. Rules for new operators are added by dispatch.
+
+
+@dispatch
+def invariances_kept(
+    xop: cxo.AbstractOperator,  # noqa: ARG001
+    base: frozenset[str],  # noqa: ARG001
+    /,
+) -> frozenset[str]:
+    """Return the invariances of a base, ``base``, that ``xop`` keeps.
+
+    ``base`` is the set of invariances the base asserts, as
+    ``galax.potential._src.symmetry.invariances`` gives it. With no rule for
+    the operator, nothing is kept.
+
+    Examples
+    --------
+    >>> import coordinax as cx
+    >>> from galax.potential._src.xfm.xop import invariances_kept
+
+    >>> op = cx.ops.GalileanSpatialTranslation.from_([3, 0, 0], "kpc")
+    >>> invariances_kept(op, frozenset({"rotation", "z_rotation"}))
+    frozenset()
+
+    """
+    return frozenset()
+
+
+@dispatch
+def invariances_kept(xop: cxo.Identity, base: frozenset[str], /) -> frozenset[str]:  # noqa: ARG001
+    """Return every invariance of the base: the identity keeps them all.
+
+    >>> import coordinax as cx
+    >>> from galax.potential._src.xfm.xop import invariances_kept
+
+    >>> invariances_kept(cx.ops.Identity(), frozenset({"z_reflection"}))
+    frozenset({'z_reflection'})
+
+    """
+    return base
 
 
 # ---------------------------------------------------------------------------

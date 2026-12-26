@@ -12,10 +12,17 @@ tolerance, and how to switch to a solver with a fixed step.
 
 - To integrate an orbit accurately, keep the default and tighten its tolerance
   if you need to.
-- To keep the energy error from growing over a very long orbit, or to step on a
-  fixed grid, use the leapfrog solver.
+- To step on a fixed grid, or to have an energy error that stays level instead
+  of growing slowly, use the leapfrog solver. Its error can still be much larger
+  than the default's, as the
+  [comparison over 10 Gyr](#compare-the-solvers-over-10-gyr) shows.
+
+The examples turn on 64-bit floats, which
+[Precision](../explanation/precision.md) explains:
 
 ```pycon
+>>> import jax
+>>> jax.config.update("jax_enable_x64", True)
 >>> import diffrax as dfx
 >>> import diffraxtra as dfxtra
 >>> import quaxed.numpy as jnp
@@ -31,9 +38,10 @@ tolerance, and how to switch to a solver with a fixed step.
 
 By default `compute_orbit` uses `galax.orbits.OrbitSolver()`. This is the
 adaptive solver [`diffrax.Dopri8`][diffrax.Dopri8], which picks its own steps to
-meet an error tolerance. The times you pass only say where to save the orbit.
+meet an error tolerance. The times you pass set where the orbit starts, ends and
+is saved, but not where the solver steps.
 
-This star moves between 2.3 and 8 kpc from the center of the Milky Way. We
+This star moves between 2.1 and 8 kpc from the center of the Milky Way. We
 integrate it for 1 Gyr:
 
 ```pycon
@@ -104,7 +112,7 @@ The two orbits agree to within 0.01 pc over 1 Gyr, so the default is accurate
 enough here. If they differ by more than you can accept, use the tighter
 tolerance and compare it with one that is tighter still.
 
-For 32-bit floats the default tolerance is too tight, and
+For float32 the default tolerance is too tight, and
 [Precision](../explanation/precision.md) gives one that works.
 
 ## Use another adaptive solver
@@ -138,9 +146,9 @@ To choose the step, halve it and compare the two orbits:
 True
 ```
 
-The error of leapfrog falls by about four each time you halve the step. So the
-orbit with the 0.5 Myr step is off by about a third of the difference between
-the two.
+The error of leapfrog falls by a factor of about four each time you halve the
+step. So the orbit with the 0.5 Myr step is off by about a third of the
+difference between the two.
 
 - Save at multiples of `dt0`, as we do here. Between steps `Leapfrog`
   interpolates linearly, which adds to the error.
@@ -206,6 +214,7 @@ force:
 | `Leapfrog` | 1 Myr             | 10,000            | 1e-3         | 300 pc         |
 | `Leapfrog` | 0.5 Myr           | 20,000            | 3e-4         | 60 pc          |
 
+For this orbit, `Dopri8` is more accurate than `Tsit5` at the same tolerance.
 These numbers are for one orbit in one potential, so check your own orbit as
 above.
 
@@ -245,9 +254,7 @@ last times have to be those of `ts`:
 
 ```pycon
 >>> grid = jnp.linspace(0.0, 1_000.0, 1_001)  # steps of 1 Myr
->>> solver = dfxtra.DiffEqSolver(
-...     gf.Leapfrog(), stepsize_controller=dfx.StepTo(ts=grid), max_steps="auto"
-... )
+>>> solver = dfxtra.DiffEqSolver(gf.Leapfrog(), stepsize_controller=dfx.StepTo(ts=grid))
 >>> soln = gf.integrate_field(field, y0, ts, solver=solver)
 >>> bool(jnp.allclose(soln.ys[0][:, 0], orbit_1.q.x.ustrip("kpc")))
 True
@@ -273,4 +280,5 @@ fields and their units.
 - `LeapfrogIntegrator` corresponds to `galax.fields.Leapfrog`, and `dt` to
   `dt0`.
 - For `DOPRI853Integrator`, use the default `Dopri8`. It is a different method
-  of the same order. gala's tolerances are 1e-10 by default.
+  of the same order. For potentials with C code, gala's tolerances are 1e-10 by
+  default. Otherwise they are SciPy's, `rtol=1e-6` and `atol=1e-12`.

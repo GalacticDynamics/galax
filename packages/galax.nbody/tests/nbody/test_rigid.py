@@ -25,9 +25,9 @@ Q = jnp.array([[0.0, 0, 0], [-0.6, -41.3, -27.1], [17.9, 2.6, -6.6]])
 P = jnp.array([[0.0, 0, 0], [-0.065, -0.219, 0.211], [0.245, -0.030, 0.218]])
 
 
-def friction(sat="lmc", host="mw", **kw):
+def friction(target="lmc", source="mw", **kw):
     kw = {"mass": 1e11, "coulomb_log": 3.0, "velocity_dispersion": SIGMA} | kw
-    return gn.ChandrasekharFriction(sat, host, **kw)
+    return gn.ChandrasekharFriction(target, source, **kw)
 
 
 def tango(**kw):
@@ -46,12 +46,14 @@ def tango(**kw):
 @pytest.mark.parametrize(
     ("kw", "match"),
     [
-        ({"feels": {"mw": ("lmc", "x")}}, "unknown body 'x'"),
+        ({"feels": {"mw": ("lmc", "x"), "lmc": ()}}, "unknown body 'x'"),
         ({"feels": {"x": ("mw",)}}, "unknown body 'x'"),
-        ({"feels": {"mw": ("mw",)}}, "cannot feel itself"),
-        ({"feels": {"lmc": ("mw", "mw")}}, "listed twice"),
-        ({"friction": (friction(sat="x"),)}, "unknown body 'x'"),
-        ({"friction": (friction(host="x"),)}, "unknown body 'x'"),
+        ({"feels": {"mw": ("lmc",)}}, r"leaves out \['lmc'\]"),
+        ({"feels": {}}, r"leaves out \['mw', 'lmc'\]"),
+        ({"feels": {"mw": ("mw",), "lmc": ()}}, "cannot feel itself"),
+        ({"feels": {"lmc": ("mw", "mw"), "mw": ()}}, "listed twice"),
+        ({"forces": (friction(target="x"),)}, "unknown body 'x'"),
+        ({"forces": (friction(source="x"),)}, "unknown body 'x'"),
     ],
 )
 def test_bad_names_raise(kw, match):
@@ -66,15 +68,16 @@ def test_bad_bodies_raise():
     with pytest.raises(ValueError, match="one unit system"):
         gn.RigidBodyField({"mw": MW, "x": other})
     with pytest.raises(ValueError, match="must differ"):
-        friction(sat="mw")
+        friction(target="mw")
 
 
 def test_default_coupling_is_all_pairs():
     field = gn.RigidBodyField({"mw": MW, "lmc": LMC, "sgr": SGR})
     assert field.feels == ((1, 2), (0, 2), (0, 1))
     assert tango().feels == ((1,), (0,), (0, 1))
-    # A body missing from `feels` feels nothing.
-    assert gn.RigidBodyField({"mw": MW, "lmc": LMC}, feels={}).feels == ((), ())
+    # `name: ()` is a body that feels no gravity.
+    field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, feels={"mw": (), "lmc": ()})
+    assert field.feels == ((), ())
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +108,26 @@ def test_two_kepler_bodies_conserve_momentum():
     )
 
 
+class Push(eqx.Module):
+    """A user's own force: a constant times the separation from the source."""
+
+    target: str = eqx.field(static=True)
+    source: str = eqx.field(static=True)
+    k: float
+
+    def acceleration(self, t, dx, dv, potential, /):
+        del t, dv, potential
+        return self.k * dx
+
+
+def test_a_custom_force_is_added():
+    """Any module with `target`, `source` and `acceleration` is a force."""
+    _, a0 = tango()(0.0, (Q, P))
+    _, a1 = tango(forces=(Push("sgr", "lmc", 1e-4),))(0.0, (Q, P))
+    np.testing.assert_allclose(a1[2] - a0[2], 1e-4 * (Q[2] - Q[1]), rtol=1e-12)
+    np.testing.assert_array_equal(a1[:2], a0[:2])
+
+
 def test_friction_term_matches_chandrasekhar():
     """The friction adds `chandrasekhar` with the host's density at the satellite."""
     b_min = 2.0
@@ -119,7 +142,7 @@ def test_friction_term_matches_chandrasekhar():
     q = Q + jnp.array([5.0, -3.0, 2.0])
     p = P + jnp.array([0.1, 0.05, -0.02])
     _, a0 = tango()(1.0, (q, p))
-    _, a1 = tango(friction=(fric,))(1.0, (q, p))
+    _, a1 = tango(forces=(fric,))(1.0, (q, p))
     dx, dv = q[1] - q[0], p[1] - p[0]
     r = jnp.linalg.vector_norm(dx)
     expect = df.chandrasekhar(
@@ -142,14 +165,14 @@ def test_time_dependent_mass_parameter():
         edges=u.Q(jnp.asarray([-3.0, -1.0, 0.0]), "Gyr"),
         values=u.Q(jnp.asarray([4e10, 1e10]), "Msun"),
     )
-    field = tango(friction=(friction("sgr", "mw", mass=m),))
+    field = tango(forces=(friction("sgr", "mw", mass=m),))
     base = tango()
     drag = lambda t: field(t, (Q, P))[1][2] - base(t, (Q, P))[1][2]
     np.testing.assert_allclose(drag(-2000.0), 4 * drag(-500.0), rtol=1e-12)
 
 
 def test_quantity_inputs_match_arrays():
-    field = tango(friction=(friction(velocity_dispersion=u.Q(120, "km/s")),))
+    field = tango(forces=(friction(velocity_dispersion=u.Q(120, "km/s")),))
     qp_q = (u.Q(Q, "kpc"), u.Q(P, "kpc/Myr"))
     for x, y in zip(field(0.0, qp_q), field(0.0, (Q, P)), strict=True):
         np.testing.assert_allclose(x, y, rtol=1e-14)
@@ -157,7 +180,7 @@ def test_quantity_inputs_match_arrays():
 
 def test_float32_state_keeps_its_dtype():
     q, p = Q.astype(jnp.float32), P.astype(jnp.float32)
-    v, a = tango(friction=(friction(),))(0.0, (q, p))
+    v, a = tango(forces=(friction(),))(0.0, (q, p))
     assert v.dtype == a.dtype == jnp.float32
 
 
@@ -170,7 +193,7 @@ def test_float32_state_keeps_its_dtype():
 )
 def test_edge_cases_have_finite_gradients(dv, x):
     fric = friction(coulomb_log=eqx.Partial(df.sqrt_log_ratio, b_min=2.0))
-    field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, friction=(fric,))
+    field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(fric,))
 
     def acc(x, dv):
         q = jnp.stack([jnp.zeros(3), x])
@@ -193,7 +216,7 @@ W0 = {
 
 
 def test_mapping_inputs_match_stacked():
-    field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, friction=(friction(),))
+    field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(friction(),))
     solver = go.OrbitSolver()
     a = solver.solve(field, W0, u.Q(0, "Gyr"), u.Q(-1, "Gyr"))
     b = solver.solve(field, (Q[:2], P[:2]), 0.0, -1000.0)
@@ -211,7 +234,7 @@ def test_mapping_inputs_match_stacked():
 
 def _final_lmc(mass, b_min, v0, *, adjoint):
     fric = friction(mass=mass, coulomb_log=eqx.Partial(df.log_ratio, b_min=b_min))
-    field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, friction=(fric,))
+    field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(fric,))
     p = P[:2].at[1].set(v0)
     solver = go.OrbitSolver(adjoint=adjoint)
     return solver.solve(field, (Q[:2], p), 0.0, -2000.0).ys[0][-1, 1]

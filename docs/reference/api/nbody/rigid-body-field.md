@@ -7,13 +7,15 @@ description:
 # Rigid bodies with dynamical friction
 
 `RigidBodyField` moves the centres of a few rigid potentials under each other's
-gravity, and you choose which body feels which. `ChandrasekharFriction` adds
-dynamical friction on one body from another, built on
+gravity, and you choose which body feels which. Other forces go in its `forces`.
+`ChandrasekharFriction` is one of them: it adds dynamical friction on one body
+from another, built on
 [`galax.orbits.dynamical_friction`](../orbits/dynamical-friction.md). The state
 is two `(N, 3)` arrays, so `galax.orbits.OrbitSolver` integrates it, and the
 field jits, vmaps and differentiates. The
 [how-to](../../../how-to/evolve-rigid-bodies-with-dynamical-friction.md) shows
-how to choose the coupling, the Coulomb logarithm and the velocity dispersion.
+how to choose the coupling, the Coulomb logarithm and the velocity dispersion,
+and how to add your own force.
 
 ::: galax.nbody.RigidBodyField
 

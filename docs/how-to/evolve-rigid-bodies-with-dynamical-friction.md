@@ -42,9 +42,10 @@ any one paper. All bodies must use the same unit system.
 >>> lmc = gp.NFWPotential(m=u.Q(1e11, "Msun"), r_s=u.Q(10, "kpc"), units="galactic")
 ```
 
-The friction term names the satellite and the host and gives the satellite's
-mass, the Coulomb logarithm and the host's velocity dispersion. These are the
-values of Vasiliev, Belokurov & Erkal (2021, Eq. 2), $\ln\Lambda = 3$ and
+The friction term names the satellite, its `target`, and the host, its `source`.
+It also gives the satellite's mass, the Coulomb logarithm and the host's
+velocity dispersion, and it goes in the field's `forces`. These are the values
+of Vasiliev, Belokurov & Erkal (2021, Eq. 2), $\ln\Lambda = 3$ and
 $\sigma = 120$ km/s:
 
 ```pycon
@@ -55,7 +56,7 @@ $\sigma = 120$ km/s:
 ...     coulomb_log=3.0,
 ...     velocity_dispersion=u.Q(120, "km/s"),
 ... )
->>> field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, friction=(fric,))
+>>> field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(fric,))
 ```
 
 The mass in the friction term is not read from the LMC's potential, because the
@@ -133,13 +134,14 @@ the LMC do not feel Sgr. Here Sgr feels both of them, and neither feels Sgr:
 >>> field3 = gn.RigidBodyField(
 ...     {"mw": mw, "lmc": lmc, "sgr": sgr},
 ...     feels={"mw": ("lmc",), "lmc": ("mw",), "sgr": ("mw", "lmc")},
-...     friction=(fric,),
+...     forces=(fric,),
 ... )
 >>> field3.feels
 ((1,), (0,), (0, 1))
 ```
 
-A body left out of `feels` feels nothing.
+Every body must be in `feels`, and a body left out raises `ValueError`. Write
+`"name": ()` for a body that feels no gravity.
 
 ## Choose the Coulomb logarithm
 
@@ -261,7 +263,7 @@ with jax.enable_x64(True):
     ts = u.Q(jnp.linspace(0, -4, 401), "Gyr")
     fig, ax = plt.subplots(figsize=(6, 3.5))
     for label, fric in frictions.items():
-        field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, friction=fric)
+        field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=fric)
         soln = go.OrbitSolver().solve(field, w0, ts[0], ts[-1], saveat=ts)
         q = soln.ys[0]
         ax.plot(
@@ -301,6 +303,32 @@ jumps, but the orbit does change when a jump moves. If you need those
 derivatives, build the mass from a smooth step such as
 `galax.potential.params.LogisticRamp` instead.
 
+## Add another force
+
+`forces` takes any force, not only friction. A force is an `equinox.Module` with
+two static names, `target` and `source`, and a method
+`acceleration(t, dx, dv, potential, /)`. The field calls it with the time and
+the target's position and velocity relative to the source, as plain arrays in
+the field's units, and with the source's potential. It returns the target's
+acceleration in the field's units. Here is a drag on the LMC that is
+proportional to its velocity relative to the Milky Way:
+
+```pycon
+>>> class Drag(eqx.Module):
+...     target: str = eqx.field(static=True)
+...     source: str = eqx.field(static=True)
+...     rate: float  # in 1/Myr
+...     def acceleration(self, t, dx, dv, potential, /):
+...         return -self.rate * dv
+...
+>>> drag = Drag("lmc", "mw", 1e-3)
+>>> q = jnp.array([[0.0, 0, 0], [-0.6, -41.3, -27.1]])
+>>> p = jnp.array([[0.0, 0, 0], [-0.065351, -0.218656, 0.211292]])
+>>> with_drag = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(fric, drag))
+>>> (with_drag.acceleration(0.0, q, p) - field.acceleration(0.0, q, p))[1]
+Array([ 6.53510e-05,  2.18656e-04, -2.11292e-04], dtype=float64)
+```
+
 ## Take gradients and batch
 
 The field is differentiable with respect to the masses, the parameters bound
@@ -313,7 +341,7 @@ into the Coulomb logarithm and the dispersion, and the initial conditions.
 ...     f = gn.ChandrasekharFriction(
 ...         "lmc", "mw", mass=m_lmc, coulomb_log=3.0, velocity_dispersion=u.Q(120, "km/s")
 ...     )
-...     field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, friction=(f,))
+...     field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(f,))
 ...     q = go.OrbitSolver().solve(field, (q0, p0), 0.0, -3000.0).ys[0][-1]
 ...     return jnp.linalg.vector_norm(q[1] - q[0])
 ...

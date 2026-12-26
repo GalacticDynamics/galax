@@ -33,7 +33,7 @@ def test_rigid_body_field_reproduces_the_mw_lmc_example():
         coulomb_log=eqx.Partial(df.sqrt_log_ratio, b_min=1.0),
         velocity_dispersion=SIGMA,
     )
-    new = gn.RigidBodyField({"mw": MW, "lmc": LMC}, friction=(fric,))
+    new = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(fric,))
 
     q0 = jnp.array([[0.0, 0, 0], [-0.8, -41.5, -26.8]])
     p0 = jnp.array([[0.0, 0, 0], u.ustrip("kpc/Myr", u.Q([-56.0, -219, 186], "km/s"))])

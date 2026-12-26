@@ -26,9 +26,9 @@ from galax.potential.utils import ustrip_float
 class ChandrasekharFriction(eqx.Module):
     r"""Chandrasekhar dynamical friction on one body from another.
 
-    One term of a [`RigidBodyField`][galax.nbody.RigidBodyField]: the body
-    named `satellite` is slowed by the body named `host`, with the
-    acceleration of
+    One of the forces of a [`RigidBodyField`][galax.nbody.RigidBodyField]: the
+    body named `target`, the satellite, is slowed by the body named `source`,
+    the host, with the acceleration of
     [`chandrasekhar`][galax.orbits.dynamical_friction.chandrasekhar]
 
     $$
@@ -43,10 +43,11 @@ class ChandrasekharFriction(eqx.Module):
 
     Parameters
     ----------
-    satellite
-        Name of the body that feels the friction.
-    host
-        Name of the body whose density and velocity dispersion cause it.
+    target
+        Name of the satellite, the body that feels the friction.
+    source
+        Name of the host, the body whose density and velocity dispersion cause
+        it.
     mass
         Mass $M$ of the satellite in Chandrasekhar's formula. The papers differ
         on what this is (the total mass, $M_{200}$, a mass that falls with
@@ -84,7 +85,7 @@ class ChandrasekharFriction(eqx.Module):
     >>> fric = gn.ChandrasekharFriction(
     ...     "lmc", "mw", mass=u.Q(1.5e11, "Msun"), coulomb_log=3.0,
     ...     velocity_dispersion=u.Q(120, "km/s"))
-    >>> fric.satellite, fric.host
+    >>> fric.target, fric.source
     ('lmc', 'mw')
 
     A Coulomb logarithm that depends on the separation, with $b_\mathrm{min}$
@@ -101,16 +102,16 @@ class ChandrasekharFriction(eqx.Module):
 
     """
 
-    satellite: str = eqx.field(static=True)
-    host: str = eqx.field(static=True)
+    target: str = eqx.field(static=True)
+    source: str = eqx.field(static=True)
     _: KW_ONLY
     mass: Any
     coulomb_log: Any
     velocity_dispersion: Any
 
     def __check_init__(self) -> None:
-        if self.satellite == self.host:
-            msg = f"satellite and host must differ, got {self.satellite!r} for both"
+        if self.target == self.source:
+            msg = f"target and source must differ, got {self.target!r} for both"
             raise ValueError(msg)
 
     def acceleration(
@@ -118,16 +119,16 @@ class ChandrasekharFriction(eqx.Module):
         t: Any,
         dx: Float[Array, "3"],
         dv: Float[Array, "3"],
-        host: gp.AbstractPotential,
+        potential: gp.AbstractPotential,
         /,
     ) -> Float[Array, "3"]:
         """Return the friction (3,) on the satellite.
 
         `dx` and `dv` are the satellite's position and velocity relative to the
-        host's centre, `t` is the time, and `host` is the host's potential.
-        `dx`, `dv` and `t` are plain arrays in the host potential's units.
+        host's centre, `t` is the time, and `potential` is the host's potential.
+        `dx`, `dv` and `t` are plain arrays in the field's units.
         """
-        us = host.units
+        us = potential.units
         r = jnp.linalg.vector_norm(dx)
         m = self.mass
         if isinstance(m, gp.params.AbstractParameter):
@@ -136,13 +137,21 @@ class ChandrasekharFriction(eqx.Module):
         return df.chandrasekhar(
             dv,
             mass=u.ustrip(AllowValue, us["mass"], m),
-            density=gp.density(host, dx, t),
+            density=gp.density(potential, dx, t),
             sigma=sigma(r)
             if callable(sigma)
             else u.ustrip(AllowValue, us["speed"], sigma),
             coulomb_log=lnl(r) if callable(lnl) else lnl,
-            G=G_in_units(host),
+            G=G_in_units(potential),
         )
+
+
+def _index(names: tuple[str, ...], name: str) -> int:
+    """Return the row of body `name`; raise `ValueError` for an unknown name."""
+    if name not in names:
+        msg = f"unknown body {name!r}; the bodies are {names}"
+        raise ValueError(msg)
+    return names.index(name)
 
 
 @final
@@ -156,18 +165,19 @@ class RigidBodyField(AbstractOrbitField):
     $$
     \mathbf{a}_i = -\sum_{j \in \mathrm{feels}(i)}
         \nabla\Phi_j(\mathbf{x}_i - \mathbf{x}_j, t)
-        + \sum_{\text{friction on } i} \mathbf{a}_\mathrm{DF},
+        + \sum_{f \in \mathrm{forces}(i)} \mathbf{a}_f,
     $$
 
-    so each body feels the other bodies' forces at its own centre, as in
-    Vasiliev, Belokurov & Erkal (2021, Eq. 3) and Vasiliev (2023, Eq. 1). The
-    friction terms are
-    [`ChandrasekharFriction`][galax.nbody.ChandrasekharFriction].
+    so each body feels the other bodies' gravity at its own centre, as in
+    Vasiliev, Belokurov & Erkal (2021, Eq. 3) and Vasiliev (2023, Eq. 1).
+    Other forces, such as dynamical friction with
+    [`ChandrasekharFriction`][galax.nbody.ChandrasekharFriction], are added
+    on top.
 
     The state is `(q, p)`, two arrays of shape `(N, 3)` in the field's units,
     with row $i$ for the $i$-th body of `bodies`. `parse_inputs` and
     `OrbitSolver.solve` also take a mapping from body name to its initial
-    conditions; see `parse_inputs` for the forms. The friction depends on
+    conditions; see `parse_inputs` for the forms. The forces may depend on
     velocity, so there is no position-velocity split for `Leapfrog`; use an
     ordinary ODE solver.
 
@@ -193,14 +203,22 @@ class RigidBodyField(AbstractOrbitField):
         Mapping from name to potential. All potentials must share one unit
         system, which is the field's. Raises `ValueError` otherwise.
     feels
-        Mapping from a body's name to the names of the bodies whose gravity
-        it feels. A body missing from the mapping feels none. `None` (the
-        default) means every body feels every other. Unknown names, and a body
-        that feels itself, raise `ValueError`. Stored as a tuple, aligned with
-        `names`, of tuples of body indices.
-    friction
-        The dynamical friction terms, default none. Names that are not bodies
-        raise `ValueError`.
+        Mapping from every body's name to the names of the bodies whose gravity
+        it feels. Write `"name": ()` for a body that feels no gravity. `None`
+        (the default) means every body feels every other. A body missing from
+        the mapping, an unknown name, a name listed twice and a body that feels
+        itself raise `ValueError`. Stored as a tuple, aligned with `names`, of
+        tuples of body indices.
+    forces
+        Other forces on the bodies, default none, such as
+        [`ChandrasekharFriction`][galax.nbody.ChandrasekharFriction]. A force
+        is any `equinox.Module` with two static string fields, `target`, the
+        body it acts on, and `source`, the body that causes it, and a method
+        `acceleration(t, dx, dv, potential, /)`. That method gets the time and
+        the target's position and velocity relative to the source as plain
+        arrays in the field's units, and the source's potential. It returns
+        the acceleration (3,) of the target in the field's units. Names that
+        are not bodies raise `ValueError`.
 
     Examples
     --------
@@ -218,7 +236,7 @@ class RigidBodyField(AbstractOrbitField):
     >>> fric = gn.ChandrasekharFriction(
     ...     "lmc", "mw", mass=u.Q(1.5e11, "Msun"), coulomb_log=3.0,
     ...     velocity_dispersion=u.Q(120, "km/s"))
-    >>> field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, friction=(fric,))
+    >>> field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(fric,))
     >>> field.names, field.feels
     (('mw', 'lmc'), ((1,), (0,)))
 
@@ -236,13 +254,15 @@ class RigidBodyField(AbstractOrbitField):
     bodies: dict[str, gp.AbstractPotential]
     names: tuple[str, ...] = eqx.field(static=True)
     feels: tuple[tuple[int, ...], ...] = eqx.field(static=True)
-    friction: tuple[ChandrasekharFriction, ...]
+    # `Any`, not `ChandrasekharFriction`: a user's own force must pass runtime
+    # type checking.
+    forces: tuple[Any, ...]
 
     def __init__(
         self,
         bodies: Mapping[str, gp.AbstractPotential],
         feels: Mapping[str, Sequence[str]] | None = None,
-        friction: Sequence[ChandrasekharFriction] = (),
+        forces: Sequence[Any] = (),
     ) -> None:
         names = tuple(bodies)
         if not names:
@@ -254,30 +274,30 @@ class RigidBodyField(AbstractOrbitField):
             raise ValueError(msg)
         if feels is None:
             feels = {n: [m for m in names if m != n] for n in names}
-
-        def index(name: str) -> int:
-            if name not in names:
-                msg = f"unknown body {name!r}; the bodies are {names}"
-                raise ValueError(msg)
-            return names.index(name)
-
         for target in feels:
-            index(target)
-        coupling = tuple(tuple(index(s) for s in feels.get(n, ())) for n in names)
+            _index(names, target)
+        missing = [n for n in names if n not in feels]
+        if missing:
+            msg = (
+                f"`feels` leaves out {missing}; write `name: ()` for a body that"
+                " feels no gravity"
+            )
+            raise ValueError(msg)
+        coupling = tuple(tuple(_index(names, s) for s in feels[n]) for n in names)
         if any(len(set(srcs)) != len(srcs) for srcs in coupling):
             msg = "a body is listed twice in `feels`"
             raise ValueError(msg)
         if any(i in srcs for i, srcs in enumerate(coupling)):
             msg = "a body cannot feel itself"
             raise ValueError(msg)
-        for f in friction:
-            index(f.satellite)
-            index(f.host)
+        for f in forces:
+            _index(names, f.target)
+            _index(names, f.source)
 
         self.bodies = dict(bodies)
         self.names = names
         self.feels = coupling
-        self.friction = tuple(friction)
+        self.forces = tuple(forces)
 
     @property  # type: ignore[misc]
     def units(self) -> u.AbstractUnitSystem:
@@ -297,9 +317,9 @@ class RigidBodyField(AbstractOrbitField):
             -sum((gp.gradient(pots[j], q[i] - q[j], t) for j in srcs), jnp.zeros(3))
             for i, srcs in enumerate(self.feels)
         ]
-        for f in self.friction:
-            i, h = self.names.index(f.satellite), self.names.index(f.host)
-            a[i] = a[i] + f.acceleration(t, q[i] - q[h], p[i] - p[h], pots[h])
+        for f in self.forces:
+            i, j = self.names.index(f.target), self.names.index(f.source)
+            a[i] = a[i] + f.acceleration(t, q[i] - q[j], p[i] - p[j], pots[j])
         return jnp.stack(a)
 
     def __call__(

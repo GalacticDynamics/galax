@@ -3,6 +3,7 @@
 import diffrax as dfx
 import jax
 import jax.numpy as jnp
+import optimistix as optx
 import pytest
 from equinox.internal import ω  # noqa: PLC2403
 
@@ -696,3 +697,157 @@ def test_leapfrog_one_force_evaluation_per_step_adaptive():
     n_steps = sol.stats["num_accepted_steps"] + sol.stats["num_rejected_steps"]
     assert sol.stats["num_rejected_steps"] > 0  # the count covers rejections
     assert len(n_evals) == 1 + int(n_steps)
+
+
+def _step_errors(ts, ys, vf, rtol, atol):
+    """Return the true local error of every step, normalized as `PIDController` does.
+
+    ``ts`` and ``ys`` hold the start and every step's end
+    (``SaveAt(t0=True, steps=True)``, padded with ``inf``). Each step is
+    retaken from its start with a tight `Dopri8`, and its error is divided by
+    ``atol + rtol * max(|y0|, |y1|)`` and RMS-normed over the state.
+    """
+    n = int(jnp.sum(jnp.isfinite(ts)))
+    ts, ys = ts[:n], jax.tree.map(lambda y: y[:n], ys)
+    term = dfx.ODETerm(lambda t, y, args: (y[1], vf(t, y[0])))
+
+    def exact(t0, t1, y0):
+        sol = dfx.diffeqsolve(
+            term,
+            dfx.Dopri8(),
+            t0,
+            t1,
+            (t1 - t0) / 8,
+            y0,
+            stepsize_controller=dfx.PIDController(rtol=1e-14, atol=1e-14),
+            max_steps=10_000,
+        )
+        return jax.tree.map(lambda x: x[-1], sol.ys)
+
+    y0s, y1s = jax.tree.map(lambda y: y[:-1], ys), jax.tree.map(lambda y: y[1:], ys)
+    err = jax.tree.map(jnp.subtract, y1s, jax.vmap(exact)(ts[:-1], ts[1:], y0s))
+
+    def norm(y0, y1, e):
+        scale = jax.tree.map(
+            lambda a, b: atol + rtol * jnp.maximum(jnp.abs(a), jnp.abs(b)), y0, y1
+        )
+        return optx.rms_norm(jax.tree.map(jnp.divide, e, scale))
+
+    return jax.vmap(norm)(y0s, y1s, err)
+
+
+STEPS = dfx.SaveAt(t0=True, steps=True)
+# Every step's true error, normalized as `PIDController` measures it, is below
+# this. The largest sampled is 1.13: Kepler e = 0.3-0.97 both ways, an NFW
+# orbit, and a jumping force, at tolerances 1e-5 to 1e-10.
+STEP_ERROR_BOUND = 2.0
+
+
+@pytest.mark.parametrize("tol", [1e-6, 1e-9])
+@pytest.mark.parametrize("t1", [2 * jnp.pi, -2 * jnp.pi], ids=["forward", "backward"])
+def test_leapfrog_adaptive_meets_tolerance_kepler(t1, tol):
+    """An e = 0.9 Kepler orbit: every accepted step meets the tolerance."""
+    sol = dfx.diffeqsolve(
+        KEPLER_TERMS,
+        gf.Leapfrog(),
+        0.0,
+        t1,
+        jnp.copysign(1e-3, t1),
+        _kepler_y0(0.9),
+        stepsize_controller=dfx.PIDController(rtol=tol, atol=tol),
+        saveat=STEPS,
+        max_steps=100_000,
+    )
+    errs = _step_errors(sol.ts, sol.ys, lambda t, q: _kepler(t, q, None), tol, tol)
+    assert errs.max() < STEP_ERROR_BOUND, errs.max()
+
+
+@pytest.mark.parametrize("tol", [1e-6, 1e-9])
+def test_leapfrog_adaptive_meets_tolerance_nfw(tol):
+    """An NFW orbit through `OrbitSolver`: every accepted step meets the tolerance.
+
+    `compute_orbit` takes the same solver.
+    """
+    pot = gp.NFWPotential(m=1e12, r_s=15, units="galactic")
+    field = HamiltonianField(pot)
+    solver = go.OrbitSolver(
+        gf.Leapfrog(), stepsize_controller=dfx.PIDController(rtol=tol, atol=tol)
+    )
+    sol = solver.solve(
+        field, (W0[:3], W0[3:]), 0.0, 2000.0, dt0=1.0, saveat=STEPS, max_steps=100_000
+    )
+    errs = _step_errors(sol.ts, sol.ys, lambda t, q: field.dv_dt(t, q, None), tol, tol)
+    assert errs.max() < STEP_ERROR_BOUND, errs.max()
+
+    w0 = gc.PhaseSpaceCoordinate(
+        q=u.Q(W0[:3], "kpc"), p=u.Q(W0[3:], "kpc/Myr"), t=u.Q(0.0, "Myr")
+    )
+    orbit = go.compute_orbit(
+        pot, w0, u.Q(jnp.linspace(0.0, 2000.0, 5), "Myr"), solver=solver, dt0=1.0
+    )
+    final = jnp.array([u.ustrip("kpc", getattr(orbit.q, c))[-1] for c in "xyz"])
+    last = int(jnp.sum(jnp.isfinite(sol.ts))) - 1
+    assert jnp.allclose(final, sol.ys[0][last], rtol=1e-10, atol=0)
+
+
+def test_leapfrog_adaptive_jump_ts_under_vmap():
+    """Steps after a jump in the force meet the tolerance, per vmapped lane.
+
+    The force jumps at 0.55; the step after it must not use the force from
+    before the jump in its estimate.
+    """
+    tol = 1e-8
+
+    def solve(q0):
+        return dfx.diffeqsolve(
+            (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(_jumpy)),
+            gf.Leapfrog(),
+            0.0,
+            2.0,
+            0.01,
+            (q0, -0.5),
+            stepsize_controller=dfx.ClipStepSizeController(
+                dfx.PIDController(rtol=tol, atol=tol), jump_ts=jnp.array([0.55])
+            ),
+            saveat=STEPS,
+            max_steps=10_000,
+        )
+
+    sols = jax.vmap(solve)(jnp.array([1.0, 0.3]))
+    for ts, q, p in zip(sols.ts, *sols.ys, strict=True):
+        errs = _step_errors(ts, (q, p), lambda t, q: _jumpy(t, q, None), tol, tol)
+        assert errs.max() < STEP_ERROR_BOUND, errs.max()
+
+
+def test_leapfrog_adaptive_no_worse_than_fixed():
+    """On an e = 0.9 orbit, adaptive steps beat fixed steps at equal force counts."""
+    y0, period = _kepler_y0(0.9), 2 * jnp.pi
+    adaptive = dfx.diffeqsolve(
+        KEPLER_TERMS,
+        gf.Leapfrog(),
+        0.0,
+        period,
+        1e-3,
+        y0,
+        stepsize_controller=dfx.PIDController(rtol=1e-9, atol=1e-9),
+        max_steps=100_000,
+    )
+    stats = adaptive.stats
+    n_forces = 1 + int(stats["num_accepted_steps"] + stats["num_rejected_steps"])
+    fixed = dfx.diffeqsolve(
+        KEPLER_TERMS,
+        gf.Leapfrog(),
+        0.0,
+        period,
+        period / (n_forces - 1),
+        y0,
+        stepsize_controller=dfx.ConstantStepSize(),
+        max_steps=n_forces,
+    )
+
+    def error(sol):
+        return max(
+            jnp.abs(y[-1] - y_0).max() for y, y_0 in zip(sol.ys, y0, strict=True)
+        )
+
+    assert error(adaptive) < error(fixed)

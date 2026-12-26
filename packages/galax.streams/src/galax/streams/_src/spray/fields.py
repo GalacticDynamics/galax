@@ -29,8 +29,8 @@ def _grad(pot: gp.AbstractPotential, q: Array, t: Array) -> Array:
 def _terms(acc: Any, vel: Any, solver: dfxtra.DiffEqSolver) -> Any:
     """Terms of ``dq/dt = vel(t, p, args)``, ``dp/dt = acc(t, q, args)``.
 
-    `Leapfrog` takes two terms on ``(q, p)`` of shape ``(R, 3)``; any other
-    solver one term on ``w`` of shape ``(R, 6)``.
+    `Leapfrog` takes two terms on ``(q, p)``, each of shape ``(..., 3)``; any
+    other solver one term on ``w`` of shape ``(..., 6)``.
     """
     if isinstance(solver.solver, gf.Leapfrog):
         return dfx.ODETerm(vel), dfx.ODETerm(acc)
@@ -77,7 +77,7 @@ class _WholeStreamField(eqx.Module):
 
 
 class _CopiesField(eqx.Module):
-    """Rows ``[particle, progenitor]``, as the mock-stream ``_ProgenitorField``.
+    """Rows ``[particle, progenitor]`` on axis -2, as the legacy ``_ProgenitorField``.
 
     The particle moves in the host plus the progenitor potential centred on
     row 1; the progenitor moves in the host.
@@ -91,14 +91,15 @@ class _CopiesField(eqx.Module):
 
     def _acc(self, t: Array, q: Array, args: Any) -> Array:  # noqa: ARG002
         a = -_grad(self.host, q, t)
-        return a.at[0].add(-_grad(self.progenitor_potential, q[0] - q[1], t))
+        dq = q[..., 0, :] - q[..., 1, :]
+        return a.at[..., 0, :].add(-_grad(self.progenitor_potential, dq, t))
 
     def terms(self, solver: dfxtra.DiffEqSolver) -> Any:
         return _terms(self._acc, lambda t, p, args: p, solver)  # noqa: ARG005
 
 
 class _TrackField(eqx.Module):
-    """One particle (a single row) moving in the host plus the progenitor.
+    """Particles, on any leading axes, moving in the host plus the progenitor.
 
     The progenitor potential is centred on ``track(t)``, the progenitor's
     position at time ``t``.

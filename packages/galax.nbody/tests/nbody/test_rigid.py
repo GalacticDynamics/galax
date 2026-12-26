@@ -54,6 +54,7 @@ def tango(**kw):
         ({"feels": {"lmc": ("mw", "mw"), "mw": ()}}, "listed twice"),
         ({"forces": (friction(target="x"),)}, "unknown body 'x'"),
         ({"forces": (friction(source="x"),)}, "unknown body 'x'"),
+        ({"forces": (friction(target="mw"),)}, "must differ"),
     ],
 )
 def test_bad_names_raise(kw, match):
@@ -67,8 +68,6 @@ def test_bad_bodies_raise():
     other = gp.HernquistPotential(m_tot=1e12, r_s=20, units="solarsystem")
     with pytest.raises(ValueError, match="one unit system"):
         gn.RigidBodyField({"mw": MW, "x": other})
-    with pytest.raises(ValueError, match="must differ"):
-        friction(target="mw")
 
 
 def test_coupling_is_stored_as_indices():
@@ -94,13 +93,6 @@ def test_gravity_matches_the_potentials():
     np.testing.assert_allclose(a[1], -grad(MW, Q[1] - Q[0]), rtol=1e-14)
     expect = -grad(MW, Q[2] - Q[0]) - grad(LMC, Q[2] - Q[1])
     np.testing.assert_allclose(a[2], expect, rtol=1e-14)
-
-
-def test_derivatives_keep_each_state_dtype():
-    """dq/dt has the dtype of q and dp/dt that of p, also when they differ."""
-    v, a = tango()(0.0, (Q.astype(jnp.float32), P))
-    assert v.dtype == jnp.float32
-    assert a.dtype == P.dtype
 
 
 def test_two_kepler_bodies_conserve_momentum():
@@ -186,10 +178,11 @@ def test_quantity_inputs_match_arrays():
         np.testing.assert_allclose(x, y, rtol=1e-14)
 
 
-def test_float32_state_keeps_its_dtype():
-    q, p = Q.astype(jnp.float32), P.astype(jnp.float32)
-    v, a = tango(forces=(friction(),))(0.0, (q, p))
-    assert v.dtype == a.dtype == jnp.float32
+def test_derivatives_keep_each_state_dtype():
+    """dq/dt has the dtype of q and dp/dt that of p, also when they differ."""
+    v, a = tango(forces=(friction(),))(0.0, (Q, P.astype(jnp.float32)))
+    assert v.dtype == jnp.float64
+    assert a.dtype == jnp.float32
 
 
 @pytest.mark.parametrize(

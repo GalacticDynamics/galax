@@ -65,12 +65,7 @@ class ChandrasekharFriction(eqx.Module):
         The Coulomb logarithm $\ln\Lambda$: a number, or a function of the
         separation $r$ in the field's length unit, for example
         `eqx.Partial(df.log_ratio, b_min=2.0)` with
-        [`log_ratio`][galax.orbits.dynamical_friction.log_ratio]. Arrays bound
-        with `equinox.Partial` are leaves of the field, so a function that
-        takes the field as an argument can differentiate or `jax.vmap` over
-        them. Arrays closed over by a lambda or `functools.partial` are not
-        leaves; they still get gradients when the field is built inside the
-        differentiated function.
+        [`log_ratio`][galax.orbits.dynamical_friction.log_ratio].
     velocity_dispersion
         The host's one-dimensional velocity dispersion $\sigma$ at the
         satellite: a Quantity, a number in the field's speed unit, or a
@@ -79,6 +74,12 @@ class ChandrasekharFriction(eqx.Module):
         [`zentner_bullock2003_sigma`][galax.orbits.dynamical_friction.zentner_bullock2003_sigma]
         or a spline of
         [`radial_velocity_dispersion`][galax.df.spherical_jeans.radial_velocity_dispersion].
+
+    Arrays bound into `coulomb_log` or `velocity_dispersion` with
+    `equinox.Partial` are leaves of the field, so a function that takes the
+    field as an argument can differentiate or `jax.vmap` over them. Arrays
+    closed over by a lambda or `functools.partial` are not leaves; they still
+    get gradients when the field is built inside the differentiated function.
 
     Examples
     --------
@@ -113,11 +114,6 @@ class ChandrasekharFriction(eqx.Module):
     mass: Any
     coulomb_log: Any
     velocity_dispersion: Any
-
-    def __check_init__(self) -> None:
-        if self.target == self.source:
-            msg = f"target and source must differ, got {self.target!r} for both"
-            raise ValueError(msg)
 
     def acceleration(
         self,
@@ -181,8 +177,10 @@ class RigidBodyField(AbstractOrbitField):
 
     The state is `(q, p)`, two arrays of shape `(N, 3)` in the field's units,
     with row $i$ for the $i$-th body of `bodies`. `parse_inputs` and
-    `OrbitSolver.solve` also take a mapping from body name to its initial
-    conditions; see `parse_inputs` for the forms. The forces may depend on
+    `OrbitSolver.solve` also take a mapping from every body's name to its
+    initial position and velocity: a `(q, p)` tuple of Quantities, of plain
+    arrays in the field's units or of `coordinax` vectors, or a
+    `galax.coordinates.PhaseSpacePosition`. The forces may depend on
     velocity, so there is no position-velocity split for `Leapfrog`; use an
     ordinary ODE solver.
 
@@ -217,7 +215,8 @@ class RigidBodyField(AbstractOrbitField):
         the target's position and velocity relative to the source as plain
         arrays in the field's units, and the source's potential. It returns
         the acceleration (3,) of the target in the field's units. Names that
-        are not bodies raise `ValueError`.
+        are not bodies, and a force whose target is its source, raise
+        `ValueError`.
 
     Examples
     --------
@@ -293,6 +292,9 @@ class RigidBodyField(AbstractOrbitField):
         for f in forces:
             _index(names, f.target)
             _index(names, f.source)
+            if f.target == f.source:
+                msg = f"a force's target and source must differ, got {f.target!r}"
+                raise ValueError(msg)
 
         self.bodies = dict(bodies)
         self.names = names
@@ -393,7 +395,5 @@ def solve(
     **kwargs: Any,
 ) -> Any:
     """Solve from per-body initial conditions; see `RigidBodyField.parse_inputs`."""
-    t0, qp0 = field.parse_inputs(t0, w0)
-    return self.solve(
-        field, qp0, t0, u.ustrip(AllowValue, field.units["time"], t1), **kwargs
-    )
+    _, qp0 = field.parse_inputs(t0, w0)
+    return self.solve(field, qp0, t0, t1, **kwargs)

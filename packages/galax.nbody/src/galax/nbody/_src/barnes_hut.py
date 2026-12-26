@@ -14,6 +14,8 @@ __all__ = ["BarnesHut"]
 
 import dataclasses
 import functools as ft
+import math
+import operator
 
 from collections.abc import Callable
 from jaxtyping import Array
@@ -975,6 +977,25 @@ def _solve(
     return (out[:, 0] if potential else out), stats
 
 
+_STATS = ("frontier", "cells", "direct", "leaves", "target_leaves")
+
+
+def _is_int(v: Any, low: int) -> bool:
+    """Whether ``v`` is an integer, not a bool, of at least ``low``."""
+    if isinstance(v, bool):
+        return False
+    try:
+        return operator.index(v) >= low
+    except TypeError:
+        return False
+
+
+def _is_positive(v: Any) -> bool:
+    """Whether ``v`` is a positive finite number, not a bool."""
+    number = isinstance(v, int | float) and not isinstance(v, bool)
+    return number and 0 < v < math.inf
+
+
 class BarnesHut(AbstractForceBackend):
     """Octree gravity with monopoles and quadrupoles, for large particle numbers.
 
@@ -1055,6 +1076,17 @@ class BarnesHut(AbstractForceBackend):
                 f"evaluation must be 'auto', 'pallas' or 'xla', got {self.evaluation!r}"
             )
             raise ValueError(msg)
+        if not _is_positive(self.leaf_factor):
+            msg = f"leaf_factor must be a positive number, got {self.leaf_factor!r}"
+            raise ValueError(msg)
+        if not _is_int(self.leaf_floor, 0):
+            msg = f"leaf_floor must be a non-negative int, got {self.leaf_floor!r}"
+            raise ValueError(msg)
+        for name in ("chunk", "batch"):
+            v = getattr(self, name)
+            if v is not None and not _is_int(v, 1):
+                msg = f"{name} must be None or a positive int, got {v!r}"
+                raise ValueError(msg)
 
     def _config(self) -> _Config:
         pallas = self.evaluation == "pallas" or (
@@ -1103,10 +1135,18 @@ class BarnesHut(AbstractForceBackend):
         ``"used"`` and ``"capacity"`` hold the most nodes opened on one level
         (``frontier``), the longest cell and direct lists of any target leaf,
         and the source and target leaf counts. A list capacity is at most the
-        number of source leaf slots.
+        number of source leaf slots. With no sources or no targets nothing is
+        built or checked: the flags are False and the used counts zero.
         """
         if 0 in (prepared.q.shape[0], targets.q.shape[0]):
-            return {"invalid": jnp.zeros((), bool), "used": {}, "capacity": {}}
+            no, zero = jnp.zeros((), bool), jnp.zeros((), jnp.int32)
+            return {
+                "invalid": no,
+                "bad_sources": no,
+                "overflow": dict.fromkeys(_STATS, no),
+                "used": dict.fromkeys(_STATS, zero),
+                "capacity": dict.fromkeys(_STATS, 0) | {"frontier": self.frontier},
+            }
         prepared, targets = jax.tree.map(lax.stop_gradient, (prepared, targets))
         with jax.numpy_dtype_promotion("standard"):
             out = _solve(prepared, targets, 1.0, cfg=self._config(), potential=True)

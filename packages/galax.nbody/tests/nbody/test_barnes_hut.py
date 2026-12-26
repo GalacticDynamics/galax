@@ -597,14 +597,22 @@ def test_all_particles_coincident(system) -> None:
 
 
 @pytest.mark.parametrize(("ns", "nt"), [(0, 3), (3, 0), (0, 0)])
-def test_no_sources_or_no_targets(ns, nt) -> None:
+def test_no_sources_or_no_targets(ns, nt, system) -> None:
     s = sources(np.zeros((ns, 3)), m=np.ones(ns))
     t = targets(np.ones((nt, 3)))
     for name in NAMES:
         got, want = run(TREE, name, s, t), run(REF, name, s, t)
         assert got.shape == want.shape
         np.testing.assert_array_equal(got, want)
-    assert not bool(TREE.stats(s, t)["invalid"])
+    # the same keys as a call that builds a tree
+    stats, full = TREE.stats(s, t), TREE.stats(*system)
+    assert stats.keys() == full.keys()
+    assert not bool(stats["invalid"])
+    assert not bool(stats["bad_sources"])
+    for name in ("overflow", "used", "capacity"):
+        assert stats[name].keys() == full[name].keys()
+    assert not any(bool(v) for v in stats["overflow"].values())
+    assert not any(int(v) for v in stats["used"].values())
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -670,6 +678,13 @@ def test_x64_off() -> None:
         ({"kernel": gn.SplineKernel()}, "PlummerKernel"),
         ({"kernel": gn.PlummerP1Kernel()}, "PlummerKernel"),
         ({"leaf_size": 0}, "positive int"),
+        ({"leaf_factor": -1.0}, "leaf_factor"),
+        ({"leaf_factor": float("nan")}, "leaf_factor"),
+        ({"leaf_floor": -1}, "leaf_floor"),
+        ({"leaf_floor": 1.5}, "leaf_floor"),
+        ({"chunk": -1}, "chunk"),
+        ({"chunk": 0}, "chunk"),
+        ({"batch": True}, "batch"),
     ],
 )
 def test_bad_construction_raises(kwargs, match) -> None:

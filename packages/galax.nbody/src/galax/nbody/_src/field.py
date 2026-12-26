@@ -1,6 +1,6 @@
 """Field for N-Body dynamics."""
 
-__all__ = ["NBodyField", "nbody_acceleration"]
+__all__ = ["G_in_units", "NBodyField", "nbody_acceleration"]
 
 import functools as ft
 import operator
@@ -224,10 +224,7 @@ class NBodyField(AbstractOrbitField):
 
     @property
     def _G(self) -> gt.Sz0:
-        us = self.units
-        unit = us["length"] ** 3 / (us["mass"] * us["time"] ** 2)
-        _result = self.external_potential.constants["G"].ustrip(unit)
-        return _result  # type: ignore[no-any-return]
+        return G_in_units(self.external_potential)
 
     def acceleration(self, t: Any, q: Float[Array, "N 3"]) -> Float[Array, "N 3"]:
         """Return the accelerations (N, 3) at positions ``q`` and time ``t``.
@@ -286,6 +283,13 @@ def from_(
     (Array([1., 1.], dtype=float64, weak_type=True), True)
     """
     return cls.from_system(system, external_potential, backend=backend)
+
+
+def G_in_units(pot: gp.AbstractPotential, /) -> gt.Sz0:
+    """Return ``pot``'s ``G`` as a plain number in its units."""
+    us = pot.units
+    unit = us["length"] ** 3 / (us["mass"] * us["time"] ** 2)
+    return pot.constants["G"].ustrip(unit)  # type: ignore[no-any-return]
 
 
 def _use_rows(field: NBodyField, q: Float[Array, "N 3"]) -> Array:

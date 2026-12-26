@@ -2,6 +2,8 @@
 
 __all__ = [
     "NBodyField",
+    "RigidBodyField",
+    "ChandrasekharFriction",
     "Component",
     "System",
     "Particles",
@@ -43,4 +45,5 @@ from ._src.kernels import (
 )
 from ._src.pallas_direct import PallasDirectSum
 from ._src.particles import Sources, Targets
+from ._src.rigid import ChandrasekharFriction, RigidBodyField
 from ._src.system import Component, Particles, System

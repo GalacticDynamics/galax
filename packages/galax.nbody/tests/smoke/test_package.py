@@ -13,6 +13,8 @@ def test_all() -> None:
     """Test the `galax.nbody` API."""
     assert set(gn.__all__) == {
         "NBodyField",
+        "RigidBodyField",
+        "ChandrasekharFriction",
         "Component",
         "System",
         "Particles",

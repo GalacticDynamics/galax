@@ -1,0 +1,31 @@
+---
+description:
+  galax.nbody, N-body dynamics of point masses and of rigid bodies with
+  dynamical friction.
+---
+
+# galax.nbody
+
+`galax.nbody` holds N-body dynamics. `NBodyField` integrates softened point
+masses and massless tracers, with direct-summation force backends. A
+`RigidBodyField` moves the centres of a few rigid potentials, such as the Milky
+Way and the LMC, under each other's gravity, with Chandrasekhar dynamical
+friction. Among the galax packages it depends on `galax.fields`, `galax.orbits`
+and `galax.potential`. `galax.dynamics.nbody` re-exports its names.
+
+## Reference
+
+- [Rigid bodies with dynamical friction](rigid-body-field.md): `RigidBodyField`
+  and `ChandrasekharFriction`.
+
+## Tutorials, guides and background
+
+- How-to:
+  [how to run an N-body integration](../../../how-to/run-an-n-body-integration.md)
+  and
+  [how to evolve rigid bodies with dynamical friction](../../../how-to/evolve-rigid-bodies-with-dynamical-friction.md).
+
+## Not yet written
+
+- Reference pages for `NBodyField`, `System`, the force backends and the
+  softening kernels.

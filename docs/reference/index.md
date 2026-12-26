@@ -26,6 +26,13 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   logarithms and a velocity dispersion. The rest of `galax.orbits` has no page
   yet.
 
+## N-body
+
+- [`galax.nbody`](api/nbody/index.md): the package hub.
+- [Rigid bodies with dynamical friction](api/nbody/rigid-body-field.md):
+  `RigidBodyField` and `ChandrasekharFriction`. The rest of `galax.nbody` has no
+  page yet.
+
 ## Potentials
 
 - [`galax.potential`](api/potential/index.md): the hub, with links to every page

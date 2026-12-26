@@ -593,6 +593,10 @@ def chandrasekhar_integral(
     the quadrature again. With ``support`` the nodes depend on the position,
     and plain autodiff of the integral is faster.
     """
+    # Parameters that vary in time can carry a batch that `xyz` does not, as for
+    # one position at many times. `xyz` takes their batch too.
+    shapes = (jnp.shape(v) for v in jax.tree.leaves((params, q1, q2)))
+    xyz = jnp.broadcast_to(xyz, (*jnp.broadcast_shapes(xyz.shape[:-1], *shapes), 3))
     # The node axis comes first: (N, 1, ..., 1) against the batch of `xyz`.
     batch = (1,) * (xyz.ndim - 1)
     # An integer position is promoted to the default float, as in the classes.

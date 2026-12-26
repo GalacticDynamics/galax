@@ -708,6 +708,32 @@ def test_errors_in_the_table_of_integration_orders(name, order):
             assert err <= bound, (q, r, err)
 
 
+# The number of nodes of the default rule of each class.
+NODES = {"axisymmetricgaussian": 50, "triaxialgaussian": 50, "triaxialnfw": 13 * 16}
+
+
+@pytest.mark.parametrize("many", ["three", "nodes"])
+@pytest.mark.parametrize("name", CASES)
+def test_one_position_at_many_times(name, many):
+    """One position at a batch of times, with axis ratios that vary in time.
+
+    With as many times as nodes, a batch that missed the position would pair
+    each node with one time and give wrong values rather than an error.
+    """
+    q2 = gp.params.Linear(
+        slope=u.Q(-1e-4, "1/Myr"), point_time=u.Q(0, "Myr"), point_value=u.Q(0.6, "")
+    )
+    pot = with_q(name, 0.9, q2)
+    xyz = jnp.asarray(DIRECTION) * 3 * float(CASES[name].params(0.0)["r_s"])
+    t = jnp.linspace(0.0, 2000.0, 3 if many == "three" else NODES[name])
+    for method in ("potential", "gradient", "hessian"):
+        got = getattr(pot, method)(xyz, t)
+        for i in (0, len(t) // 2, len(t) - 1):
+            np.testing.assert_allclose(
+                got[i], getattr(pot, method)(xyz, t[i]), rtol=1e-14, atol=0
+            )
+
+
 # The integral of the triaxial NFW carries its own gradient and Hessian in the
 # position, and differentiates its parameters by autodiff; the Gaussians use
 # autodiff throughout. These check the parameter path, which the tests above do

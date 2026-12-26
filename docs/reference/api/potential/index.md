@@ -42,6 +42,7 @@ about potentials.
 
 ## How-to guides
 
+- [How to combine potentials](../../../how-to/combine-potentials.md)
 - [How to give a potential time-dependent parameters](../../../how-to/time-dependent-parameters.md)
 - [How to call a potential's functions in `jax.jit` and `jax.vmap`](../../../how-to/call-potential-functions.md)
 - [How to define your own density](../../../how-to/define-a-density.md)
@@ -62,9 +63,9 @@ about potentials.
 - A first tutorial on potentials: build a Milky Way-like model from parts,
   evaluate it, and plot its rotation curve and contours.
 - A tutorial on a potential from a density, once densities and solvers land.
-- How to combine potentials; how to define your own potential; how to plot a
-  potential's contours; how to convert a potential to or from gala or galpy; how
-  to expand a density in multipoles.
+- How to define your own potential; how to plot a potential's contours; how to
+  convert a potential to or from gala or galpy; how to expand a density in
+  multipoles.
 - How to place and rotate a potential; how to solve a density for its potential;
   how to check that a model fits float32.
 - How a potential is built; potential parameters as callables of time; the

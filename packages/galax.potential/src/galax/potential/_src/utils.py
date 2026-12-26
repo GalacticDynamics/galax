@@ -149,6 +149,38 @@ def safe_sqrt(q2: gt.BBtFloatSz0, /) -> gt.BBtFloatSz0:
     return jnp.sqrt(q2 + tiny)  # type: ignore[no-any-return]
 
 
+def inverse_length_unit(scale: Any, xyz: Any, /) -> Any:
+    """Return the reciprocal of a length unit near ``scale``, or 1 in float64.
+
+    A kernel multiplies its lengths by this and its result by the matching
+    power of it, so its intermediate terms stay near 1 and its derivatives don't
+    form powers of a length that leave a narrow dtype's range. The dtype is that
+    of ``scale`` and ``xyz`` together, so integer parameters don't change it.
+
+    With float64's exponent range or a wider one the lengths need no unit: this
+    returns 1, and the compiled kernel is the unscaled formula. With a narrower
+    one (float32, float16, bfloat16) it returns ``2**-k``, where ``2**k`` is the
+    power of two in ``(scale, 2 scale]``, or 1 where ``scale`` is 0, negative or
+    NaN, clipped so that ``2**-k`` is a normal number. It is built from the
+    exponent bits, since compiled code evaluates it at every point. Multiplying
+    by a power of two is exact, so each operation gives what the unscaled
+    formula's would, unless it under- or overflows; compiled code can still
+    order the operations differently and change the last bits. The result
+    doesn't depend on the unit, so the unit carries no gradient.
+    """
+    dtype = jnp.result_type(scale, xyz, 0.0)
+    finfo = jnp.finfo(dtype)
+    if finfo.maxexp >= np.finfo(np.float64).maxexp:
+        return jnp.ones(jnp.shape(scale), dtype)
+    bits = jnp.dtype(f"int{finfo.bits}")
+    bias = finfo.maxexp - 1
+    scale = jax.lax.stop_gradient(jnp.asarray(scale, dtype=dtype))
+    scale = jnp.where(scale > 0, scale, 0.5)
+    exponent = jax.lax.bitcast_convert_type(scale, bits) >> finfo.nmant
+    exponent = jnp.clip(exponent, 1, 2 * bias - 2)
+    return jax.lax.bitcast_convert_type((2 * bias - 1 - exponent) << finfo.nmant, dtype)
+
+
 @ft.partial(jax.jit, inline=True)
 def safe_vector_norm(x: gt.BBtSz3, /) -> gt.BBtFloatSz0:
     """`jnp.linalg.vector_norm` over the last axis, differentiable at the origin.
@@ -654,10 +686,21 @@ def chandrasekhar_integral(
     def hessian(P: Any, x: Array, /) -> Any:
         a, c = nodes(P)
         w = w_of(a, x)
-        fp, fpp = jax.jvp(ft.partial(fprime, P[0]), (w,), (jnp.ones_like(w),))
-        v = a * x
+        # f'' grows as w^(-3/2) at the nodes near s = 0, beyond float32's range
+        # at small radii, while a ~ s^2 keeps the terms small. So the
+        # derivatives are taken along s^2, giving s^2 f' and s^4 f'', and the
+        # vectors are a / s^2. The first column of a is s^2; jvp wants the
+        # tangent in the shape of w.
+        s2 = jnp.broadcast_to(a[..., 0], w.shape)
+
+        def fprime_s2(w: Array, /) -> Any:
+            return jax.jvp(ft.partial(f, P[0]), (w,), (s2,))[1]
+
+        fp, fpp = jax.jvp(fprime_s2, (w,), (s2,))
+        b = a / s2[..., None]
+        v = b * x
         outer = (4 * c * fpp)[..., None, None] * v[..., :, None] * v[..., None, :]
-        diag = (2 * c * fp)[..., None] * a
+        diag = (2 * c * fp)[..., None] * b
         eye = jnp.eye(3, dtype=diag.dtype)
         return jnp.sum(outer, axis=0) + jnp.sum(diag, axis=0)[..., None] * eye
 

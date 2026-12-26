@@ -75,7 +75,8 @@ that every class method agrees with the module function under `jax.vmap`.
 At the origin the spherical functions follow one rule. The `gradient` is
 exactly 0. The `hessian` is `laplacian(p, 0) / 3` times the identity, which is
 $\Phi''(0)$ times the identity for a cored profile. For a cusp the diagonal is
-`+inf` and the off-diagonal entries are 0. It is never NaN. The functions of `r`
+`+inf` and the off-diagonal entries are 0. It is never NaN inside the
+`laplacian`'s note, in any dtype; see [Units](#units). The functions of `r`
 expect `r > 0`, and several of them return NaN at exactly `r = 0`. The class
 method `pot.hessian` at exactly the origin keeps its older values and can differ
 from the module function, except for `ZhaoPotential`, whose class methods call
@@ -95,8 +96,9 @@ form or a 40-digit mpmath integral. The errors are test tolerances at $10^{-3}$,
 $0.1$ and $10^4\,r_s$. The time is that of the potential, the gradient and the
 Hessian on one CPU core in float64, as a multiple of that of the plain order-50
 rule of earlier versions, rounded up from measurements on a busy machine; the
-default rows come from more runs than the others. The operation counts, from
-XLA, are the steadier comparison.
+default rows come from more runs than the others. The operation counts, from XLA
+over a batch of positions, are the steadier comparison. For `triaxialnfw` the
+Hessian has a dash in place of a time.
 
 For `triaxialnfw` the error does not depend on the axis ratios (we measured the
 spherical model, (0.5, 0.3) and (0.2, 0.1)), and from 6 to 16 nodes per panel it
@@ -105,14 +107,14 @@ nodes.
 
 | `integration_order` | nodes | error | time        | operations    |
 | ------------------- | ----- | ----- | ----------- | ------------- |
-| 4                   | 52    | 4e-4  | 1, 1, 1     | 0.9, 1.0, 0.4 |
-| 6                   | 78    | 8e-6  | 1.5, 1.5, 1 | 1.4, 1.5, 0.6 |
-| 8                   | 104   | 2e-7  | 2, 2, 1.5   | 1.9, 2.0, 0.8 |
-| 10                  | 130   | 3e-9  | 2, 2.5, 2   | 2.4, 2.5, 1.0 |
-| 12                  | 156   | 6e-11 | 2, 3, 2     | 2.8, 2.9, 1.2 |
-| 14                  | 182   | 2e-12 | 2.5, 4, 2.5 | 3.2, 3.4, 1.4 |
-| 16 (default)        | 208   | 3e-14 | 3.5, 4, 2.5 | 3.7, 3.9, 1.6 |
-| 20                  | 260   | 2e-15 | 4, 5, 3     | 4.6, 4.9, 1.9 |
+| 4                   | 52    | 4e-4  | 1, 1, -     | 0.9, 1.0, 0.4 |
+| 6                   | 78    | 8e-6  | 1.5, 1.5, - | 1.4, 1.5, 0.6 |
+| 8                   | 104   | 2e-7  | 2, 2, -     | 1.9, 2.0, 0.8 |
+| 10                  | 130   | 3e-9  | 2, 2.5, -   | 2.4, 2.5, 1.0 |
+| 12                  | 156   | 6e-11 | 2, 3, -     | 2.8, 2.9, 1.2 |
+| 14                  | 182   | 2e-12 | 2.5, 4, -   | 3.2, 3.4, 1.4 |
+| 16 (default)        | 208   | 3e-14 | 3.5, 4, -   | 3.7, 3.9, 1.6 |
+| 20                  | 260   | 2e-15 | 4, 5, -     | 4.6, 4.9, 2.0 |
 
 For `triaxialgaussian` and `axisymmetricgaussian` a strongly flattened model
 needs many more nodes, and its error is largest inside about $0.1\,r_s$. From
@@ -207,16 +209,115 @@ use them when the inputs carry units. The module functions are for code that
 already holds arrays in one system, such as integrators, fits and N-body
 kernels.
 
-Float32 needs care in SI units. The spherical `gradient` and `hessian` are
-tested in float32 with SI-scale values when the parameters are traced arguments,
-for example when `p` is an argument of the jitted function. With float32 and
-SI-scale values an intermediate such as `r**3` can overflow. When the parameters
-are compile-time constants closed over by `jit`, XLA can fold the arithmetic
-into that form, so the results are not guaranteed and some come out as 0. Use
-float64, or a unit system in which typical values are of order 1, such as
-galactic. In float32 with SI-scale values the `hessian` at exactly `xyz = 0` can
-also contain NaN, because it is `laplacian(p, 0) / 3` and several potentials,
-NFW and Hernquist among them, return NaN for `laplacian(p, 0)` there.
+Each kernel's return annotation carries a `gp.precision.Powers` note with the
+highest powers of a length, a mass and any other unit the kernel forms.
+Plummer's `potential` returns
+`Annotated[gt.FloatSz0, Powers(length=2, mass=2)]`. A mass counts as `G m`. In
+float32 the kernel matches float64 to 2e-4 of the largest entry at each point,
+and its result is a normal float32 number, when
+
+- every parameter with a unit is a normal float32 number,
+- `G` is between 1e-13 and 1e3, which covers galactic, SI, cgs and N-body units,
+- `k_L L + k_M M + k_O O <= B`.
+
+Here `L`, `M` and `O` are the largest `|log10|` of the lengths and radii, of
+`G m`, and of the other values with a unit, the `k` are the note's powers, and
+`B = gp.precision.dtype_bound(dtype)` is 35 for float32. So the lengths and
+masses share one budget. The tests check every note at the edge of its budget,
+along 8 directions of lengths and `G m`, over radii from 0.01 to 1 and from 1 to
+100 scale lengths, with `G` galactic and at both ends of its range. A narrower
+range of radii leaves room for more extreme parameters, so each end is checked
+on its own. A potential with more than one length is also checked with its other
+lengths at 0.12 to 8 times its first, and the MN3 discs up to `h_z = 0.3 h_R`,
+inside the range they are fitted for. A kernel that already loses float32
+accuracy at that shape in the potential's own units is left out of that check.
+
+A note describes what a change of units does. Changing units scales every length
+by one factor and every `G m` by another, so ratios such as `r / r_s` stay the
+same. Ratios far outside 0.01 to 100, such as `r / r_s = 1e8`, can lose float32
+accuracy in any unit system. So can the `d2potential_dr2` of NFW and
+HardCutoffNFW inside about 0.006 `r_s`, where the relative error grows toward
+the centre. So can a few kernels inside that range: the `d2potential_dr2` of
+Zhao with `gamma = 1` near the centre, Long-Murali's `density` and `laplacian`
+from a few `a` off the bar's long axis for `b = 0.24 a` and `c = 0.14 a`, in
+most directions off by order 1 or more by 100 `a`, and at other distances for
+other shapes, the rotating bar of Monari et al. at large `Omega t`, and the
+`density` of the Gaussian potentials and of PowerLawCutoff far out, where their
+`exp` factor underflows float32 before the result does. These densities fall off
+like a Gaussian in `r`, which the note does not count, so near the edge of the
+budget their `density` and `laplacian` leave float32's range a few scale radii
+out. The match is relative, so it can also fail where a result crosses zero, as
+the logarithmic potential does at `r^2 + r_s^2 = 1`. The `gradient` of Burkert,
+of `GaussianPotential` and of StoneOstriker15 loses accuracy at radii around
+1e-18 and below, where the small offset that keeps the norm differentiable at
+the origin is no longer small.
+
+The tests also check the kernels at the corners of the budget, where the lengths
+or `G m` take all of it, with the parameters passed as arguments of the jitted
+function. When the parameters are constants closed over by `jit`, XLA can fold
+the arithmetic into another order, and at a corner a result can overflow.
+Plummer's `density` does this with `G = 1e-13`.
+
+An axis ratio has no unit, so the notes don't count it. The kernels form
+`z / q`, so a small `q` acts like a longer length and a large `q` like a shorter
+one. So `fits_dtype` also checks `r_min` and `r_max` stretched by the axis
+ratios: it divides `r_min`, and multiplies `r_max`, by the product of
+`max(q, 1 / q)` over the ratios. For the flattened Gaussians the scale radii of
+the losses above are measured in `z / q`, so with a small `q` they start closer
+in along `z`. The triaxial Hernquist's `density` and `laplacian` lose accuracy
+in any unit system when an axis ratio is 10 or more. Its density is the trace of
+its Hessian, and the terms of that trace cancel in float32 there.
+
+A mass of 1e12 Msun in kg is beyond the largest float32 number, so a galaxy-mass
+potential needs units such as galactic in float32. `gp.precision.fits_dtype`
+checks the parameters of a potential and a range of radii against the notes of
+its kernels, and says why a kernel doesn't fit:
+
+```pycon
+>>> nfw = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="galactic")
+>>> set(gp.precision.fits_dtype(nfw, jnp.float32, 0.2, 2e3).values())
+{None}
+>>> nfw_si = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="si")
+>>> gp.precision.fits_dtype(nfw_si, jnp.float32, 3e16, 1e17)["potential"]
+'m = 2.0e+42 (mass) is not a normal float32 number'
+```
+
+A very small NFW goes the other way. In galactic units its lengths and `G m`
+together are over the budget, and in SI they fit:
+
+```pycon
+>>> tiny = gp.NFWPotential(m=u.Q(1e-20, "Msun"), r_s=u.Q(1e-9, "pc"), units="galactic")
+>>> gp.precision.fits_dtype(tiny, jnp.float32, 1e-14, 1e-10)["potential"]
+'2 * 14.0 (r_min = 1.0e-14) + 2 * 31.3 (G * m = 4.5e-32) = 90.7 is over 35'
+>>> tiny_si = gp.NFWPotential(m=u.Q(1e-20, "Msun"), r_s=u.Q(1e-9, "pc"), units="si")
+>>> set(gp.precision.fits_dtype(tiny_si, jnp.float32, 3e5, 3e8).values())
+{None}
+```
+
+`fits_dtype` skips a radius of 0, so with `r_min = 0` it checks no radius
+between the origin and `r_max`: pass the smallest nonzero radius you evaluate,
+and an `r_min` of 0.1 scale lengths or less if you evaluate at the origin. At
+exactly the origin a spherical `hessian` is `laplacian(p, 0) / 3`, so there it
+needs the `laplacian`'s note, not its own: outside that note float32 can give
+`inf`, 0 or NaN there. `fits_dtype` skips a parameter other than `G` of exactly
+0 too. With JAX's x64 off the potential stores its values in float32, so a
+parameter that underflowed reads as 0: build the potential with x64 on to check
+it. A result that is already too small for float32 in your units comes out as 0.
+The notes describe the module functions. The class methods compute `r` from
+`xyz` and take derivatives of the class potential, so near the edge of a note
+they can lose range first.
+
+`fits_dtype` also checks float64, with a budget of 305, but the tests check the
+notes in float32 only. In float64 some kernels lose accuracy near the edge of
+that budget while `fits_dtype` says they fit. Among them are the `hessian` of
+Miyamoto-Nagai, the MN3 discs, Kuzmin, Kuzmin-Kutuzov, Satoh and Gaussian at
+large lengths, the `potential` of Miyamoto-Nagai, the MN3 discs, Kuzmin, Satoh,
+the triaxial Hernquist, Lee-Suto and Long-Murali at small lengths, and the
+`gradient` of Burkert, Gaussian and StoneOstriker15 at small lengths and of
+Gaussian and StoneOstriker15 at large lengths. No test covers float64 near the
+edge of its budget, so there may be others. In float32 the disc, triaxial and
+bar kernels in this list compute in a power-of-two length unit near their scale
+length, which keeps their terms in float32's range.
 
 ## The modules
 

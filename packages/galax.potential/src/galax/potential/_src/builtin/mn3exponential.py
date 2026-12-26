@@ -16,7 +16,7 @@ __all__ = [
 
 import functools as ft
 
-from typing import final
+from typing import Annotated, final
 
 import jax
 
@@ -28,6 +28,7 @@ from galax.potential._src.kernels import (
     cartesian_hessian,
     poisson_laplacian,
 )
+from galax.potential._src.powers import Powers
 from galax.potential._src.utils import asfloat, ustrip_float
 
 
@@ -83,7 +84,7 @@ class MN3ExponentialPotential(AbstractMN3Potential):
 @ft.partial(jax.jit, static_argnames=("positive_density",))
 def potential(
     p: gt.Params, xyz: gt.Sz3, /, *, positive_density: bool = False
-) -> gt.Sz0:
+) -> Annotated[gt.Sz0, Powers(length=2, mass=2)]:
     r"""Potential of the MN3 disk, an exponential vertical profile.
 
     The sum of three Miyamoto-Nagai potentials,
@@ -107,7 +108,9 @@ def potential(
 
 
 @ft.partial(jax.jit, static_argnames=("positive_density",))
-def density(p: gt.Params, xyz: gt.Sz3, /, *, positive_density: bool = False) -> gt.Sz0:
+def density(
+    p: gt.Params, xyz: gt.Sz3, /, *, positive_density: bool = False
+) -> Annotated[gt.Sz0, Powers(length=8, mass=2)]:
     r"""Density of the MN3 disk, an exponential vertical profile.
 
     The sum of the three Miyamoto-Nagai densities of `potential`, which is the
@@ -125,5 +128,5 @@ def density(p: gt.Params, xyz: gt.Sz3, /, *, positive_density: bool = False) -> 
 
 # Derived quantities, built from the kernels above.
 laplacian = poisson_laplacian(density)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+gradient = cartesian_gradient(potential, powers=Powers(length=3, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=4, mass=2))

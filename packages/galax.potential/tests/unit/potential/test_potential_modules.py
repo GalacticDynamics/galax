@@ -11,9 +11,11 @@ import dataclasses
 import functools as ft
 import importlib
 import inspect
+import itertools
 import textwrap
 
-from types import ModuleType
+from collections.abc import Callable
+from types import MappingProxyType, ModuleType
 
 import jax
 import numpy as np
@@ -23,6 +25,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
+from galax.potential._src.powers import G_RANGE, axis_stretch, dimension_kind
 
 G = "galactic"
 M = u.Q(1e12, "Msun")
@@ -126,6 +129,7 @@ NOT_PER_POTENTIAL = {
     "papers",
     "params",
     "plot",
+    "precision",
     "scf",
 }
 
@@ -165,9 +169,9 @@ def scale_key(p: dict) -> str:
     return next((k for k in ("m_tot", "m", "v_c") if k in p), "G")
 
 
-def extra(pot: gp.AbstractSinglePotential) -> tuple[float, ...]:
+def extra(pot: gp.AbstractSinglePotential, t: float = T) -> tuple[float, ...]:
     """Return the trailing ``t`` argument of a time-explicit module."""
-    return (T,) if module_name(pot) in TIME_EXPLICIT else ()
+    return (t,) if module_name(pot) in TIME_EXPLICIT else ()
 
 
 def static_kwargs(pot, fn):
@@ -423,67 +427,786 @@ def as_float32(tree):
     return jax.tree.map(cast, tree)
 
 
-def to_si(pot, m):
-    """``pot`` in SI units with mass parameter ``m``."""
+def kernels(pot) -> dict[str, Callable]:
+    """Return the contract functions of ``pot``'s module, by name.
+
+    The modules' other exports, such as ``rho0_of_m``, convert parameters and
+    take no position, so they have no float-range note.
+    """
+    spherical = pot.spatial_symmetry == gp.SpatialSymmetry.SPHERICAL
+    names = (*RADIAL, *VECTOR) if spherical else FULL
+    module = module_for(pot)
+    return {name: getattr(module, name) for name in names}
+
+
+def rescaled(pot, *, length, mass, time):
+    """``pot`` in units where lengths, masses and times are that many times larger.
+
+    The units are ``kpc / length``, ``Msun / mass`` and ``Myr / time``.
+    """
+    usys = u.unitsystem(
+        u.unit(float(1 / length) * u.unit("kpc")),
+        u.unit(float(1 / mass) * u.unit("Msun")),
+        u.unit(float(1 / time) * u.unit("Myr")),
+        "rad",
+    )
     kw = {
         f.name: getattr(pot, f.name)
         for f in dataclasses.fields(pot)
         if f.name not in ("units", "constants")
     }
-    key = "m_tot" if "m_tot" in kw else "m"
-    return type(pot)(**{**kw, key: m}, units="si")
+    return type(pot)(**kw, units=usys)
 
 
-# float32 in SI units: r ~ 1e19 m, so r**3 overflows float32 (max ~3e38).
-# 1e7 Msun, since 1e12 Msun in kg overflows float32 too.
-M_SI = u.Q(1e7, "Msun")
-F32_SI_RADII = (1e16, 3e17, 3.0857e18, 1e19)  # m
-# Wrong in float32 SI before the spherical kernels see them, and the class
-# methods equally so: their radial derivatives are autodiff of a closed form.
-_PHI1_SUM = "Phi' forms r**2 + r_s**2 ~ 2e40"
-_PHI2_INV = "Phi'' forms r**-3, which underflows float32 beyond 4.4e12 m"
-_NO_SCALE = "every value is zero, and there is no mass parameter to set in SI"
-F32_SI_EXCLUDED = {
-    "gradient": {
-        "plummer": _PHI1_SUM,
-        "isochrone": _PHI1_SUM,
-        "hernquist": "Phi' forms (r + r_s)**2 ~ 2e40",
-        "logarithmic": _PHI1_SUM,
-        "null": _NO_SCALE,
-    },
-    "hessian": {
-        "plummer": _PHI1_SUM,
-        "isochrone": _PHI1_SUM,
-        "hernquist": "Phi' forms (r + r_s)**2 ~ 2e40",
-        "jaffe": _PHI2_INV,
-        "kepler": _PHI2_INV,
-        "logarithmic": _PHI1_SUM,
-        "null": _NO_SCALE,
-    },
+def point_max(a):
+    """Return the largest ``|entry|`` at each point along axis 0."""
+    a = np.abs(np.asarray(a, np.float64))
+    return a.reshape(len(a), -1).max(axis=1)
+
+
+def assert_f32_matches(got, want, *, rtol, err_msg=""):
+    """Float32 ``got`` matches float64 ``want``, point by point along axis 0.
+
+    At each point the absolute floor is the larger of the smallest normal
+    float32 and ``rtol`` times that point's largest entry. So a value float32
+    cannot hold passes when float32 gives 0, and the outer term of a Hessian
+    near a core may cancel below float32 resolution.
+    """
+    got, want = np.asarray(got, np.float64), np.asarray(want, np.float64)
+    assert np.array_equal(np.isfinite(got), np.isfinite(want)), err_msg
+    finite = np.isfinite(want)
+    assert np.array_equal(got[~finite], want[~finite]), err_msg
+    got, want = np.where(finite, got, 0.0), np.where(finite, want, 0.0)
+    floor = np.maximum(np.finfo(np.float32).tiny, rtol * point_max(want))
+    floor = floor.reshape((-1,) + (1,) * (want.ndim - 1))
+    err = np.abs(got - want)
+    ok = err <= rtol * np.abs(want) + floor
+    if not ok.all():
+        i = np.unravel_index(np.argmax(err - rtol * np.abs(want) - floor), err.shape)
+        msg = f"{err_msg} at index {i}: float32 {got[i]:.6e}, float64 {want[i]:.6e}"
+        raise AssertionError(msg)
+
+
+# Float32 precision losses that don't depend on the unit system, measured for
+# the instances above. They are follow-ups. Each entry is the range of radii,
+# in kpc, where float32 is within the test tolerance along `F32_DIRECTION`.
+KNOWN_F32_LOSSES: dict[tuple[str, str], tuple[float, float]] = {
+    # The relative error grows toward the centre (r_s = 5 kpc).
+    ("nfw", "d2potential_dr2"): (0.03, np.inf),
+    ("hardcutoffnfw", "d2potential_dr2"): (0.03, np.inf),
+    # gamma = 1: the relative error grows toward the centre.
+    ("zhao", "d2potential_dr2"): (0.25, np.inf),
+    # From a few a off the bar's long axis (a = 5 kpc), where the terms of the
+    # density cancel far out.
+    ("longmuralibar", "density"): (0.0, 10.0),
+    ("longmuralibar", "laplacian"): (0.0, 10.0),
+    # The exp factor underflows float32 while the density is still a normal
+    # number, far out.
+    ("gaussian", "density"): (0.0, 40.0),
+    ("axisymmetricgaussian", "density"): (0.0, 40.0),
+    ("triaxialgaussian", "density"): (0.0, 40.0),
+    ("powerlawcutoff", "density"): (0.0, 40.0),
 }
-# Their Phi' forms r**-2, which underflows float32 beyond 9.2e18 m.
-F32_SI_MAX_R = {"jaffe": 9.2e18, "kepler": 9.2e18}
+
+# Losses only at the edge of the note. These densities fall off like a Gaussian
+# in r, below the scale the note bounds. At the edge the result leaves float32's
+# range a few scale radii out, so the test checks them to 3 scale radii (15 kpc).
+EDGE_F32_LOSSES = KNOWN_F32_LOSSES | {
+    ("gaussian", "density"): (0.0, 15.0),
+    ("gaussian", "laplacian"): (0.0, 15.0),
+    ("axisymmetricgaussian", "density"): (0.0, 15.0),
+    ("axisymmetricgaussian", "laplacian"): (0.0, 15.0),
+    ("triaxialgaussian", "density"): (0.0, 15.0),
+    ("triaxialgaussian", "laplacian"): (0.0, 15.0),
+    ("powerlawcutoff", "density"): (0.0, 15.0),
+    ("powerlawcutoff", "laplacian"): (0.0, 15.0),
+}
+
+F32_RADII = np.logspace(-3, 3, 17)  # kpc
+F32_DIRECTION = jnp.array([2.0, 3.0, 6.0]) / 7
+F32_RTOL = 1e-4
 
 
-@pytest.mark.parametrize("name", VECTOR)
-def test_float32_si_gradient_hessian(pot, name):
-    """The jitted float32 ``gradient`` and ``hessian`` in SI units match float64."""
-    if pot.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL:
-        pytest.skip("radial kernels only")
-    if module_name(pot) in F32_SI_EXCLUDED[name]:
-        pytest.skip(F32_SI_EXCLUDED[name][module_name(pot)])
-    r_max = F32_SI_MAX_R.get(module_name(pot), np.inf)
-    fn = getattr(module_for(pot), name)
-    p64 = to_si(pot, M_SI).params(0.0)
-    p32 = as_float32(p64)
-    for r in (r for r in F32_SI_RADII if r < r_max):
-        x64 = r * jnp.array([2.0, 3.0, 6.0]) / 7
-        got, want = jax.jit(fn)(p32, x64.astype(jnp.float32)), fn(p64, x64)
-        assert got.dtype == jnp.float32
-        # Relative to the largest entry: near a core's centre the outer term
-        # Phi'' - Phi'/r cancels to below float32 resolution.
-        atol = 1e-4 * np.abs(want).max()
-        np.testing.assert_allclose(got, want, rtol=1e-4, atol=atol, err_msg=f"r={r}")
+def evaluate_at(pot, fns, p, radii, t, position=F32_DIRECTION):
+    """``fns`` of ``pot``'s module at ``radii``, as a dict of stacked arrays.
+
+    The points lie along the unit vector ``position``.
+    """
+    ex = extra(pot, t)
+    position = jnp.asarray(position)
+    out = {}
+    for name, fn in fns.items():
+        kw = static_kwargs(pot, fn)
+        if is_radial(pot, name):
+            out[name] = jax.vmap(lambda r, fn=fn, kw=kw: fn(p, r, *ex, **kw))(radii)
+        else:
+            out[name] = jax.vmap(
+                lambda r, fn=fn, kw=kw: fn(p, r * position.astype(r.dtype), *ex, **kw)
+            )(radii)
+    return out
+
+
+def f32_vs_f64(pot, fns, p64, r64, t, mode="traced", position=F32_DIRECTION):
+    """``(float32, float64)`` results of ``fns`` at ``r64``, as `evaluate_at` dicts.
+
+    ``traced`` passes the parameters as an argument of the jitted function,
+    ``closed`` closes over them, so XLA can fold them as constants.
+    """
+    p32, r32 = as_float32(p64), r64.astype(jnp.float32)
+    t32 = jnp.float32(t) if module_name(pot) in TIME_EXPLICIT else t
+    if mode == "traced":
+        got = traced(pot, fns, position)(p32, r32, t32)
+    else:
+        got = jax.jit(lambda r: evaluate_at(pot, fns, p32, r, t32, position))(r32)
+    assert all(v.dtype == jnp.float32 for v in got.values()), got
+    return got, traced(pot, fns, position)(p64, r64, t)
+
+
+_TRACED: dict[tuple, Callable] = {}
+
+
+def traced(pot, fns, position=F32_DIRECTION):
+    """`evaluate_at` jitted with ``(p, radii, t)`` traced, compiled once per kind.
+
+    The parameters' values don't enter the compiled function, so every
+    rebuilt copy of a potential reuses it.
+    """
+    key = (
+        module_name(pot),
+        tuple(fns),
+        tuple(tuple(sorted(static_kwargs(pot, fn).items())) for fn in fns.values()),
+        tuple(np.asarray(position).tolist()),
+    )
+    if key not in _TRACED:
+        _TRACED[key] = jax.jit(lambda p, r, t: evaluate_at(pot, fns, p, r, t, position))
+    return _TRACED[key]
+
+
+@pytest.mark.parametrize("mode", ["traced", "closed"])
+def test_float32_galactic(pot, mode):
+    """In galactic units every kernel in float32 matches float64."""
+    got, want = f32_vs_f64(
+        pot, kernels(pot), pot.params(T), jnp.asarray(F32_RADII), T, mode
+    )
+    for name in want:
+        lo, hi = KNOWN_F32_LOSSES.get((module_name(pot), name), (0.0, np.inf))
+        keep = (lo <= F32_RADII) & (hi >= F32_RADII)
+        assert_f32_matches(
+            got[name][keep], want[name][keep], rtol=F32_RTOL, err_msg=name
+        )
+
+
+@pytest.mark.parametrize("side", [1.0, -1.0])
+def test_float32_longmurali_density_along_the_bar(side):
+    """Long-Murali's float32 density holds out to 4 ``a`` on both ends of the bar.
+
+    The density is even in ``x'``. Its formula evaluated at ``x' < 0`` has a term
+    that cancels, which lost float32 accuracy from a couple of ``a``.
+    """
+    pot = BY_ID["longmuralibar"]
+    p = pot.params(T)
+    alpha, a = float(p["alpha"]), float(p["a"])
+    position = side * jnp.array([np.cos(alpha), np.sin(alpha), 0.05])
+    position = position / jnp.linalg.norm(position)
+    radii = jnp.asarray(a * np.linspace(0.25, 4.0, 31))
+    fns = {"density": kernels(pot)["density"]}
+    got, want = f32_vs_f64(pot, fns, p, radii, T, "traced", position)
+    assert_f32_matches(got["density"], want["density"], rtol=F32_RTOL)
+
+
+@pytest.mark.parametrize(
+    ("dtype", "r_over_a"), [(jnp.float32, 1e4), (jnp.float64, 1e9)]
+)
+def test_longmurali_reverse_mode_far_out(dtype, r_over_a):
+    """Long-Murali's reverse-mode derivatives stay finite far out along the bar.
+
+    There the unused rationalized branch of the potential and the density divided
+    by 0, and its zero cotangent times inf gave NaN.
+    """
+    pot = BY_ID["longmuralibar"]
+    p = {k: jnp.asarray(v, dtype=dtype) for k, v in pot.params(T).items()}
+    alpha, a = float(p["alpha"]), float(p["a"])
+    bar = np.array([np.cos(alpha), np.sin(alpha), 0.0])
+    xyz = jnp.asarray(r_over_a * a * bar).astype(dtype)
+    lm = gp.longmuralibar
+    for fn in (lm.potential, lm.density, lm.laplacian):
+        for side, argnums in itertools.product((1, -1), (0, 1)):
+            g = jax.tree.leaves(jax.grad(fn, argnums=argnums)(p, side * xyz))
+            assert all(np.isfinite(np.asarray(x)).all() for x in g), (fn, argnums)
+
+
+def test_every_kernel_has_a_note(pot):
+    """Every contract function of every per-potential module has a `Powers` note."""
+    missing = [
+        n for n, fn in kernels(pot).items() if gp.precision.powers_of(fn) is None
+    ]
+    assert not missing, f"galax.potential.{module_name(pot)}: no note on {missing}"
+
+
+# A very low-mass NFW in SI, from 0.01 to 10 r_s.
+LOW_MASS_NFW_SI = gp.NFWPotential(m=u.Q(1e-20, "Msun"), r_s=u.Q(1e-9, "pc"), units="si")
+LOW_MASS_NFW_SI_RADII = np.logspace(np.log10(3e5), np.log10(3e8), 9)
+
+
+def test_float32_low_mass_nfw_in_si():
+    """`fits_dtype` accepts a very low-mass NFW in SI, and float32 is accurate."""
+    pot = LOW_MASS_NFW_SI
+    out = gp.precision.fits_dtype(pot, jnp.float32, *LOW_MASS_NFW_SI_RADII[[0, -1]])
+    assert all(v is None for v in out.values()), out
+    got, want = f32_vs_f64(
+        pot, kernels(pot), pot.params(T), jnp.asarray(LOW_MASS_NFW_SI_RADII), T
+    )
+    for name in want:
+        assert_f32_matches(got[name], want[name], rtol=F32_RTOL, err_msg=name)
+
+
+# ---------------------------------------------------------------------------
+# The Powers notes, tested at the edge they allow
+
+
+_BASES: dict[int, tuple] = {}
+
+
+def base_of(pot):
+    """Return ``(params, exponents, kinds)`` of ``pot``, worked out once.
+
+    ``exponents`` maps each parameter with a unit to ``(a_L, a_M, a_T)``, its
+    powers of length, mass and time, and ``kinds`` to its kind in
+    `galax.potential.precision.fits_dtype`. The edge test asks for them at every
+    step of its bisection, and decomposing the units is slow.
+    """
+    hit = _BASES.get(id(pot))
+    if hit is None or hit[0] is not pot:
+        dims = {k: f.dimensions for k, f in type(pot).param_objs.items()}
+        p = pot.params(T)
+        exps, kinds = {}, {}
+        for k in p:
+            if k not in dims:
+                continue
+            unit = u.unit(pot.units[dims[k]]).decompose()
+            n = {str(b): x for b, x in zip(unit.bases, unit.powers, strict=True)}
+            exps[k] = (n.get("m", 0), n.get("kg", 0), n.get("s", 0))
+            kinds[k] = dimension_kind(pot.units[dims[k]])
+        hit = _BASES[id(pot)] = (pot, p, exps, kinds)
+    return hit[1:]
+
+
+# Radius ranges the edge test checks, in scale lengths. A range narrower than
+# 0.01..100 leaves room for more extreme parameters, so each end is checked
+# on its own.
+# 3 is the last radius the exp-cutoff family keeps (`EDGE_F32_LOSSES`), and
+# away from HardCutoffNFW's r_t = 4 r_s.
+SPANS = {
+    "inner": (1e-2, 1e-1, 1.0),
+    "outer": (1.0, 3.0, 1e1, 1e2),
+    "dense inner": tuple(np.logspace(-2, 0, 13)),
+    "dense outer": tuple(np.logspace(0, 2, 13)),
+}
+
+
+def base_radii(pot, span):
+    """Radii of `SPANS` ``[span]`` around the first length parameter, or 1."""
+    p, exps, _ = base_of(pot)
+    lengths = [k for k, e in exps.items() if e == (1.0, 0.0, 0.0)]
+    scale = float(np.ravel(p[lengths[0]])[0]) if lengths else 1.0
+    return scale * np.array(SPANS[span])
+
+
+def moved_values(pot, d_len, d_gm, log_g, span):
+    """Return the unit factors and values after moving lengths and ``G * m``.
+
+    Lengths move by ``d_len`` decades and ``G * m`` by ``d_gm``, and ``G``
+    becomes ``10**log_g``. The unit factors are the ``log10`` of the length,
+    mass and time factors that `rescaled` takes. Each row is ``(kind, log10
+    |x|)`` of a nonzero value, radii included, with ``kind`` as in
+    `galax.potential.precision.fits_dtype`, which also checks the radii
+    stretched by the axis ratios.
+    """
+    p, exps, kinds = base_of(pot)
+    d_time = (3 * d_len - d_gm) / 2
+    d_mass = d_gm - (log_g - np.log10(float(p["G"])))
+    radii = np.log10(base_radii(pot, span)) + d_len
+    rows = [("length", r) for r in radii]
+    if (stretch := np.log10(axis_stretch(pot, p))) > 0:
+        rows += [("length", radii.min() - stretch), ("length", radii.max() + stretch)]
+    for k, (a, b, c) in exps.items():
+        if (kind := kinds[k]) is None:
+            continue
+        x = np.abs(np.ravel(np.asarray(p[k], np.float64)))
+        rows += [
+            (kind, v + a * d_len + b * d_mass + c * d_time) for v in np.log10(x[x > 0])
+        ]
+    return (d_len, d_mass, d_time), rows
+
+
+def fits(rows, powers, log_g):
+    """Whether ``rows`` fit ``powers`` in float32, as `fits_dtype` decides."""
+    fi = np.finfo(np.float32)
+    raw = [x for _, x in rows]
+    # A hair inside, since a rebuilt unit system can round a value just past it.
+    # In float64: float32 rounding of log10(max) would land above it.
+    lo = np.log10(float(fi.tiny)) + 1e-6
+    hi = np.log10(float(fi.max)) - 1e-6
+    if not lo <= min(raw) <= max(raw) <= hi:
+        return False
+    worst = {}
+    for kind, x in rows:
+        worst[kind] = max(worst.get(kind, 0.0), abs(x + log_g * (kind == "mass")))
+    total = sum(getattr(powers, kind) * v for kind, v in worst.items())
+    return total <= gp.precision.dtype_bound(np.float32)
+
+
+def corner(pot, powers, direction, log_g, span, start=(0.0, 0.0)):
+    """Return the furthest step along ``direction`` that still fits ``powers``.
+
+    ``direction`` is ``(length, G * m)`` decades per step, from ``start``
+    decades away from ``pot``'s own values. `None` if every step out to 60
+    fits, so the direction moves nothing that counts, or if ``start`` itself
+    doesn't fit.
+    """
+
+    def ok(s):
+        d = np.array(start) + s * np.array(direction)
+        return fits(moved_values(pot, *d, log_g, span)[1], powers, log_g)
+
+    lo, hi = 0.0, 60.0
+    if ok(hi) or not ok(lo):
+        return None
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if ok(mid) else (lo, mid)
+    return lo
+
+
+def assert_at_the_edge(pot, name, got, want, base, radii, msg, rtol=F32_RTOL):
+    """Float32 ``got`` matches float64 ``want`` at the edge, and is in range.
+
+    ``base`` is the float64 result of the original potential at the same
+    points, ``radii`` in its units. A point where ``base`` is too small for
+    float32 is left out, since that happens in any unit system. At every other
+    point the result at the edge must be a normal float32 number: a result
+    that overflows or underflows there means the note's power is too small.
+    """
+    tiny, big = np.finfo(np.float32).tiny, np.finfo(np.float32).max
+    lo, hi = EDGE_F32_LOSSES.get((module_name(pot), name), (0.0, np.inf))
+    keep = (lo <= radii) & (hi >= radii) & (point_max(base) >= tiny)
+    if not keep.any():
+        return
+    m = point_max(want)[keep]
+    if not np.all((tiny <= m) & (m <= big)):
+        msg = f"{msg}: float64 result {m} outside float32's normal range"
+        raise AssertionError(msg)
+    assert_f32_matches(
+        np.asarray(got)[keep], np.asarray(want)[keep], rtol=rtol, err_msg=msg
+    )
+
+
+def rebuilt(pot, direction, s, log_g, span, start=(0.0, 0.0)):
+    """Rebuild ``pot`` ``s`` steps along ``direction`` with ``G = 10**log_g``.
+
+    The steps start ``start`` decades from ``pot``'s own values, as in
+    `corner`. Returns ``(pot, radii, t)`` in the new units.
+    """
+    d = np.array(start) + s * np.array(direction)
+    (d_len, d_mass, d_time), _ = moved_values(pot, *d, log_g, span)
+    pot_e = rescaled(pot, length=10.0**d_len, mass=10.0**d_mass, time=10.0**d_time)
+    return pot_e, base_radii(pot, span) * 10.0**d_len, T * 10.0**d_time
+
+
+# Every corner of the (length, G * m) plane, one decade per step.
+DIRECTIONS = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+G_VALUES = {"galactic": None, "low": G_RANGE[0], "high": G_RANGE[1]}
+
+
+BY_ID = dict(zip(ids(INSTANCES), INSTANCES, strict=True))
+# The edge test in CI: one or more of each kind of kernel, and every kernel whose
+# arithmetic changed for float32 except Kuzmin, Satoh and Lee & Suto, which
+# `test_float32_near_the_axis` runs in CI. The rest are slow, Zhao among them.
+EDGE_CI = {
+    "plummer",
+    "nfw",
+    "burkert",
+    "powerlawcutoff",
+    "stoneostriker15",
+    "miyamotonagai",
+    "kuzminkutuzov",
+    "mn3exponential",
+    "longmuralibar",
+    "triaxialhernquist",
+    "triaxialnfw",
+    "lmj09logarithmic",
+    "logarithmic",
+    "henonheiles",
+}
+EDGE_INSTANCES = [
+    pytest.param(pot, id=i, marks=() if i in EDGE_CI else pytest.mark.slow)
+    for i, pot in BY_ID.items()
+]
+
+
+@pytest.mark.parametrize(
+    "mode", ["traced", pytest.param("closed", marks=pytest.mark.slow)]
+)
+@pytest.mark.parametrize("g", list(G_VALUES))
+@pytest.mark.parametrize("pot", EDGE_INSTANCES)
+def test_float32_at_the_note(pot, g, mode):
+    """Each kernel's Powers note holds at the edge of its budget, in float32.
+
+    The potential is rebuilt in units that set ``G`` and then move its lengths
+    and ``G * m`` along each direction of `DIRECTIONS` until one more step
+    would no longer fit the note, as `galax.potential.precision.fits_dtype` decides, for
+    each radius range of `SPANS`.
+    ``traced`` passes the parameters to the jitted function, ``closed`` closes
+    over them.
+    """
+    assert_notes_hold(pot, g, mode)
+
+
+# `safe_sqrt` adds float32's smallest normal number to r**2, which moves r by
+# 6.5e-4 at r = 3e-18. These potentials' gradients lose float32 accuracy there,
+# at the corners. Its fix is a PR of its own.
+SAFE_SQRT_LOSSES = {"burkert", "gaussian", "stoneostriker15"}
+
+
+def assert_corners_hold(pot, g, **kw):
+    """`assert_notes_hold` on the corner paths, with the `safe_sqrt` loss.
+
+    The gradients of `SAFE_SQRT_LOSSES` must still fail, so the test notices
+    when the fix lands.
+    """
+    names = list(kernels(pot))
+    if module_name(pot) in SAFE_SQRT_LOSSES:
+        names.remove("gradient")
+        with pytest.raises(AssertionError, match="gradient"):
+            assert_notes_hold(pot, g, "traced", names=["gradient"], corners=True, **kw)
+    assert_notes_hold(pot, g, "traced", names=names, corners=True, **kw)
+
+
+# A CI case for each kernel whose arithmetic the corners changed.
+CORNER_CASES = [
+    ("plummer", "low"),
+    ("burkert", "galactic"),
+    ("mn3exponential", "galactic"),
+    ("kuzminkutuzov", "galactic"),
+]
+
+
+@pytest.mark.parametrize(("name", "g"), CORNER_CASES)
+def test_float32_at_the_corners(name, g):
+    """Each note holds where the whole budget goes to lengths or to ``G * m``.
+
+    See `corner_paths`. A sample for CI; `test_float32_at_the_corners_full`
+    checks every potential.
+    """
+    assert_corners_hold(BY_ID[name], g, directions=[])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("g", list(G_VALUES))
+def test_float32_at_the_corners_full(pot, g):
+    """As `test_float32_at_the_corners`, for every potential."""
+    assert_corners_hold(pot, g, directions=[])
+
+
+# Near the z axis a disc's kernels form higher powers than along the diagonal.
+AXIS_POSITIONS = {
+    "near": jnp.array([6e-4, 8e-4, 1.0]) / np.sqrt(1.000001),  # 1e-3 rad
+    "on": jnp.array([0.0, 0.0, 1.0]),
+}
+NOT_SPHERICAL = [
+    pytest.param(pot, id=i)
+    for i, pot in BY_ID.items()
+    if pot.spatial_symmetry != gp.SpatialSymmetry.SPHERICAL
+]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["kuzmin", "satoh", "leesutotriaxialnfw", "triaxialhernquist", "mn3exponential"],
+)
+def test_float32_near_the_axis(name):
+    """The notes hold at the corners near the z axis.
+
+    A sample for CI; `test_float32_near_the_axis_full` checks the rest.
+    """
+    assert_notes_hold(
+        BY_ID[name],
+        "galactic",
+        "traced",
+        directions=[],
+        corners=True,
+        position=AXIS_POSITIONS["near"],
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("position", list(AXIS_POSITIONS))
+@pytest.mark.parametrize("g", list(G_VALUES))
+@pytest.mark.parametrize("pot", NOT_SPHERICAL)
+def test_float32_near_the_axis_full(pot, g, position):
+    """As `test_float32_near_the_axis`, for every non-spherical potential."""
+    assert_notes_hold(pot, g, "traced", corners=True, position=AXIS_POSITIONS[position])
+
+
+def with_length_ratio(pot, ratio):
+    """``pot`` with every length but its first set to ``ratio`` times the first."""
+    exps = base_of(pot)[1]
+    first, *others = [k for k, e in exps.items() if e == (1.0, 0.0, 0.0)]
+    kw = {f.name: getattr(pot, f.name) for f in dataclasses.fields(pot) if f.init}
+    length = pot.params(T, ustrip=False)[first]
+    return type(pot)(**kw | dict.fromkeys(others, length * ratio))
+
+
+def own_unit_losses(pot):
+    """Kernels of ``pot`` that lose float32 accuracy in its own units."""
+    radii = jnp.asarray(base_radii(pot, "inner")[0] * np.logspace(0, 4, 25))
+    got, want = f32_vs_f64(pot, kernels(pot), pot.params(T), radii, T, "traced")
+    lost = set()
+    for name in want:
+        try:
+            assert_f32_matches(got[name], want[name], rtol=F32_RTOL)
+        except AssertionError:
+            lost.add(name)
+    return lost
+
+
+# The other lengths of each potential with more than one, as multiples of the
+# first. The notes count powers of the lengths, not of their ratios, so these
+# shapes check that no ordinary ratio uses up the notes' margin. The ratios
+# aren't powers of 10, so HardCutoffNFW's cutoff isn't one of the dense radii,
+# where it would round to either side. The MN3 discs are fitted up to
+# h_z / h_R = 0.5.
+LENGTH_RATIOS = (0.12, 0.3, 1.05, 3.0, 8.0)
+SEVERAL_LENGTHS = {
+    "hardcutoffnfw": LENGTH_RATIOS,
+    "stoneostriker15": LENGTH_RATIOS,
+    "kuzminkutuzov": LENGTH_RATIOS,
+    "longmuralibar": LENGTH_RATIOS,
+    "miyamotonagai": LENGTH_RATIOS,
+    "monarietal2016bar": LENGTH_RATIOS,
+    "satoh": LENGTH_RATIOS,
+    "mn3exponential": LENGTH_RATIOS[:2],
+    "mn3sech2": LENGTH_RATIOS[:2],
+}
+
+
+def assert_notes_hold_at_ratio(name, ratio, g):
+    pot = with_length_ratio(BY_ID[name], ratio)
+    lost = own_unit_losses(pot)
+    if name in SAFE_SQRT_LOSSES:
+        lost.add("gradient")  # see `assert_corners_hold`
+    names = [n for n in kernels(pot) if n not in lost]
+    assert_notes_hold(
+        pot,
+        g,
+        "traced",
+        names=names,
+        spans=("dense inner", "dense outer"),
+        corners=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "ratio"), [("longmuralibar", 1.05), ("stoneostriker15", 1.05)]
+)
+def test_float32_at_other_length_ratios(name, ratio):
+    """The notes hold for other ratios of a potential's lengths.
+
+    Kernels that already lose float32 accuracy in the potential's own units at
+    that shape are left out: that loss doesn't depend on the unit system.
+    """
+    assert_notes_hold_at_ratio(name, ratio, "galactic")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("g", ["galactic", "low"])
+@pytest.mark.parametrize(
+    ("name", "ratio"), [(n, r) for n, rs in SEVERAL_LENGTHS.items() for r in rs]
+)
+def test_float32_at_other_length_ratios_full(name, ratio, g):
+    """As `test_float32_at_other_length_ratios`, for every shape."""
+    assert_notes_hold_at_ratio(name, ratio, g)
+
+
+def assert_fits_dtype_agrees(pot, fns, direction, s, log_g, span, start):
+    """`fits_dtype` says ``pot`` fits at the edge ``s``, and not just past it."""
+    for step, fit in ((s, True), (s + 0.01, False)):
+        pe, r, tt = rebuilt(pot, direction, step, log_g, span, start)
+        out = gp.precision.fits_dtype(pe, jnp.float32, r[0], r[-1], t=tt)
+        assert all((out[n] is None) == fit for n in fns), out
+
+
+def corner_paths(pot, log_g, span):
+    """Return ``(start, direction)`` paths that start at a corner of the budget.
+
+    One path starts where ``G * m`` is 1 and moves the lengths, the other
+    starts with the lengths centred on 1 and moves ``G * m``. Each spends the
+    whole budget on one kind, which the paths from ``pot``'s own values in
+    `DIRECTIONS` don't reach.
+    """
+    rows = moved_values(pot, 0.0, 0.0, log_g, span)[1]
+    paths = []
+    if gm := [x + log_g for k, x in rows if k == "mass"]:
+        start = (0.0, -(min(gm) + max(gm)) / 2)
+        paths += [(start, (1, 0)), (start, (-1, 0))]
+    lengths = [x for k, x in rows if k == "length"]
+    start = (-(min(lengths) + max(lengths)) / 2, 0.0)
+    return [*paths, (start, (0, 1)), (start, (0, -1))]
+
+
+def assert_notes_hold(
+    pot,
+    g,
+    mode,
+    directions=DIRECTIONS,
+    spans=("inner", "outer"),
+    names=None,
+    *,
+    position=F32_DIRECTION,
+    corners=False,
+    rtols=MappingProxyType({}),
+    unfit_ok=False,
+):
+    """Check each Powers note of ``pot`` at the edge of its budget.
+
+    See `test_float32_at_the_note`. ``names`` limits the kernels, the points
+    lie along the unit vector ``position``, and ``corners`` adds the paths of
+    `corner_paths`. ``rtols`` maps a kernel's name to a looser tolerance than
+    `F32_RTOL`. Every kernel is compiled into one function, shared with
+    `test_float32_galactic`. The known losses are placed in radii stretched by
+    the axis ratios, since the flattened kernels form ``z / q``: the
+    Gaussians' scale radii are measured in ``(x, y / q1, z / q2)`` along
+    ``position``. With ``unfit_ok`` a note that ``pot`` doesn't fit at its own
+    values is skipped.
+    """
+    g_value = G_VALUES[g] or float(pot.params(T)["G"])
+    log_g = np.log10(g_value)
+    every = {n: f for n, f in kernels(pot).items() if names is None or n in names}
+    groups: dict[gp.precision.Powers, list[str]] = {}
+    for name, fn in every.items():
+        groups.setdefault(gp.precision.powers_of(fn), []).append(name)
+    p = pot.params(T)
+    x, y, z = np.asarray(position)
+    ellipsoidal = np.hypot(x, np.hypot(y / p.get("q1", 1.0), z / p.get("q2", 1.0)))
+    checked = False
+    for span in spans:
+        own = moved_values(pot, 0.0, 0.0, log_g, span)[1]
+        base_r = base_radii(pot, span)
+        base = traced(pot, every, position)(p, jnp.asarray(base_r), T)
+        paths = [((0.0, 0.0), d) for d in directions]
+        if corners:
+            paths += corner_paths(pot, log_g, span)
+        for powers, group in groups.items():
+            if unfit_ok and not fits(own, powers, log_g):
+                continue
+            for start, direction in paths:
+                s = corner(pot, powers, direction, log_g, span, start)
+                if s is None:
+                    continue
+                if not checked:
+                    fns = {n: every[n] for n in group}
+                    assert_fits_dtype_agrees(pot, fns, direction, s, log_g, span, start)
+                    checked = True
+                pot_e, radii, t = rebuilt(pot, direction, s, log_g, span, start)
+                got, want = f32_vs_f64(
+                    pot_e, every, pot_e.params(t), jnp.asarray(radii), t, mode, position
+                )
+                for name in group:
+                    msg = (
+                        f"{name}: {powers}, {span} radii, from {np.round(start, 2)}"
+                        f" {direction} * {s:.2f} decades, G = {g}"
+                    )
+                    assert_at_the_edge(
+                        pot,
+                        name,
+                        got[name],
+                        want[name],
+                        base[name],
+                        base_r * float(ellipsoidal),
+                        msg,
+                        rtols.get(name, F32_RTOL),
+                    )
+
+
+# Potentials with axis ratios, every ratio set to ``q``.
+FLATTENED = {
+    "triaxialhernquist": lambda q: gp.TriaxialHernquistPotential(
+        m_tot=M, r_s=RS, q1=q, q2=q, units=G
+    ),
+    "triaxialnfw": lambda q: gp.TriaxialNFWPotential(m=M, r_s=RS, q1=q, q2=q, units=G),
+    "triaxialgaussian": lambda q: gp.TriaxialGaussianPotential(
+        m_tot=M, r_s=RS, q1=q, q2=q, units=G
+    ),
+    "axisymmetricgaussian": lambda q: gp.AxisymmetricGaussianPotential(
+        m_tot=M, r_s=RS, q2=q, units=G
+    ),
+    "lmj09logarithmic": lambda q: gp.LMJ09LogarithmicPotential(
+        v_c=u.Q(220.0, "km/s"),
+        r_s=RS,
+        q1=q,
+        q2=q,
+        q3=q,
+        phi=u.Q(0.3, "rad"),
+        units=G,
+    ),
+}
+# Positions along each axis as well, since a ratio stretches one axis.
+POSITIONS = {
+    "diagonal": jnp.array([2.0, 3.0, 6.0]) / 7,
+    "x": jnp.array([1.0, 0.0, 0.0]),
+    "y": jnp.array([0.0, 1.0, 0.0]),
+    "z": jnp.array([0.0, 0.0, 1.0]),
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "q"),
+    [
+        ("triaxialhernquist", 0.02),
+        ("triaxialhernquist", 50.0),
+        ("lmj09logarithmic", 0.1),
+    ],
+)
+def test_float32_axis_ratios_at_the_note(name, q):
+    """`fits_dtype` counts axis ratios: the notes hold at the stretched edge.
+
+    A small set for CI: both ends of the length range, along the short axis.
+    """
+    assert_notes_hold(
+        FLATTENED[name](q),
+        "low",
+        "traced",
+        directions=[(-1, -1), (1, 0)],
+        names=("gradient", "density"),
+        position=POSITIONS["z"],
+        unfit_ok=True,
+    )
+
+
+# TriaxialHernquist's density is the trace of its autodiff Hessian, whose terms
+# cancel in float32 when an axis ratio is 10 or more, in any unit system.
+AXIS_RATIO_LOSSES = {"density": 5e-4, "laplacian": 5e-4}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("g", list(G_VALUES))
+@pytest.mark.parametrize("position", list(POSITIONS))
+@pytest.mark.parametrize("q", [0.02, 0.1, 10.0, 50.0])
+@pytest.mark.parametrize("name", list(FLATTENED))
+def test_float32_axis_ratios_at_the_note_full(name, q, position, g):
+    """As `test_float32_axis_ratios_at_the_note`, over every corner and axis."""
+    assert_notes_hold(
+        FLATTENED[name](q),
+        g,
+        "traced",
+        position=POSITIONS[position],
+        rtols=AXIS_RATIO_LOSSES if name == "triaxialhernquist" and q >= 10 else {},
+        unfit_ok=True,
+    )
+
+
+# 1e7 Msun, since 1e12 Msun in kg overflows float32.
+M_SI = u.Q(1e7, "Msun")
 
 
 def test_float32_si_zhao_class_gradient():
@@ -550,3 +1273,224 @@ def test_kuzmin_density_is_zero():
     assert got.shape == ()
     assert got == 0.0
     assert jnp.all(pot.density(XYZ, 0.0) == 0.0)
+
+
+# Points off the axis, on the axis (R = 0), in the plane (z = 0), and far out.
+LIMIT_POINTS = {
+    "generic": [1.0, 2.0, 3.0],
+    "axis": [0.0, 0.0, 2.0],
+    "plane": [1.0, 2.0, 0.0],
+    "far": [3e5, 4e5, 1e5],
+}
+
+
+def point_mass(m, xyz):
+    return -m / jnp.sqrt(jnp.sum(xyz**2))
+
+
+def plummer_limit(m, b, xyz):
+    return -m / jnp.sqrt(jnp.sum(xyz**2) + b**2)
+
+
+def kuzmin_limit(m, a, xyz):
+    return -m / jnp.sqrt(xyz[0] ** 2 + xyz[1] ** 2 + (a + jnp.abs(xyz[2])) ** 2)
+
+
+def spherical_leesuto(m, r_s, xyz):
+    """Lee & Suto with equal axes: NFW, with their normalization of ``m``."""
+    r = jnp.sqrt(jnp.sum(xyz**2))
+    return -m / (jnp.log(2.0) - 0.5) * jnp.log1p(r / r_s) / r
+
+
+def ring_limit(m, c, xyz):
+    return -m / jnp.sqrt(xyz[2] ** 2 + (jnp.hypot(xyz[0], xyz[1]) + c) ** 2)
+
+
+# (potential, gradient, hessian) rtol. A float32 off-diagonal 0 can come out
+# as a rounding error of the diagonal.
+LIMIT_RTOL = {jnp.float64: (1e-14, 1e-13, 1e-12), jnp.float32: (1e-6, 1e-5, 1e-5)}
+
+
+@pytest.mark.parametrize("dtype", [jnp.float64, jnp.float32])
+@pytest.mark.parametrize("point", list(LIMIT_POINTS))
+@pytest.mark.parametrize(
+    ("module", "params", "limit"),
+    [
+        (gp.miyamotonagai, {"a": 0.0, "b": 0.7}, lambda x: plummer_limit(2.0, 0.7, x)),
+        (gp.miyamotonagai, {"a": 1.5, "b": 0.0}, lambda x: kuzmin_limit(2.0, 1.5, x)),
+        (gp.miyamotonagai, {"a": 0.0, "b": 0.0}, lambda x: point_mass(2.0, x)),
+        (gp.kuzminkutuzov, {"a": 1.5, "c": 0.0}, lambda x: kuzmin_limit(2.0, 1.5, x)),
+        (gp.kuzminkutuzov, {"a": 0.0, "c": 0.7}, lambda x: ring_limit(2.0, 0.7, x)),
+        (gp.kuzminkutuzov, {"a": 0.0, "c": 0.0}, lambda x: point_mass(2.0, x)),
+        (gp.kuzmin, {"r_s": 1.5}, lambda x: kuzmin_limit(2.0, 1.5, x)),
+        (gp.kuzmin, {"r_s": 0.0}, lambda x: point_mass(2.0, x)),
+        (gp.satoh, {"a": 0.0, "b": 0.7}, lambda x: point_mass(2.0, x)),
+        (gp.satoh, {"a": 1.5, "b": 0.0}, lambda x: kuzmin_limit(2.0, 1.5, x)),
+        (gp.satoh, {"a": 0.0, "b": 0.0}, lambda x: point_mass(2.0, x)),
+        (
+            gp.triaxialhernquist,
+            {"r_s": 1.5, "q1": 1.0, "q2": 1.0},
+            lambda x: -2.0 / (jnp.sqrt(jnp.sum(x**2)) + 1.5),
+        ),
+        (
+            gp.leesutotriaxialnfw,
+            {"m": 2.0, "r_s": 1.5, "a1": 1.0, "a2": 1.0, "a3": 1.0},
+            lambda x: spherical_leesuto(2.0, 1.5, x),
+        ),
+    ],
+    ids=[
+        "mn-plummer",
+        "mn-kuzmin",
+        "mn-point",
+        "kk-kuzmin",
+        "kk-a0",
+        "kk-point",
+        "kuzmin",
+        "kuzmin-point",
+        "satoh-a0",
+        "satoh-kuzmin",
+        "satoh-point",
+        "triaxialhernquist-spherical",
+        "leesuto-nfw",
+    ],
+)
+def test_scaled_kernels_reach_their_limits(module, params, limit, point, dtype):
+    """The kernels reach their limits in float64 and float32.
+
+    In float32 they compute in units of their lengths. A scale of 0 (a point
+    mass) leaves the formula unscaled, as before, and the triaxial kernels with
+    equal axes are spherical. The derivatives are checked where the kernel is
+    smooth: not in the plane of a razor-thin disc, and for KK with ``a = 0``
+    neither on the axis nor with ``c = 0``, where its ``sqrt(lambda nu)`` is 0
+    and the derivatives are NaN, as before.
+    """
+    p64 = {k: jnp.asarray(v) for k, v in {"G": 1.0, "m_tot": 2.0, **params}.items()}
+    x64 = jnp.asarray(LIMIT_POINTS[point])
+    p = {k: v.astype(dtype) for k, v in p64.items()}
+    xyz = x64.astype(dtype)
+    rtol = LIMIT_RTOL[dtype]
+    np.testing.assert_allclose(module.potential(p, xyz), limit(x64), rtol=rtol[0])
+    thin = point == "plane" and (
+        module is gp.kuzmin or 0.0 in (params.get("b"), params.get("c"))
+    )
+    kk_a0 = module is gp.kuzminkutuzov and params["a"] == 0.0
+    if not (thin or (kk_a0 and (point == "axis" or params["c"] == 0.0))):
+        want = jax.grad(limit)(x64)
+        atol = 1e-30 if dtype is jnp.float64 else 1e-6 * float(jnp.abs(want).max())
+        np.testing.assert_allclose(
+            module.gradient(p, xyz), want, rtol=rtol[1], atol=atol
+        )
+        want = jax.hessian(limit)(x64)
+        atol = 1e-30 if dtype is jnp.float64 else 1e-5 * float(jnp.abs(want).max())
+        np.testing.assert_allclose(
+            module.hessian(p, xyz), want, rtol=rtol[2], atol=atol
+        )
+
+
+@pytest.mark.parametrize("point", list(LIMIT_POINTS))
+def test_miyamotonagai_density_reaches_plummer(point):
+    """With ``a = 0`` the Miyamoto-Nagai density is Plummer's, also far out."""
+    p = {k: jnp.asarray(v) for k, v in {"m_tot": 2.0, "a": 0.0, "b": 0.7}.items()}
+    xyz = jnp.asarray(LIMIT_POINTS[point])
+    r2 = jnp.sum(xyz**2)
+    want = 3 * 2.0 * 0.7**2 / (4 * jnp.pi * (r2 + 0.7**2) ** 2.5)
+    np.testing.assert_allclose(gp.miyamotonagai.density(p, xyz), want, rtol=1e-14)
+
+
+def mn_unscaled(p, xyz):
+    zb = jnp.sqrt(xyz[2] ** 2 + p["b"] ** 2)
+    return (
+        -p["G"] * p["m_tot"] / jnp.sqrt(xyz[0] ** 2 + xyz[1] ** 2 + (p["a"] + zb) ** 2)
+    )
+
+
+def kuzmin_unscaled(p, xyz):
+    R2 = xyz[0] ** 2 + xyz[1] ** 2
+    return -p["G"] * p["m_tot"] / jnp.sqrt(R2 + (jnp.abs(xyz[2]) + p["r_s"]) ** 2)
+
+
+def satoh_unscaled(p, xyz):
+    zeta = jnp.sqrt(xyz[2] ** 2 + p["b"] ** 2)
+    term = jnp.sum(xyz**2) + p["a"] * (p["a"] + 2 * zeta)
+    return -p["G"] * p["m_tot"] / jnp.sqrt(term)
+
+
+def mn_density_unscaled(p, xyz):
+    a, b = p["a"], p["b"]
+    R2 = xyz[0] ** 2 + xyz[1] ** 2
+    zeta = jnp.sqrt(xyz[2] ** 2 + b**2)
+    numer = a * R2 + (a + 3 * zeta) * (a + zeta) ** 2
+    denom = (R2 + (a + zeta) ** 2) ** 2.5 * zeta**3
+    return b**2 * p["m_tot"] / (4 * jnp.pi) * numer / denom
+
+
+def triaxialhernquist_unscaled(p, xyz):
+    r = jnp.sqrt(xyz[0] ** 2 + (xyz[1] / p["q1"]) ** 2 + (xyz[2] / p["q2"]) ** 2)
+    return -p["G"] * p["m_tot"] / (r + p["r_s"])
+
+
+def kk_unscaled(p, xyz):
+    a2, c2 = p["a"] ** 2, p["c"] ** 2
+    R2, z2 = xyz[0] ** 2 + xyz[1] ** 2, xyz[2] ** 2
+    lam_nu = c2 * R2 + a2 * z2 + a2 * c2
+    return -p["G"] * p["m_tot"] / jnp.sqrt(R2 + z2 + a2 + c2 + 2 * jnp.sqrt(lam_nu))
+
+
+@pytest.mark.parametrize(
+    ("module", "unscaled", "params"),
+    [
+        (gp.miyamotonagai, mn_unscaled, {"a": 3.0, "b": 0.28}),
+        (gp.kuzminkutuzov, kk_unscaled, {"a": 3.0, "c": 0.6}),
+        (gp.kuzmin, kuzmin_unscaled, {"r_s": 3.0}),
+        (gp.satoh, satoh_unscaled, {"a": 3.0, "b": 0.28}),
+        (
+            gp.triaxialhernquist,
+            triaxialhernquist_unscaled,
+            {"r_s": 3.0, "q1": 0.8, "q2": 0.6},
+        ),
+    ],
+    ids=[
+        "miyamotonagai",
+        "kuzminkutuzov",
+        "kuzmin",
+        "satoh",
+        "triaxialhernquist",
+    ],
+)
+def test_scaled_kernels_keep_their_parameter_gradients(module, unscaled, params):
+    """The scale the kernels compute in carries no parameter gradient.
+
+    The potential doesn't depend on that scale, so differentiating through it
+    adds terms that cancel, which float32 can't do 100 scale lengths out.
+    """
+    p64 = {
+        k: jnp.asarray(v) for k, v in {"G": 4.5e-12, "m_tot": 6.8e10, **params}.items()
+    }
+    p32 = as_float32(p64)
+    for xyz in ([300.0, 0.0, 1.0], [80.0, 40.0, 30.0], [0.0, 0.0, 300.0]):
+        x64 = jnp.asarray(xyz)
+        x32 = x64.astype(jnp.float32)
+        pairs = [
+            (module.potential, unscaled),
+            (module.gradient, jax.grad(unscaled, 1)),
+        ]
+        if module is gp.miyamotonagai:
+            pairs.append((module.density, mn_density_unscaled))
+        for f, ref in pairs:
+            got = jax.jacrev(f)(p32, x32)
+            want = jax.jacrev(ref)(p64, x64)
+            for k in params:
+                np.testing.assert_allclose(got[k], want[k], rtol=1e-5, atol=0)
+
+
+def test_kuzmin_limit_of_miyamotonagai_has_finite_parameter_gradients():
+    """With ``b = 0`` (a Kuzmin disc) d/da is finite in the plane, as before."""
+    p = {
+        k: jnp.asarray(v)
+        for k, v in {"G": 1.0, "m_tot": 2.0, "a": 1.5, "b": 0.0}.items()
+    }
+    for xyz in ([1.0, 2.0, 0.0], [0.0, 0.0, 0.0]):
+        x = jnp.asarray(xyz)
+        g = jax.grad(gp.miyamotonagai.potential)(p, x)
+        assert jnp.isfinite(g["a"])
+        np.testing.assert_allclose(g["a"], jax.grad(mn_unscaled)(p, x)["a"], rtol=1e-14)

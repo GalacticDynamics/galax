@@ -16,7 +16,7 @@ __all__ = [
 
 import functools as ft
 
-from typing import final
+from typing import Annotated, final
 
 import jax
 
@@ -34,8 +34,13 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import ustrip_float, with_r_derivative
+from galax.potential._src.utils import (
+    inverse_length_unit,
+    ustrip_float,
+    with_r_derivative,
+)
 
 
 @final
@@ -243,8 +248,10 @@ def _gradient_impl(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz3:
 def _potential_impl(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     a = p["a"]
     _, _, _, eta2, ax, T_plus, T_minus = _bar_terms(p, xyz)
-    # |x'| - a + T_-, rationalized where its terms cancel (|x'| < a)
-    numer = jnp.where(ax >= a, ax - a + T_minus, eta2 / (T_minus + a - ax))
+    # |x'| - a + T_-, rationalized where its terms cancel (|x'| < a). The unused
+    # branch's denominator is 1 so that its zero cotangent isn't 0 * inf.
+    out = ax >= a
+    numer = jnp.where(out, ax - a + T_minus, eta2 / jnp.where(out, 1, T_minus + a - ax))
     denom = ax + a + T_plus
     # Far out numer / denom -> 1, so take log1p of their difference, which is
     # -2a (T_- + T_+ + 2|x'|) / (T_- + T_+): no cancellation.
@@ -256,7 +263,9 @@ def _potential_impl(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
+def potential(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.Sz0, Powers(length=2, mass=2)]:
     r"""Specific potential energy of the Long & Murali bar (eq. 8b).
 
     .. math::
@@ -274,7 +283,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     ``jax.custom_jvp`` whose position derivative is the analytic gradient
     (``_gradient_impl``), so every autodiff derivative is accurate too.
     """
-    return _potential_jvp(p, xyz)
+    inv = inverse_length_unit(p["a"] + p["b"] + p["c"], xyz)
+    scaled = {**p, "a": p["a"] * inv, "b": p["b"] * inv, "c": p["c"] * inv}
+    return _potential_jvp(scaled, xyz * inv[..., None]) * inv  # type: ignore[no-any-return]
 
 
 _potential_jvp = with_r_derivative(
@@ -283,7 +294,9 @@ _potential_jvp = with_r_derivative(
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
+def density(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.Sz0, Powers(length=4, mass=2)]:
     r"""Density for the Long & Murali (1992) bar potential.
 
     The convolution of the needle with the Miyamoto-Nagai density of scales
@@ -308,7 +321,8 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     a, b, c, G, m_tot = p["a"], p["b"], p["c"], p["G"], p["m_tot"]
 
     x0, y0, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
-    x = x0 * jnp.cos(alpha) + y0 * jnp.sin(alpha)
+    # The density is even in x', and the expression below cancels for x' < 0.
+    x = jnp.abs(x0 * jnp.cos(alpha) + y0 * jnp.sin(alpha))
     y = -x0 * jnp.sin(alpha) + y0 * jnp.cos(alpha)
 
     e0 = a - x
@@ -322,7 +336,10 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     e8 = e2 + e7
     e9 = e1 + e8
     e10 = jnp.sqrt(e9)
-    e11 = -a + x + e10
+    # x - a + T_-, rationalized where its terms cancel (x < a), as in the potential.
+    # The unused branch's denominator is 1 so that its zero cotangent isn't 0 * inf.
+    pos = x >= a
+    e11 = jnp.where(pos, x - a + e10, e8 / jnp.where(pos, 1, e10 + e0))
     e12 = 1 / e11
     e13 = e9 ** (-1.5)
     e14 = 1 / e10
@@ -389,5 +406,5 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
 
 # Derived quantities, built from the kernels above.
 laplacian = poisson_laplacian(density)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+gradient = cartesian_gradient(potential, powers=Powers(length=3, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=6, mass=2))

@@ -17,7 +17,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -39,8 +39,9 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import ustrip_float
+from galax.potential._src.utils import inverse_length_unit, ustrip_float
 
 
 @final
@@ -155,7 +156,7 @@ class MiyamotoNagaiPotential(LaplacianFromDensityMixin, AbstractSinglePotential)
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
+def potential(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=2, mass=2)]:
     r"""Miyamoto-Nagai potential function.
 
     .. math::
@@ -166,13 +167,16 @@ def potential(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
     with :math:`R^2 = x^2 + y^2` (Miyamoto & Nagai 1975, eq. 4).
 
     """
-    R2 = xyz[..., 0] ** 2 + xyz[..., 1] ** 2
-    zp2 = (jnp.sqrt(xyz[..., 2] ** 2 + p["b"] ** 2) + p["a"]) ** 2
-    return -p["G"] * p["m_tot"] / jnp.sqrt(R2 + zp2)  # type: ignore[no-any-return]
+    inv = inverse_length_unit(jnp.abs(p["a"]) + p["b"], xyz)
+    s = xyz * inv[..., None]
+    a, b = p["a"] * inv, p["b"] * inv
+    R2 = s[..., 0] ** 2 + s[..., 1] ** 2
+    zp2 = (jnp.sqrt(s[..., 2] ** 2 + b**2) + a) ** 2
+    return -p["G"] * p["m_tot"] * inv / jnp.sqrt(R2 + zp2)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
+def density(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=8, mass=2)]:
     r"""Miyamoto-Nagai density function (Miyamoto & Nagai 1975, eq. 5).
 
     .. math::
@@ -183,15 +187,19 @@ def density(p: gt.Params, xyz: gt.Sz3) -> gt.Sz0:
         \qquad \zeta = \sqrt{z^2 + b^2}.
 
     """
-    a, b, m_tot = p["a"], p["b"], p["m_tot"]
-    R2 = xyz[..., 0] ** 2 + xyz[..., 1] ** 2
-    zeta = jnp.sqrt(xyz[..., 2] ** 2 + b**2)
+    # The same formula in the scaled lengths, times inv**3.
+    inv = inverse_length_unit(jnp.abs(p["a"]) + p["b"], xyz)
+    s = xyz * inv[..., None]
+    a, b = p["a"] * inv, p["b"] * inv
+    R2 = s[..., 0] ** 2 + s[..., 1] ** 2
+    zeta = jnp.sqrt(s[..., 2] ** 2 + b**2)
     numer = a * R2 + (a + 3 * zeta) * (a + zeta) ** 2
     denom = (R2 + (a + zeta) ** 2) ** 2.5 * zeta**3
-    return b**2 * m_tot / (4 * jnp.pi) * numer / denom  # type: ignore[no-any-return]
+    out = b**2 * p["m_tot"] / (4 * jnp.pi) * numer / denom * inv**3
+    return out  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.
 laplacian = poisson_laplacian(density)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+gradient = cartesian_gradient(potential, powers=Powers(length=3, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=4, mass=2))

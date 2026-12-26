@@ -20,7 +20,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import Any, final
+from typing import Annotated, Any, final
 
 import equinox as eqx
 import jax
@@ -32,6 +32,7 @@ from xmmutablemap import ImmutableMap
 import galax.potential.custom_types as gt
 from galax.potential._src.base import default_constants
 from galax.potential._src.base_single import AbstractSinglePotential
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 
 
@@ -110,7 +111,7 @@ class NullPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def _zero(p: gt.Params, r: gt.Sz0, /) -> gt.Sz0:  # noqa: ARG001
+def _zero(p: gt.Params, r: gt.Sz0, /) -> Annotated[gt.Sz0, Powers()]:  # noqa: ARG001
     r"""Return exactly zero, with the shape of `r`."""
     return jnp.zeros_like(r)  # type: ignore[no-any-return]
 
@@ -121,7 +122,7 @@ d2potential_dr2 = _zero
 
 
 @ft.partial(jax.jit)
-def gradient(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz3:  # noqa: ARG001
+def gradient(p: gt.Params, xyz: gt.Sz3, /) -> Annotated[gt.Sz3, Powers()]:  # noqa: ARG001
     r"""Gradient of the null potential: zeros, with the shape of `xyz`.
 
     Without runtime typechecking a leading batch of points also works, but it is
@@ -131,7 +132,7 @@ def gradient(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz3:  # noqa: ARG001
 
 
 @ft.partial(jax.jit)
-def hessian(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz33:  # noqa: ARG001
+def hessian(p: gt.Params, xyz: gt.Sz3, /) -> Annotated[gt.Sz33, Powers()]:  # noqa: ARG001
     r"""Hessian of the null potential: zeros, of shape `(3, 3)` for one point.
 
     Without runtime typechecking a leading batch of points also works, but it is

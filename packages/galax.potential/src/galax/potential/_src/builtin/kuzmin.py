@@ -17,7 +17,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -39,8 +39,9 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import ustrip_float
+from galax.potential._src.utils import inverse_length_unit, ustrip_float
 
 
 @final
@@ -165,7 +166,9 @@ class KuzminPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:
+def potential(
+    p: gt.Params, xyz: gt.BBtSz3
+) -> Annotated[gt.BBtSz0, Powers(length=2, mass=2)]:
     r"""Potential for the Kuzmin potential.
 
     .. math::
@@ -176,14 +179,15 @@ def potential(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:
     where :math:`R^2 = x^2 + y^2`, :math:`m_{\mathrm{tot}}` is the total mass
     and :math:`r_s` is the scale length of the disk.
     """
-    R2 = xyz[..., 0] ** 2 + xyz[..., 1] ** 2
-    z = xyz[..., 2]
-    _result = -p["G"] * p["m_tot"] / jnp.sqrt(R2 + (jnp.abs(z) + p["r_s"]) ** 2)
-    return _result  # type: ignore[no-any-return]
+    inv = inverse_length_unit(p["r_s"], xyz)  # 1 for a point mass, r_s = 0
+    s = xyz * inv[..., None]
+    R2 = s[..., 0] ** 2 + s[..., 1] ** 2
+    zp2 = (jnp.abs(s[..., 2]) + p["r_s"] * inv) ** 2
+    return -p["G"] * p["m_tot"] * inv / jnp.sqrt(R2 + zp2)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:  # noqa: ARG001
+def density(p: gt.Params, xyz: gt.BBtSz3) -> Annotated[gt.BBtSz0, Powers()]:  # noqa: ARG001
     r"""Density for the Kuzmin potential: exactly zero.
 
     Razor-thin disk: zero volume density off the :math:`z = 0` plane. All of the
@@ -196,5 +200,5 @@ def density(p: gt.Params, xyz: gt.BBtSz3) -> gt.BBtSz0:  # noqa: ARG001
 
 # Derived quantities, built from the kernels above.
 laplacian = poisson_laplacian(density)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+gradient = cartesian_gradient(potential, powers=Powers(length=3, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=4, mass=2))

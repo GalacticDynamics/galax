@@ -17,7 +17,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -37,8 +37,9 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
-from galax.potential._src.utils import safe_sqrt, ustrip_float
+from galax.potential._src.utils import inverse_length_unit, safe_sqrt, ustrip_float
 
 
 @final
@@ -127,6 +128,9 @@ class TriaxialHernquistPotential(AbstractSinglePotential):
         converter=ImmutableMap, default=default_constants
     )
 
+    _axis_ratios = ("q1", "q2")
+    """The axis ratios, which `fits_dtype` counts as stretching the radii."""
+
     spatial_symmetry = SpatialSymmetry.PLANE_REFLECTION
     """`SpatialSymmetry.PLANE_REFLECTION`: the potential is even in $x$, $y$ and $z$."""
 
@@ -144,7 +148,9 @@ class TriaxialHernquistPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
+def potential(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.Sz0, Powers(length=2, mass=2)]:
     r"""Potential for the triaxial Hernquist potential.
 
     $$
@@ -159,14 +165,16 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
     Without runtime typechecking a leading batch of points also works, but it is
     not part of the contract.
     """
+    inv = inverse_length_unit(p["r_s"], xyz)
+    s = xyz * inv[..., None]
     rprime = safe_sqrt(
-        xyz[..., 0] ** 2 + (xyz[..., 1] / p["q1"]) ** 2 + (xyz[..., 2] / p["q2"]) ** 2
+        s[..., 0] ** 2 + (s[..., 1] / p["q1"]) ** 2 + (s[..., 2] / p["q2"]) ** 2
     )
-    return hernquist_potential(p, rprime)  # type: ignore[no-any-return]
+    return hernquist_potential({**p, "r_s": p["r_s"] * inv}, rprime) * inv  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernel above.
-laplacian = cartesian_laplacian(potential)
-density = poisson_density(laplacian)
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+laplacian = cartesian_laplacian(potential, powers=Powers(length=4, mass=2))
+density = poisson_density(laplacian, powers=Powers(length=4, mass=2))
+gradient = cartesian_gradient(potential, powers=Powers(length=3, mass=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=4, mass=2))

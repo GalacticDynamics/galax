@@ -17,7 +17,7 @@ __all__ = [
 import functools as ft
 from dataclasses import KW_ONLY
 
-from typing import final
+from typing import Annotated, final
 
 import equinox as eqx
 import jax
@@ -32,6 +32,7 @@ from galax.potential._src.base_single import AbstractSinglePotential
 from galax.potential._src.kernels import cartesian_gradient, cartesian_hessian
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import ustrip_float
 
@@ -129,7 +130,9 @@ class HarmonicOscillatorPotential(AbstractSinglePotential):
 
 
 @ft.partial(jax.jit)
-def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
+def potential(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.Sz0, Powers(length=2, other=3)]:
     r"""Potential of the harmonic oscillator.
 
     $$
@@ -147,7 +150,9 @@ def potential(p: gt.Params, xyz: gt.Sz3, /) -> gt.Sz0:
 
 
 @ft.partial(jax.jit)
-def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
+def laplacian(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.FloatSz0, Powers(length=3, other=2)]:
     r"""Laplacian of the harmonic oscillator potential, uniform in space.
 
     $$
@@ -166,7 +171,9 @@ def laplacian(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
+def density(
+    p: gt.Params, xyz: gt.Sz3, /
+) -> Annotated[gt.FloatSz0, Powers(length=4, other=3)]:
     r"""Density of the harmonic oscillator, uniform in space.
 
     $$
@@ -186,5 +193,5 @@ def density(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 
 
 # Derived quantities, built from the kernels above.
-gradient = cartesian_gradient(potential)
-hessian = cartesian_hessian(potential)
+gradient = cartesian_gradient(potential, powers=Powers(length=2, other=2))
+hessian = cartesian_hessian(potential, powers=Powers(length=3, other=2))

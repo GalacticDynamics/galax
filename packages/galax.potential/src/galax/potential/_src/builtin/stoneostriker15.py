@@ -20,7 +20,7 @@ __all__ = [
 
 import functools as ft
 
-from typing import Final, final
+from typing import Annotated, Final, final
 
 import jax
 
@@ -43,6 +43,7 @@ from galax.potential._src.kernels import (
 )
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
+from galax.potential._src.powers import Powers
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
     r_spherical,
@@ -223,7 +224,9 @@ def rhoc_of_mtot(p: gt.Params, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def density(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=4, mass=2)]:
     r"""Density function for Stone-Ostriker 2015 potential.
 
     S&O15 Eq. 1:
@@ -241,7 +244,9 @@ def density(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 
 @ft.partial(jax.jit)
-def mass_enclosed(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def mass_enclosed(
+    p: gt.Params, r: gt.Sz0, /
+) -> Annotated[gt.FloatSz0, Powers(length=2, mass=2)]:
     r"""Enclosed mass function for Stone-Ostriker 2015 potential.
 
     S&O15 Eq. 4, with the central density written in terms of the total mass:
@@ -255,7 +260,7 @@ def mass_enclosed(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
     """
     r_c, r_h = p["r_c"], p["r_h"]
     A = 2 * p["m_tot"] / (jnp.pi * (r_h - r_c))
-    return A * _atan_difference(p, r)  # type: ignore[no-any-return]
+    return A * r * _atan_difference_over_r(p, r)  # type: ignore[no-any-return]
 
 
 _ATAN_TAIL: Final = tuple((-1) ** k / (2 * k + 3) for k in range(16, -1, -1))
@@ -283,22 +288,29 @@ def _x_minus_atan(x: gt.Sz0, atan_x: gt.Sz0, /) -> gt.FloatSz0:
     return jnp.where(x <= 0.7, small, x - atan_x)  # type: ignore[no-any-return]
 
 
-def _atan_difference(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
-    r"""$r_h \tan^{-1}(r/r_h) - r_c \tan^{-1}(r/r_c)$, without cancellation.
+def _atan_difference_over_r(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+    r"""$[r_h \tan^{-1}(r/r_h) - r_c \tan^{-1}(r/r_c)] / r$, without cancellation.
 
-    Directly, the two terms are both $\approx r$ for $r \ll r_c, r_h$. With
+    Directly, the two terms are both $\approx 1$ for $r \ll r_c, r_h$. With
     $g(x) = x - \tan^{-1}x$ the same difference is
-    $r_c g(r/r_c) - r_h g(r/r_h)$, whose terms instead both grow like $r$ far
-    out. The two pairs of terms sum to $2r$, so taking whichever pair sums to
-    less than $r$ never cancels by more than the ratio of $r_h$ and $r_c$.
-    Both pairs share the two arctangents.
+    $g(x_c) / x_c - g(x_h) / x_h$, with $x = r / r_c$ and $r / r_h$, whose
+    terms instead both grow like 1 far out. The two pairs of terms sum to 2, so
+    taking whichever pair sums to less than 1 never cancels by more than the
+    ratio of $r_h$ and $r_c$. Both pairs share the two arctangents. It is
+    computed from the ratios alone, so its terms, which go like
+    $(r / r_h)^2$, don't leave float32's range where the lengths are small.
+    It is 0 at $r = 0$.
     """
     r_c, r_h = p["r_c"], p["r_h"]
     x_c, x_h = r / r_c, r / r_h
     a_c, a_h = jnp.atan(x_c), jnp.atan(x_h)
-    g_c, g_h = r_c * _x_minus_atan(x_c, a_c), r_h * _x_minus_atan(x_h, a_h)
-    direct = r_h * a_h - r_c * a_c
-    return jnp.where(g_c + g_h < r, g_c - g_h, direct)  # type: ignore[no-any-return]
+    zero = r == 0
+    r1 = jnp.where(zero, 1.0, r)
+    u_c, u_h = r_c / r1, r_h / r1  # 1 / x_c and 1 / x_h
+    g_c, g_h = u_c * _x_minus_atan(x_c, a_c), u_h * _x_minus_atan(x_h, a_h)
+    direct = u_h * a_h - u_c * a_c
+    out = jnp.where(g_c + g_h < 1, g_c - g_h, direct)
+    return jnp.where(zero, 0.0, out)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)
@@ -316,7 +328,7 @@ def dmass_dr(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
 @ft.partial(jax.jit)
 @radial_derivatives(mass_enclosed, dmass_dr)
-def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
+def potential(p: gt.Params, r: gt.Sz0, /) -> Annotated[gt.FloatSz0, Powers(mass=2)]:
     r"""Potential function for Stone-Ostriker 2015 potential.
 
     S&O15 Eq. 3, with the central density written in terms of the total mass:
@@ -330,11 +342,12 @@ def potential(p: gt.Params, r: gt.Sz0, /) -> gt.FloatSz0:
 
     The log term is evaluated as :math:`\ln(1 + (r_h^2 - r_c^2)/(r^2 + r_c^2))`,
     scaled by :math:`r_h^2`: the ratio inside the log is :math:`\approx 1` far
-    out, and :math:`r^2` overflows float32 in SI units.
+    out, and :math:`(r/r_h)^2` stays in range where :math:`r^2` may not. The
+    `Powers` note on this function gives the lengths it accepts.
     """
     r_c, r_h = p["r_c"], p["r_h"]
     A = -2 * p["G"] * p["m_tot"] / (jnp.pi * (r_h - r_c))
-    atan_term = _atan_difference(p, r) / r
+    atan_term = _atan_difference_over_r(p, r)
     k = r_c / r_h
     log_term = 0.5 * jnp.log1p((1 - k) * (1 + k) / ((r / r_h) ** 2 + k**2))
     return A * (atan_term + log_term)  # type: ignore[no-any-return]
@@ -383,8 +396,12 @@ def _potential_xyz(p: gt.Params, xyz: gt.Sz3, /) -> gt.FloatSz0:
 
 
 # Derived quantities, built from the kernels above.
-dpotential_dr = radial_gradient(potential)
-d2potential_dr2 = radial_second_derivative(dpotential_dr)
+dpotential_dr = radial_gradient(potential, powers=Powers(length=2, mass=2))
+d2potential_dr2 = radial_second_derivative(
+    dpotential_dr, powers=Powers(length=3, mass=2)
+)
 laplacian = poisson_laplacian(density)
-gradient = spherical_gradient(dpotential_dr)
-hessian = spherical_hessian(dpotential_dr, d2potential_dr2, laplacian)
+gradient = spherical_gradient(dpotential_dr, powers=Powers(length=2, mass=2))
+hessian = spherical_hessian(
+    dpotential_dr, d2potential_dr2, laplacian, powers=Powers(length=3, mass=2)
+)

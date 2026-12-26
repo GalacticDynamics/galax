@@ -38,8 +38,13 @@ class ChandrasekharFriction(eqx.Module):
     \qquad r = |\mathbf{x}_s - \mathbf{x}_h|,
     $$
 
-    where $\rho_h$ is the density of the host's potential, evaluated in the
-    host's frame.
+    where $\rho_h$ is the density of the host's whole potential, evaluated in
+    the host's frame. For `MilkyWayPotential` that includes the disk, halo,
+    bulge and nucleus.
+
+    When the satellite sits at the host's centre, the host's density there is
+    finite in galax but enormous for a cusp, so a constant Coulomb logarithm
+    gives an enormous friction; `log_ratio` and `sqrt_log_ratio` are 0 there.
 
     Parameters
     ----------
@@ -183,13 +188,7 @@ class RigidBodyField(AbstractOrbitField):
 
     Bodies at the same position are not guarded against. Each feels the other
     potential's gradient at its centre (0 for galax's NFW and Hernquist
-    potentials). A friction term there uses the host's density at its centre,
-    which for a cusp is finite in galax but enormous, so a constant Coulomb
-    logarithm gives an enormous friction; `log_ratio` and `sqrt_log_ratio` are
-    0 there.
-
-    The friction uses the density of the host's whole potential, which for
-    `MilkyWayPotential` includes the disk, halo, bulge and nucleus.
+    potentials).
 
     **References**
 
@@ -290,6 +289,7 @@ class RigidBodyField(AbstractOrbitField):
         if any(i in srcs for i, srcs in enumerate(coupling)):
             msg = "a body cannot feel itself"
             raise ValueError(msg)
+        forces = tuple(forces)  # a generator would be used up by the checks
         for f in forces:
             _index(names, f.target)
             _index(names, f.source)
@@ -297,7 +297,7 @@ class RigidBodyField(AbstractOrbitField):
         self.bodies = dict(bodies)
         self.names = names
         self.feels = coupling
-        self.forces = tuple(forces)
+        self.forces = forces
 
     @property  # type: ignore[misc]
     def units(self) -> u.AbstractUnitSystem:
@@ -334,8 +334,8 @@ class RigidBodyField(AbstractOrbitField):
         us = self.units
         q = ustrip_float(us["length"], qp[0])
         p = ustrip_float(us["speed"], qp[1])
-        dtype = jnp.result_type(q, p)
-        return p.astype(dtype), self.acceleration(t, q, p).astype(dtype)
+        # Each derivative in the dtype of its own state.
+        return p.astype(q.dtype), self.acceleration(t, q, p).astype(p.dtype)
 
 
 @AbstractField.parse_inputs.dispatch  # type: ignore[attr-defined,misc]

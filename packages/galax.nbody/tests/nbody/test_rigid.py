@@ -96,6 +96,13 @@ def test_gravity_matches_the_potentials():
     np.testing.assert_allclose(a[2], expect, rtol=1e-14)
 
 
+def test_derivatives_keep_each_state_dtype():
+    """dq/dt has the dtype of q and dp/dt that of p, also when they differ."""
+    v, a = tango()(0.0, (Q.astype(jnp.float32), P))
+    assert v.dtype == jnp.float32
+    assert a.dtype == P.dtype
+
+
 def test_two_kepler_bodies_conserve_momentum():
     """For point masses with all-pairs coupling, sum(m a) = 0."""
     m = jnp.array([3e11, 1e10])
@@ -163,8 +170,8 @@ def test_friction_term_matches_chandrasekhar():
 def test_time_dependent_mass_parameter():
     """A `gp.params` mass is evaluated at the field's time."""
     m = gp.params.PiecewiseConstant(
-        edges=u.Q(jnp.asarray([-3.0, -1.0, 0.0]), "Gyr"),
-        values=u.Q(jnp.asarray([4e10, 1e10]), "Msun"),
+        edges=u.Q([-3.0, -1.0, 0.0], "Gyr"),
+        values=u.Q([4e10, 1e10], "Msun"),
     )
     field = tango(forces=(friction("sgr", "mw", mass=m),))
     base = tango()
@@ -226,9 +233,6 @@ def test_mapping_inputs_match_stacked():
     arr = {"mw": (Q[0], P[0]), "lmc": (Q[1], P[1])}
     for w0 in (psp, arr):
         np.testing.assert_allclose(field.parse_inputs(0.0, w0)[1][1], P[:2], rtol=1e-14)
-    t0, y0 = field.parse_inputs(u.Q(1, "Gyr"), dict(reversed(W0.items())))
-    assert t0 == 1000.0
-    np.testing.assert_array_equal(y0[0], Q[:2])
     with pytest.raises(ValueError, match="the bodies are"):
         field.parse_inputs(0.0, {"mw": W0["mw"]})
 

@@ -46,7 +46,8 @@ The friction term names the satellite, its `target`, and the host, its `source`.
 It also gives the satellite's mass, the Coulomb logarithm and the host's
 velocity dispersion, and it goes in the field's `forces`. These are the values
 of Vasiliev, Belokurov & Erkal (2021, Eq. 2), $\ln\Lambda = 3$ and
-$\sigma = 120$ km/s:
+$\sigma = 120$ km/s. Their $\rho$ is the density of the Milky Way's halo, while
+`ChandrasekharFriction` uses the host's whole potential:
 
 ```pycon
 >>> fric = gn.ChandrasekharFriction(
@@ -330,7 +331,8 @@ Array([ 6.53510e-05,  2.18656e-04, -2.11292e-04], dtype=float64)
 The field is differentiable with respect to the masses, the parameters bound
 into the Coulomb logarithm and the dispersion, and the initial conditions.
 `galax.orbits.OrbitSolver` uses forward-mode differentiation by default, so use
-`jax.jacfwd`, or pass `diffrax.RecursiveCheckpointAdjoint()` for `jax.grad`:
+`jax.jacfwd`, or pass `adjoint=diffrax.RecursiveCheckpointAdjoint()` to
+`OrbitSolver` for `jax.grad`:
 
 ```pycon
 >>> def lmc_distance(m_lmc):

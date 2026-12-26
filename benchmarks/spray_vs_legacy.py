@@ -21,7 +21,8 @@ XLA:CPU still runs independent operations of a call on several threads (this
 jaxlib has no switch for that), so the CPU column shows each call's total work.
 The table gives the worst of the kept repeats, rounded up: a bound, not a
 typical value. A measurement is dropped if the load from outside it, its load
-less its own mean busy threads (CPU over wall time), was above ``MAX_LOAD``.
+less its own mean busy threads (CPU over wall time), was above the machine's
+core count, which each measurement records.
 That estimate is rough, since the 1-minute average lags. A case with fewer than
 two kept repeats is flagged. A case whose every repeat failed is left out of
 the table; the run prints each failure. Run with::
@@ -84,10 +85,9 @@ SETUPS = {
 }
 # 10_000 steps of 0.5 Myr; SPRAY_BENCH_SMALL=1 runs 5 releases over 200 Myr,
 # to check the cases quickly.
-SMALL = bool(os.environ.get("SPRAY_BENCH_SMALL"))
+SMALL = os.environ.get("SPRAY_BENCH_SMALL") not in (None, "", "0")
 N_RELEASE, STEPS_PER_RELEASE, T_AGE = (5, 4, 200.0) if SMALL else (501, 20, 5000.0)
 H = T_AGE / ((N_RELEASE - 1) * STEPS_PER_RELEASE)  # Myr
-MAX_LOAD = os.cpu_count()  # drop a measurement with more load from outside
 ENV = {
     "XLA_FLAGS": "--xla_cpu_multi_thread_eigen=false",
     "JAX_ENABLE_COMPILATION_CACHE": "false",
@@ -239,6 +239,7 @@ def child(host: str, setup: str, impl: str, what: str) -> None:
                 "rss_mib": peak_rss_mib(),
                 "finite": finite,
                 "load": os.getloadavg()[0],
+                "cpus": os.cpu_count(),
             }
         )
     )
@@ -252,10 +253,12 @@ def report(path: str) -> None:
     for r in runs:
         key = (r["host"], r["setup"], r["impl"], r["what"])
         rows.setdefault(key, [])
-        if r["load"] - r["cpu_s"] / r["run_s"] <= MAX_LOAD:
+        # a run from before "cpus" was recorded gets the reporting machine's
+        if r["load"] - r["cpu_s"] / r["run_s"] <= r.get("cpus", os.cpu_count()):
             rows[key].append(r)
     print(
-        f"kept: load - run CPU / run <= {MAX_LOAD}; raw load column is the worst kept"
+        "kept: load - run CPU / run <= the cores of the machine that ran it; "
+        "raw load column is the worst kept"
     )
 
     def up(v: float, digits: int = 2) -> str:
@@ -270,7 +273,10 @@ def report(path: str) -> None:
     print("|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|")
     for (host, setup, impl, what), rs in rows.items():
         if len(rs) < 2:
-            print(f"| {host} | {setup} | {impl} | {what} | {len(rs)} (too few kept!) |")
+            blank = " |" * 6  # the table's other columns
+            print(
+                f"| {host} | {setup} | {impl} | {what} | {len(rs)} (too few) |{blank}"
+            )
             continue
         worst = {
             k: max(r[k] for r in rs)

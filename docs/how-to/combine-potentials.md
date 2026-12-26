@@ -230,6 +230,32 @@ models:
 (Q(230.9, 'km / s'), Q(211.7, 'km / s'))
 ```
 
+On Python 3.13 or later,
+[`copy.replace`](https://docs.python.org/3/library/copy.html#copy.replace) from
+the standard library does the same for a single potential:
+
+<!-- skip: start if(__import__("sys").version_info < (3, 13), reason="copy.replace needs Python 3.13") -->
+
+```pycon
+>>> import copy
+>>> copy.replace(pot["halo"], m=u.Q(8e11, "Msun")).m
+Constant(Q(8.e+11, 'solMass'))
+```
+
+`copy.replace` raises an error on a `CompositePotential` and on a Milky Way
+model. Use `dataclassish.replace` for those, or replace the component and build
+the model again:
+
+```pycon
+>>> light = gp.CompositePotential(
+...     {**pot, "disk": copy.replace(pot["disk"], m_tot=u.Q(4e10, "Msun"))}
+... )
+>>> vc(light)
+Q(211.7, 'km / s')
+```
+
+<!-- skip: end -->
+
 To swap a component for another potential, unpack the model and give the new
 component the old name. Here a
 [`LogarithmicPotential`][galax.potential.LogarithmicPotential] takes the place

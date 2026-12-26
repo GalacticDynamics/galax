@@ -119,7 +119,7 @@ def test_hessian_trace_is_poisson(pair: tuple) -> None:
     """The trace of the Hessian of a stretched solve is 4 pi G rho.
 
     Measured against the size of the Hessian, since far out the density is
-    far smaller than the terms of the trace. Points from 0.01 to 10 r_s.
+    far smaller than the terms of the trace. Points from 0.01 to 8 r_s.
     """
     _, D, params, _ = pair
     src = gp.TransformedDensity(D(**params, units=G), gp.ops.Stretch(0.7, 0.4))

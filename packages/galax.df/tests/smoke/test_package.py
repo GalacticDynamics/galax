@@ -12,7 +12,11 @@ import galax.df as gdf
 def test_all() -> None:
     """Test the `galax.df` API."""
     assert gdf.__all__ == []
-    assert gdf.spherical_jeans.__all__ == ["radial_velocity_dispersion"]
+    assert gdf.spherical_jeans.__all__ == [
+        "aperture_velocity_dispersion",
+        "line_of_sight_velocity_dispersion",
+        "radial_velocity_dispersion",
+    ]
     assert gdf.anisotropy.__all__ == [
         "AbstractAnisotropy",
         "BaesVanHese",

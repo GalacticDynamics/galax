@@ -17,8 +17,8 @@ the [reference](../reference/index.md).
   arrays are shaped, and how the pericenter, apocenter, eccentricity, maximum
   height and period are estimated from its samples.
 - [The spherical Jeans equation](spherical-jeans-equation.md): how `galax.df`
-  solves it, which anisotropies a tracer can have, when the solution converges,
-  and how accurate it is.
+  solves it and projects the solution on the sky, which anisotropies a tracer
+  can have, when the solution converges, and how accurate it is.
 - [How the Milky Way models were fit](how-the-milky-way-models-were-fit.md): the
   measurements behind `galax.potential.MilkyWayPotential` and
   `galax.potential.MilkyWayPotential2022`, and the fits that set some of their

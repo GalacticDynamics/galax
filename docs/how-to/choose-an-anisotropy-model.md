@@ -9,7 +9,9 @@ description:
 This guide shows how to pass a velocity anisotropy to
 [`galax.df.spherical_jeans.radial_velocity_dispersion`](../reference/api/df/spherical_jeans/radial_velocity_dispersion.md),
 which of the models in `galax.df.anisotropy` fits which orbit structure, and how
-to write a model of your own.
+to write a model of your own. The other functions of
+[`galax.df.spherical_jeans`](../reference/api/df/spherical-jeans.md) take the
+same `beta`.
 
 The anisotropy is
 
@@ -241,10 +243,10 @@ register both functions for the new class:
 ...
 ```
 
-`radial_velocity_dispersion` converts the length Quantities (the radii) in any
-model to bare numbers in the units of the potential before it calls
-`log_jeans_factor`, so that function only sees bare arrays there. Give other
-parameters as numbers:
+The functions of `galax.df.spherical_jeans` convert the length Quantities (the
+radii) in any model to bare numbers in the units of the potential before they
+call `beta` and `log_jeans_factor`, so those only see bare arrays there. Give
+other parameters as numbers:
 
 ```pycon
 >>> ramp = Ramp(beta_inf=0.5, r_a=u.Q(2.0, "kpc"))

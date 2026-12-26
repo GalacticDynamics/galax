@@ -496,18 +496,15 @@ def evolve_per_particle(
     grid = lattice.lattice() if isinstance(lattice, Uniform) else lattice
     ok = jnp.all(jnp.isfinite(grid))
 
-    def solve(w: Array, ts: Array | Uniform, **kw: Any) -> Array:
-        y: Any = (w[..., :3], w[..., 3:]) if split else w
-        y = solve_on(solver, terms, y, ts, **kw)
-        return jnp.concat(y, axis=-1) if split else y
-
     if is_lattice(solver):
         implicit = isinstance(solver.solver, dfx.AbstractImplicitSolver)
 
         def chunk(start: int) -> Callable[[Array, Array], Array]:
             def one_chunk(w: Array, i: Array) -> Array:
                 gate = lambda x: _FromRelease(x, i)
-                return solve(w, lattice, gate=gate, start=start)
+                y: Any = (w[..., :3], w[..., 3:]) if split else w
+                y = solve_on(solver, terms, y, lattice, gate=gate, start=start)
+                return jnp.concat(y, axis=-1) if split else y
 
             # One Newton solve over a chunk would be dense in the whole chunk,
             # so an implicit solver solves each particle on its own (vmapped).
@@ -545,7 +542,9 @@ def evolve_per_particle(
 
     def to_end(w: Array, i: Array) -> Array:
         t0 = jnp.where(jnp.all(jnp.isfinite(w)), grid[i], grid[-1])
-        return solve(w, jnp.stack([t0, grid[-1]]))
+        y: Any = (w[..., :3], w[..., 3:]) if split else w
+        y = solve_on(solver, terms, y, jnp.stack([t0, grid[-1]]))
+        return jnp.concat(y, axis=-1) if split else y
 
     pair = jax.vmap(to_end, in_axes=(0, None))
     if loop is lstrat.Scan:

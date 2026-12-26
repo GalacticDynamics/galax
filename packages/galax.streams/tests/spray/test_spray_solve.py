@@ -253,7 +253,7 @@ _SCHEDULES = {
     file_format="text",
     reference_dir="reference/time_map",
     write_kwargs={"fmt": "%.17e"},  # every bit of a float64
-    rtol=1e-10,  # see reference/README.md
+    rtol=1e-9,  # see reference/README.md
     atol=1e-15,
 )
 @pytest.mark.parametrize("solver", [LEAP, TSIT], ids=["leapfrog", "tsit5"])

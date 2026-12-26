@@ -13,6 +13,7 @@ __all__ = [
 import operator
 import warnings
 from dataclasses import KW_ONLY
+from itertools import pairwise
 
 from collections.abc import Callable
 from jaxtyping import Array, PRNGKeyArray
@@ -161,14 +162,15 @@ class PerParticle(eqx.Module):
     ``loop`` (`jaxmore` `VMap` or `Scan`) sets the chunks: `VMap` takes every
     release at once, `Scan` scans over chunks of ``batch_size`` releases (one
     by default; for adaptive steps, vmapped chunks with `jax.lax.map`).
-    With fixed steps, every chunk steps over the grid from the band's first
-    release, as no-ops before its own releases, so with `Leapfrog` use `VMap`
+    With fixed steps, a chunk steps over the grid from its band's first
+    release, as no-ops before its own releases. A fixed-step `Scan` over more
+    than one chunk, on a `Uniform` schedule, groups the chunks in bands, and
+    each band solves only the tail of the grid from its first release, so part
+    of the early grid is skipped; a `SharedTrack` with a progenitor potential
+    keeps one band. `VMap`, a single chunk, `Times` and adaptive solves never
+    band, so every chunk steps over the whole grid. With `Leapfrog` use `VMap`
     or a large ``batch_size``: one release per chunk is much slower, and saves
     little gradient memory over a large one (`benchmarks/spray_vs_legacy.py`).
-    With `Uniform`, the chunks are grouped in bands, and each band solves only
-    the tail of the grid from its first release, so part of the early grid is
-    skipped, except under `SharedTrack` with a progenitor potential, which
-    solves in one band.
     """
 
     progenitor: SharedTrack | Copies
@@ -472,15 +474,16 @@ def evolve_per_particle(
     ``lattice`` is the grid, an array or a `Uniform` lattice. A fixed-step
     solve steps over the ``lattice`` (static shapes), with
     no-op steps up to index ``i0[i]``, so each particle takes exactly the
-    lattice steps from there. Every particle takes the same steps, so each
+    lattice steps from there. Every particle of a band takes the same steps, so each
     chunk of releases (`PerParticle`) is one solve with ``terms`` acting on
     every row; a vmapped solve would keep its gradient's accumulators for the
     closed-over inputs (the host, the lattice) once per particle. An implicit
     solver solves each particle on its own instead, as its Newton solve over a
     chunk would be dense in the whole chunk. With a `Uniform` ``lattice`` and
     its static ``release_index`` (the releases' lattice indices, increasing),
-    the chunks are grouped in bands (`_bands`, at most ``max_bands`` of them),
-    and each band solves only the tail of the lattice from its first release,
+    the chunks are grouped in bands (`_bands`: one, or two if ``max_bands`` is
+    above 1), and each band solves only the tail of the lattice from its first
+    release,
     so the later chunks skip the steps before them; ``release_index`` must have
     one entry per row of ``i0``. Without ``release_index`` every chunk solves
     the whole ``lattice``. An adaptive solve takes each particle's own steps
@@ -517,22 +520,17 @@ def evolve_per_particle(
                 else one_chunk
             )
 
+        # VMap is one chunk, so it keeps one band: there is no chunk to split off.
         size = (
             (1 if batch_size is None else batch_size)
             if loop is lstrat.Scan
             else i0.shape[0]
         )
-        if release_index is not None and len(release_index) != i0.shape[0]:
-            msg = (
-                f"release_index has {len(release_index)} entries for "
-                f"{i0.shape[0]} releases"
-            )
-            raise ValueError(msg)
         bands: tuple[tuple[int, int, int], ...]
         if release_index is None or not isinstance(lattice, Uniform):
             bands = ((0, i0.shape[0], 0),)
         else:
-            bands = _bands(release_index, size, lattice.n_steps(), max_bands)
+            bands = _bands(release_index, size, lattice.n_steps(), split=max_bands > 1)
         w = jnp.concat(
             [_chunked(chunk(g), w0[a:b], i0[a:b], size) for a, b, g in bands]
         )
@@ -555,31 +553,23 @@ def evolve_per_particle(
 
 
 def _bands(
-    release_index: tuple[int, ...], size: int, n_steps: int, max_bands: int
+    release_index: tuple[int, ...], size: int, n_steps: int, *, split: bool
 ) -> tuple[tuple[int, int, int], ...]:
     """Return ``(first, stop, grid_start)`` of each band of chunks of releases.
 
     A band is the releases ``first:stop`` in order, a whole number of chunks of
     ``size`` (``first % size == 0``), and solves the lattice from index
-    ``grid_start``, at most its first release's index. The bands halve the
-    chunks left, the first taking the larger half, so the first band solves
-    every step and each later one solves about half the lattice before it; the
-    last of at most ``max_bands`` bands takes every chunk left, as each band
-    is one more solve to compile. No band is a zero-step solve: the release at
+    ``grid_start``, at most its first release's index. All the chunks are one
+    band, as each band is one more solve to compile. With ``split`` and more
+    than one chunk, the first band takes the larger half of the chunks and
+    solves every step, and the second takes the rest and solves the lattice
+    only from its first release. No band is a zero-step solve: the release at
     ``n_steps`` is solved from ``n_steps - 1``.
     """
     n = len(release_index)
-    firsts = range(0, n, size)
-    bands: list[tuple[int, int, int]] = []
-    c = 0
-    while c < len(firsts):
-        rest = len(firsts) - c
-        take = rest if len(bands) == max_bands - 1 else (rest + 1) // 2
-        first = firsts[c]
-        stop = min(n, first + take * size)
-        bands.append((first, stop, min(release_index[first], n_steps - 1)))
-        c += take
-    return tuple(bands)
+    cut = (-(-n // size) + 1) // 2 * size if split else n
+    edges = (0, cut, n) if cut < n else (0, n)
+    return tuple((a, b, min(release_index[a], n_steps - 1)) for a, b in pairwise(edges))
 
 
 def _chunked(
@@ -709,12 +699,18 @@ def _evolve(
     # `WholeStream`): a copy then takes the progenitor's own steps.
     grid = schedule if isinstance(schedule, Uniform) else schedule.grid()
     index = (
-        tuple(i * schedule.steps_per_release for i in range(schedule.n_release))
+        tuple(
+            range(
+                0,
+                schedule.n_release * schedule.steps_per_release,
+                schedule.steps_per_release,
+            )
+        )
         if isinstance(schedule, Uniform)
         else None
     )
-    # A track: each band re-traces the track's rule; at 2 bands compile went
-    # past legacy.
+    # A track keeps one band: each band re-traces the track's rule, which adds
+    # compile time.
     track_run = prog_pot is not None and isinstance(mode.progenitor, SharedTrack)
     w = evolve_per_particle(
         terms,

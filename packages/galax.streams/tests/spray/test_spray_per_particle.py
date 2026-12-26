@@ -227,20 +227,27 @@ IMPLICIT = dfxtra.DiffEqSolver(
 
 @pytest.mark.parametrize("solver", [LEAP, IMPLICIT], ids=["leapfrog", "implicit"])
 @pytest.mark.parametrize(
-    ("loop", "batch_size"),
-    [(lstrat.VMap, None), (lstrat.Scan, 2)],
-    ids=["vmap", "scan"],
+    ("loop", "batch_size", "banded"),
+    [(lstrat.VMap, None, False), (lstrat.Scan, 2, False), (lstrat.Scan, 1, True)],
+    ids=["vmap", "scan", "banded"],
 )
-def test_nan_release_blanks_only_itself(solver, loop, batch_size) -> None:
-    """A NaN release blanks only its own rows, whatever the solver.
+def test_nan_release_blanks_only_itself(solver, loop, batch_size, banded) -> None:
+    """A NaN release blanks only its own rows, whatever the solver and bands.
 
     A chunk is one Leapfrog solve; an implicit solver solves each particle alone,
     since one Newton solve over a chunk would couple every particle in it.
+    ``banded`` passes the `Uniform` lattice and its release indices, so the
+    chunks solve in two bands.
     """
     _, w0, idx, lattice = _copies_setup()
     terms = _CopiesField(HOST, plummer(MSAT)).terms(solver)
+    index = None
+    if banded:
+        lattice = gsp.Uniform(jnp.asarray(300.0), 5, 8)
+        index = tuple(int(i) for i in idx)
+        assert len(_bands(index, batch_size, lattice.n_steps(), split=True)) == 2
     good = evolve_per_particle(
-        terms, solver, w0, idx, lattice, loop, batch_size, max_bands=2
+        terms, solver, w0, idx, lattice, loop, batch_size, index, max_bands=2
     )
     bad = evolve_per_particle(
         terms,
@@ -250,6 +257,7 @@ def test_nan_release_blanks_only_itself(solver, loop, batch_size) -> None:
         lattice,
         loop,
         batch_size,
+        index,
         max_bands=2,
     )
     assert jnp.all(jnp.isfinite(good))
@@ -346,59 +354,56 @@ def test_infinite_potential_is_not_bad() -> None:
 # --- Static bands ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("max_bands", [1, 2, 99], ids=["max1", "max2", "uncapped"])
+@pytest.mark.parametrize("split", [False, True], ids=["one", "split"])
 @pytest.mark.parametrize("size", [1, 7, 64, 101])
-def test_bands_cover_and_shrink(size, max_bands) -> None:
-    """The bands hold each release once, within the cap, and solve fewer steps."""
+def test_bands_cover_and_shrink(size, split) -> None:
+    """Each release is in one band of whole chunks; a split solves fewer steps."""
     index = tuple(range(0, 5 * 101, 5))
     n_steps = 500
-    bands = _bands(index, size, n_steps, max_bands)
+    bands = _bands(index, size, n_steps, split=split)
     firsts, stops = [a for a, _, _ in bands], [b for _, b, _ in bands]
     assert firsts[0] == 0
     assert stops[-1] == 101
     assert stops[:-1] == firsts[1:]
     n_chunks = math.ceil(101 / size)
-    assert len(bands) <= max_bands
-    if max_bands == 99:
-        assert len(bands) <= math.ceil(math.log2(n_chunks)) + 1
+    assert len(bands) == (2 if split and n_chunks > 1 else 1)
     for first, stop, start in bands:
         assert first % size == 0
         assert stop > first
         assert start <= min(index[first], n_steps - 1)
     steps = sum((n_steps - g) * (b - a) for a, b, g in bands)
-    if max_bands == 1:
+    if len(bands) == 1:
         assert steps == 101 * n_steps
-    elif n_chunks >= 8:
+    else:
+        assert steps < 101 * n_steps
+    if split and n_chunks >= 8:
         assert steps <= (0.75 + 0.01) * 101 * n_steps
 
 
+TSIT = dfxtra.DiffEqSolver(dfx.Tsit5(), stepsize_controller=dfx.ConstantStepSize())
+# Each case solves in two bands: `Scan` over more than one chunk, and no track.
 _BAND_CASES = [
-    (f"{name}-{lname}", prog, loop, size)
-    for name, prog in (
-        ("copies", gsp.Copies()),
-        ("track", gsp.SharedTrack()),
-        ("none", None),
-    )
-    for lname, loop, size in (
-        ("vmap", lstrat.VMap, None),
-        ("scan1", lstrat.Scan, 1),
-        ("scan7", lstrat.Scan, 7),
-        ("scan200", lstrat.Scan, 200),
-    )
+    (f"{name}-scan{size}", prog, size, None)
+    for name, prog in (("copies", gsp.Copies()), ("none", None))
+    for size in (1, 7)
+] + [
+    ("copies-tsit5", gsp.Copies(), 1, TSIT),
+    ("copies-implicit", gsp.Copies(), 1, IMPLICIT),
 ]
 
 
-def _band_sim(progenitor, loop, batch_size) -> gsp.SpraySimulator:
+def _band_sim(progenitor, batch_size, solver) -> gsp.SpraySimulator:
     return gsp.SpraySimulator(
         gsp.Fardal2015DF(),
-        gsp.PerParticle(progenitor or gsp.Copies(), loop, batch_size),
+        gsp.PerParticle(progenitor or gsp.Copies(), lstrat.Scan, batch_size),
         progenitor_potential=None if progenitor is None else plummer,
+        **({} if solver is None else {"solver": solver}),
     )
 
 
-def _band_runs(progenitor, loop, batch_size):
-    """Return ``(value, grad)`` of the stream, in bands and in one band."""
-    sim = _band_sim(progenitor, loop, batch_size)
+def _band_runs(progenitor, batch_size, solver):
+    """Return a function giving ``(value, grad)`` of the stream."""
+    sim = _band_sim(progenitor, batch_size, solver)
 
     def f(w, mass, t_age):
         host = gp.NFWPotential(m=mass, r_s=15.0, units=USYS)
@@ -418,21 +423,22 @@ def _band_runs(progenitor, loop, batch_size):
 
 
 @pytest.mark.parametrize(
-    ("progenitor", "loop", "batch_size"),
+    ("progenitor", "batch_size", "solver"),
     [c[1:] for c in _BAND_CASES],
     ids=[c[0] for c in _BAND_CASES],
 )
-def test_bands_match_whole_grid(monkeypatch, progenitor, loop, batch_size) -> None:
+def test_bands_match_whole_grid(monkeypatch, progenitor, batch_size, solver) -> None:
     """Bands change which steps are skipped, not the stream or its gradients."""
-    run = _band_runs(progenitor, loop, batch_size)
+    run = _band_runs(progenitor, batch_size, solver)
     jax.clear_caches()
     value, grad = run()
-    one_band = lambda index, _size, _n_steps, _max: ((0, len(index), 0),)
+    one_band = lambda index, _size, _n_steps, *, split: ((0, len(index), 0),)  # noqa: ARG005
     monkeypatch.setattr(sim_mod, "_bands", one_band)
     jax.clear_caches()
-    want_value, want_grad = _band_runs(progenitor, loop, batch_size)()
+    want_value, want_grad = _band_runs(progenitor, batch_size, solver)()
     assert jnp.all(jnp.isfinite(value))
-    np.testing.assert_array_equal(value, want_value)
+    # an implicit solver's no-op steps leave its Newton iterate at round-off
+    np.testing.assert_allclose(value, want_value, rtol=1e-12, atol=0)
     for g, w in zip(grad, want_grad, strict=True):
         assert jnp.all(jnp.isfinite(g))
         np.testing.assert_allclose(
@@ -441,37 +447,20 @@ def test_bands_match_whole_grid(monkeypatch, progenitor, loop, batch_size) -> No
 
 
 def test_bands_edge_cases() -> None:
-    """One release; the release at ``t1`` alone in a band; NaN lattice or state."""
-    sim = _band_sim(gsp.Copies(), lstrat.Scan, 1)
+    """One release; the release at ``t1`` alone in a band; NaN lattice."""
+    sim = _band_sim(gsp.Copies(), 1, None)
     one = sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(300.0), 1))
     assert jnp.all(jnp.isfinite(jnp.concat([one.lead, one.trail])))
 
     # Releases at lattice indices 0, 1, 2 = ``n_steps``: with one release per
     # chunk the last is alone in the second band, solved from index 1.
-    assert _bands((0, 1, 2), 1, 2, 2) == ((0, 2, 0), (2, 3, 1))
+    assert _bands((0, 1, 2), 1, 2, split=True) == ((0, 2, 0), (2, 3, 1))
     sched = gsp.Uniform(jnp.asarray(300.0), 3, 1)
     res = sim(KEY, HOST, W_TODAY, MSAT, sched)
     assert jnp.all(jnp.isfinite(jnp.concat([res.lead, res.trail])))
 
-    for loop, size in ((lstrat.Scan, 1), (lstrat.VMap, None)):
-        nan = _band_sim(gsp.Copies(), loop, size)(
-            KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(jnp.nan), 12, 4)
-        )
-        assert jnp.all(jnp.isnan(jnp.concat([nan.lead, nan.trail])))
-
-    # A NaN release state blanks only its own rows, with several bands: the
-    # lattice is the `Uniform`, which `_copies_setup` turns into an array.
-    terms, w0, idx, _ = _copies_setup()
-    sched = gsp.Uniform(jnp.asarray(300.0), 5, 8)
-    index = tuple(int(i) for i in idx)
-    assert len(_bands(index, 1, sched.n_steps(), 2)) > 1
-    run = lambda w: evolve_per_particle(
-        terms, LEAP, w, idx, sched, lstrat.Scan, 1, index, max_bands=2
-    )
-    good, bad = run(w0), run(w0.at[3, 0, 0].set(jnp.nan))
-    assert jnp.all(jnp.isnan(bad[3, 0, 0]))
-    keep = jnp.ones(5, bool).at[3].set(False)
-    np.testing.assert_array_equal(bad[keep], good[keep])
+    nan = sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(jnp.nan), 12, 4))
+    assert jnp.all(jnp.isnan(jnp.concat([nan.lead, nan.trail])))
 
 
 @pytest.mark.parametrize(
@@ -489,9 +478,9 @@ def test_band_cap_by_cost(monkeypatch, progenitor, prog_pot, max_bands) -> None:
     seen = []
     real = sim_mod._bands
 
-    def spy(index, size, n_steps, cap):
-        seen.append(cap)
-        return real(index, size, n_steps, cap)
+    def spy(index, size, n_steps, *, split):
+        seen.append(split)
+        return real(index, size, n_steps, split=split)
 
     monkeypatch.setattr(sim_mod, "_bands", spy)
     sim = gsp.SpraySimulator(
@@ -500,15 +489,4 @@ def test_band_cap_by_cost(monkeypatch, progenitor, prog_pot, max_bands) -> None:
         progenitor_potential=prog_pot,
     )
     sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(300.0), 6, 4))
-    assert seen == [max_bands]
-
-
-def test_release_index_must_match_rows() -> None:
-    """A ``release_index`` of the wrong length raises instead of dropping rows."""
-    terms, w0, idx, _ = _copies_setup()
-    sched = gsp.Uniform(jnp.asarray(300.0), 5, 8)
-    index = tuple(int(i) for i in idx)[:-1]
-    with pytest.raises(ValueError, match="release_index has 4 entries for 5 releases"):
-        evolve_per_particle(
-            terms, LEAP, w0, idx, sched, lstrat.Scan, 1, index, max_bands=2
-        )
+    assert seen == [max_bands > 1]

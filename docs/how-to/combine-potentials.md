@@ -10,8 +10,12 @@ A model of a galaxy is usually a sum of parts, such as a disk, a bulge and a
 dark matter halo. This guide adds potentials into one
 [`CompositePotential`][galax.potential.CompositePotential], starts from the
 Milky Way models that `galax` provides, and replaces or removes one component.
+The examples switch on 64-bit floats, which
+[Precision](../explanation/precision.md) explains.
 
 ```pycon
+>>> import jax
+>>> jax.config.update("jax_enable_x64", True)
 >>> import jax.numpy as jnp
 >>> import unxt as u
 >>> import coordinax as cx
@@ -130,7 +134,7 @@ ax.plot(R, vc(pot), color="k", label="total")
 ax.set(
     xlabel="R [kpc]", ylabel="circular velocity [km/s]", xlim=(0, 25), ylim=(0, None)
 )
-ax.legend()
+fig.legend(loc="outside upper center", ncols=4)
 buffer = io.StringIO()
 fig.savefig(buffer, format="svg")
 plt.close(fig)
@@ -263,8 +267,13 @@ parameters keep their physical values:
 >>> with_point = gp.CompositePotential({**mw, "black hole": point})
 ```
 
-This does not work on a transformed potential. Convert the potential inside it
-before you transform it.
+The forces and the density stay the same. The potential does too, except that a
+logarithmic potential, such as `LogarithmicPotential` or the halo of
+`LM10Potential`, shifts by a constant when the length unit changes.
+
+`replace` with `units` raises an error on a composite, a transformed potential,
+a `TidalExpansion` or a `FarField`. Convert the potentials they are made from
+instead.
 
 The Milky Way classes do not check the unit systems, and give wrong values if
 they differ. Their default components are in the `"galactic"` system, so leave

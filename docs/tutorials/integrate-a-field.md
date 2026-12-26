@@ -154,11 +154,12 @@ numbers above.
 
 The `solver` keyword takes a `diffraxtra.DiffEqSolver`, which bundles a diffrax
 solver, a step size controller and the other options of
-[`diffrax.diffeqsolve`][diffrax.diffeqsolve]. `integrate_field` always lets the
-solver choose the first step (`dt0=None`), so the solver needs an adaptive step
-size controller such as [`diffrax.PIDController`][diffrax.PIDController]; a
-constant-step solver raises an error. This one is Tsit5 with a tighter
-tolerance:
+[`diffrax.diffeqsolve`][diffrax.diffeqsolve]. `integrate_field` has no `dt0`, so
+[`diffrax.ConstantStepSize`][diffrax.ConstantStepSize] raises an error. Here we
+use the adaptive controller [`diffrax.PIDController`][diffrax.PIDController].
+For fixed steps, see
+[How to choose a solver](../how-to/choose-a-solver.md#integrate-a-field). This
+solver is Tsit5 with a tighter tolerance:
 
 ```pycon
 >>> solver = dfxtra.DiffEqSolver(

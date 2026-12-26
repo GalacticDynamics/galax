@@ -17,6 +17,8 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Potentials
 
+- [How to combine potentials](combine-potentials.md): add components into one
+  model, start from a Milky Way model, and replace or remove a component.
 - [How to give a potential time-dependent parameters](time-dependent-parameters.md):
   constants, functions, tables, and your own parameter classes.
 - [How to call a potential's functions in `jax.jit` and `jax.vmap`](call-potential-functions.md):
@@ -61,7 +63,6 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Not yet written
 
-- How to combine potentials.
 - How to define your own potential.
 - How to solve a density for its potential, once densities and solvers land.
 - How to place and rotate a potential with transforms.

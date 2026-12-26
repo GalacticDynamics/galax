@@ -31,6 +31,7 @@ nav = [
   { "How-to guides" = [
     "how-to/index.md",
     "how-to/install.md",
+    "how-to/combine-potentials.md",
     "how-to/time-dependent-parameters.md",
     "how-to/call-potential-functions.md",
     "how-to/define-a-density.md",

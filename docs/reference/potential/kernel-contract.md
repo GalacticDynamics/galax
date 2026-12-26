@@ -335,7 +335,7 @@ The table of [kernel modules](../api/potential/index.md#kernel-modules) on the
 `axisymmetricgaussian`, `harmonicoscillator`, `henonheiles`, `kuzmin`,
 `kuzminkutuzov`, `leesutotriaxialnfw`, `lmj09logarithmic`, `longmuralibar`,
 `miyamotonagai`, `mn3exponential`, `mn3sech2`, `monarietal2016bar`, `satoh`,
-`triaxialgaussian`, `triaxialhernquist`, `triaxialnfw`.
+`triaxialgaussian`, `triaxialhernquist`, `triaxialnfw`, `uniformacceleration`.
 
 ### Classes without a module
 

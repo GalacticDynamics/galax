@@ -4,6 +4,7 @@ __all__ = [
     "NBodyField",
     "RigidBodyField",
     "ChandrasekharFriction",
+    "moving_potential",
     "Component",
     "System",
     "Particles",
@@ -43,6 +44,7 @@ from ._src.kernels import (
     PlummerP2Kernel,
     SplineKernel,
 )
+from ._src.moving import moving_potential
 from ._src.pallas_direct import PallasDirectSum
 from ._src.particles import Sources, Targets
 from ._src.rigid import ChandrasekharFriction, RigidBodyField

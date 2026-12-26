@@ -11,9 +11,10 @@ description:
 rigid potential, under each other's gravity. A
 `galax.nbody.ChandrasekharFriction` term slows a satellite as it moves through a
 host. This is the model of the papers that rewind the LMC and Sgr through the
-Milky Way. Use it to get the bodies' paths, for example to move their potentials
-along them with `galax.potential.params.TimeDependentTranslationParameter`. The
-friction formula and the Coulomb logarithms are described in the
+Milky Way. Use it to get the bodies' paths, and `galax.nbody.moving_potential`
+to move their potentials along them, as in
+[how to follow the LMC in a moving Milky Way](follow-the-lmc-in-a-moving-milky-way.md).
+The friction formula and the Coulomb logarithms are described in the
 [dynamical friction reference](../reference/api/orbits/dynamical-friction.md).
 
 For these examples:

@@ -88,6 +88,7 @@ INSTANCES: list[gp.AbstractSinglePotential] = [
         coeff=u.Q(0.7, "1/kpc"), timescale=u.Q(1.5, "Myr"), units=G
     ),
     gp.NullPotential(units=G),
+    gp.UniformAccelerationPotential(a=u.Q([1e-3, -2e-3, 5e-4], "kpc/Myr2"), units=G),
     gp.LogarithmicPotential(v_c=u.Q(220.0, "km/s"), r_s=RS, units=G),
     gp.LMJ09LogarithmicPotential(
         v_c=u.Q(220.0, "km/s"),

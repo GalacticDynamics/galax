@@ -32,8 +32,8 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 - [`galax.nbody`](api/nbody/index.md): the package hub.
 - [Rigid bodies with dynamical friction](api/nbody/rigid-body-field.md):
-  `RigidBodyField` and `ChandrasekharFriction`. The rest of `galax.nbody` has no
-  page yet.
+  `RigidBodyField`, `ChandrasekharFriction` and `moving_potential`. The rest of
+  `galax.nbody` has no page yet.
 
 ## Interoperability
 

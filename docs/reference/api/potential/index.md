@@ -115,6 +115,7 @@ about potentials.
 | `galax.potential.triaxialgaussian` | |
 | [`triaxialhernquist`][galax.potential.triaxialhernquist] | Triaxial Hernquist potential. |
 | `galax.potential.triaxialnfw` | |
+| [`uniformacceleration`][galax.potential.uniformacceleration] | Uniform acceleration. |
 | `galax.potential.zhao` | |
 <!-- prettier-ignore-end -->
 <!-- api-table:end -->

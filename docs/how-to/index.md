@@ -61,6 +61,10 @@ function or class, look in the [reference](../reference/index.md).
   galaxies such as the Milky Way and the LMC as rigid potentials, with the
   coupling, the Coulomb logarithm, the velocity dispersion and a mass that
   changes with time.
+- [How to follow the LMC in a moving Milky Way](follow-the-lmc-in-a-moving-milky-way.md):
+  move the bodies' potentials along their solved paths with `moving_potential`,
+  and integrate a tracer in them, in the frame of the paths or centred on the
+  Milky Way.
 
 ## Distribution functions
 

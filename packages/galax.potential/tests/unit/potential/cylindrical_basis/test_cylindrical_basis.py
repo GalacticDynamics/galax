@@ -84,7 +84,7 @@ def _box_points(n: int, R_max: float, z_max: float) -> jax.Array:
 
 # The regions the class docstring and the tutorial name, with the points where
 # a dense sample found their worst errors, and two just below the centre, where
-# the force goes to zero and the round-off floor FORCE_ATOL sets its error.
+# the force goes to zero, so its error is held to the absolute floor FORCE_ATOL.
 _NEAR_CENTRE = [[0.0, 0.0, -1e-12], [1e-9, 0.0, -2e-11]]
 _DOCSTRING_WORST = [
     [80.0, 0.0, 0.0],
@@ -220,7 +220,10 @@ def test_derivative_tables_give_the_biquintic(mn40, mn40_quintic) -> None:
 
 
 def test_derivative_tables_are_matched_at_the_nodes(mn40_quintic) -> None:
-    """With given derivatives the force at three off-axis nodes is the given one."""
+    """With given derivatives the force at three off-axis nodes is the given one.
+
+    Within 1e-10.
+    """
     pot = mn40_quintic
     R, z = _half_grid(40), _half_grid(40)
     iR, iz = jnp.array([3, 10, 20]), jnp.array([5, 12, 1])
@@ -416,7 +419,10 @@ def test_jump_at_the_grid_boundary(offset_plummer) -> None:
 
 
 def test_force_exactly_on_the_grid_edge(mn80) -> None:
-    """At R = R_max or z = +-z_max the force is the grid's, not half of it."""
+    """At R = R_max or z = +-z_max the force is the grid's, not half of it.
+
+    At three points, within 1e-2 of the disk's.
+    """
     f = jax.grad(lambda q: mn80._potential(q, 0.0))
     for x in ([100.0, 0, 5.0], [5.0, 0, 100.0], [5.0, 0, -100.0]):
         got, expect = f(jnp.array(x)), jax.grad(_mn)(jnp.array(x))

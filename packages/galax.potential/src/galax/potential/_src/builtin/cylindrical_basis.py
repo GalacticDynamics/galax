@@ -35,9 +35,9 @@ class CylindricalBasisPotential(AbstractSinglePotential):
         + T_{nm}(t)\, \sin m\phi \right] \Phi_{nm}(R, z)
     $$
 
-    with the tables $\Phi_{nm}$ known at the nodes of an $(R, z)$
-    grid. This is the cylindrical sibling of `SphericalBasisPotential`
-    and galax's counterpart of agama's ``CylSpline``. It takes either layout:
+    with the tables $\Phi_{nm}$ known at the nodes of an $(R, z)$ grid. This is
+    the cylindrical sibling of `SphericalBasisPotential` and galax's counterpart
+    of agama's ``CylSpline``. It takes either layout:
 
     - EXP's cylindrical basis: $\Phi_{nm}$ are the basis functions and
       $S_{nm}, T_{nm}$ its coefficients. EXP keeps separate cos and sin
@@ -49,19 +49,17 @@ class CylindricalBasisPotential(AbstractSinglePotential):
       `from_grid` builds when no coefficients are passed.
 
     **Interpolation.** Each table is a $C^2$ bicubic spline in
-    $u = \operatorname{asinh}(R / a_R)$ and
-    $v = \operatorname{asinh}(z / a_z)$. When `from_grid` is also given
-    the tables $\partial_R \Phi_{nm}$ and $\partial_z \Phi_{nm}$,
-    each table is instead the $C^2$ biquintic spline through the values
-    and those derivatives, built like agama's ``CylSpline`` with three
-    differences: it is applied to the raw harmonics; its splines in $u$
-    run across the axis, which agama treats as an end, under the axis rules
-    below; and the mixed derivative $\partial_u \partial_v$ at each
-    node is taken from the spline across the shorter cell where agama
-    averages two estimates. On a Miyamoto-Nagai
-    disk at 41 x 81 nodes (log-spaced to 100 kpc, with $a_R = 1$ kpc
-    and $a_z = 0.3$ kpc), over $R < 80$ kpc and $|z| < 15$
-    kpc, the biquintic's potential and force errors are under 1e-6 and 1e-4
+    $u = \operatorname{asinh}(R / a_R)$ and $v = \operatorname{asinh}(z / a_z)$.
+    When `from_grid` is also given the tables $\partial_R \Phi_{nm}$ and
+    $\partial_z \Phi_{nm}$, each table is instead the $C^2$ biquintic spline
+    through the values and those derivatives, built like agama's ``CylSpline``
+    with three differences: it is applied to the raw harmonics; its splines in
+    $u$ run across the axis, which agama treats as an end, under the axis rules
+    below; and the mixed derivative $\partial_u \partial_v$ at each node is taken
+    from the spline across the shorter cell where agama averages two estimates.
+    On a Miyamoto-Nagai disk at 41 x 81 nodes (log-spaced to 100 kpc, with
+    $a_R = 1$ kpc and $a_z = 0.3$ kpc), over $R < 80$ kpc and $|z| < 15$ kpc, the
+    biquintic's potential and force errors are under 1e-6 and 1e-4
     and its median hessian error under 5e-4, against 5e-5, 2e-3 and 1e-2 for
     the bicubic from values alone. A force bound rtol means
     $|\Delta F| \le 2 \times 10^{-13}\,\mathrm{kpc/Myr^2} + \mathrm{rtol}\,|F|$:
@@ -76,15 +74,14 @@ class CylindricalBasisPotential(AbstractSinglePotential):
     m = 1; with derivative tables, each harmonic gets the parity of
     $R^m$ across the axis, and on the axis the given
     $\partial_R \Phi_{nm}$ is replaced by the slope of the values'
-    spline and the m >= 1 $\partial_z \Phi_{nm}$ by 0. So the
-    potential, gradient and hessian are
-    finite and accurate on the axis and next to it.
+    spline and the m >= 1 $\partial_z \Phi_{nm}$ by 0. So the potential,
+    gradient and hessian are finite and accurate on the axis and next to it.
 
     **Outside the grid** ($R > R_\max$, or $z$ beyond either end
     of the grid) each table continues as an exterior multipole,
     $\sum_{l \le l_\mathrm{ext}} W_{nlm} (r / r_0)^{-(l+1)} Y_l^m$, with
-    $r_0$ the radius of the largest sphere inside the grid and $W_{nlm}$
-    least-squares fitted to the table on the grid boundary, as agama's
+    $r_0$ the radius of the largest sphere about the origin inside the grid and
+    $W_{nlm}$ least-squares fitted to the table on the grid boundary, as agama's
     ``CylSpline`` does. Harmonics with $m > l_\mathrm{ext}$ have no
     exterior part. The fit sees only the mass inside the grid and is not
     exact, so the potential and force jump at the grid boundary: little when
@@ -230,7 +227,7 @@ class CylindricalBasisPotential(AbstractSinglePotential):
         R_knots, z_knots
             Grid nodes (length). ``R_knots`` starts at 0. If ``z_knots`` starts
             at 0, the tables are taken as even in $z$ and mirrored to
-            $z < 0$, as agama does.
+            $z < 0$, as agama does, and the z = 0 row of ``dPhi_dz`` is set to 0.
         Phi_nm
             Tables (specific energy), shape ``(n_R, n_z, n_max+1, m_max+1)``:
             indexed by ``R`` first, so build them with

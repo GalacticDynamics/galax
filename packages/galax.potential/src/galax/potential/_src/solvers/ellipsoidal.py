@@ -303,9 +303,9 @@ def identity_psi(potential: PsiFn, /) -> PsiFn:
 
 # The module ``potential`` function of each density class that uses the identity.
 _IDENTITY_POTENTIALS: dict[type, PsiFn] = {}
-# ``support(p)`` of `DensityOf` a potential, by the potential's class: the radius
-# beyond which its density is negligible.
-_POTENTIAL_SUPPORTS: dict[type, Callable[[Any], Any]] = {}
+# ``support(p)`` by the class of a density that uses the identity, or of the
+# potential in a `DensityOf`: the radius beyond which the density is negligible.
+_SUPPORTS: dict[type, Callable[[Any], Any]] = {}
 
 
 @dispatch
@@ -334,7 +334,9 @@ def ellipsoidal_psi(base: AbstractDensity, t: Any, /) -> tuple[PsiFn, Any, Any]:
     except KeyError:
         msg = f"No Psi for {type(base).__name__}; register an `ellipsoidal_psi` rule."
         raise NotImplementedError(msg) from None
-    return identity_psi(potential), {**base.params(t), "G": 1.0}, None
+    p = base.params(t)
+    cut = _SUPPORTS.get(type(base))
+    return identity_psi(potential), {**p, "G": 1.0}, None if cut is None else cut(p)
 
 
 @dispatch
@@ -348,7 +350,7 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     pot = base.potential
     if _has_point_mass(pot):
         raise ValueError(_POINT_MASS_MSG)
-    cut = _POTENTIAL_SUPPORTS.get(type(pot))
+    cut = _SUPPORTS.get(type(pot))
     support = None if cut is None else cut(pot.params(t))
     usys = pot.units
     leaves, treedef = jax.tree.flatten(eqx.filter(pot, eqx.is_array))
@@ -357,19 +359,12 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     G = u.ustrip(AllowValue, G_unit, pot.constants["G"])
     t = u.ustrip(AllowValue, usys["time"], t)
 
-    def psi(pp: Any, w: Any) -> Any:
-        leaves, t, G = pp
-        pot = eqx.combine(jax.tree.unflatten(treedef, leaves), static)
-        m = safe_sqrt(w)
+    def phi(pp: Any, r: Any) -> Any:
+        pot = eqx.combine(jax.tree.unflatten(treedef, pp["leaves"]), static)
+        zero = jnp.zeros_like(r)
+        return pot._potential(jnp.stack([r, zero, zero], axis=-1), pp["t"])  # noqa: SLF001
 
-        def phi(r: Any) -> Any:
-            zero = jnp.zeros_like(r)
-            return pot._potential(jnp.stack([r, zero, zero], axis=-1), t)  # noqa: SLF001
-
-        value, m_dphi = jax.jvp(phi, (m,), (m,))
-        return -(value + m_dphi) / (2 * jnp.pi * G)
-
-    return psi, (leaves, t, G), support
+    return identity_psi(phi), {"leaves": leaves, "t": t, "G": G}, support
 
 
 def _has_point_mass(pot: Any, /) -> bool:

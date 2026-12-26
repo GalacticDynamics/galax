@@ -20,7 +20,8 @@ class AbstractLinearForceLaw(AbstractForceLaw):
     """A force law whose potential is linear in the density.
 
     Linearity is read from this type, never from values: rules that solve a
-    sum part by part, or pull a scale out of a solve, apply only to these laws.
+    sum part by part, or pull a scale out of a solve, are to apply only to
+    these laws.
     """
 
 

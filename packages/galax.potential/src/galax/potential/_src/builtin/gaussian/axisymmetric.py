@@ -127,16 +127,10 @@ class AxisymmetricGaussianPotential(
     table of the error and the time for each order. This model is the triaxial
     one with :math:`q_1 = 1`.
 
-    It is a solved potential: its ``source`` is
-    `galax.potential.GaussianDensity`, of mass ``m_tot / q2``, stretched by
-    `galax.potential.ops.ZStretch`, and its ``solver`` is
-    `galax.potential.solvers.EllipsoidalQuadrature`, so
-    ``gp.SolvedPotential(pot.source, pot.solver, constants=pot.constants)``
-    gives the same potential, to rounding. The module function computes the
-    same integral with the dimensionless integrand and the amplitude applied
-    after the sum, which keeps the float32 Hessian finite near the centre. It
-    stops the integral at an upper bound for where the ellipsoidal radius
-    reaches 10 ``r_s``, the solver exactly there.
+    Like `galax.potential.TriaxialGaussianPotential` it is a solved potential,
+    with ``source`` `galax.potential.GaussianDensity` stretched by
+    `galax.potential.ops.ZStretch`; the triaxial class's notes say how its
+    integral and the solver's differ.
 
     The functions are in `galax.potential.axisymmetricgaussian`. The gradient
     and Hessian of this class come from automatic differentiation of the

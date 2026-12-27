@@ -99,8 +99,8 @@ def test_whole_stream_matches_lone_solves(df_cls) -> None:
     copies = _CopiesField(HOST, plummer(MSAT))
     terms = copies.terms(LEAP)
     for i in range(sched.n_release - 1):
+        j = int(idx[i])
         for got, w0 in ((res.lead[i], lead0[i]), (res.trail[i], trail0[i])):
-            j = int(idx[i])
             y0 = (jnp.stack([w0[:3], ws[j, :3]]), jnp.stack([w0[3:], ws[j, 3:]]))
             want = jnp.concat(solve_on(LEAP, terms, y0, lattice[j:]), axis=-1)[0]
             np.testing.assert_allclose(got[:3], want[:3], rtol=0, atol=1e-11)

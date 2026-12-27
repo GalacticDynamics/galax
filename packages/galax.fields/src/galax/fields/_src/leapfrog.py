@@ -152,10 +152,11 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         LocalLinearInterpolation
     )
 
-    def order(self, _: Any) -> int:
+    # diffrax's signatures: the orders are the same for any terms.
+    def order(self, terms: Any) -> int:  # noqa: ARG002
         return 2
 
-    def error_order(self, _: Any) -> int:
+    def error_order(self, terms: Any) -> int:  # noqa: ARG002
         return 3
 
     def init(

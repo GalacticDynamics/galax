@@ -346,7 +346,10 @@ def test_infinite_potential_is_not_bad() -> None:
 
 @pytest.mark.parametrize("size", [1, 7, 64, 101])
 def test_bands_cover_and_shrink(size) -> None:
-    """Each release is in one band of whole chunks; two bands solve fewer steps."""
+    """Each release is in one band and no chunk is split between bands.
+
+    Two bands solve fewer steps.
+    """
     index = tuple(range(0, 5 * 101, 5))
     n_steps = 500
     bands = _bands(index, size, n_steps)

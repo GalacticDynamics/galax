@@ -128,8 +128,8 @@ def test_gradient_many_releases(df_cls, mode, prog) -> None:
 
     151 releases of 10 steps each, over 2500 Myr. A fixed-step solve that
     stepped with `diffrax.ConstantStepSize` instead of `diffrax.StepTo` over
-    the index grid gave a wrong gradient from about this size, with the same
-    values, so the 10-release matrix above did not see it.
+    the index grid gave a wrong gradient here, with the same values, while the
+    10-release matrix above passed.
     """
     sim = gsp.SpraySimulator(df_cls(), mode, progenitor_potential=prog, solver=LEAP)
 

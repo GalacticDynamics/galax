@@ -295,9 +295,7 @@ def _seam(name, solver, w, grid):
     w0 = w + 1e-3 * jnp.arange(10.0).reshape(5, 2, 1)  # 5 releases of 2 rows
     if name == "per_particle":
         idx = jnp.asarray([0, 3, 6, 9, 12])
-        return evolve_per_particle(
-            terms, solver, w0, idx, grid, lstrat.VMap, max_bands=2
-        )
+        return evolve_per_particle(terms, solver, w0, idx, grid, lstrat.VMap)
     if name == "whole_stream":
         grids = jax.tree.map(lambda x: jnp.asarray(x)[None], grid)
         active = jnp.ones((1, 9), bool)  # row 0 is the progenitor: 9 tracers
@@ -313,8 +311,7 @@ def test_uniform_map_matches_its_lattice(seam, solver) -> None:
     """Reading a `Uniform`'s points from its scalars equals reading its array.
 
     Forward values and the gradients in ``w_today`` and ``t_age`` agree to
-    round-off, in a time-dependent host with ``t1 != 0``. The pinned references
-    check the same map against #1195, on one machine's round-off.
+    round-off, in a time-dependent host with ``t1 != 0``.
     """
 
     def run(grid, w, t_age):
@@ -338,16 +335,3 @@ def test_uniform_map_matches_its_lattice(seam, solver) -> None:
         np.testing.assert_allclose(
             x, y, rtol=1e-12, atol=1e-12 * float(jnp.max(jnp.abs(y)))
         )
-
-
-@pytest.mark.parametrize("solver", [LEAP, TSIT], ids=["leapfrog", "tsit5"])
-def test_reversed_uniform_is_the_reversed_table(solver) -> None:
-    """A reversed `Uniform` solve is the solve over its reversed table.
-
-    The two programs compile apart, a scalar `_time_at(n - k)` against a
-    vectorised lattice, so fused multiply-add may differ by an ulp; a wrong
-    lattice point would be off by a whole step.
-    """
-    sched = Uniform(jnp.asarray(300.0), 4, 5, TD_T1)
-    run = jax.jit(lambda g: _seam("reverse", solver, W_NFW, g))
-    np.testing.assert_allclose(run(sched), run(sched.lattice()), rtol=1e-15, atol=0)

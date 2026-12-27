@@ -131,7 +131,7 @@ def _copies_setup():
 def test_copies_end_at_progenitor(loop) -> None:
     """Each copy takes the progenitor's lattice steps, so it ends at w_today."""
     terms, w0, idx, lattice = _copies_setup()
-    w = evolve_per_particle(terms, LEAP, w0, idx, lattice, loop, max_bands=2)
+    w = evolve_per_particle(terms, LEAP, w0, idx, lattice, loop)
     assert w.shape == (5, 2, 2, 6)
     np.testing.assert_allclose(
         w[:, :, 1], jnp.broadcast_to(W_TODAY, (5, 2, 6)), rtol=0, atol=1e-12
@@ -213,7 +213,7 @@ def test_failed_particle_is_nan(loop) -> None:
     w0 = jnp.broadcast_to(jnp.stack([w, W_TODAY]), (2, 2, 2, 6))
     terms = _CopiesField(HOST, plummer(MSAT)).terms(solver)
     out = eqx.filter_jit(evolve_per_particle)(
-        terms, solver, w0, jnp.arange(2), lattice, loop, max_bands=2
+        terms, solver, w0, jnp.arange(2), lattice, loop
     )
     assert jnp.all(jnp.isnan(out[0]))
     assert jnp.all(jnp.isfinite(out[1]))
@@ -245,10 +245,8 @@ def test_nan_release_blanks_only_itself(solver, loop, batch_size, banded) -> Non
     if banded:
         lattice = gsp.Uniform(jnp.asarray(300.0), 5, 8)
         index = tuple(int(i) for i in idx)
-        assert len(_bands(index, batch_size, lattice.n_steps(), split=True)) == 2
-    good = evolve_per_particle(
-        terms, solver, w0, idx, lattice, loop, batch_size, index, max_bands=2
-    )
+        assert len(_bands(index, batch_size, lattice.n_steps())) == 2
+    good = evolve_per_particle(terms, solver, w0, idx, lattice, loop, batch_size, index)
     bad = evolve_per_particle(
         terms,
         solver,
@@ -258,7 +256,6 @@ def test_nan_release_blanks_only_itself(solver, loop, batch_size, banded) -> Non
         loop,
         batch_size,
         index,
-        max_bands=2,
     )
     assert jnp.all(jnp.isfinite(good))
     assert jnp.all(jnp.isnan(bad[2, 0, 0]))
@@ -281,9 +278,7 @@ def test_nan_row_is_nan_and_cheap(loop) -> None:
     w0 = jnp.broadcast_to(jnp.stack([w, W_TODAY]), (2, 2, 2, 6))
     terms = _Counted(_CopiesField(HOST, plummer(MSAT))).terms(solver)
     run = jax.jit(
-        lambda w0: evolve_per_particle(
-            terms, solver, w0, jnp.arange(2), lattice, loop, max_bands=2
-        )
+        lambda w0: evolve_per_particle(terms, solver, w0, jnp.arange(2), lattice, loop)
     )
     COUNT.clear()
     assert jnp.all(jnp.isfinite(run(w0)))
@@ -354,19 +349,18 @@ def test_infinite_potential_is_not_bad() -> None:
 # --- Static bands ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("split", [False, True], ids=["one", "split"])
 @pytest.mark.parametrize("size", [1, 7, 64, 101])
-def test_bands_cover_and_shrink(size, split) -> None:
-    """Each release is in one band of whole chunks; a split solves fewer steps."""
+def test_bands_cover_and_shrink(size) -> None:
+    """Each release is in one band of whole chunks; two bands solve fewer steps."""
     index = tuple(range(0, 5 * 101, 5))
     n_steps = 500
-    bands = _bands(index, size, n_steps, split=split)
+    bands = _bands(index, size, n_steps)
     firsts, stops = [a for a, _, _ in bands], [b for _, b, _ in bands]
     assert firsts[0] == 0
     assert stops[-1] == 101
     assert stops[:-1] == firsts[1:]
     n_chunks = math.ceil(101 / size)
-    assert len(bands) == (2 if split and n_chunks > 1 else 1)
+    assert len(bands) == (2 if n_chunks > 1 else 1)
     for first, stop, start in bands:
         assert first % size == 0
         assert stop > first
@@ -376,7 +370,7 @@ def test_bands_cover_and_shrink(size, split) -> None:
         assert steps == 101 * n_steps
     else:
         assert steps < 101 * n_steps
-    if split and n_chunks >= 8:
+    if n_chunks >= 8:
         assert steps <= (0.75 + 0.01) * 101 * n_steps
 
 
@@ -432,7 +426,7 @@ def test_bands_match_whole_grid(monkeypatch, progenitor, batch_size, solver) -> 
     run = _band_runs(progenitor, batch_size, solver)
     jax.clear_caches()
     value, grad = run()
-    one_band = lambda index, _size, _n_steps, *, split: ((0, len(index), 0),)  # noqa: ARG005
+    one_band = lambda index, _size, _n_steps: ((0, len(index), 0),)
     monkeypatch.setattr(sim_mod, "_bands", one_band)
     jax.clear_caches()
     want_value, want_grad = _band_runs(progenitor, batch_size, solver)()
@@ -454,7 +448,7 @@ def test_bands_edge_cases() -> None:
 
     # Releases at lattice indices 0, 1, 2 = ``n_steps``: with one release per
     # chunk the last is alone in the second band, solved from index 1.
-    assert _bands((0, 1, 2), 1, 2, split=True) == ((0, 2, 0), (2, 3, 1))
+    assert _bands((0, 1, 2), 1, 2) == ((0, 2, 0), (2, 3, 1))
     sched = gsp.Uniform(jnp.asarray(300.0), 3, 1)
     res = sim(KEY, HOST, W_TODAY, MSAT, sched)
     assert jnp.all(jnp.isfinite(jnp.concat([res.lead, res.trail])))
@@ -464,23 +458,23 @@ def test_bands_edge_cases() -> None:
 
 
 @pytest.mark.parametrize(
-    ("progenitor", "prog_pot", "max_bands"),
+    ("progenitor", "prog_pot", "banded"),
     [
-        (gsp.Copies(), plummer, 2),
-        (gsp.Copies(), None, 2),
-        (gsp.SharedTrack(), plummer, 1),
-        (gsp.SharedTrack(), None, 2),  # no track is built: nothing to re-trace
+        (gsp.Copies(), plummer, True),
+        (gsp.Copies(), None, True),
+        (gsp.SharedTrack(), plummer, False),
+        (gsp.SharedTrack(), None, True),  # no track is built: nothing to re-trace
     ],
     ids=["copies", "copies-no-prog", "track", "track-no-prog"],
 )
-def test_band_cap_by_cost(monkeypatch, progenitor, prog_pot, max_bands) -> None:
+def test_band_cap_by_cost(monkeypatch, progenitor, prog_pot, banded) -> None:
     """Only a run that builds a progenitor track is held to one band."""
     seen = []
     real = sim_mod._bands
 
-    def spy(index, size, n_steps, *, split):
-        seen.append(split)
-        return real(index, size, n_steps, split=split)
+    def spy(index, size, n_steps):
+        seen.append(True)
+        return real(index, size, n_steps)
 
     monkeypatch.setattr(sim_mod, "_bands", spy)
     sim = gsp.SpraySimulator(
@@ -489,4 +483,4 @@ def test_band_cap_by_cost(monkeypatch, progenitor, prog_pot, max_bands) -> None:
         progenitor_potential=prog_pot,
     )
     sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(300.0), 6, 4))
-    assert seen == [max_bands > 1]
+    assert seen == [True] * banded

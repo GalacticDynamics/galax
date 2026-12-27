@@ -983,6 +983,7 @@ dependencies = [
 [package.dev-dependencies]
 test = [
     { name = "galax-dynamics" },
+    { name = "mpmath" },
     { name = "optional-dependencies" },
     { name = "pytest" },
     { name = "pytest-arraydiff" },
@@ -1010,6 +1011,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 test = [
     { name = "galax-dynamics", editable = "packages/galax.dynamics" },
+    { name = "mpmath", specifier = ">=1.3" },
     { name = "optional-dependencies", specifier = ">=0.4.0" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-arraydiff", specifier = ">=0.6.1" },

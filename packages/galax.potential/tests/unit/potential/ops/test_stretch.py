@@ -27,6 +27,20 @@ def test_stretch_is_active() -> None:
     assert jnp.array_equal(u.ustrip("kpc", moved), jnp.asarray([1.0, 1.0, 0.5]))
 
 
+def test_inertial_only_when_constant() -> None:
+    """A stretch with a ratio that changes in time is not inertial."""
+
+    def ratio(t: u.Q) -> object:
+        return 1 + u.ustrip(u.unit("Gyr"), t)
+
+    assert gp.ops.Stretch(0.8, 0.6).is_inertial
+    assert gp.ops.ZStretch(0.6).is_inertial
+    assert gp.ops.Stretch(0.8).inverse.is_inertial
+    assert not gp.ops.Stretch(y_over_x=ratio).is_inertial
+    assert not gp.ops.Stretch(z_over_x=ratio).is_inertial
+    assert not gp.ops.ZStretch(ratio).is_inertial
+
+
 def test_stretched_potential_is_the_old_wrapper() -> None:
     """`TransformedPotential` with a stretch is `TriaxialInThePotential`.
 
@@ -85,7 +99,10 @@ def test_mass_scales_by_det_f() -> None:
 
 
 def test_ratios_are_dimensionless_parameters() -> None:
-    """A number becomes a `Constant`, kept by the inverse; a length is refused."""
+    """A number becomes a `Constant`, kept by the inverse.
+
+    A length, as a quantity or a `Constant`, is refused.
+    """
     op = gp.ops.Stretch(0.8, 0.6)
     assert isinstance(op.y_over_x, gp.params.Constant)
     assert isinstance(op.inverse.z_over_x, gp.params.Constant)

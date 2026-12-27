@@ -9,10 +9,11 @@ description:
 `galax.potential.solve` takes a density and a solver and returns the potential
 of that density. The solver is a numerical method, and it holds the force law,
 for now always Newtonian gravity. The result is a `SolvedPotential`, which keeps
-the density and the solver it came from. For the density of a potential that is
-already the Newtonian solution, `solve` returns that potential, with the solve's
-constants. `EllipsoidalQuadrature` solves a spherical density stretched by
-`galax.potential.ops.Stretch` or `galax.potential.ops.ZStretch`.
+the density and the solver it came from. For the density of a potential that
+`galax.potential.solvers.is_poisson_solution` accepts, `solve` returns that
+potential, with the solve's constants. `EllipsoidalQuadrature` solves a
+spherical density stretched by `galax.potential.ops.Stretch` or
+`galax.potential.ops.ZStretch`.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->
@@ -25,7 +26,7 @@ constants. `EllipsoidalQuadrature` solves a spherical density stretched by
 | [`solvers.EllipsoidalQuadrature`][galax.potential.solvers.EllipsoidalQuadrature] | Newtonian potential of a stretched spherical density, by quadrature. |
 | [`solvers.AbstractForceLaw`][galax.potential.solvers.AbstractForceLaw] | The law that gives the potential of a density. |
 | [`solvers.AbstractLinearForceLaw`][galax.potential.solvers.AbstractLinearForceLaw] | A force law whose potential is linear in the density. |
-| [`solvers.Newtonian`][galax.potential.solvers.Newtonian] | Newtonian gravity: $\nabla^2 \Phi = 4 \pi G \rho$, with $\Phi \to 0$ far away. |
+| [`solvers.Newtonian`][galax.potential.solvers.Newtonian] | Newtonian gravity: $\nabla^2 \Phi = 4 \pi G \rho$. |
 | [`solvers.is_poisson_solution`][galax.potential.solvers.is_poisson_solution] | Whether ``pot`` is the Newtonian potential of its own density. |
 | [`solvers.ellipsoidal_psi`][galax.potential.solvers.ellipsoidal_psi] | Return ``(psi, p, support)`` for a spherical base density at time ``t``. |
 | [`solvers.ellipsoidal_quadrature`][galax.potential.solvers.ellipsoidal_quadrature] | Chandrasekhar's integral for the potential of a stretched spherical density. |

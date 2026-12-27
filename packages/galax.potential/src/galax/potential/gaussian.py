@@ -40,7 +40,7 @@ central density. The full expressions, limits and references are in
       - the total mass, from ``p["rho0"]`` and ``p["r_s"]``
     * - ``psi(p, w)``
       - the integral of the density over the squared radius from ``w`` out,
-        ``2 rho_0 r_s^2 exp(-w / 2 r_s^2)``, which
+        ``2 rho_0 r_s^2 exp(-w / (2 r_s^2))``, which
         :func:`~galax.potential.solvers.ellipsoidal_quadrature` takes
 
 .. rubric:: Units and shapes

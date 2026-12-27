@@ -69,6 +69,12 @@ class AbstractSolvedPotential(AbstractPotential):
         return self.source.time_symmetry
 
 
+def _G_value(usys: u.AbstractUnitSystem, G: Any, /) -> Any:
+    """Return ``G`` as a number in the unit system ``usys``."""
+    G_unit = usys["length"] ** 3 / (usys["mass"] * usys["time"] ** 2)
+    return u.ustrip(AllowValue, G_unit, G)
+
+
 @final
 class SolvedPotential(AbstractSolvedPotential):
     r"""The potential of a density, ``source``, from a method, ``solver``.
@@ -79,7 +85,8 @@ class SolvedPotential(AbstractSolvedPotential):
     gradient and Hessian are automatic derivatives of it. Under a `Newtonian`
     law the density is the source's own, exactly. Under other laws it is
     $\nabla^2 \Phi / 4 \pi G$, the density a Newtonian potential would need,
-    which differs from the source.
+    which differs from the source. Built directly, without `solve`, it skips
+    those checks.
 
     Examples
     --------
@@ -127,8 +134,7 @@ class SolvedPotential(AbstractSolvedPotential):
         usys = self.units
         xyz = u.ustrip(AllowValue, usys["length"], xyz)
         t = u.Q.from_(t, usys["time"])
-        G_unit = usys["length"] ** 3 / (usys["mass"] * usys["time"] ** 2)
-        G = u.ustrip(AllowValue, G_unit, self.constants["G"])
+        G = _G_value(usys, self.constants["G"])
         return solved_potential(self.solver, self.source, xyz, t, G)  # type: ignore[no-any-return]
 
     def _density(self, xyz: gt.BBtQuSz3, t: gt.BBtQuSz0, /) -> gt.BBtFloatSz0:  # type: ignore[override]
@@ -157,9 +163,10 @@ def is_poisson_solution(pot: AbstractPotential, /) -> bool:  # noqa: ARG001
     r"""Whether ``pot`` is the Newtonian potential of its own density.
 
     That is, whether it solves Poisson's equation with $\Phi \to 0$ far away,
-    with no harmonic part that its density does not show. The answer is read
-    from the type: it is `False` unless the class is registered, after a test
-    checks it. `galax.potential.solve` uses it to return such a potential
+    with no harmonic part that its density does not show, and whether its
+    density does not depend on $G$, as for a potential set by a mass. The answer
+    is read from the type: it is `False` unless the class is registered, after
+    a test checks it. `galax.potential.solve` uses it to return such a potential
     itself for a Newtonian solve of its density.
 
     Examples
@@ -219,7 +226,7 @@ def solve(
         `galax.potential.solvers.is_poisson_solution` accepts, it is that
         potential with ``constants`` in place of its own and its parts', with
         no numerical solve: its density does not depend on $G$. That result
-        keeps its own type, parameters and closed-form derivatives, and has no
+        keeps its own type, parameters and derivatives, and has no
         ``source`` or ``solver``.
 
     Raises

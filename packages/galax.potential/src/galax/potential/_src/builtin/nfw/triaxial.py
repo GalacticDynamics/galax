@@ -192,9 +192,9 @@ class TriaxialNFWPotential(
     stretched by `galax.potential.ops.Stretch`, and its ``solver`` is
     `galax.potential.solvers.EllipsoidalQuadrature`, so
     ``gp.SolvedPotential(pot.source, pot.solver, constants=pot.constants)``
-    gives the same potential, to rounding. The module function computes the
-    same integral with the dimensionless integrand and the amplitude applied
-    after the sum, which keeps the float32 Hessian finite near the centre.
+    gives the same potential, to rounding, for positive axis ratios. The module
+    function computes the same integral with the dimensionless integrand and
+    the amplitude applied after the sum.
 
     The functions are in `galax.potential.triaxialnfw`. The gradient and Hessian
     of this class come from automatic differentiation of the potential, whose
@@ -257,8 +257,8 @@ class TriaxialNFWPotential(
     def source(self) -> TransformedDensity:  # type: ignore[override]
         """`galax.potential.NFWDensity` stretched by `galax.potential.ops.Stretch`.
 
-        With the parameters ``m`` and ``r_s`` of this potential, and ``q1`` and
-        ``q2`` as the axis ratios.
+        It takes the parameters ``m`` and ``r_s`` of this potential, and ``q1``
+        and ``q2`` as the axis ratios.
         """
         base = NFWDensity(m=self.m, r_s=self.r_s, units=self.units)
         return TransformedDensity(base, Stretch(self.q1, self.q2))

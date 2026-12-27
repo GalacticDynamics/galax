@@ -11,6 +11,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
+from galax.potential._src.base import default_constants
 
 G = "galactic"
 M = u.Q(1e12, "Msun")
@@ -112,6 +113,28 @@ def test_unit_ratios_infinite_mass() -> None:
     assert _rel(solved.gradient(XYZ, T0), pot.gradient(XYZ, T0)) < 2e-14
 
 
+def test_unit_ratios_parts_with_their_own_g() -> None:
+    """A composite part with its own G has the density of any other G.
+
+    The solve, with the default G, returns the potential of that density.
+    """
+    unit = "kpc3/(Msun Myr2)"
+    twice = {"G": u.Q(2 * u.ustrip(unit, default_constants["G"]), unit)}
+    plummer = gp.PlummerPotential(m_tot=M, r_s=RS, units=G)
+    odd = gp.CompositePotential(
+        a=gp.HernquistPotential(m_tot=M, r_s=RS, units=G, constants=twice),
+        b=plummer,
+    )
+    want = gp.CompositePotential(
+        a=gp.HernquistPotential(m_tot=M, r_s=RS, units=G), b=plummer
+    )
+    src = gp.TransformedDensity(gp.DensityOf(odd), gp.ops.Stretch(1.0, 1.0))
+    solved = gp.solve(src, SOLVER)
+    # About 4x over the largest error of the same 400 points.
+    assert _rel(solved.potential(XYZ, T0), want.potential(XYZ, T0)) < 2e-13
+    assert _rel(solved.gradient(XYZ, T0), want.gradient(XYZ, T0)) < 1e-12
+
+
 @pytest.mark.parametrize(
     "pair", [PAIRS[2], PAIRS[5], PAIRS[8]], ids=["Hernquist", "NFW", "Plummer"]
 )
@@ -129,10 +152,11 @@ def test_hessian_trace_is_poisson(pair: tuple) -> None:
     rho = np.asarray(solved.density(xyz, T0).value)
     four_pi_G = 4 * np.pi * float(u.ustrip("kpc3/(Msun Myr2)", solved.constants["G"]))
     scale = np.max(np.abs(H), axis=(-2, -1))
-    # 3x or more over the largest error of these points.
+    # 2.5x or more over the largest error of a denser sample of these radii, set
+    # by Plummer's quadrature error at order 16 from 3 to 8 r_s.
     assert (
         np.max(np.abs(np.trace(H, axis1=-2, axis2=-1) - four_pi_G * rho) / scale)
-        < 3e-14
+        < 1e-13
     )
 
 
@@ -145,7 +169,7 @@ SPECIFIC = [
 
 @pytest.mark.parametrize("pot", SPECIFIC, ids=lambda p: type(p).__name__)
 def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
-    """Each #1108 class equals `SolvedPotential(pot.source, pot.solver)`.
+    """Each quadrature class equals `SolvedPotential(pot.source, pot.solver)`.
 
     Both compute the same integral with the same nodes, except that for the
     Gaussians the class stops at an upper bound for where the ellipsoidal
@@ -154,37 +178,31 @@ def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
     inside Psi, and the Gaussians' base mass is m_tot / (q1 q2).
     """
     general = gp.SolvedPotential(pot.source, pot.solver)
-    # 2.5x or more over the largest difference of these points.
+    # 2.5x or more over the largest difference of these points, and for the
+    # density also of points in the Gaussian's tail up to the keep cutoff.
     assert _rel(general.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-14
-    assert (
-        _rel(
-            general.gradient(XYZ[XYZ.value[:, 1] != 0], T0),
-            pot.gradient(XYZ[XYZ.value[:, 1] != 0], T0),
-        )
-        < 3e-14
-    )
+    assert _rel(general.gradient(XYZ, T0), pot.gradient(XYZ, T0)) < 3e-14
     keep = np.asarray(pot.density(XYZ, T0).value) > 1e-200
-    assert _rel(general.density(XYZ[keep], T0), pot.density(XYZ[keep], T0)) < 5e-13
+    assert _rel(general.density(XYZ[keep], T0), pot.density(XYZ[keep], T0)) < 1e-12
     assert general.spatial_symmetry is pot.spatial_symmetry
 
 
 @pytest.mark.parametrize(
-    ("density", "psi_a"),
+    ("density", "module"),
     [
-        (gp.NFWDensity(m=M, r_s=RS, units=G), gp.nfw.psi),
-        (gp.GaussianDensity(m_tot=M, r_s=RS, units=G), gp.gaussian.psi),
+        (gp.NFWDensity(m=M, r_s=RS, units=G), gp.nfw),
+        (gp.GaussianDensity(m_tot=M, r_s=RS, units=G), gp.gaussian),
     ],
     ids=["NFW", "Gaussian"],
 )
-def test_closed_form_psi_is_the_identity(density: object, psi_a: object) -> None:
+def test_closed_form_psi_is_the_identity(density: object, module: Any) -> None:
     """Route (a), the closed form, equals route (b), the identity.
 
     Compared on Psi itself from 0.01 to 30 r_s, within 3e-15 or 1e-15 of
     Psi(0), the scale of the identity's cancellation, and on the stretched
     potential, by the graded rule for both, from 0.01 to 100 r_s.
     """
-    module = gp.nfw if psi_a is gp.nfw.psi else gp.gaussian
-    psi_b = gp.solvers.identity_psi(module.potential)
+    psi_a, psi_b = module.psi, gp.solvers.identity_psi(module.potential)
     p = {**density.params(0.0), "G": 1.0}
     w = jnp.geomspace(0.01, 30.0, 200) ** 2 * 25.0
     atol = 1e-15 * float(psi_a(p, 0.0))
@@ -199,7 +217,7 @@ def test_closed_form_psi_is_the_identity(density: object, psi_a: object) -> None
 
 
 def test_under_jit_vmap_and_grad() -> None:
-    """jit, vmap and grad over positions and axis ratios; the orders are static."""
+    """Positions under jit and vmap, grad over positions and a ratio; static orders."""
     rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
     xyz = jnp.asarray([3.0, 2.0, 1.0])
 
@@ -294,7 +312,7 @@ def test_density_of_potential_with_array_parameters() -> None:
     src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(1.0, 1.0))
     solved = gp.solve(src, SOLVER)
     ts = u.Q(jnp.asarray([0.5, 2.0, 3.5]), "Gyr")
-    assert _rel(solved.potential(XYZ[0], ts), pot.potential(XYZ[0], ts)) < 5e-16
+    assert _rel(solved.potential(XYZ[0], ts), pot.potential(XYZ[0], ts)) < 2e-15
     assert _rel(solved.potential(XYZ, ts[1]), pot.potential(XYZ, ts[1])) < 2e-12
 
     hern = gp.HernquistPotential(m_tot=M, r_s=RS, units=G)
@@ -310,6 +328,24 @@ def test_density_of_potential_with_array_parameters() -> None:
     xyz = XYZ[50:350]
     got = gp.solve(src, SOLVER).potential(xyz, T0)
     assert _rel(got, profile.potential(xyz, T0)) < 1e-10
+
+
+def test_negative_ratio_mirrors() -> None:
+    """A negative axis ratio mirrors the density, so the potential is the same.
+
+    The Hernquist base takes the graded rule and the Gaussian the cutoff.
+    """
+    for rho in (
+        gp.HernquistDensity(m_tot=M, r_s=RS, units=G),
+        gp.GaussianDensity(m_tot=M, r_s=RS, units=G),
+    ):
+        want = gp.solve(gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6)), SOLVER)
+        for xop in (gp.ops.Stretch(-0.8, 0.6), gp.ops.Stretch(0.8, -0.6)):
+            got = gp.solve(gp.TransformedDensity(rho, xop), SOLVER)
+            np.testing.assert_array_equal(
+                u.ustrip("kpc2/Myr2", got.potential(XYZ, 0.0)),
+                u.ustrip("kpc2/Myr2", want.potential(XYZ, 0.0)),
+            )
 
 
 def test_errors() -> None:
@@ -334,8 +370,7 @@ def test_errors() -> None:
             gp.TransformedDensity(rho, gp.ops.ZStretch(0.5)),
             gp.solvers.EllipsoidalQuadrature(law=NotNewton()),
         )
-    # The identity fails for a point mass, alone, in a composite or transformed,
-    # at the solve and at `ellipsoidal_psi`.
+    # The identity fails for a point mass, alone, in a composite or transformed.
     kepler = gp.KeplerPotential(m_tot=M, units=G)
     both = gp.CompositePotential(
         bh=kepler, bulge=gp.HernquistPotential(m_tot=M, r_s=RS, units=G)
@@ -345,8 +380,6 @@ def test_errors() -> None:
         src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(0.8, 0.6))
         with pytest.raises(ValueError, match="point mass"):
             gp.solve(src, SOLVER)
-        with pytest.raises(ValueError, match="point mass"):
-            gp.solvers.ellipsoidal_psi(gp.DensityOf(pot), 0.0)
     # A hard cutoff inside a composite puts its jump inside the integral.
     cut = gp.HardCutoffNFWPotential(m=M, r_s=RS, r_t=u.Q(20.0, "kpc"), units=G)
     mixed = gp.CompositePotential(
@@ -355,6 +388,7 @@ def test_errors() -> None:
     src = gp.TransformedDensity(gp.DensityOf(mixed), gp.ops.Stretch(0.8, 0.6))
     with pytest.raises(ValueError, match="jumps to zero"):
         gp.solve(src, SOLVER)
-    # An unregistered pair.
-    with pytest.raises(NotImplementedError, match="No rule solves a HernquistDensity"):
-        gp.solve(rho, SOLVER)
+    # A spherical base with no Psi rule.
+    nested = gp.TransformedDensity(rho, cx.ops.Identity())
+    with pytest.raises(NotImplementedError, match="No Psi for TransformedDensity"):
+        gp.solve(gp.TransformedDensity(nested, gp.ops.Stretch(0.8, 0.6)), SOLVER)

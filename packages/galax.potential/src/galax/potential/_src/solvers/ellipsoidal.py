@@ -21,9 +21,17 @@ import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
 
-from .base import AbstractPotentialSolver, SolvedPotential, solve, solved_potential
+from .base import (
+    AbstractPotentialSolver,
+    SolvedPotential,
+    _G_value,
+    solve,
+    solved_potential,
+)
 from .laws import AbstractForceLaw, Newtonian
 from galax.potential._src.base import AbstractDensity, default_constants
+from galax.potential._src.base_multi import AbstractCompositePotential
+from galax.potential._src.builtin.kepler import KeplerPotential
 from galax.potential._src.density import DensityOf
 from galax.potential._src.ops.stretch import Stretch, ZStretch, _ratio
 from galax.potential._src.symmetry import SpatialSymmetry
@@ -50,7 +58,7 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     Chandrasekhar's integral
 
     $$
-    \Phi(\mathbf{x}) = -2 \pi G q_1 q_2 \int_0^1
+    \Phi(\mathbf{x}) = -2 \pi G |q_1 q_2| \int_0^1
         \frac{\Psi(w(s))}{\sqrt{[(q_1^2 - 1) s^2 + 1][(q_2^2 - 1) s^2 + 1]}}\, ds,
     \qquad \Psi(w) = \int_w^\infty \rho_\mathrm{base}(\sqrt{w'})\, dw',
     $$
@@ -65,8 +73,11 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     spherical densities of galax, and `galax.potential.DensityOf` a spherical
     potential, use the identity $\Psi(m^2) = -(\Phi_s(m) + m \Phi_s'(m)) / 2 \pi
     G$ from their paired potential $\Phi_s$, which is defined only up to a
-    constant for a base of infinite mass. At unit axis ratios the identity
-    returns $\Phi_s$ itself, constant included. It needs $m \Phi_s(m) \to 0$
+    constant when the base's mass grows at least as fast as $r$, as for a
+    logarithmic potential. At unit axis ratios the identity returns $\Phi_s$
+    itself, constant included. For a `galax.potential.ZhaoDensity` with
+    $\beta = 2$ the potential is $-\infty$, as it is for
+    `galax.potential.ZhaoPotential`. The identity needs $m \Phi_s(m) \to 0$
     at the centre, which a point mass breaks, so `galax.potential.DensityOf` a
     `galax.potential.KeplerPotential`, alone or inside a composite or
     transformed potential, raises a `ValueError`. So does the density of a
@@ -76,8 +87,9 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     Parameters
     ----------
     order : int
-        Nodes on each of the 13 panels of the graded Gauss-Legendre rule, which
-        works for any tail of the density, though not for a jump in it.
+        Nodes on each of the 13 panels of the graded Gauss-Legendre rule. It
+        needs no cutoff, though an exponential tail far out needs a higher
+        order, and a jump in the density needs a cutoff there.
         Static. Default 16, 208 nodes in all, as
         `galax.potential.TriaxialNFWPotential` uses.
     cutoff_order : int
@@ -91,9 +103,9 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
 
     Notes
     -----
-    The graded rule and its accuracy are those of
-    `galax.potential.TriaxialNFWPotential`, whose docstring gives the error and
-    time for each order. With a cutoff the rule is that of
+    The graded rule is that of `galax.potential.TriaxialNFWPotential`, and for
+    an NFW base so is its accuracy: that docstring gives the error and time for
+    each order. With a cutoff the rule is that of
     `galax.potential.TriaxialGaussianPotential`, except that the integral stops
     exactly where the ellipsoidal radius reaches the cutoff, rather than at the
     class's upper bound for that point, so that the hard-cutoff NFW's jump is
@@ -106,18 +118,19 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     the potential there is NaN too, as it is for
     `galax.potential.ZhaoPotential`.
 
-    $\Psi$ carries the amplitude of the density, so in float32 its second
-    derivative at the innermost nodes can overflow near the centre, and the
-    Hessian there is then NaN, for example for an NFW halo of 1e12 Msun and
-    5 kpc at 1e-3 kpc in galactic units. `galax.potential.TriaxialNFWPotential`
-    and the Gaussian classes keep a dimensionless integrand and avoid it.
+    In float32 the gradient and Hessian can be NaN close to the centre where
+    those in float64 are finite. We have seen this for
+    `galax.potential.DensityOf` a `galax.potential.NFWPotential`, through the
+    identity, and for `galax.potential.JaffeDensity`, whose $\Psi$ diverges at
+    the centre, and not for the NFW, Hernquist and Plummer densities.
 
     For the identity, the bounds that the tests check at unit axis ratios,
     from 0.01 to 100 scale radii, are 1e-12 in the potential and gradient for
     most of the density classes, and 2e-12 for
     `galax.potential.PlummerDensity`, set by rounding in
     $\Phi_s + m \Phi_s'$, which cancels far out.
-    `galax.potential.PowerLawCutoffDensity` has 1e-9.
+    `galax.potential.PowerLawCutoffDensity` has 1e-9, set by the graded rule's
+    quadrature error on its exponential tail, which falls as ``order`` grows.
     `galax.potential.JaffeDensity`, whose $\Psi$ diverges logarithmically at
     the centre, has a constant offset of up to 2e-6 of the potential, which
     leaves the gradient within 1e-12.
@@ -137,7 +150,7 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     >>> tri = gp.TriaxialNFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"),
     ...                               q1=0.8, q2=0.6, units="galactic")
     >>> x, t = u.Q([8.0, 3.0, 2.0], "kpc"), u.Q(0, "Gyr")
-    >>> bool(u.ustrip("", pot.potential(x, t) / tri.potential(x, t) - 1) < 1e-14)
+    >>> bool(abs(u.ustrip("", pot.potential(x, t) / tri.potential(x, t) - 1)) < 1e-14)
     True
 
     """
@@ -168,7 +181,7 @@ def ellipsoidal_quadrature(
     r"""Chandrasekhar's integral for the potential of a stretched spherical density.
 
     $$
-    \Phi(\mathbf{x}) = -2 \pi G q_1 q_2 \int_0^1
+    \Phi(\mathbf{x}) = -2 \pi G |q_1 q_2| \int_0^1
         \frac{\Psi(w(s))}{\sqrt{[(q_1^2 - 1) s^2 + 1][(q_2^2 - 1) s^2 + 1]}}\, ds,
     $$
 
@@ -185,14 +198,16 @@ def ellipsoidal_quadrature(
         The parameters of ``psi``, a pytree.
     xyz : Array[float, (*batch, 3)]
         The position(s), bare, in the length unit of ``p``.
-    q1, q2 : Array[float, ()]
-        The axis ratios $y/x$ and $z/x$.
+    q1, q2 : Array[float, (*batch,)]
+        The axis ratios $y/x$ and $z/x$, broadcast against the position's
+        batch. A negative ratio mirrors the density, so only $|q_1|$ and
+        $|q_2|$ enter.
     G : Array[float, ()]
         The gravitational constant in the unit system of ``p``.
     order : int, keyword-only
         Nodes per panel of the graded rule, or the order of the plain rule when
         ``support`` is given. Static.
-    support : Array[float, ()] | None, keyword-only
+    support : Array[float, (*batch,)] | None, keyword-only
         A radius beyond which the density is negligible. If given, the integral
         stops where the ellipsoidal radius reaches it, with a plain rule.
 
@@ -216,6 +231,7 @@ def ellipsoidal_quadrature(
     True
 
     """
+    q1, q2 = jnp.abs(q1), jnp.abs(q2)
     if support is None:
         integral = chandrasekhar_integral(psi, p, xyz, q1, q2, order)
     else:
@@ -276,7 +292,8 @@ def identity_psi(potential: PsiFn, /) -> PsiFn:
 
     with ``potential(p, r)`` elementwise in ``r`` and $G$ = ``p["G"]``. At
     unit axis ratios `galax.potential.solvers.ellipsoidal_quadrature` of this
-    $\Psi$ returns $\Phi_s$, constant included.
+    $\Psi$ returns $\Phi_s$, constant included, when it is given the same $G$
+    and $m \Phi_s(m) \to 0$ at the centre.
 
     Examples
     --------
@@ -344,36 +361,41 @@ def ellipsoidal_psi(base: AbstractDensity, t: Any, /) -> tuple[PsiFn, Any, Any]:
 
 @dispatch
 def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
-    r"""Return the identity for the density of a spherical potential, with its G.
+    r"""Return the identity for the density of a spherical potential.
 
-    The potential's arrays are passed as the parameters, so that they are
-    differentiated, and the potential is rebuilt from them inside $\Psi$. The
-    support is the one registered for the potential's class, or `None`.
+    Each part of a composite potential has the density of its own potential
+    over its own $G$, so $\Psi$ is the identity of $\sum_i \Phi_i / G_i$, with
+    $G = 1$. The potential's arrays are passed as the parameters, so that they
+    are differentiated, and it is rebuilt from them inside $\Psi$. The support
+    is the one registered for the potential's class, or `None`.
     """
     pot = base.potential
     _check_identity(pot)
     cut = _SUPPORTS.get(type(pot))
     support = None if cut is None else cut(pot.params(t))
-    usys = pot.units
+    t = u.ustrip(AllowValue, pot.units["time"], t)
     leaves, treedef = jax.tree.flatten(eqx.filter(pot, eqx.is_array))
     static = eqx.filter(pot, eqx.is_array, inverse=True)
-    G_unit = usys["length"] ** 3 / (usys["mass"] * usys["time"] ** 2)
-    G = u.ustrip(AllowValue, G_unit, pot.constants["G"])
-    t = u.ustrip(AllowValue, usys["time"], t)
 
     def phi(pp: Any, r: Any) -> Any:
         pot = eqx.combine(jax.tree.unflatten(treedef, pp["leaves"]), static)
         zero = jnp.zeros_like(r)
-        return pot._potential(jnp.stack([r, zero, zero], axis=-1), pp["t"])  # noqa: SLF001
+        return _over_G(pot, jnp.stack([r, zero, zero], axis=-1), pp["t"])
 
-    return identity_psi(phi), {"leaves": leaves, "t": t, "G": G}, support
+    return identity_psi(phi), {"leaves": leaves, "t": t, "G": 1.0}, support
+
+
+def _over_G(pot: Any, xyz: Any, t: Any, /) -> Any:
+    """Return the potential over $G$, summed over a composite's parts."""
+    if isinstance(pot, AbstractCompositePotential):
+        return sum(_over_G(p, xyz, t) for p in pot.values())
+    # shortcut: a transformed composite divides by one G, the composite's;
+    # recurse through the transform if its parts can have their own G.
+    return pot._potential(xyz, t) / _G_value(pot.units, pot.constants["G"])  # noqa: SLF001
 
 
 def _parts(pot: Any, /) -> Any:
     """Yield the potentials inside composites and transformed potentials."""
-    # Imported here: the built-in potentials import this module.
-    from galax.potential._src.base_multi import AbstractCompositePotential
-
     if isinstance(pot, AbstractCompositePotential):
         for p in pot.values():
             yield from _parts(p)
@@ -385,7 +407,7 @@ def _parts(pot: Any, /) -> Any:
 
 def _check_identity(pot: Any, /) -> None:
     """Raise for the density of a potential that the identity cannot solve."""
-    from galax.potential._src.builtin.kepler import KeplerPotential
+    # Imported here: nfw/triaxial.py imports this module, a cycle at import time.
     from galax.potential._src.builtin.nfw.truncated import HardCutoffNFWPotential
 
     parts = list(_parts(pot))
@@ -395,7 +417,7 @@ def _check_identity(pot: Any, /) -> None:
             "point mass breaks: no Psi for the density of a KeplerPotential."
         )
         raise ValueError(msg)
-    if type(pot) not in _SUPPORTS and any(
+    if not isinstance(pot, HardCutoffNFWPotential) and any(
         isinstance(p, HardCutoffNFWPotential) for p in parts
     ):
         msg = (
@@ -429,7 +451,8 @@ def solve(
     for a base that is not spherical or is the density of a potential with a
     `galax.potential.KeplerPotential` in it, or with a
     `galax.potential.HardCutoffNFWPotential` that is not on its own, and a
-    `NotImplementedError` for a law other than `Newtonian`.
+    `NotImplementedError` for a law other than `Newtonian` or a base with no
+    `galax.potential.solvers.ellipsoidal_psi` rule.
     """
     if not isinstance(solver.law, Newtonian):
         msg = f"EllipsoidalQuadrature solves Newtonian gravity only, not {solver.law}."
@@ -446,8 +469,7 @@ def solve(
             f"{source.base_density.spatial_symmetry.value!r}."
         )
         raise ValueError(msg)
-    if isinstance(source.base_density, DensityOf):
-        _check_identity(source.base_density.potential)
+    ellipsoidal_psi(source.base_density, 0.0)  # raises for a base it cannot solve
     return SolvedPotential(source, solver, constants=constants)
 
 

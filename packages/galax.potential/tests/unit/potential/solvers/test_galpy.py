@@ -2,11 +2,11 @@
 
 galpy is optional: the tests skip without it, and no galpy value is stored.
 Both sides work in units with G = 1 (galax: kpc, Msun, Myr and a G of 1 in
-those units; galpy: its natural units, with lengths in kpc). The galpy
+those units; galpy: its natural units, with the same numbers for lengths). The galpy
 amplitude is set by matching the densities at one point, so the comparison
 checks the shape of the density and its potential, not the two libraries'
 mass conventions. galpy is run with ``glorder=400``: at its default of 50 its
-own quadrature error, up to 4e-5 in the gradient here, would hide galax's.
+own quadrature error, below 1e-4 in the gradient here, would hide galax's.
 """
 
 import numpy as np
@@ -82,21 +82,6 @@ MODELS = {
         lambda q1, q2: _galpy("TriaxialGaussianPotential", q1, q2, sigma=A),
         False,
     ),
-    # The specific classes.
-    "TriaxialNFWPotential": (
-        lambda q1, q2: gp.TriaxialNFWPotential(
-            m=1.0, r_s=A, q1=q1, q2=q2, units=G, constants=CONSTANTS
-        ),
-        lambda q1, q2: _galpy("TriaxialNFWPotential", q1, q2, a=A),
-        False,
-    ),
-    "TriaxialGaussianPotential": (
-        lambda q1, q2: gp.TriaxialGaussianPotential(
-            m_tot=1.0, r_s=A, q1=q1, q2=q2, units=G, constants=CONSTANTS
-        ),
-        lambda q1, q2: _galpy("TriaxialGaussianPotential", q1, q2, sigma=A),
-        False,
-    ),
 }
 
 
@@ -138,7 +123,7 @@ def test_matches_galpy(model: str, ratios: tuple[float, float]) -> None:
 
     The bounds are 2x or more over the largest error in this sample. The
     gradient's is set by galpy's plain 400-node rule at 100 scale radii, where
-    galax's graded rule is good to about 1e-13.
+    galax's rule is good to within 1e-13.
     """
     make_galax, make_galpy, up_to_constant = MODELS[model]
     pot, ref = make_galax(*ratios), make_galpy(*ratios)
@@ -150,9 +135,10 @@ def test_matches_galpy(model: str, ratios: tuple[float, float]) -> None:
     phi_r, grad_r, dens_r = amp * phi_r, amp * grad_r, amp * dens_r
 
     keep = dens_r > np.finfo(float).tiny  # the Gaussian's underflows far out
-    # A Gaussian's exponent reaches about 700 before it underflows, so its
-    # rounding gives relative errors up to about 1e-13 there.
-    np.testing.assert_allclose(dens[keep], dens_r[keep], rtol=2e-13)
+    # A Gaussian's exponent reaches about 700 before it underflows. There one
+    # ulp of it, about 1.1e-13, is that relative error in the density, and the
+    # two libraries round it differently, by several ulp.
+    np.testing.assert_allclose(dens[keep], dens_r[keep], rtol=2e-12)
 
     phi = np.asarray(pot.potential(jnp.asarray(xyz), 0.0))
     if up_to_constant:

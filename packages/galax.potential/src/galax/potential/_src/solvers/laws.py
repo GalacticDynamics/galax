@@ -27,10 +27,14 @@ class AbstractLinearForceLaw(AbstractForceLaw):
 
 @final
 class Newtonian(AbstractLinearForceLaw):
-    r"""Newtonian gravity: $\nabla^2 \Phi = 4 \pi G \rho$, with $\Phi \to 0$ far away.
+    r"""Newtonian gravity: $\nabla^2 \Phi = 4 \pi G \rho$.
 
-    The gravitational constant $G$ is not part of the law. It is in the
-    ``constants`` of the potential a solve returns.
+    The potential goes to 0 far away, except when the mass grows at least as
+    fast as $r$, as for a logarithmic potential, and it is then defined only up
+    to a constant.
+
+    The gravitational constant $G$ is kept in the ``constants`` of the
+    potential a solve returns.
 
     Examples
     --------

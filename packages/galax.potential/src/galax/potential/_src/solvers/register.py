@@ -47,11 +47,17 @@ _IDENTITY_POTENTIALS.update(
 # The hard-cutoff NFW density is zero beyond r_t, where it jumps: the integral
 # stops exactly there, which keeps the jump out of the quadrature. The Gaussian
 # is below exp(-50) of its central value beyond 10 r_s.
+
+
+def _gaussian_support(p: Any, /) -> Any:
+    return 10.0 * p["r_s"]
+
+
 _SUPPORTS.update(
     {
         hardcutoffnfw.HardCutoffNFWDensity: lambda p: p["r_t"],
         hardcutoffnfw.HardCutoffNFWPotential: lambda p: p["r_t"],
-        gaussian_base.GaussianPotential: lambda p: 10.0 * p["r_s"],
+        gaussian_base.GaussianPotential: _gaussian_support,
     }
 )
 
@@ -71,7 +77,7 @@ def ellipsoidal_psi(
 ) -> tuple[PsiFn, Any, Any]:
     """Return the closed form `galax.potential.gaussian.psi`, cut off at 10 r_s."""
     p = base.params(t)
-    return gaussian_base.psi, p, 10.0 * p["r_s"]
+    return gaussian_base.psi, p, _gaussian_support(p)
 
 
 # The potentials checked to be the Newtonian solutions of their own densities,

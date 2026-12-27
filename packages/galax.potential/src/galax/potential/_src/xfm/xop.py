@@ -310,8 +310,8 @@ class TransformedDensity(AbstractTransformed, AbstractDensity):
     the same rules as for a transformed potential.
 
     Under a `galax.potential.ops.Stretch` the density keeps its value along
-    the moved points, so the total mass is multiplied by $\det F$ = ``y_over_x
-    * z_over_x``. Scale the base's mass to keep it.
+    the moved points, so the total mass is multiplied by $|\det F|$ =
+    ``|y_over_x * z_over_x|``. Scale the base's mass to keep it.
 
     Parameters
     ----------

@@ -2,7 +2,7 @@
 
 __all__ = ["Stretch", "ZStretch"]
 
-from typing import Any, Literal, final
+from typing import Any, final
 
 import equinox as eqx
 
@@ -60,7 +60,7 @@ class Stretch(cxo.AbstractOperator):  # type: ignore[misc]
     `galax.potential.TransformedDensity` with this operator evaluates its base
     at $(x, y / a, z / b)$, so a spherical base becomes an ellipsoid with axis
     ratios $a$ and $b$. The density keeps its value along the moved points, so
-    the mass grows by $\det F = a b$.
+    the mass is multiplied by $|\det F| = |a b|$.
 
     The axis ratios are dimensionless parameters: a number, a dimensionless
     quantity, a callable of time, or a `galax.potential.params.AbstractParameter`.
@@ -107,9 +107,15 @@ class Stretch(cxo.AbstractOperator):  # type: ignore[misc]
     """The stretch of the $z$ axis relative to $x$, dimensionless."""
 
     @property
-    def is_inertial(self) -> Literal[True]:
-        """A stretch does not move points over time, so it is inertial."""
-        return True
+    def is_inertial(self) -> bool:
+        """Whether both ratios are `Constant`, read from their types.
+
+        A constant linear map keeps uniform motion uniform, and a ratio that
+        changes with time does not.
+        """
+        return isinstance(self.y_over_x, Constant) and isinstance(
+            self.z_over_x, Constant
+        )
 
     @property
     def inverse(self) -> "Stretch":
@@ -134,7 +140,7 @@ class ZStretch(cxo.AbstractOperator):  # type: ignore[misc]
     base's except invariance under arbitrary rotations, so a base invariant under
     rotation about $z$ stays so. With a `Constant` ``q_z`` it keeps the base's
     time symmetry, rotating included, since a stretch along $z$ commutes with a
-    rotation about $z$. The mass of a density grows by $q_z$.
+    rotation about $z$. The mass of a density is multiplied by $|q_z|$.
 
     Examples
     --------
@@ -157,9 +163,9 @@ class ZStretch(cxo.AbstractOperator):  # type: ignore[misc]
     """The stretch of the $z$ axis relative to $x$ and $y$, dimensionless."""
 
     @property
-    def is_inertial(self) -> Literal[True]:
-        """A stretch does not move points over time, so it is inertial."""
-        return True
+    def is_inertial(self) -> bool:
+        """Whether ``q_z`` is a `Constant`, read from its type."""
+        return isinstance(self.q_z, Constant)
 
     @property
     def inverse(self) -> "ZStretch":
@@ -193,15 +199,11 @@ def invariances_kept(xop: ZStretch, base: frozenset[str], /) -> frozenset[str]: 
 @time_symmetry_kept.dispatch
 def time_symmetry_kept(xop: Stretch, base: Any, /) -> TimeSymmetry:
     """Return `STATIC` for a static base and constant ratios, else `NONE`."""
-    static = (
-        isinstance(xop.y_over_x, Constant)
-        and isinstance(xop.z_over_x, Constant)
-        and base.time_symmetry is TimeSymmetry.STATIC
-    )
+    static = xop.is_inertial and base.time_symmetry is TimeSymmetry.STATIC
     return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
 
 
 @time_symmetry_kept.dispatch
 def time_symmetry_kept(xop: ZStretch, base: Any, /) -> TimeSymmetry:
     """Return the base's time symmetry for a constant ``q_z``, else `NONE`."""
-    return base.time_symmetry if isinstance(xop.q_z, Constant) else TimeSymmetry.NONE
+    return base.time_symmetry if xop.is_inertial else TimeSymmetry.NONE

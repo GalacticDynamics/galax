@@ -194,11 +194,12 @@ class TriaxialGaussianPotential(
     `galax.potential.ops.Stretch`, and its ``solver`` is
     `galax.potential.solvers.EllipsoidalQuadrature`, so
     ``gp.SolvedPotential(pot.source, pot.solver, constants=pot.constants)``
-    gives the same potential, to rounding. The module function computes the
-    same integral with the dimensionless integrand and the amplitude applied
-    after the sum, which keeps the float32 Hessian finite near the centre. It
-    stops the integral at an upper bound for where the ellipsoidal radius
-    reaches 10 ``r_s``, the solver exactly there.
+    gives the same potential for positive axis ratios. The module function
+    computes the same integral with the dimensionless integrand and the
+    amplitude applied after the sum. It stops the integral at an upper bound
+    for where the ellipsoidal radius reaches 10 ``r_s``, the solver exactly
+    there, so the two agree within the quadrature errors given above. For
+    moderate axis ratios at the default order that is rounding.
 
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.
@@ -259,9 +260,9 @@ class TriaxialGaussianPotential(
     def source(self) -> TransformedDensity:  # type: ignore[override]
         """`galax.potential.GaussianDensity` stretched by `galax.potential.ops.Stretch`.
 
-        The stretch multiplies the mass by ``q1 * q2``, so the base has mass
-        ``m_tot / (q1 * q2)``, and this potential keeps ``m_tot`` as its total
-        mass.
+        For positive axis ratios the stretch multiplies the mass by
+        ``q1 * q2``, so the base has mass ``m_tot / (q1 * q2)``, and this
+        potential keeps ``m_tot`` as its total mass.
         """
         m = mass_over_ratios(self.m_tot, self.q1, self.q2)
         base = GaussianDensity(m_tot=m, r_s=self.r_s, units=self.units)

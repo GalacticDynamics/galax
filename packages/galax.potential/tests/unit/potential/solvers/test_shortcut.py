@@ -24,44 +24,35 @@ M = u.Q(1e12, "Msun")
 RS = u.Q(5.0, "kpc")
 SOLVER = gp.solvers.EllipsoidalQuadrature()
 
-# (potential, its density class). Lengths avoid 1 kpc.
+# Lengths avoid 1 kpc.
 REGISTERED = [
-    (gp.BurkertPotential(m=M, r_s=RS, units=G), gp.BurkertDensity),
-    (gp.GaussianPotential(m_tot=M, r_s=RS, units=G), gp.GaussianDensity),
-    (gp.HernquistPotential(m_tot=M, r_s=RS, units=G), gp.HernquistDensity),
-    (gp.IsochronePotential(m_tot=M, r_s=RS, units=G), gp.IsochroneDensity),
-    (gp.JaffePotential(m_tot=M, r_s=RS, units=G), gp.JaffeDensity),
-    (gp.NFWPotential(m=M, r_s=RS, units=G), gp.NFWDensity),
-    (gp.gNFWPotential(m=M, r_s=RS, gamma=0.5, units=G), gp.gNFWDensity),
-    (
-        gp.HardCutoffNFWPotential(m=M, r_s=RS, r_t=u.Q(20.0, "kpc"), units=G),
-        gp.HardCutoffNFWDensity,
-    ),
-    (gp.PlummerPotential(m_tot=M, r_s=RS, units=G), gp.PlummerDensity),
-    (
-        gp.PowerLawCutoffPotential(m_tot=M, alpha=1.5, r_c=RS, units=G),
-        gp.PowerLawCutoffDensity,
-    ),
-    (
-        gp.StoneOstriker15Potential(m_tot=M, r_c=u.Q(1.5, "kpc"), r_h=RS, units=G),
-        gp.CoredTruncatedIsothermalDensity,
-    ),
+    gp.BurkertPotential(m=M, r_s=RS, units=G),
+    gp.GaussianPotential(m_tot=M, r_s=RS, units=G),
+    gp.HernquistPotential(m_tot=M, r_s=RS, units=G),
+    gp.IsochronePotential(m_tot=M, r_s=RS, units=G),
+    gp.JaffePotential(m_tot=M, r_s=RS, units=G),
+    gp.NFWPotential(m=M, r_s=RS, units=G),
+    gp.gNFWPotential(m=M, r_s=RS, gamma=0.5, units=G),
+    gp.HardCutoffNFWPotential(m=M, r_s=RS, r_t=u.Q(20.0, "kpc"), units=G),
+    gp.PlummerPotential(m_tot=M, r_s=RS, units=G),
+    gp.PowerLawCutoffPotential(m_tot=M, alpha=1.5, r_c=RS, units=G),
+    gp.StoneOstriker15Potential(m_tot=M, r_c=u.Q(1.5, "kpc"), r_h=RS, units=G),
 ]
 
 
 def _ids(x: object) -> str:
-    return type(x[0] if isinstance(x, tuple) else x).__name__
+    return type(x).__name__
 
 
 def _shell_potential(pot: gp.AbstractPotential, r: float) -> float:
     """Phi(r) by the shell theorem, from the potential's density alone.
 
     Gauss-Legendre in ln r', 24 nodes on each panel between breakpoints at
-    every power of 10 from 1e-12 to 1e12 kpc, at ``r`` and at the scale radii,
-    so that a kink (the cutoff of the hard-cutoff NFW) falls on an edge. Below
-    1e-12 kpc the mass of every density here is below 1e-12 of the total, and
-    beyond 1e12 kpc the tail is below 2e-10 of Phi(r), set by the r^-3 tails of
-    NFW and gNFW at 500 kpc.
+    every power of 10 from 1e-12 to 1e12 kpc, at ``r``, at the scale radii and
+    at the hard-cutoff NFW's r_t, so that its kink falls on an edge. Below
+    1e-12 kpc the mass of every density here is below 1e-12 of its mass
+    parameter, and beyond 1e12 kpc the tail is below 2e-10 of Phi(r), set by
+    the r^-3 tails of NFW, gNFW and Burkert at 500 kpc.
     """
     edges = {10.0**k for k in range(-12, 13)} | {r, 1.5, 5.0, 20.0}
     edges = np.asarray(sorted(edges))
@@ -78,32 +69,40 @@ def _shell_potential(pot: gp.AbstractPotential, r: float) -> float:
     return -4 * np.pi * Gval * (inner + outer)
 
 
-@pytest.mark.parametrize("pair", REGISTERED, ids=_ids)
-def test_registered_is_the_poisson_solution(pair: tuple) -> None:
+@pytest.mark.parametrize("pot", REGISTERED, ids=_ids)
+def test_registered_is_the_poisson_solution(pot: gp.AbstractPotential) -> None:
     """Each registered potential equals its shell-theorem potential, Phi -> 0.
 
     A constant offset c in the closed form would show here as a relative error
     of c / Phi at 100 scale radii. The bound covers the quadrature above and
-    the densities' own rounding, with a 5x margin over a dense sample.
+    the densities' own rounding, with a 5x margin over a dense sample. Its
+    density does not depend on G: with twice G it is the same, to rounding.
     """
-    pot, _ = pair
     assert gp.solvers.is_poisson_solution(pot)
+    unit = "kpc3/(Msun Myr2)"
+    twice = {"G": u.Q(2 * u.ustrip(unit, default_constants["G"]), unit)}
+    xyz = u.Q([[r, 0.0, 0.0] for r in (0.05, 0.5, 5.0, 15.0, 50.0)], "kpc")
+    other = eqx.tree_at(lambda p: p.constants, pot, twice)
+    np.testing.assert_allclose(
+        u.ustrip("Msun/kpc3", other.density(xyz, 0.0)),
+        u.ustrip("Msun/kpc3", pot.density(xyz, 0.0)),
+        rtol=1e-14,
+    )
     for r in (0.05, 0.5, 5.0, 50.0, 500.0):
         expected = _shell_potential(pot, r)
         got = float(u.ustrip("kpc2/Myr2", pot.potential(u.Q([r, 0, 0], "kpc"), 0.0)))
         np.testing.assert_allclose(got, expected, rtol=1e-9)
 
 
-@pytest.mark.parametrize("pair", REGISTERED, ids=_ids)
-def test_shortcut_returns_the_potential(pair: tuple) -> None:
+@pytest.mark.parametrize("pot", REGISTERED, ids=_ids)
+def test_shortcut_returns_the_potential(pot: gp.AbstractPotential) -> None:
     """A Newtonian solve of the density of a registered potential is it."""
-    pot, _ = pair
     assert eqx.tree_equal(gp.solve(gp.DensityOf(pot), SOLVER), pot)
 
 
 def test_shortcut_under_jit() -> None:
     """The shortcut reads no values, so it works on a traced potential."""
-    pot = REGISTERED[2][0]
+    pot = REGISTERED[2]
     x = u.Q([8.0, 3.0, 2.0], "kpc")
     phi = jax.jit(lambda p: gp.solve(gp.DensityOf(p), SOLVER).potential(x, 0.0))
     assert phi(pot) == pot.potential(x, 0.0)
@@ -111,7 +110,7 @@ def test_shortcut_under_jit() -> None:
 
 def test_shortcut_takes_the_constants() -> None:
     """Another G gives the potential with that G, and so for every part of a sum."""
-    hern = REGISTERED[2][0]
+    hern = REGISTERED[2]
     unit = "kpc3 / (Msun Myr2)"
     twice = {"G": u.Q(2 * u.ustrip(unit, default_constants["G"]), unit)}
     x = u.Q([8.0, 3.0, 2.0], "kpc")
@@ -123,20 +122,9 @@ def test_shortcut_takes_the_constants() -> None:
     )
     # A part with its own G gets the solve's G, as its density does not use G.
     odd = gp.HernquistPotential(m_tot=M, r_s=RS, units=G, constants=twice)
-    pot = gp.CompositePotential(a=odd, b=REGISTERED[5][0])
+    pot = gp.CompositePotential(a=odd, b=REGISTERED[5])
     out = gp.solve(gp.DensityOf(pot), SOLVER)
-    assert eqx.tree_equal(out, gp.CompositePotential(a=hern, b=REGISTERED[5][0]))
-
-
-def test_shortcut_for_a_composite() -> None:
-    """A sum is a Poisson solution when every part is."""
-    pot = gp.CompositePotential(a=REGISTERED[2][0], b=REGISTERED[5][0])
-    assert eqx.tree_equal(gp.solve(gp.DensityOf(pot), SOLVER), pot)
-    mixed = gp.CompositePotential(
-        a=REGISTERED[2][0],
-        b=gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G),
-    )
-    assert not gp.solvers.is_poisson_solution(mixed)
+    assert eqx.tree_equal(out, gp.CompositePotential(a=hern, b=REGISTERED[5]))
 
 
 class _NotNewton(gp.solvers.AbstractLinearForceLaw):
@@ -144,22 +132,30 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
 
 
 @pytest.mark.parametrize(
-    ("pot", "solver", "constants"),
+    ("pot", "solver"),
     [
         # A law other than Newton's gives a different potential.
-        (REGISTERED[2][0], gp.solvers.EllipsoidalQuadrature(law=_NotNewton()), None),
+        (REGISTERED[2], gp.solvers.EllipsoidalQuadrature(law=_NotNewton())),
         # Not registered.
         (
             gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G),
             SOLVER,
-            None,
         ),
-        (gp.KeplerPotential(m_tot=M, units=G), SOLVER, None),
+        (gp.KeplerPotential(m_tot=M, units=G), SOLVER),
+        # A sum with a part that is not registered.
+        (
+            gp.CompositePotential(
+                a=REGISTERED[2],
+                b=gp.LogarithmicPotential(
+                    v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G
+                ),
+            ),
+            SOLVER,
+        ),
         # Not every Zhao potential goes to 0 far away, and the rule reads the type.
         (
             gp.ZhaoPotential(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
             SOLVER,
-            None,
         ),
         (
             gp.MultipolePotential(
@@ -173,21 +169,19 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
                 units=G,
             ),
             SOLVER,
-            None,
         ),
     ],
-    ids=["law", "logarithmic", "kepler", "zhao", "multipole"],
+    ids=["law", "logarithmic", "kepler", "mixed", "zhao", "multipole"],
 )
-def test_shortcut_does_not_fire(pot: object, solver: object, constants: object) -> None:
+def test_shortcut_does_not_fire(pot: object, solver: object) -> None:
     """Otherwise the solve runs, and with no rule for a bare `DensityOf` it raises."""
-    kw = {} if constants is None else {"constants": constants}
     with pytest.raises(NotImplementedError, match="No rule solves a DensityOf"):
-        gp.solve(gp.DensityOf(pot), solver, **kw)
+        gp.solve(gp.DensityOf(pot), solver)
 
 
 def test_stretched_density_of_a_potential_is_solved() -> None:
     """The shortcut is for `DensityOf` itself; a stretch of it is solved."""
-    pot = REGISTERED[2][0]
+    pot = REGISTERED[2]
     src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.ZStretch(1.0))
     out = gp.solve(src, SOLVER)
     assert isinstance(out, gp.SolvedPotential)

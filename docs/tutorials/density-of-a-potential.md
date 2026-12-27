@@ -40,7 +40,9 @@ MilkyWayPotential2022(
 Now wrap the potential in `DensityOf`. This direction always works, since
 Poisson's equation, $\nabla^2 \Phi = 4 \pi G \rho$, gives the density from
 derivatives of the potential. Going back from a density to a potential needs a
-force law and a solver, which `galax` does not have yet.
+force law and a solver. [`gp.solve`](../reference/api/potential/solvers.md) does
+this for a stretched spherical density, though not yet for a Milky Way model
+like this one.
 
 ```pycon
 >>> rho = gp.DensityOf(mw)

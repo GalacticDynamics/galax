@@ -779,6 +779,12 @@ def test_no_sources_or_no_targets(ns, nt, system) -> None:
         got, want = run(TREE, name, s, t), run(REF, name, s, t)
         assert got.shape == want.shape
         np.testing.assert_array_equal(got, want)
+    # input is checked as in a call that builds a tree
+    with pytest.raises(ValueError, match="scalar G"):
+        TREE.potential(s, t, G=jnp.ones(3))
+    short = gn.Targets(q=t.q, h=jnp.zeros(nt + 1), self_index=t.self_index)
+    with pytest.raises(ValueError, match="one row per particle"):
+        TREE.potential(s, short, G=G)
     # the same keys as a call that builds a tree
     stats, full = TREE.stats(s, t), TREE.stats(*system)
     assert stats.keys() == full.keys()

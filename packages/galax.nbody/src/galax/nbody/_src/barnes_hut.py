@@ -1226,7 +1226,8 @@ class BarnesHut(AbstractForceBackend):
     def _run(
         self, s: Sources, t: Targets, G: float | Array, *, potential: bool
     ) -> Array:
-        if 0 in (s.q.shape[0], t.q.shape[0]):  # nothing to build
+        _check_inputs("BarnesHut", s, t, G)  # also when nothing is built
+        if 0 in (s.q.shape[0], t.q.shape[0]):
             fb = DirectSum(kernel=self.kernel, grad=self.grad)
             return (fb.potential if potential else fb.accelerations)(s, t, G=G)
         cfg = self._config()

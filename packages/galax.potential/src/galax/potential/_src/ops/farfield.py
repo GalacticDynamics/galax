@@ -228,6 +228,9 @@ class FarField(AbstractPotential):
         expansion: Any = None,  # noqa: ARG002  # `replace` passes it back
     ) -> None:
         usys = source.units
+        # static fields: equinox warns on a NumPy integer
+        l_max, n_r = int(l_max), int(n_r)
+        n_theta, n_phi = n_theta and int(n_theta), n_phi and int(n_phi)
         # A square grid: the density need not be band-limited in angle.
         n_ang = max(32, 4 * l_max + 2)
         uvec, w_ang = angular_grid(n_theta or n_ang, n_phi or n_ang)

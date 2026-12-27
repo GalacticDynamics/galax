@@ -343,9 +343,11 @@ def test_stored_settings() -> None:
     assert u.ustrip("kpc", far.r_max) == 16
     np.testing.assert_array_equal(u.ustrip("kpc", far.center), 0.0)
     assert u.ustrip("Myr", far.t) == 0
+    # NumPy integers are stored as ints: equinox would warn, and warnings fail
     far = gp.ops.FarField(
-        _plummer(), l_max=2, r_max=16, t=u.Q(1, "Gyr"), n_theta=8, n_phi=9
-    )
+        _plummer(), l_max=np.int64(2), r_max=16, t=u.Q(1, "Gyr"),
+        n_r=np.int64(16), n_theta=np.int64(8), n_phi=np.int64(9),
+    )  # fmt: skip
     assert (far.n_theta, far.n_phi) == (8, 9)
     assert u.ustrip("kpc", far.r_max) == 16
     assert u.ustrip("Myr", far.t) == 1000
@@ -386,9 +388,9 @@ def test_replace(replace) -> None:
     # the default angular grid follows the new l_max
     new = {"l_max": 9, "r_max": u.Q(20.0, "kpc")}
     src = Ellipsoid(offset=(1.0, 0.0, 0.0))
-    assert eqx.tree_equal(
-        replace(far, source=src, **new), gp.ops.FarField(src, **{**KW, **new})
-    )
+    got = replace(far, source=src, **new)
+    assert got.l_max == 9
+    assert eqx.tree_equal(got, gp.ops.FarField(src, **{**KW, **new}))
 
 
 def test_replace_source_units() -> None:

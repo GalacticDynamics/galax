@@ -270,7 +270,18 @@ inherited_members = true
 members = ["density", "_density"]
 
 [package."galax.potential".options."galax.potential.ops.FarField"]
-members = ["from_particles", "source", "expansion"]
+members = [
+  "from_particles",
+  "source",
+  "l_max",
+  "r_max",
+  "center",
+  "t",
+  "n_r",
+  "n_theta",
+  "n_phi",
+  "expansion",
+]
 
 [package."galax.potential".options."galax.potential.DensityOf"]
 members = ["potential", "units", "spatial_symmetry", "time_symmetry"]

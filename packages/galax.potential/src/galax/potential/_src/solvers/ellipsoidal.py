@@ -42,7 +42,8 @@ from galax.potential._src.utils import (
     safe_sqrt,
 )
 from galax.potential._src.xfm.base import AbstractTransformedPotential
-from galax.potential._src.xfm.xop import TransformedDensity
+from galax.potential._src.xfm.scaled import ScaledPotential
+from galax.potential._src.xfm.xop import TransformedDensity, TransformedPotential
 
 PsiFn = Callable[[Any, Any], Any]
 
@@ -426,11 +427,17 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
 
 
 def _over_G(pot: Any, xyz: Any, t: Any, /) -> Any:
-    """Return the potential over $G$, summed over a composite's parts."""
+    """Return the potential over $G$, with each part of a composite over its own.
+
+    It divides by the $G$ that the potential's density uses, so it goes through
+    the wrappers whose density is their base's own. The potential is spherical.
+    """
     if isinstance(pot, AbstractCompositePotential):
         return sum(_over_G(p, xyz, t) for p in pot.values())
-    # shortcut: a transformed composite divides by one G, the composite's;
-    # recurse through the transform if its parts can have their own G.
+    if isinstance(pot, ScaledPotential):
+        return pot.params(t)["scale"] * _over_G(pot.base_potential, xyz, t)
+    if isinstance(pot, TransformedPotential) and pot._rotation(t) is not None:  # noqa: SLF001
+        return _over_G(pot.base_potential, xyz, t)  # a turned sphere is the same
     return pot._potential(xyz, t) / _G_value(pot.units, pot.constants["G"])  # noqa: SLF001
 
 

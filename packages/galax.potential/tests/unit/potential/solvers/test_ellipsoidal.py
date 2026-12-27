@@ -115,10 +115,20 @@ def test_unit_ratios_infinite_mass() -> None:
     assert _rel(solved.gradient(XYZ, T0), pot.gradient(XYZ, T0)) < 2e-14
 
 
-def test_unit_ratios_parts_with_their_own_g() -> None:
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda pot: pot,
+        lambda pot: gp.TransformedPotential(pot, gp.ops.ZRotation(u.Q(25, "deg"))),
+        lambda pot: gp.ScaledPotential(pot, scale=0.5),
+    ],
+    ids=["bare", "turned", "scaled"],
+)
+def test_unit_ratios_parts_with_their_own_g(wrap: Any) -> None:
     """A composite part with its own G has the density of any other G.
 
-    The solve, with the default G, returns the potential of that density.
+    The solve, with the default G, returns the potential of that density. It
+    does so too when the composite is turned or scaled.
     """
     unit = "kpc3/(Msun Myr2)"
     twice = {"G": u.Q(2 * u.ustrip(unit, default_constants["G"]), unit)}
@@ -130,7 +140,8 @@ def test_unit_ratios_parts_with_their_own_g() -> None:
     want = gp.CompositePotential(
         a=gp.HernquistPotential(m_tot=M, r_s=RS, units=G), b=plummer
     )
-    src = gp.TransformedDensity(gp.DensityOf(odd), gp.ops.Stretch(1.0, 1.0))
+    want = wrap(want)
+    src = gp.TransformedDensity(gp.DensityOf(wrap(odd)), gp.ops.Stretch(1.0, 1.0))
     solved = gp.solve(src, SOLVER)
     # About 4x over the largest error of the same 400 points.
     assert _rel(solved.potential(XYZ, T0), want.potential(XYZ, T0)) < 2e-13

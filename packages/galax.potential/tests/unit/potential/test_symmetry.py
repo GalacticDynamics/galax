@@ -183,7 +183,7 @@ BUILTINS = [
     gp.TransformedPotential(_HERNQUIST, _ROTATION),
     gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
     gp.TriaxialGaussianPotential(m_tot=M, r_s=RS, q1=0.8, q2=0.6, units=G),
-    gp.TriaxialHernquistPotential(m_tot=M, r_s=RS, q1=0.8, q2=0.6, units=G),
+    _TRIAXIAL,
     gp.TriaxialInThePotential(base_potential=_HERNQUIST, y_over_x=0.8, z_over_x=0.6),
     gp.TriaxialNFWPotential(m=M, r_s=RS, q1=0.8, q2=0.6, units=G),
     gp.UniformAccelerationPotential(a=u.Q([1e-3, -2e-3, 5e-4], "kpc/Myr2"), units=G),

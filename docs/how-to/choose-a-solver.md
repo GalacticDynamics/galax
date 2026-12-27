@@ -129,10 +129,9 @@ True
 
 ## Take fixed steps with leapfrog
 
-`galax.fields.Leapfrog` is a symplectic solver. Its energy error goes up and
-down along the orbit but does not keep growing. It cannot estimate its own
-error, so it cannot choose its own steps. Give it `diffrax.ConstantStepSize()`
-and a step, `dt0`:
+`galax.fields.Leapfrog` is a symplectic solver. With a fixed step its energy
+error goes up and down along the orbit but does not keep growing. Give it
+`diffrax.ConstantStepSize()` and a step, `dt0`:
 
 ```pycon
 >>> leapfrog = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
@@ -157,6 +156,9 @@ difference between the two.
   center, where the star moves fastest.
 - `OrbitSolver` stops with an error after 65,536 steps. For a longer run, raise
   `max_steps`.
+- Leapfrog can also choose its own steps to meet a tolerance, but then its
+  energy error grows slowly. See
+  [how to choose Leapfrog's steps adaptively](adaptive-leapfrog.md).
 
 ## Compare the solvers over 10 Gyr
 

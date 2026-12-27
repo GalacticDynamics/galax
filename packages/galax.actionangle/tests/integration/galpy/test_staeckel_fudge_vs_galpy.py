@@ -16,11 +16,15 @@ astropy output.
 import numpy as np
 import pytest
 
-import unxt as u
-
 import galax.actionangle as ga
-import galax.potential as gp
-from ...actionangle._helpers import KMS, angle_diff, assert_cols_close, disk_points
+from ...actionangle._helpers import (
+    KMS,
+    _kk,
+    angle_diff,
+    assert_cols_close,
+    disk_points,
+    kk_delta,
+)
 from ...actionangle.optional_deps import OptDeps
 
 pytestmark = [
@@ -39,10 +43,8 @@ def test_matches_galpy_on_kuzmin_kutuzov():
     from galpy.actionAngle import actionAngleStaeckel
     from galpy.potential import KuzminKutuzovStaeckelPotential
 
-    pot = gp.KuzminKutuzovPotential(
-        m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"), c=u.Q(1.0, "kpc"), units="galactic"
-    )
-    delta = np.sqrt(8.0)
+    pot = _kk()
+    delta = kk_delta(pot)
     gpot = KuzminKutuzovStaeckelPotential(
         amp=1e11 * au.Msun, ac=3.0, Delta=delta * au.kpc, ro=RO, vo=VO
     )

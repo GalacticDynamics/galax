@@ -18,12 +18,11 @@ from types import ModuleType
 import numpy as np
 import pytest
 
-import unxt as u
-
 import galax.actionangle as ga
 import galax.potential as gp
 from ...actionangle._helpers import (
     KMS,
+    _mn,
     angle_diff,
     assert_cols_close,
     disk_points,
@@ -55,13 +54,7 @@ def _agama_part(kind: str, prm: dict[str, float]) -> dict:
 
 def _pots(agama: ModuleType, name: str) -> tuple:
     if name == "MN":
-        pot = gp.MiyamotoNagaiPotential(
-            m_tot=u.Q(1e11, "Msun"),
-            a=u.Q(3.0, "kpc"),
-            b=u.Q(0.3, "kpc"),
-            units="galactic",
-        )
-        return pot, agama.Potential(
+        return _mn(), agama.Potential(
             _agama_part("MiyamotoNagai", {"m": 1e11, "a": 3.0, "b": 0.3})
         )
     parts = [_agama_part(k, v) for k, v in mw2022_parts()]

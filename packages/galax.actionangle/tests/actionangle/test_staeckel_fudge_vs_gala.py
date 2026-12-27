@@ -13,11 +13,9 @@ so this test skips in CI until gala is bumped.
 import numpy as np
 import pytest
 
-import unxt as u
-
 import galax.actionangle as ga
 import galax.potential as gp
-from ._helpers import angle_diff, assert_cols_close, disk_points
+from ._helpers import _mn, angle_diff, assert_cols_close, disk_points
 from .optional_deps import GALA_STAECKEL
 
 pytestmark = pytest.mark.skipif(
@@ -34,12 +32,7 @@ def _pots(name):
 
     if name == "MN":
         return (
-            gp.MiyamotoNagaiPotential(
-                m_tot=u.Q(1e11, "Msun"),
-                a=u.Q(3.0, "kpc"),
-                b=u.Q(0.3, "kpc"),
-                units="galactic",
-            ),
+            _mn(),
             galap.MiyamotoNagaiPotential(
                 m=1e11 * au.Msun, a=3 * au.kpc, b=0.3 * au.kpc, units=galactic
             ),

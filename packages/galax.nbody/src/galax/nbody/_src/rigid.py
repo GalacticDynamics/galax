@@ -183,13 +183,17 @@ class RigidBodyField(AbstractOrbitField):
     `OrbitSolver.solve` also take a mapping from every body's name to its
     initial position and velocity: a `(q, p)` tuple of Quantities, of plain
     arrays in the field's units or of `coordinax` vectors, or a
-    `galax.coordinates.PhaseSpacePosition`. The forces may depend on
-    velocity, so there is no position-velocity split for `Leapfrog`; use an
-    ordinary ODE solver.
+    `galax.coordinates.PhaseSpacePosition`. The field takes one state at a
+    time and raises on a batched one; use `jax.vmap` for several initial
+    conditions. The forces may depend on velocity, so there is no
+    position-velocity split for `Leapfrog`; use an ordinary ODE solver.
 
     Bodies at the same position are not guarded against. Each feels the other
     potential's gradient at its centre: 0 for galax's NFW and Hernquist
-    potentials, and NaN for a point mass such as `KeplerPotential`.
+    potentials, and NaN for a point mass such as `KeplerPotential`. The two
+    bodies' pulls on each other are not equal and opposite, so a satellite
+    that friction sinks into the host's centre can carry the pair off
+    together. Check the separation in runs where that can happen.
 
     **References**
 
@@ -316,10 +320,20 @@ class RigidBodyField(AbstractOrbitField):
 
         `t`, `q` and `p` are plain arrays in the field's units.
         """
+        shape = (len(self.names), 3)
+        if q.shape != shape or p.shape != shape:
+            msg = (
+                f"the state must have shape {shape}, got {q.shape} and {p.shape};"
+                " use jax.vmap for a batch"
+            )
+            raise ValueError(msg)
         pots = [self.bodies[n] for n in self.names]
         # The coupling is static, so these loops unroll at trace time.
         a = [
-            -sum((gp.gradient(pots[j], q[i] - q[j], t) for j in srcs), jnp.zeros(3))
+            -sum(
+                (gp.gradient(pots[j], q[i] - q[j], t) for j in srcs),
+                jnp.zeros(3, q.dtype),
+            )
             for i, srcs in enumerate(self.feels)
         ]
         for f in self.forces:

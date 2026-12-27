@@ -71,6 +71,14 @@ def test_bad_bodies_raise():
         gn.RigidBodyField({"mw": MW, "x": other})
 
 
+def test_batched_state_raises():
+    # Rows are bodies, so a (B, N, 3) batch would mix bodies across rows.
+    # B = N here, so only the guard catches it.
+    q, p = jnp.stack([Q, Q, Q]), jnp.stack([P, P, P])
+    with pytest.raises(ValueError, match="use jax.vmap"):
+        tango()(0.0, (q, p))
+
+
 def test_coupling_is_stored_as_indices():
     """`feels` is stored aligned with `names`; the default is all pairs."""
     field = gn.RigidBodyField({"mw": MW, "lmc": LMC, "sgr": SGR})

@@ -157,10 +157,11 @@ satellite and the host, in the field's length unit.
 | Jethwa, Erkal & Belokurov (2016)        | `log_ratio` with `jethwa2016_b_min(r_s)`       |
 
 Here $r_s$ is the satellite's scale radius. Bind $b_\mathrm{min}$ as an array
-with `equinox.Partial`. Then it is a leaf of the field, and a function that
-takes the field can be differentiated with respect to it, as in
-[Take gradients and batch](#take-gradients-and-batch). A Python float is not
-differentiated.
+with `equinox.Partial`. Then it is a leaf of the field, and
+`equinox.filter_grad` of a function that takes the field gives its derivative. A
+Python float bound there gets no derivative.
+[Take gradients and batch](#take-gradients-and-batch) says which adjoint a
+reverse-mode gradient needs.
 
 ```pycon
 >>> lnl = eqx.Partial(df.sqrt_log_ratio, b_min=jnp.asarray(20.0))  # 2 r_s, in kpc
@@ -359,3 +360,6 @@ kpc per $10^{11}\,M_\odot$.
 >>> jax.vmap(lmc_distance)(jnp.array([1e11, 1.5e11, 2e11])).round(0)
 Array([277., 381., 462.], dtype=float64)
 ```
+
+For several initial conditions, `jax.vmap` the solve in the same way. The field
+takes one state of shape `(N, 3)` at a time and raises on a batched one.

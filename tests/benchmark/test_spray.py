@@ -1,10 +1,16 @@
-"""Benchmark `galax.streams.spray.SpraySimulator` in each mode.
+"""Benchmark `galax.streams.spray.SpraySimulator`.
 
 64 releases (128 particles) over 1 Gyr, Leapfrog with 4 steps per release,
 Chen+24 with a 4 pc Plummer progenitor in an NFW host. The gradient is of the
 summed positions in the host's mass scale, the progenitor's state and
-``t_age``. Each case is compiled in a fixture, so the timed body is one call;
-`test_compile` times the compilation on its own.
+``t_age``. Each `test_execute` case is compiled in a fixture, so the timed body
+is one call; `test_compile` times the whole-stream forward compilation on its
+own.
+
+Under CodSpeed's Valgrind every case pays for a compilation, so the cases are
+few. The per-particle modes here are
+timed through their gradient, which also runs the forward solve.
+``benchmarks/spray_vs_legacy.py`` times every mode, and is run by hand.
 """
 
 import jax
@@ -24,12 +30,16 @@ X = (
 )
 MODES = {
     "whole": gsp.WholeStream(),
-    "copies-vmap": gsp.PerParticle(gsp.Copies(), lstrat.VMap),
     "copies-chunk16": gsp.PerParticle(gsp.Copies(), lstrat.Scan, 16),
     "track-vmap": gsp.PerParticle(gsp.SharedTrack(), lstrat.VMap),
     "track-chunk16": gsp.PerParticle(gsp.SharedTrack(), lstrat.Scan, 16),
 }
-WHAT = ["fwd", "grad"]
+EXECUTE = [
+    ("whole", "fwd"),
+    ("copies-chunk16", "grad"),
+    ("track-vmap", "grad"),
+    ("track-chunk16", "grad"),
+]
 
 
 def _jitted(mode: str, what: str):
@@ -55,16 +65,14 @@ def compiled(mode: str, what: str):
     return _jitted(mode, what).lower(*X).compile()
 
 
-@pytest.mark.parametrize("what", WHAT)
-@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize(("mode", "what"), [("whole", "fwd")])
 @pytest.mark.benchmark(group="galax.streams.spray")
 def test_compile(mode: str, what: str) -> None:
     """Trace and compile the simulator."""
     _jitted(mode, what).lower(*X).compile()
 
 
-@pytest.mark.parametrize("what", WHAT)
-@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize(("mode", "what"), EXECUTE)
 @pytest.mark.benchmark(group="galax.streams.spray")
 def test_execute(compiled) -> None:
     """Run the compiled simulator once."""

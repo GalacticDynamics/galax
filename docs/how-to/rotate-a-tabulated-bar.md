@@ -200,9 +200,7 @@ at 360°.
 The coefficients can also blend several sets of tables, one per $n$. This bar
 starts with the scale length of 3 kpc used above and ends with one of 5 kpc. The
 second set of tables holds the long bar, and the coefficients move the weight
-from the first set to the second over 2 Gyr. This bar has only cos terms. A bar
-with sin terms needs one more $n$ per length for the sin tables, weighted the
-same way through `Tnm`:
+from the first set to the second over 2 Gyr:
 
 ```pycon
 >>> long_bar = 0.3 * disk * (RR / 5.0) ** 2 * jnp.exp(-RR / 5.0)
@@ -243,7 +241,9 @@ True
 
 Between the two ends the potential is a weighted mean of the short and the long
 bar. To follow a growing bar more closely, add tables at more lengths and, at
-each time, blend the one before with the one after.
+each time, blend the one before with the one after. This bar has only cos terms.
+A bar with sin terms needs one more $n$ per length for the sin tables, weighted
+the same way through `Tnm`.
 
 ## Gradients with respect to the pattern speed
 

@@ -127,8 +127,8 @@ as the default of `galax.orbits.OrbitSolver`.
 ## Choose who feels whom
 
 By default every body feels every other. Pass `feels` to choose. In the
-restricted runs of Vasiliev, Belokurov & Erkal (2021, Eq. 3), Sgr feels the
-Milky Way and the LMC, and neither of them feels Sgr:
+restricted runs of Vasiliev, Belokurov & Erkal (2021, Section 3.3), Sgr feels
+the Milky Way and the LMC, and neither of them feels Sgr:
 
 ```pycon
 >>> sgr = gp.PlummerPotential(m_tot=u.Q(4e8, "Msun"), r_s=u.Q(1.5, "kpc"), units="galactic")
@@ -157,12 +157,13 @@ satellite and the host, in the field's length unit.
 | Agama's `example_lmc_mw_interaction.py` | `sqrt_log_ratio` with $b_\mathrm{min} = 2 r_s$ |
 | Jethwa, Erkal & Belokurov (2016)        | `log_ratio` with `jethwa2016_b_min(r_s)`       |
 
-Here $r_s$ is the satellite's scale radius. Bind $b_\mathrm{min}$ with
-`equinox.Partial`, so that it is a leaf of the field and a function that takes
-the field as an argument can differentiate with respect to it:
+Here $r_s$ is the satellite's scale radius. Bind $b_\mathrm{min}$ as an array
+with `equinox.Partial`. Then it is a leaf of the field, and
+`equinox.filter_grad` of a function that takes the field differentiates with
+respect to it. A Python float gets no gradient.
 
 ```pycon
->>> lnl = eqx.Partial(df.sqrt_log_ratio, b_min=20.0)  # 2 r_s, in kpc
+>>> lnl = eqx.Partial(df.sqrt_log_ratio, b_min=jnp.asarray(20.0))  # 2 r_s, in kpc
 >>> lnl(50.0)
 Array(0.95723076, dtype=float64, weak_type=True)
 ```
@@ -172,7 +173,8 @@ Array(0.95723076, dtype=float64, weak_type=True)
 `velocity_dispersion` is a number, a Quantity, or a function of $r$ that returns
 the host's one-dimensional dispersion in the field's speed unit.
 `zentner_bullock2003_sigma` is the fit of Zentner & Bullock (2003) for an NFW
-halo, which Jethwa, Erkal & Belokurov (2016) use.
+halo, which Jethwa, Erkal & Belokurov (2016) use. Bind its `r_s` and `v_max`
+with `equinox.Partial`.
 
 For the dispersion of a halo in its galaxy's potential, solve the spherical
 Jeans equation once on a grid with
@@ -253,7 +255,7 @@ with jax.enable_x64(True):
                 "lmc",
                 "mw",
                 mass=mass,
-                coulomb_log=eqx.Partial(df.sqrt_log_ratio, b_min=20.0),
+                coulomb_log=eqx.Partial(df.sqrt_log_ratio, b_min=jnp.asarray(20.0)),
                 velocity_dispersion=eqx.Partial(lambda s, r: s(jnp.log(r)), sigma),
             ),
         ),

@@ -66,7 +66,7 @@ class ChandrasekharFriction(eqx.Module):
     coulomb_log
         The Coulomb logarithm $\ln\Lambda$: a number, or a function of the
         separation $r$ in the field's length unit, for example
-        `eqx.Partial(df.log_ratio, b_min=2.0)` with
+        `eqx.Partial(df.log_ratio, b_min=jnp.asarray(2.0))` with
         [`log_ratio`][galax.orbits.dynamical_friction.log_ratio].
     velocity_dispersion
         The host's one-dimensional velocity dispersion $\sigma$ at the
@@ -74,7 +74,7 @@ class ChandrasekharFriction(eqx.Module):
         function of $r$ in the field's length unit that returns $\sigma$ in its
         speed unit, for example
         [`zentner_bullock2003_sigma`][galax.orbits.dynamical_friction.zentner_bullock2003_sigma]
-        or a spline of
+        with its `r_s` and `v_max` bound by `equinox.Partial`, or a spline of
         [`radial_velocity_dispersion`][galax.df.spherical_jeans.radial_velocity_dispersion].
 
     Arrays bound into `coulomb_log` or `velocity_dispersion` with
@@ -100,10 +100,11 @@ class ChandrasekharFriction(eqx.Module):
     bound as an array leaf:
 
     >>> import equinox as eqx
+    >>> import jax.numpy as jnp
     >>> import galax.orbits.dynamical_friction as df
     >>> fric = gn.ChandrasekharFriction(
     ...     "lmc", "mw", mass=u.Q(1.5e11, "Msun"),
-    ...     coulomb_log=eqx.Partial(df.log_ratio, b_min=2.0),
+    ...     coulomb_log=eqx.Partial(df.log_ratio, b_min=jnp.asarray(2.0)),
     ...     velocity_dispersion=u.Q(120, "km/s"))
     >>> fric.coulomb_log(20.0)
     Array(2.30258509, dtype=float64, weak_type=True)

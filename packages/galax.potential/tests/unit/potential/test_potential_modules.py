@@ -582,6 +582,22 @@ def traced(pot, fns, position=F32_DIRECTION):
     return _TRACED[key]
 
 
+@pytest.fixture(autouse=True)
+def _drop_between_potentials(request, drop_compiled_programs):
+    """Drop the compiled programs when a slow test starts another potential.
+
+    The slow tests are all in this module, so a worker would otherwise keep
+    every program until its last test.
+    """
+    if request.node.get_closest_marker("slow") is None:
+        return
+    params = request.node.callspec.params
+    name = params["name"] if "name" in params else module_name(params["pot"])
+    if any(key[0] != name for key in _TRACED):
+        _TRACED.clear()
+        drop_compiled_programs()
+
+
 @pytest.mark.parametrize("mode", ["traced", "closed"])
 def test_float32_galactic(pot, mode):
     """In galactic units every kernel in float32 matches float64."""

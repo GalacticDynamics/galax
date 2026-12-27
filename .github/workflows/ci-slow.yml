@@ -73,6 +73,9 @@ jobs:
       # gala and skip without it.
       - name: Install the project
         run: uv sync --locked --extra all --group test
+      # As in ci.yml, where 4 workers killed the runner in some runs.
+      - name: Log memory in the background
+        run: nohup vmstat -t -S M 15 > "$RUNNER_TEMP/vmstat.log" 2>&1 &
       - name: Run the slow tests
         # One pytest process per package, since streams alone needs about
         # 2 GB, and one per other path `ci.yml` runs with `-m "not slow"`
@@ -82,8 +85,8 @@ jobs:
         # targets have run.
         #
         # galax.potential's slow tests, all in one file, run on the runner's 4
-        # cores, at under 2 GB per worker. `worksteal` keeps neighbouring
-        # cases on one worker, where they share compiled functions.
+        # cores. `worksteal` keeps neighbouring cases on one worker, where they
+        # share compiled functions.
         run: |
           failed=()
           ran=0
@@ -100,3 +103,8 @@ jobs:
             echo "::error::Slow tests failed: ${failed[*]}"
             exit 1
           fi
+      - name: Show memory log
+        if: always()
+        run: |
+          cat "$RUNNER_TEMP/vmstat.log" || true
+          sudo dmesg | grep -iE "oom|killed process" || true

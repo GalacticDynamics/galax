@@ -369,6 +369,46 @@ step grows as the number of massive particles times the number of all particles.
 `galax.nbody.PallasDirectSum` instead, by passing `backend=gn.PallasDirectSum()`
 to `NBodyField.from_`. On a CPU it runs `DirectSum`.
 
+From a few $10^5$ particles on a GPU, `backend=gn.BarnesHut()` is faster. It
+builds a tree and takes groups of distant particles together. At a million
+particles on a laptop GPU, one force evaluation is several times faster than
+with `PallasDirectSum`. On a CPU it overtakes `DirectSum` from a few $10^4$
+particles. The forces are approximate. `theta` sets how approximate, and at the
+default 0.6 the median relative error is below about $5 \times 10^{-4}$. It
+supports only Plummer softening, and computes in float32 by default.
+
+Its lists have fixed capacities. If one overflows, the results are NaN, and its
+`stats` method tells which. `stats` takes the sources and the targets, which the
+field builds from the positions. The massive particles are the first `n_massive`
+rows, and `self_index` is a particle's own row among the sources, or -1 for a
+tracer. Give it positions from before the NaN, here the first system's initial
+ones:
+
+```pycon
+>>> backend = gn.BarnesHut()
+>>> null = gp.NullPotential(units="galactic")
+>>> tree_field = gn.NBodyField.from_(system, null, backend=backend)
+>>> q, n = system.particles.q, tree_field.n_massive
+>>> rows = jnp.arange(q.shape[0])
+>>> sources = gn.Sources(
+...     q=q[:n],
+...     m=(tree_field.masses * tree_field.active)[:n],
+...     h=tree_field.softening[:n],
+... )
+>>> targets = gn.Targets(
+...     q=q, h=tree_field.softening, self_index=jnp.where(rows < n, rows, -1)
+... )
+>>> stats = tree_field.backend.stats(sources, targets)
+>>> bool(stats["invalid"])
+False
+>>> [name for name, over in stats["overflow"].items() if over]
+[]
+```
+
+The list names the capacities to raise. `frontier`, `cells` and `direct` are
+arguments of `BarnesHut`. `leaves` and `target_leaves` are raised through its
+`leaf_factor` and `leaf_floor`.
+
 ## Change the softening kernel or the solver
 
 All the particles share one softening kernel, Plummer's by default. To use

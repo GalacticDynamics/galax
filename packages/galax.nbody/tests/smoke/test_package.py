@@ -18,6 +18,7 @@ def test_all() -> None:
         "Particles",
         "DirectSum",
         "PallasDirectSum",
+        "BarnesHut",
         "PlummerKernel",
         "NewtonianKernel",
         "PlummerP1Kernel",

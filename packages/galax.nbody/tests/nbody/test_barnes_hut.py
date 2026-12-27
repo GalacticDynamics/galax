@@ -463,6 +463,35 @@ def test_far_target_gradients(system) -> None:
         np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-12 * scale)
 
 
+def test_far_massive_source_is_invalid(system) -> None:
+    """float32 can't hold it with the others: NaN and a reason, not a wrong number.
+
+    A massless one that far away is allowed, and float64 sums hold both.
+    """
+    s, t = system
+    q = s.q.at[0].set(jnp.array([1e20, 0.0, 0.0]))
+    t = gn.Targets(q=q, h=t.h, self_index=t.self_index)
+    massive = gn.Sources(q=q, m=s.m, h=s.h)
+    assert np.all(np.isnan(run(TREE, "potential", massive, t)))
+    stats = TREE.stats(massive, t)
+    assert bool(stats["invalid"])
+    assert bool(stats["far_sources"])
+    assert not bool(stats["bad_sources"])
+    want = run(REF, "potential", massive, t)
+    assert not bool(TREE64.stats(massive, t)["invalid"])
+    assert np.percentile(rel_errors(run(TREE64, "potential", massive, t), want), 99) < (
+        5e-4
+    )
+
+    massless = gn.Sources(q=q, m=s.m.at[0].set(0.0), h=s.h)
+    stats = TREE.stats(massless, t)
+    assert not bool(stats["invalid"])
+    assert not bool(stats["far_sources"])
+    got, want = run(TREE, "potential", massless, t), run(REF, "potential", massless, t)
+    np.testing.assert_allclose(got[0], want[0], rtol=1e-12)  # a far target
+    assert np.percentile(rel_errors(got[1:], want[1:]), 99) < 5e-4
+
+
 def test_point_mass_is_for_far_rows_only() -> None:
     """Nearer rows get exactly zero from it, with zero derivative, at the origin too."""
     big = jnp.sqrt(jnp.finfo(jnp.float32).max) / 4

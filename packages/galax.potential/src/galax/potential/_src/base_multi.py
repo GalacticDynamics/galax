@@ -303,7 +303,7 @@ def replace(
     # can convert. A Milky Way model does not, so it keeps its own.
     keep_units = isinstance(obj, AbstractPreCompositedPotential)
     return type(obj)(
-        dataclassish.replace(dict(obj), replacements),
+        **dataclassish.replace(dict(obj), replacements),
         constants=obj.constants,
         **({"units": obj.units} if keep_units else {}),
     )

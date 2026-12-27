@@ -559,13 +559,14 @@ def _bands(
 ) -> tuple[tuple[int, int, int], ...]:
     """Return ``(first, stop, grid_start)`` of each band of chunks of releases.
 
-    A band is the releases ``first:stop`` in order, a whole number of chunks of
-    ``size`` (``first % size == 0``), and solves the lattice from index
+    A band is the releases ``first:stop`` in order. It starts at a chunk
+    boundary (``first % size == 0``) and solves the lattice from index
     ``grid_start``, at most its first release's index. A single chunk is one
-    band. With more than one chunk, the first band takes the larger half of
-    the chunks and solves from its first release, and the second takes the
-    rest and solves the lattice only from its own first release. No band is a
-    zero-step solve: the release at ``n_steps`` is solved from ``n_steps - 1``.
+    band. With more than one chunk, the first band takes the first
+    ``ceil(chunks / 2)`` chunks and solves from its first release, and the
+    second takes the rest and solves the lattice only from its own first
+    release. No band is a zero-step solve: the release at ``n_steps`` is
+    solved from ``n_steps - 1``.
     """
     n = len(release_index)
     cut = (-(-n // size) + 1) // 2 * size

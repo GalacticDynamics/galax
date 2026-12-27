@@ -19,7 +19,8 @@ about potentials.
   [bar potentials](bars.md),
   [flattened and triaxial potentials](flattened-and-triaxial.md) and
   [potentials for tests and teaching](test-potentials.md).
-- [Expansions](expansions.md): multipole, SCF and spherical basis expansions.
+- [Expansions](expansions.md): multipole, SCF, spherical basis and cylindrical
+  basis expansions.
 - [Densities](densities.md).
 - [Milky Way models](milky-way-models.md).
 - [Composites and transforms](composites-and-transforms.md).
@@ -39,6 +40,7 @@ about potentials.
 - [Build your own parameter](../../../tutorials/build-your-own-parameter.md)
 - [An orbit in a rotating bar](../../../tutorials/an-orbit-in-a-rotating-bar.md)
 - [Orbits around a flattened galaxy, with its far field](../../../tutorials/orbits-with-a-far-field.md)
+- [A potential from tables on an (R, z) grid](../../../tutorials/tabulate-a-potential.md)
 
 ## How-to guides
 

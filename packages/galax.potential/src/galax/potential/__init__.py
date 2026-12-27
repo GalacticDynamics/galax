@@ -129,6 +129,7 @@ __all__ = [
     "ZhaoDensity",
     "SCFPotential",
     "SphericalBasisPotential",
+    "CylindricalBasisPotential",
     "AbstractSphericalHarmonicExpansionPotential",
     "AbstractRadialBasisExpansionPotential",
     # Pre-composited
@@ -232,6 +233,7 @@ from ._src.builtin import (
     BurkertDensity,
     BurkertPotential,
     CoredTruncatedIsothermalDensity,
+    CylindricalBasisPotential,
     GaussianDensity,
     GaussianPotential,
     HardCutoffNFWDensity,

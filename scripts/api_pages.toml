@@ -153,6 +153,7 @@ members = [
   "galax.potential.MultipoleProfilePotential",
   "galax.potential.SCFPotential",
   "galax.potential.SphericalBasisPotential",
+  "galax.potential.CylindricalBasisPotential",
   "galax.potential.AbstractSphericalHarmonicExpansionPotential",
   "galax.potential.AbstractRadialBasisExpansionPotential",
   "galax.potential.multipole_profile.build_expansion",

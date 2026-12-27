@@ -1,9 +1,10 @@
-r"""Radial representation of the multipole coefficient profiles.
+r"""Hermite splines stored as knot values plus knot derivatives.
 
-Profiles are stored as knot values plus knot derivatives with respect to
-:math:`\log r`, not as a fitted spline object, so a `ParameterField` can carry
-them as ordinary arrays that may vary with time while keeping C2 accuracy.
-Evaluation applies the cubic Hermite basis to those arrays.
+The radial multipole profiles are stored against :math:`\log r`, and the
+cylindrical tables against the mapped :math:`(u, v)` grid, as arrays rather
+than fitted spline objects, so a `ParameterField` can carry them and they may
+vary with time. Evaluation applies the cubic or quintic Hermite basis to those
+arrays, in one dimension or as a tensor product in two.
 """
 
 __all__: tuple[str, ...] = ()
@@ -11,6 +12,7 @@ __all__: tuple[str, ...] = ()
 from jaxtyping import Array, Float
 
 import interpax
+import jax
 
 import quaxed.numpy as jnp
 
@@ -58,28 +60,7 @@ def eval_log_spline(
     at a single query point, and this runs inside a `diffrax` scan body.
     Knots need not be uniform, hence `searchsorted`.
     """
-    idx = jnp.clip(jnp.searchsorted(log_r, log_rq, side="right") - 1, 0, log_r.size - 2)
-    h = log_r[idx + 1] - log_r[idx]
-    s = (log_rq - log_r[idx]) / h
-
-    s2, s3 = s**2, s**3
-    h00 = 2.0 * s3 - 3.0 * s2 + 1.0
-    h10 = s3 - 2.0 * s2 + s
-    h01 = -2.0 * s3 + 3.0 * s2
-    h11 = s3 - s2
-
-    # Broadcast the (*batch,) basis factors against the (*batch, *rest) knots.
-    trailing = (1,) * (values.ndim - 1)
-
-    def rs(a: Array) -> Array:
-        return a.reshape((*a.shape, *trailing))
-
-    return (
-        rs(h00) * values[idx]
-        + rs(h10 * h) * derivs[idx]
-        + rs(h01) * values[idx + 1]
-        + rs(h11 * h) * derivs[idx + 1]
-    )
+    return _hermite_sum(log_r, (values, derivs), log_rq)
 
 
 def eval_log_spline_quintic(
@@ -113,32 +94,122 @@ def eval_log_spline_quintic(
     `eval_log_spline_asympt` clamps the query before calling this and uses the
     fitted power law beyond the grid instead.
     """
-    idx = jnp.clip(jnp.searchsorted(log_r, log_rq, side="right") - 1, 0, log_r.size - 2)
-    h = log_r[idx + 1] - log_r[idx]
-    s = (log_rq - log_r[idx]) / h
+    return _hermite_sum(log_r, (values, derivs, derivs2), log_rq)
 
-    s2 = s * s
-    s3 = s2 * s
-    s4 = s3 * s
-    s5 = s4 * s
-    h00 = 1.0 - 10.0 * s3 + 15.0 * s4 - 6.0 * s5
-    h10 = s - 6.0 * s3 + 8.0 * s4 - 3.0 * s5
-    h20 = 0.5 * s2 - 1.5 * s3 + 1.5 * s4 - 0.5 * s5
-    h01 = 10.0 * s3 - 15.0 * s4 + 6.0 * s5
-    h11 = -4.0 * s3 + 7.0 * s4 - 3.0 * s5
-    h21 = 0.5 * s3 - s4 + 0.5 * s5
 
-    trailing = (1,) * (values.ndim - 1)
+def fit_quintic_d2(
+    x: Float[Array, "n"], f: Float[Array, "n *rest"], df: Float[Array, "n *rest"], /
+) -> Float[Array, "n *rest"]:
+    r"""Knot second derivatives of the quintic spline through values and slopes.
 
-    def rs(a: Array) -> Array:
-        return a.reshape((*a.shape, *trailing))
-
-    h2 = h * h
-    return (
-        rs(h00) * values[idx]
-        + rs(h10 * h) * derivs[idx]
-        + rs(h20 * h2) * derivs2[idx]
-        + rs(h01) * values[idx + 1]
-        + rs(h11 * h) * derivs[idx + 1]
-        + rs(h21 * h2) * derivs2[idx + 1]
+    agama's ``constructQuinticSpline``: the third derivative is continuous at
+    the interior knots and the fourth is zero at the two ends. Batched over
+    every trailing axis.
+    """
+    hi = 1 / jnp.diff(x)  # (n-1,)
+    rest = (1,) * (f.ndim - 1)
+    h = hi.reshape(-1, *rest)
+    # The slope-and-value term of the right cell's condition, at its left knot,
+    # and of the left cell's, at its right knot.
+    right = (20 * (f[1:] - f[:-1]) * h - 12 * df[:-1] - 8 * df[1:]) * h**2
+    left = (20 * (f[1:] - f[:-1]) * h - 12 * df[1:] - 8 * df[:-1]) * h**2
+    zero = jnp.zeros_like(f[:1])
+    rhs = jnp.concat([right, zero]) - jnp.concat([zero, left])
+    rhs = rhs.at[0].set(
+        (30 * (f[1] - f[0]) * h[0] - 14 * df[1] - 16 * df[0]) * h[0] ** 2
     )
+    rhs = rhs.at[-1].set(
+        (-30 * (f[-1] - f[-2]) * h[-1] + 14 * df[-2] + 16 * df[-1]) * h[-1] ** 2
+    )
+    z1 = jnp.zeros(1, dtype=hi.dtype)
+    diag = 3 * (jnp.concat([hi, z1]) + jnp.concat([z1, hi]))
+    lower = jnp.concat([z1, -hi]).at[-1].set(-2 * hi[-1])
+    upper = jnp.concat([-hi, z1]).at[0].set(-2 * hi[0])
+    b = rhs.reshape(x.shape[0], -1)
+    out = jax.lax.linalg.tridiagonal_solve(lower, diag, upper, b)
+    return out.reshape(f.shape)
+
+
+def _hermite_weights(
+    knots: Array, q: Array, k: int, /
+) -> tuple[Array, tuple[tuple[Array, ...], tuple[Array, ...]]]:
+    """Cell index and the cubic (``k = 2``) or quintic (``k = 3``) Hermite weights.
+
+    The weights multiply the value and the first ``k - 1`` derivatives at the
+    cell's lower and upper knot; the cell width is folded in.
+    """
+    i = jnp.clip(jnp.searchsorted(knots, q, side="right") - 1, 0, knots.size - 2)
+    h = knots[i + 1] - knots[i]
+    s = (q - knots[i]) / h
+    lo: tuple[Array, ...]
+    hi: tuple[Array, ...]
+    if k == 2:
+        s2, s3 = s**2, s**3
+        lo = (2.0 * s3 - 3.0 * s2 + 1.0, (s3 - 2.0 * s2 + s) * h)
+        hi = (-2.0 * s3 + 3.0 * s2, (s3 - s2) * h)
+    else:
+        s2 = s * s
+        s3 = s2 * s
+        s4 = s3 * s
+        s5 = s4 * s
+        h2 = h * h
+        lo = (
+            1.0 - 10.0 * s3 + 15.0 * s4 - 6.0 * s5,
+            (s - 6.0 * s3 + 8.0 * s4 - 3.0 * s5) * h,
+            (0.5 * s2 - 1.5 * s3 + 1.5 * s4 - 0.5 * s5) * h2,
+        )
+        hi = (
+            10.0 * s3 - 15.0 * s4 + 6.0 * s5,
+            (-4.0 * s3 + 7.0 * s4 - 3.0 * s5) * h,
+            (0.5 * s3 - s4 + 0.5 * s5) * h2,
+        )
+    return i, (lo, hi)
+
+
+def _hermite_sum(
+    knots: Array, arrays: tuple[Array, ...], q: Array, /
+) -> Float[Array, "..."]:
+    """Evaluate the 1-D Hermite interpolant of knot values and derivatives.
+
+    Batched over the trailing axes of the arrays, which broadcast against
+    ``q``'s batch shape.
+    """
+    i, w = _hermite_weights(knots, q, len(arrays))
+    trailing = (1,) * (arrays[0].ndim - 1)
+    out: Array | float = 0.0
+    for d in (0, 1):
+        for wa, a in zip(w[d], arrays, strict=True):
+            out = out + wa.reshape((*wa.shape, *trailing)) * a[i + d]
+    return out  # type: ignore[return-value]
+
+
+def eval_hermite_2d(
+    u: Float[Array, "n_u"],
+    v: Float[Array, "n_v"],
+    nodes: Float[Array, "k k n_u n_v *rest"],
+    uq: Float[Array, "*batch"],
+    vq: Float[Array, "*batch"],
+    /,
+) -> Float[Array, "..."]:
+    r"""Evaluate the tensor-product Hermite patch through knot derivatives.
+
+    ``nodes[a, b]`` holds :math:`\partial_u^a \partial_v^b f` at the knots: the
+    bicubic patch for ``k = 2``, the biquintic for ``k = 3``. For ``k = 2`` with
+    derivatives from `interpax.approx_df` this is
+    ``interpax.interp2d(..., method="cubic", fx=, fy=, fxy=)``, written out,
+    because that call is slower, for values and gradients alike.
+    Outside the knot range the edge patch continues.
+    """
+    k = nodes.shape[0]
+    i, wu = _hermite_weights(u, uq, k)
+    j, wv = _hermite_weights(v, vq, k)
+    trailing = (1,) * (nodes.ndim - 4)
+    out: Array | float = 0.0
+    for di in (0, 1):
+        for dj in (0, 1):
+            corner = nodes[:, :, i + di, j + dj]  # (k, k, *batch, *rest)
+            for a in range(k):
+                for b in range(k):
+                    w = wu[di][a] * wv[dj][b]
+                    out = out + w.reshape((*w.shape, *trailing)) * corner[a, b]
+    return out  # type: ignore[return-value]

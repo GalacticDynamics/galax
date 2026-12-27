@@ -2,8 +2,8 @@
 
 These potentials are built from series: multipole expansions inside a radius,
 outside it, or both, multipole expansions of a density, self-consistent-field
-(SCF) expansions and spherical basis expansions, with the functions that build
-them.
+(SCF) expansions, and spherical and cylindrical basis expansions, with the
+functions that build them.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->
@@ -17,6 +17,7 @@ them.
 | `galax.potential.MultipoleProfilePotential` | |
 | [`SCFPotential`][galax.potential.SCFPotential] | Self-Consistent Field (SCF) basis function expansion potential. |
 | `galax.potential.SphericalBasisPotential` | |
+| [`CylindricalBasisPotential`][galax.potential.CylindricalBasisPotential] | Azimuthal-harmonic expansion whose meridional basis is tabulated. |
 | `galax.potential.AbstractSphericalHarmonicExpansionPotential` | |
 | `galax.potential.AbstractRadialBasisExpansionPotential` | |
 | [`multipole_profile.build_expansion`][galax.potential.multipole_profile.build_expansion] | Project, solve, and fit — the whole build in one jitted call. |

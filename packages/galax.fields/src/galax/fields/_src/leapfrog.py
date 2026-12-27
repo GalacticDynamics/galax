@@ -34,7 +34,8 @@ RealScalarLike: TypeAlias = Any
 _ErrorEstimate: TypeAlias = tuple[Any, Any]
 # The force at the step start, the force at the previous accepted step's start,
 # and that step's control (0: no previous step).
-_SolverState: TypeAlias = tuple[VF, VF, RealScalarLike] | None
+_State: TypeAlias = tuple[VF, VF, RealScalarLike]
+_SolverState: TypeAlias = _State | None
 
 Ya: TypeAlias = PyTree[Float[ArrayLike, "?*y"], " Y"]
 Yb: TypeAlias = PyTree[Float[ArrayLike, "?*y"], " Y"]
@@ -88,10 +89,12 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     zero length or the other direction, there is no previous force, and the
     estimate of the ``p`` error is ``h/2 (a1 - a0)``, the difference from an
     explicit Euler step. For small ``h`` that is larger than the true error, so
-    the controller takes a shorter step than it needs after a restart. The
-    estimate multiplies by the control through the terms' ``prod``, as the step
-    does. With `diffrax.ConstantStepSize` nothing reads the estimate, and the
-    states are those of the plain step above.
+    the controller takes a shorter step than it needs after a restart. With
+    `diffrax.ConstantStepSize` nothing reads the estimate, and the states are
+    those of the plain step above. The solver state holds one more force than
+    the plain step needs, so a gradient through a checkpointed adjoint such as
+    `diffrax.RecursiveCheckpointAdjoint` stores one more force array per
+    checkpoint, with fixed steps too. Forward solves are not affected.
 
     With adaptive steps the step size depends on the state, so the solve is no
     longer symplectic: the energy error grows with time instead of staying
@@ -147,7 +150,7 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         t1: RealScalarLike,
         y0: tuple[Ya, Yb],
         args: Args,
-    ) -> _SolverState:
+    ) -> _State:
         _, g = terms
         a0 = g.vf(t0, y0[0], args)
         return a0, a0, jnp.zeros_like(g.contr(t0, t1))
@@ -169,10 +172,8 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         # `made_jump` is a static False unless jumps are possible or the caller
         # passed a Python bool.
         if solver_state is None:
-            a0 = g.vf(t0, q0, args)
-            a_prev, k = a0, jnp.asarray(0.0)
-        else:
-            a0, a_prev, k = solver_state
+            solver_state = self.init(terms, t0, t1, y0, args)
+        a0, a_prev, k = solver_state
         if made_jump is not False:
             # `unvmap_any`: under vmap, only evaluate if some lane jumped; then
             # every lane takes the fresh force (equal to the stored one when the

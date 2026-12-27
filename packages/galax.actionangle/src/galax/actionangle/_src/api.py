@@ -168,9 +168,10 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       with Δ = 0: actions and frequencies match the exact transform to 1e-6
       of their largest component, angles to 1e-6 rad.
     - gala's and agama's fudge at the same Δ (Miyamoto-Nagai and
-      `~galax.potential.MilkyWayPotential2022`) agree to 1e-4 of the
-      largest action, 1e-5 of the largest frequency and 3e-5 rad. Both pick
-      their Gauss-Legendre order per orbit; this function always uses 32.
+      `~galax.potential.MilkyWayPotential2022`) agree to 1e-4 of each
+      action's and 1e-5 of each frequency's largest value over the tested
+      orbits, and to 3e-5 rad. Both pick their Gauss-Legendre order per
+      orbit; this function always uses 32.
       galpy's ``actionAngleStaeckel`` agrees on Kuzmin-Kutuzov; in other
       potentials its fudge holds a different coordinate fixed, and differs.
     - In other potentials the actions are approximate. Along the tested
@@ -182,9 +183,11 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       once per z period, so its J_z is (1/π) ∫ p dν over that range, where
       an orbit that crosses the plane has (2/π) ∫ p dν from 0. J_z so jumps
       by a factor of 2 across I₃ = 0, a separatrix.
-    - Undefined angles follow `isochrone_actions_angles_freqs`, with zero
-      gradient: θ_R = 0 on a circular orbit, θ_z by its ψ = π/2 rule on a
-      planar orbit. At L_z = 0, θ_φ is the longitude of the ascending node.
+    - Undefined angles follow `isochrone_actions_angles_freqs`, gradients
+      included: θ_R = 0 on a circular orbit, with zero gradient; θ_z by its
+      ψ = π/2 rule on a planar orbit, whose gradient follows the in-plane
+      phase and is zero out of the plane. At L_z = 0, θ_φ is the longitude
+      of the ascending node.
       Ω_z on a planar orbit is its limit as J_z → 0 (gala gives 0).
     - The ν integrals are taken at z ≥ 0, so Φ is assumed even in z, as in
       gala.
@@ -202,7 +205,11 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       the integrand next to that turning point. On the tested
       Kuzmin-Kutuzov orbits with |L_z| = 0.01 kpc² Myr⁻¹, J_R is within
       3e-5 and Ω_φ within 1e-3 of mpmath; at 1e-3 kpc² Myr⁻¹, Ω_φ can be
-      off by tens of percent. gala's fudge has the same limit.
+      off by tens of percent. gala's fudge has the same limit. On orbits
+      near the z axis ν_max comes close to Δ² instead, and J_z loses
+      accuracy the same way: on the tested orbit through R = 0.3 kpc,
+      z = 4 kpc with |L_z| = 1e-3 kpc² Myr⁻¹, J_z and Ω_φ are within 1e-5
+      of mpmath.
     - jit and vmap work. Pass one flat batch rather than an outer `jax.vmap`:
       the near-shell, near-planar and ν_min passes are computed on the
       lanes that need them, which an outer vmap undoes.

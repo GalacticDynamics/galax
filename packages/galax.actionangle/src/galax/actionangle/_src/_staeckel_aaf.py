@@ -270,10 +270,11 @@ def _lane(
     Rs = jnp.where(ax, 0.0, Rs)
     node = jnp.where((Lz == 0) & (zs * vRs - Rs * vzs > 0), jnp.pi, 0.0)
     th = dSdE * Om + dSdI3 * dI3dJ + jnp.stack([0.0, dSdLz + node, add_z])
-    # Undefined angles follow `isochrone_actions_angles_freqs`, with zero
-    # gradient: theta_R = 0 on a shell, theta_z by its psi = pi/2 rule.
+    # Undefined angles follow `isochrone_actions_angles_freqs`: theta_R = 0
+    # on a shell (zero gradient), theta_z by its psi = pi/2 rule (in-plane
+    # gradient of the phase, zero out of the plane).
     th = th.at[0].set(jnp.where(shell, 0.0, th[0]))
-    th = th.at[2].set(jnp.where(planar, sg(th[2]) + jnp.pi / 2, th[2]))
+    th = th.at[2].set(jnp.where(planar, th[2] + jnp.pi / 2, th[2]))
 
     J = jnp.stack([Jr, Lz, Jz])
     return J, mod_2pi(th), Om, ok
@@ -366,7 +367,6 @@ def staeckel_aaf(
     ``phi_inf`` (N,) are bare arrays, ``phi_inf`` None for `default_phi_inf`.
     Invalid and unbound lanes give NaN for all but J_phi.
     """
-    N = w6.shape[0]
     lim, F0, n0 = jax.vmap(lambda w, d, t_, p: _limits(phi, phiz, w, d, t_, p))(
         w6, D2, t, phi_inf
     )
@@ -379,7 +379,7 @@ def staeckel_aaf(
         jax.vmap(lambda w, d, t_: _nu_min(phi, phiz, w, d, t_)),
         ~crossing,
         (w6, D2, t),
-        jnp.zeros(N, D2.dtype),
+        jnp.zeros_like(D2),
         None,
     )
 

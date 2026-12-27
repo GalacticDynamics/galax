@@ -646,7 +646,7 @@ def test_leapfrog_error_estimate_dtype():
 
 
 def test_leapfrog_adaptive_gradient_is_finite():
-    """`jax.grad` through an adaptive solve is finite (no NaN from ``k = 0``)."""
+    """`jax.grad` through an adaptive solve is finite."""
 
     def final_x(vy0):
         y0 = (jnp.array([0.5, 0.0]), jnp.array([0.0, vy0]))
@@ -677,6 +677,52 @@ def test_leapfrog_step_without_init():
     a0, a1 = _kepler(0.0, y0[0], None), _kepler(h, y1[0], None)
     assert jnp.allclose(err[0], -(h**2) / 6 * (a1 - a0), rtol=1e-12, atol=0)
     assert jnp.allclose(err[1], h / 2 * (a1 - a0), rtol=1e-12, atol=0)
+
+
+@pytest.mark.parametrize("k", [0.0, -0.01], ids=["no-history", "reversed"])
+def test_leapfrog_error_estimate_gradient_without_history(k):
+    """The estimate's gradient is finite on a step with no usable history.
+
+    With ``k = 0`` the ``h / k`` term, and with ``k = -h`` the ``h + k``
+    denominator, would put NaN in the gradient of the unused branch.
+    (`PIDController` stops gradients through the error, so a solve can't see it.)
+    """
+    y0 = _kepler_y0(0.5)
+    solver = gf.Leapfrog()
+    a0 = _kepler(0.0, y0[0], None)
+    state = (a0, a0, jnp.asarray(k))
+
+    def p_err(t1):
+        _, err, _, _, _ = solver.step(
+            KEPLER_TERMS, 0.0, t1, y0, None, state, made_jump=False
+        )
+        return jnp.sum(err[1])
+
+    assert jnp.isfinite(jax.grad(p_err)(0.01))
+
+
+def test_leapfrog_error_estimate_jump_per_lane():
+    """Under `jax.vmap` only the lane that jumped drops its history."""
+    y0 = _kepler_y0(0.5)
+    h = 0.01
+    solver = gf.Leapfrog()
+    state = solver.init(KEPLER_TERMS, 0.0, h, y0, None)
+    y_h, _, _, state, _ = solver.step(
+        KEPLER_TERMS, 0.0, h, y0, None, state, made_jump=False
+    )
+
+    def err(solver_state, *, made_jump):
+        return solver.step(
+            KEPLER_TERMS, h, 2 * h, y_h, None, solver_state, made_jump=made_jump
+        )[1]
+
+    got = jax.vmap(lambda j: err(state, made_jump=j))(jnp.array([True, False]))
+    fresh = err(None, made_jump=False)
+    with_history = err(state, made_jump=False)
+    assert not jnp.allclose(fresh[1], with_history[1])
+    for lane, want in ((0, fresh), (1, with_history)):
+        for g, w in zip(got, want, strict=True):
+            assert jnp.allclose(g[lane], w, rtol=1e-12, atol=0)
 
 
 class _PerRowTerm(dfx.ODETerm):
@@ -825,8 +871,8 @@ def test_leapfrog_adaptive_meets_tolerance_nfw(tol):
 def test_leapfrog_adaptive_jump_ts_under_vmap():
     """Steps after a jump in the force meet the tolerance, per vmapped lane.
 
-    The force jumps at 0.55; the step after it must not use the force from
-    before the jump in its estimate.
+    The force jumps at 0.55. Dropping the history at the jump is checked
+    directly by `test_leapfrog_error_estimate_jump_per_lane`.
     """
     tol = 1e-8
 

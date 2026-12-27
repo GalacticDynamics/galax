@@ -30,7 +30,6 @@ For these examples:
 >>> import dataclassish
 >>> import quaxed.numpy as jnp
 >>> import unxt as u
->>> import galax.coordinates as gc
 >>> import galax.potential as gp
 ```
 
@@ -148,28 +147,23 @@ one, with the Jacobi integral as a check.
 
 ## The same rotation with a transform
 
-At a constant pattern speed, a rotation operator gives the same potential.
-`galax.potential.TransformedPotential` applies an operator to any potential,
-tabulated or not. Here the first operator sets the angle at $t = 0$ and the
-second one turns the bar:
+A rotation operator gives the same potential.
+[`TransformedPotential`][galax.potential.TransformedPotential] applies an
+operator to any potential, tabulated or not, and
+[`ops.ZRotation`][galax.potential.ops.ZRotation] turns it about the $z$ axis by
+the same bar angle:
 
 ```pycon
->>> turn = cx.ops.GalileanRotation.from_euler(
-...     "z", u.Q(25.0, "deg")
-... ) | gc.ops.ConstantRotationZOperator(Omega_z=u.Q(Omega, "rad/Myr"))
->>> transformed = gp.TransformedPotential(barred, turn)
+>>> transformed = gp.TransformedPotential(barred, gp.ops.ZRotation(angle))
 >>> x, t = u.Q([4.0, 1.0, 0.2], "kpc"), u.Q(100.0, "Myr")
 >>> bool(abs(transformed.potential(x, t) / rotating.potential(x, t) - 1) < 1e-12)
 True
 ```
 
-This is the shorter way when a constant pattern speed is all you need. The
-operator has one fixed rate, and it takes a single time per call, so evaluate it
-under `jax.vmap` when every position has its own time.
-
-A rotation turns the potential as a whole and can't change the bar itself. For a
-bar whose size changes with time, use the coefficients, as
-[below](#a-bar-that-grows-as-it-turns).
+This is the shorter way to turn a bar, and the pattern speed can
+[change](#a-pattern-speed-that-changes). It also turns a bar that
+[grows](#a-bar-that-grows-as-it-turns), but the growth itself still needs the
+coefficients.
 
 ## A pattern speed that changes
 

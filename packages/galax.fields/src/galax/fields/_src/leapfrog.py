@@ -9,8 +9,9 @@ __all__ = ["Leapfrog"]
 
 from collections.abc import Callable
 from jaxtyping import ArrayLike, Float, PyTree
-from typing import Any, ClassVar, TypeAlias
+from typing import Any, ClassVar, NamedTuple, TypeAlias
 
+import equinox as eqx
 import equinox.internal as eqxi
 import jax
 import jax.numpy as jnp
@@ -32,9 +33,18 @@ DenseInfo: TypeAlias = Any
 RealScalarLike: TypeAlias = Any
 
 _ErrorEstimate: TypeAlias = tuple[Any, Any]
-# The force at the step start, the force at the previous accepted step's start,
-# and that step's control (0: no previous step).
-_State: TypeAlias = tuple[VF, VF, RealScalarLike]
+
+
+class _EstimateState(NamedTuple):
+    """The solver state with the error estimate on."""
+
+    a0: VF  # the force at the step start
+    a_prev: VF  # the force at the previous accepted step's start
+    k: RealScalarLike  # that step's control (0: no previous step)
+
+
+# Without the error estimate, the state is the force at the step start alone.
+_State: TypeAlias = _EstimateState | VF
 _SolverState: TypeAlias = _State | None
 
 Ya: TypeAlias = PyTree[Float[ArrayLike, "?*y"], " Y"]
@@ -69,7 +79,8 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     a change to ``y``, pass ``made_jump=jnp.array(True)``: with
     ``ConstantStepSize`` a Python ``True`` stays static, so every step would
     evaluate the force afresh. The solver state is the force at the step start,
-    the force at the previous accepted step's start and that step's control.
+    the force at the previous accepted step's start and that step's control
+    (the first alone with ``error_estimate=False``).
 
     Each step also estimates its local error, at no extra evaluation of ``g``,
     so it works with an adaptive controller such as `diffrax.PIDController`.
@@ -91,10 +102,15 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     explicit Euler step. For small ``h`` that is larger than the true error, so
     the controller takes a shorter step than it needs after a restart. With
     `diffrax.ConstantStepSize` nothing reads the estimate, and the states are
-    those of the plain step above. The solver state holds one more force than
-    the plain step needs, so a gradient through a checkpointed adjoint such as
-    `diffrax.RecursiveCheckpointAdjoint` stores one more force array per
-    checkpoint, with fixed steps too. Forward solves are not affected.
+    those of the plain step above. But the solver state holds one more force
+    than the plain step needs, and a gradient through a checkpointed adjoint
+    such as `diffrax.RecursiveCheckpointAdjoint` stores it at every checkpoint.
+    With ``error_estimate=False`` the solver keeps only the plain step's force
+    and returns no estimate, so an adaptive controller raises. galax's solves
+    with fixed steps turn the estimate off (see
+    `galax.fields.utils.drop_unread_estimate`). With `diffrax.diffeqsolve`, or
+    a `diffraxtra.DiffEqSolver` called on terms instead of a field, pass
+    ``error_estimate=False`` yourself for fixed steps.
 
     With adaptive steps the step size depends on the state, so the solve is no
     longer symplectic: the energy error grows with time instead of staying
@@ -132,6 +148,10 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
 
     """
 
+    #: Whether to estimate the local error (see above). Without it the solver
+    #: state is the force alone, and an adaptive controller raises.
+    error_estimate: bool = eqx.field(default=True, static=True, kw_only=True)
+
     term_structure: ClassVar = (AbstractTerm, AbstractTerm)
     interpolation_cls: ClassVar[Callable[..., LocalLinearInterpolation]] = (
         LocalLinearInterpolation
@@ -153,7 +173,10 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     ) -> _State:
         _, g = terms
         a0 = g.vf(t0, y0[0], args)
-        return a0, a0, jnp.zeros_like(g.contr(t0, t1))
+        if not self.error_estimate:
+            return a0
+        c = g.contr(t0, t1)  # floating: a later step stores its control here
+        return _EstimateState(a0, a0, jnp.zeros_like(c, jnp.result_type(c, 0.0)))
 
     def step(
         self,
@@ -164,7 +187,7 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         args: Args,
         solver_state: _SolverState,
         made_jump: BoolScalarLike,
-    ) -> tuple[tuple[Ya, Yb], _ErrorEstimate, DenseInfo, _SolverState, RESULTS]:
+    ) -> tuple[tuple[Ya, Yb], _ErrorEstimate | None, DenseInfo, _State, RESULTS]:
         f, g = terms
         q0, p0 = y0
 
@@ -173,7 +196,23 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         # passed a Python bool.
         if solver_state is None:
             solver_state = self.init(terms, t0, t1, y0, args)
-        a0, a_prev, k = solver_state
+        elif isinstance(solver_state, _EstimateState) != bool(self.error_estimate):
+            # A state saved with the other setting: a step with one controller,
+            # resumed with another, or passed between diffrax and a galax solve.
+            other = not self.error_estimate
+            msg = (
+                f"Leapfrog(error_estimate={self.error_estimate}) got a solver "
+                f"state saved by Leapfrog(error_estimate={other}). galax's solves "
+                "with fixed steps turn the estimate off and its adaptive solves "
+                "keep it. Save and resume with the same stepsize controller, give "
+                "your own diffrax call the setting the galax solve uses (False for "
+                "fixed steps), or start the solve afresh."
+            )
+            raise ValueError(msg)
+        if self.error_estimate:
+            a0, a_prev, k = solver_state
+        else:
+            a0 = solver_state
         if made_jump is not False:
             # `unvmap_any`: under vmap, only evaluate if some lane jumped; then
             # every lane takes the fresh force (equal to the stored one when the
@@ -181,7 +220,8 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
             a0 = jax.lax.cond(
                 eqxi.unvmap_any(made_jump), lambda: g.vf(t0, q0, args), lambda: a0
             )
-            k = jnp.where(made_jump, 0, k)  # the previous force is stale
+            if self.error_estimate:
+                k = jnp.where(made_jump, 0, k)  # the previous force is stale
 
         # Use the terms' control, not ``t1 - t0``: for ``t1 < t0`` diffrax
         # flips time and wraps the terms, and only ``contr`` carries the sign
@@ -195,6 +235,9 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         p1 = (p_half**ω + g.prod(a1, half_cg) ** ω).ω
 
         y1 = (q1, p1)
+        dense_info = {"y0": y0, "y1": y1}
+        if not self.error_estimate:
+            return y1, None, dense_info, a1, RESULTS.successful
 
         # Leading-order local error (class docstring), from the forces at hand.
         # Products go through `g.prod`, which knows how a control (one per
@@ -211,8 +254,10 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         c_prev = jnp.where(has_prev, coeff * h / jnp.where(has_prev, k, 1), 0)
         p_err = (g.prod(da, c_da) ** ω - g.prod((a0**ω - a_prev**ω).ω, c_prev) ** ω).ω
 
-        dense_info = {"y0": y0, "y1": y1}
-        return y1, (q_err, p_err), dense_info, (a1, a0, h), RESULTS.successful
+        # The control in the stored one's dtype: a state built at a time of
+        # another dtype (`OrbitSolver.init` at float32) keeps its structure.
+        state = _EstimateState(a1, a0, jnp.asarray(h, jnp.result_type(k)))
+        return y1, (q_err, p_err), dense_info, state, RESULTS.successful
 
     def func(
         self,
@@ -228,4 +273,7 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         return qdot, pdot
 
 
-Leapfrog.__init__.__doc__ = """**Arguments:** None"""
+Leapfrog.__init__.__doc__ = """**Arguments:**
+
+- `error_estimate`: whether to estimate the local error, for adaptive steps.
+"""

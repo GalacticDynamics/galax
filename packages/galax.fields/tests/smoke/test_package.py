@@ -21,6 +21,6 @@ def test_all() -> None:
 
 def test_utils_all() -> None:
     """Test the `galax.fields.utils` API."""
-    assert set(gfu.__all__) == {"parse_saveat"}
+    assert set(gfu.__all__) == {"drop_unread_estimate", "parse_saveat"}
     for name in gfu.__all__:
         assert hasattr(gfu, name)

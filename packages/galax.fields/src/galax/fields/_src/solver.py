@@ -25,6 +25,7 @@ from unxt.quantity import AllowValue
 
 import galax.fields.custom_types as gt
 from .fields import AbstractField
+from .utils import drop_unread_estimate
 
 USys: TypeAlias = u.AbstractUnitSystem
 DenseInfo: TypeAlias = dict[str, PyTree[Array]]
@@ -143,10 +144,12 @@ class AbstractSolver(dfxtra.AbstractDiffEqSolver):  # type: ignore[misc]
     ) -> SolveState:
         """Initialize at one start time."""
         terms = field.terms(self)
+        # The state matches the one a solve with this controller uses.
+        solver = drop_unread_estimate(self).solver
         # Initializes the state from diffrax. Steps from t0 to t0!
-        solver_state = self.solver.init(terms, t0, t0, y0, args)
+        solver_state = solver.init(terms, t0, t0, y0, args)
         # Step from t0 to t0, which is a no-op but sets the state
-        step_output = self.solver.step(
+        step_output = solver.step(
             terms, t0, t0, y0, args=args, solver_state=solver_state, made_jump=False
         )
         return SolveState.from_step_output(t0, step_output, units)
@@ -169,7 +172,8 @@ class AbstractSolver(dfxtra.AbstractDiffEqSolver):  # type: ignore[misc]
         terms = _parse_field(field, self)
         t0 = state.t
         t0 = eqx.error_if(t0, t0.ndim != 0, "t0 must be a scalar")
-        step_output = self.solver.step(
+        solver = drop_unread_estimate(self).solver  # as the solve decides
+        step_output = solver.step(
             terms,
             t0,
             t1,

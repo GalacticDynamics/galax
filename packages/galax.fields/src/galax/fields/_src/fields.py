@@ -17,6 +17,8 @@ import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 import unxt as u
 
+from .utils import drop_unread_estimate
+
 
 class AbstractField(eqx.Module):
     """Abstract base class for fields.
@@ -174,6 +176,7 @@ def call(
     number is taken to be in that unit already.
 
     """
+    self = drop_unread_estimate(self)  # fixed steps don't read the estimate
     terms = field.terms(self.solver)
     if dt0 is not None:
         if isinstance(dt0, u.AbstractQuantity):

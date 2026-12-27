@@ -191,6 +191,25 @@ with jax.enable_x64(True):
     plot(*compare(kepler, w0, 4000.0, 1e-8))
 ```
 
+## Save between steps
+
+Between steps Leapfrog interpolates linearly, which adds an error of order $h^2$
+in the step size $h$ to any save that falls between steps. With long steps near
+apocenter that error can be larger than the tolerance. To save exactly, put a
+step on each save time with `diffrax.ClipStepSizeController`:
+
+```pycon
+>>> clip = dfx.ClipStepSizeController(pid, step_ts=u.ustrip("Myr", ts))
+>>> solver_on_ts = go.OrbitSolver(
+...     gf.Leapfrog(), stepsize_controller=clip, max_steps=100_000
+... )
+>>> orbit = go.compute_orbit(pot, jnp.concat(w0), ts, solver=solver_on_ts)
+>>> orbit.shape
+(401,)
+```
+
+The times `step_ts` are in the potential's time unit, here Myr.
+
 ## Keep the energy bounded over long integrations
 
 With a fixed step, Leapfrog is symplectic: its energy error swings up and down
@@ -200,16 +219,11 @@ the step size depends on the state, which breaks that property, and the energy
 error drifts with time. The adaptive solve's peaks at pericenter are much lower
 than the fixed step's, but between them its error is higher, and it grows over
 the 4 Gyr. We can check this with the energy at the save times, from solves set
-up as in the figure:
+up as in the figure, the adaptive one with `solver_on_ts`:
 
 ```pycon
 >>> t = u.ustrip("Myr", ts)
->>> on_ts = go.OrbitSolver(
-...     gf.Leapfrog(),
-...     stepsize_controller=dfx.ClipStepSizeController(pid, step_ts=t),
-...     max_steps=100_000,
-... )
->>> sol = on_ts.solve(field, w0, 0.0, 4000.0, saveat=dfx.SaveAt(ts=t))
+>>> sol = solver_on_ts.solve(field, w0, 0.0, 4000.0, saveat=dfx.SaveAt(ts=t))
 >>> n = int(sol.stats["num_accepted_steps"] + sol.stats["num_rejected_steps"])
 >>> m = 400 * -(-n // 400)  # a whole number of steps between saves
 >>> fixed = go.OrbitSolver(
@@ -268,26 +282,6 @@ with jax.enable_x64(True):
     w0 = (jnp.array([40.0, 0, 0]), jnp.array([0, 0.05, 0]))
     plot(*compare(nfw, w0, 4000.0, 1e-8))
 ```
-
-## Save between steps
-
-Between steps Leapfrog interpolates linearly, which adds an error of order $h^2$
-in the step size $h$ to any save that falls between steps. With long steps near
-apocenter that error can be larger than the tolerance. To save exactly, put a
-step on each save time with `diffrax.ClipStepSizeController`:
-
-```pycon
->>> clip = dfx.ClipStepSizeController(pid, step_ts=u.ustrip("Myr", ts))
->>> solver_on_ts = go.OrbitSolver(
-...     gf.Leapfrog(), stepsize_controller=clip, max_steps=100_000
-... )
->>> w0 = jnp.array([20.0, 0, 0, 0, 0.04, 0])
->>> orbit = go.compute_orbit(pot, w0, ts, solver=solver_on_ts)
->>> orbit.shape
-(401,)
-```
-
-The times `step_ts` are in the potential's time unit, here Myr.
 
 ## Integrate a batch of orbits
 

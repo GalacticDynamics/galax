@@ -122,6 +122,8 @@ class FarField(AbstractPotential):
     The operator keeps its arguments as fields, so it can be saved and rebuilt,
     and `dataclasses.replace` computes the moments again, but changing a field
     with `equinox.tree_at` leaves `expansion` stale.
+    `equinox.tree_serialise_leaves` saves neither `l_max` nor the grid sizes, so
+    load into a template built with the same ones.
 
     Outside `r_max` it converges to the source's potential as `l_max` grows, if
     all of the source's mass lies inside `r_max`. For an unbounded profile, such

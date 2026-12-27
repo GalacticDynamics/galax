@@ -3,6 +3,7 @@
 import copy
 import dataclasses
 import pickle
+import sys
 
 import equinox as eqx
 import jax
@@ -140,6 +141,8 @@ def test_position_inputs() -> None:
     kw = {"l_max": 2, "r_max": u.Q(ABC[0], "kpc")}
     src = Ellipsoid(offset=tuple(c))
     fars = [gp.ops.FarField(src, center=f(c), **kw) for f in kinds.values()]
+    for far in fars:
+        np.testing.assert_allclose(u.ustrip("kpc", far.center), c, rtol=1e-15)
     phi = [float(far.potential(x, T0)) for far in fars]
     assert phi[1] == pytest.approx(phi[0], rel=1e-14)
     assert phi[2] == pytest.approx(phi[0], rel=1e-14)
@@ -329,14 +332,6 @@ def test_under_jax() -> None:
     np.testing.assert_allclose(jax.grad(phi, argnums=1)(m, c), want, rtol=1e-8)
 
 
-def _assert_same(got, want) -> None:
-    """Check the tree structure, static fields included, and the leaves' bits."""
-    assert jax.tree.structure(got) == jax.tree.structure(want)
-    for a, b in zip(jax.tree.leaves(got), jax.tree.leaves(want), strict=True):
-        assert jnp.asarray(a).dtype == jnp.asarray(b).dtype
-        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
-
-
 def _plummer(m: float = 1e10, units: str = UNITS) -> gp.PlummerPotential:
     return gp.PlummerPotential(m_tot=u.Q(m, "Msun"), r_s=u.Q(1.0, "kpc"), units=units)
 
@@ -348,18 +343,12 @@ def test_stored_settings() -> None:
     assert u.ustrip("kpc", far.r_max) == 16
     np.testing.assert_array_equal(u.ustrip("kpc", far.center), 0.0)
     assert u.ustrip("Myr", far.t) == 0
-    c = np.array([0.5, -0.5, 0.25])
-    for center in (
-        jnp.asarray(c),
-        u.Q(1000 * c, "pc"),
-        cx.CartesianPos3D.from_(u.Q(c, "kpc")),
-    ):
-        far = gp.ops.FarField(
-            _plummer(), l_max=2, r_max=16, center=center, t=u.Q(1, "Gyr")
-        )
-        np.testing.assert_allclose(u.ustrip("kpc", far.center), c, rtol=1e-15)
-        assert u.ustrip("kpc", far.r_max) == 16
-        assert u.ustrip("Myr", far.t) == 1000
+    far = gp.ops.FarField(
+        _plummer(), l_max=2, r_max=16, t=u.Q(1, "Gyr"), n_theta=8, n_phi=9
+    )
+    assert (far.n_theta, far.n_phi) == (8, 9)
+    assert u.ustrip("kpc", far.r_max) == 16
+    assert u.ustrip("Myr", far.t) == 1000
 
 
 KW = {
@@ -371,18 +360,35 @@ KW = {
 }
 
 
-@pytest.mark.parametrize("replace", [dataclasses.replace, dataclassish.replace])
+REPLACE = [
+    dataclasses.replace,
+    dataclassish.replace,
+    pytest.param(
+        getattr(copy, "replace", None),
+        id="copy.replace",
+        marks=pytest.mark.skipif(
+            sys.version_info < (3, 13), reason="copy.replace is new in Python 3.13"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("replace", REPLACE)
 def test_replace(replace) -> None:
     """``replace`` builds the expansion again from the new settings."""
     far = gp.ops.FarField(Ellipsoid(growth=0.01), **KW)
-    _assert_same(replace(far), far)
+    assert eqx.tree_equal(replace(far), far)
     # the old expansion is passed back and ignored
     other = gp.ops.FarField(_plummer(), l_max=1, r_max=1.0, n_r=16)
-    _assert_same(replace(far, expansion=other.expansion), far)
+    assert eqx.tree_equal(replace(far, expansion=other.expansion), far)
+    grid = gp.ops.FarField(_plummer(), n_theta=8, n_phi=9, **KW)
+    assert eqx.tree_equal(replace(grid), grid)
     # the default angular grid follows the new l_max
     new = {"l_max": 9, "r_max": u.Q(20.0, "kpc")}
     src = Ellipsoid(offset=(1.0, 0.0, 0.0))
-    _assert_same(replace(far, source=src, **new), gp.ops.FarField(src, **{**KW, **new}))
+    assert eqx.tree_equal(
+        replace(far, source=src, **new), gp.ops.FarField(src, **{**KW, **new})
+    )
 
 
 def test_replace_source_units() -> None:
@@ -408,17 +414,17 @@ def test_replace_source_units() -> None:
 )  # fmt: skip
 def test_pickle_and_copy(far) -> None:
     """Pickling and deep copying keep everything."""
-    _assert_same(pickle.loads(pickle.dumps(far)), far)
-    _assert_same(copy.deepcopy(far), far)
+    assert eqx.tree_equal(pickle.loads(pickle.dumps(far)), far)
+    assert eqx.tree_equal(copy.deepcopy(far), far)
 
 
 def test_serialise_leaves(tmp_path) -> None:
-    """A saved file restores the settings over a template's."""
+    """A saved file restores the array settings over a template's."""
     far = gp.ops.FarField(_plummer(), **KW)
     path = tmp_path / "far.eqx"
     eqx.tree_serialise_leaves(path, far)
     blank = gp.ops.FarField(_plummer(1.0), l_max=2, r_max=1.0, n_r=16)
-    _assert_same(eqx.tree_deserialise_leaves(path, blank), far)
+    assert eqx.tree_equal(eqx.tree_deserialise_leaves(path, blank), far)
 
 
 def test_returned_from_jit() -> None:
@@ -437,15 +443,18 @@ def test_returned_from_jit() -> None:
 
 def test_float32_settings(tmp_path) -> None:
     """float32 settings stay float32 through ``replace`` and a saved file."""
-    with jax.enable_x64(False):  # noqa: FBT003
-        far = gp.ops.FarField(
-            _plummer(), l_max=2, r_max=jnp.float32(12), t=jnp.float32(3), n_r=16
-        )
-        assert {far.r_max.dtype, far.t.dtype, far.center.dtype} == {
+
+    def build(r_max, t):
+        return gp.ops.FarField(
+            _plummer(), l_max=2, r_max=jnp.float32(r_max), t=jnp.float32(t),
+            center=jnp.zeros(3, jnp.float32), n_r=16,
+        )  # fmt: skip
+
+    far = build(12, 3)
+    for got in (far, dataclasses.replace(far)):
+        assert {got.r_max.dtype, got.t.dtype, got.center.dtype} == {
             jnp.dtype("float32")
         }
-        _assert_same(dataclasses.replace(far), far)
-        path = tmp_path / "far.eqx"
-        eqx.tree_serialise_leaves(path, far)
-        blank = gp.ops.FarField(_plummer(), l_max=2, r_max=1.0, n_r=16)
-        _assert_same(eqx.tree_deserialise_leaves(path, blank), far)
+    path = tmp_path / "far.eqx"
+    eqx.tree_serialise_leaves(path, far)
+    assert eqx.tree_equal(eqx.tree_deserialise_leaves(path, build(1, 0)), far)

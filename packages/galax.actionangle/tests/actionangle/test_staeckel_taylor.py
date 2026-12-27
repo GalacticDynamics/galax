@@ -28,6 +28,7 @@ from ._helpers import (
     _phi,
     _vc,
     _w6s,
+    flops,
     kk_delta,
     kk_lambda_roots_decimal,
     kk_turning_points,
@@ -299,9 +300,7 @@ def _flops_per_point(consume, n=4):
     def f(w6s):
         return jnp.nansum(jax.vmap(one)(w6s, d2s))
 
-    cost = jax.jit(jax.value_and_grad(f)).lower(w6s).compile().cost_analysis()
-    cost = cost[0] if isinstance(cost, list) else cost
-    return cost["flops"] / n
+    return flops(f, w6s) / n
 
 
 def test_taylor_coeffs_fused_flops():

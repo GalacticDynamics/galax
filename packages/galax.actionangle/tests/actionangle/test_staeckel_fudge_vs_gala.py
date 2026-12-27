@@ -17,7 +17,7 @@ import unxt as u
 
 import galax.actionangle as ga
 import galax.potential as gp
-from ._helpers import angle_diff, disk_points
+from ._helpers import angle_diff, assert_cols_close, disk_points
 from .optional_deps import GALA_STAECKEL
 
 pytestmark = pytest.mark.skipif(
@@ -63,11 +63,7 @@ def test_matches_gala(name, delta):
     O, rO = np.asarray(res.freqs), ref["freqs"].to_value(au.rad / au.Myr)
     assert np.isfinite(J).all()
     assert np.isfinite(rJ).all()
-    np.testing.assert_array_less(
-        np.abs(J - rJ), np.broadcast_to(ACTIONS_RTOL * np.abs(rJ).max(axis=0), rJ.shape)
-    )
-    np.testing.assert_array_less(
-        np.abs(O - rO), np.broadcast_to(FREQS_RTOL * np.abs(rO).max(axis=0), rO.shape)
-    )
+    assert_cols_close(J, rJ, ACTIONS_RTOL)
+    assert_cols_close(O, rO, FREQS_RTOL)
     dth = angle_diff(np.asarray(res.angles), ref["angles"].to_value(au.rad))
     np.testing.assert_array_less(np.abs(dth), ANGLES_ATOL)

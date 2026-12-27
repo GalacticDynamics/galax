@@ -15,10 +15,12 @@ __all__ = [
     "ScaledKuzminKutuzovPotential",
     "SeparablePotential",
     "angle_diff",
+    "assert_cols_close",
     "bisect",
     "check_circular_fwd_rev",
     "check_grad_safety",
     "disk_points",
+    "flops",
     "integrate",
     "kk_delta",
     "kk_lambda_roots_decimal",
@@ -74,7 +76,7 @@ ISO = gp.IsochronePotential(
 HO_OMEGA = np.array([0.7, 1.3, 2.1])
 HO = gp.HarmonicOscillatorPotential(omega=u.Q(HO_OMEGA, "1/Myr"), units="galactic")
 KPC, MYR = u.Q(1.0, "kpc").ustrip("m"), u.Q(1.0, "Myr").ustrip("s")
-KMS = u.Q(1.0, "km/s").ustrip("kpc/Myr")
+KMS = float(u.Q(1.0, "km/s").ustrip("kpc/Myr"))
 # The default integrator tolerance (1e-7) would limit the O2GF tests.
 _TIGHT = gd.OrbitSolver(
     solver=dfx.Dopri8(scan_kind="bounded"),
@@ -148,6 +150,19 @@ def kk_delta(pot: gp.KuzminKutuzovPotential, t: float = 0.0) -> float:
     a = pot.a(t, ustrip=pot.units["length"])
     c = pot.c(t, ustrip=pot.units["length"])
     return float(jnp.sqrt(a**2 - c**2))
+
+
+def assert_cols_close(got: object, ref: object, rtol: float) -> None:
+    """|got - ref| < rtol times the largest |ref| in each column, elementwise."""
+    ref = np.asarray(ref)
+    tol = np.broadcast_to(rtol * np.abs(ref).max(axis=0), ref.shape)
+    np.testing.assert_array_less(np.abs(np.asarray(got) - ref), tol)
+
+
+def flops(f: Callable[[jax.Array], jax.Array], x: jax.Array) -> float:
+    """XLA flops of the jitted value and gradient of ``f`` at ``x``."""
+    cost = jax.jit(jax.value_and_grad(f)).lower(x).compile().cost_analysis()
+    return float((cost[0] if isinstance(cost, list) else cost)["flops"])
 
 
 def disk_points(n: int = 40, seed: int = 5) -> tuple[np.ndarray, np.ndarray]:

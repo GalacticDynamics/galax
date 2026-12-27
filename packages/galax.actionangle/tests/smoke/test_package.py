@@ -12,6 +12,7 @@ def test_all() -> None:
         "O2GF",
         "ActionsAnglesFrequencies",
         "actions_angles_freqs",
+        "staeckel_fudge",
         "staeckel_fudge_delta",
     }
     assert all(hasattr(actionangle, name) for name in actionangle.__all__)

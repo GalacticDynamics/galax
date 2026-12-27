@@ -1,12 +1,13 @@
 """`staeckel_fudge` against gala's ``find_actions_staeckel_fudge`` (gala >= 1.13).
 
 Both follow the same formulas (Sanders 2012, with agama's near-focus term) at
-the same Delta, so they differ by their quadratures: gala picks 9 to 32
-Gauss-Legendre points per orbit, galax always uses 32. Against an mpmath
-quadrature galax's J_R is right to 1e-12 on the worst Miyamoto-Nagai lanes
-here, where gala's is off by 5.2e-5. The bounds are the measured worst cases
-over 40 disk points (gala 1.13.0), rounded up: actions 5.2e-5 and
-frequencies 1.1e-6 of each column's largest value, angles 2.0e-6 rad.
+the same Delta and differ by their quadratures: gala picks 9 to 32
+Gauss-Legendre points per orbit, galax always uses 32. Measured worst cases
+over 40 disk points (gala 1.13.0): actions 5.2e-5 and frequencies 1.1e-6 of
+each column's largest value, angles 2.0e-6 rad; the bounds round these up.
+
+The lockfile pins gala 1.10.1, which has no ``find_actions_staeckel_fudge``,
+so this test skips in CI until gala is bumped.
 """
 
 import numpy as np

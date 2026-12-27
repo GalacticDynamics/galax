@@ -630,6 +630,178 @@ def test_far_target_softening(name) -> None:
         np.testing.assert_allclose(g, w, rtol=1e-6, atol=1e-8 * np.abs(w).max())
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_far_target_own_source(name) -> None:
+    """A far target's own source is left out, as it is anywhere else."""
+    s = sources([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 0.0]], m=[1.0, 2.0, 0.0])
+    q = np.array([[1e9, 0.0, 0.0], [0.0, 3e9, 1e9], [1e9, 1e9, 0.0], [0.0, 0.0, 2e9]])
+    # the last two have no source: -1, and an index past the end
+    t = targets(q, self_index=np.array([0, 1, -1, 7]))
+    got, want = run(TREE, name, s, t), run(REF, name, s, t)
+    assert np.max(rel_errors(got, want)) < 1e-12
+    # an unsigned index has no -1 to stand for "none"
+    t = gn.Targets(q=t.q, h=t.h, self_index=jnp.asarray([0, 1, 255, 7], jnp.uint8))
+    assert np.max(rel_errors(run(TREE, name, s, t), want)) < 1e-12
+    alone = sources([[0.5, 0.0, 0.0]], m=[3.0])
+    assert not np.any(
+        run(TREE, name, alone, targets(q[:1], self_index=np.zeros(1, int)))
+    )
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_coincident_sources_of_different_softening(name) -> None:
+    """A point mass inside a Plummer particle: each pair keeps its own softening.
+
+    The targets are far from the small softening and not from the large one.
+    """
+    s = sources(np.full((2, 3), 0.25), m=[1.0, 1.0], h=np.array([1e-9, 1.0]))
+    v = on_sphere(16, 1.0, seed=34)
+    t = targets(0.25 + v * np.geomspace(0.01, 100.0, 16)[:, None], h=0.0)
+    got, want = run(TREE, name, s, t), run(REF, name, s, t)
+    assert np.max(rel_errors(got, want)) < 1e-5  # measured 4e-7
+
+
+def test_far_target_mass_derivative_of_massless_sources() -> None:
+    """Zero for a massless source outside the massive particles' box, as in the tree."""
+    q = np.concatenate(
+        [points(6, seed=35), [[0.1, 0.2, 0.0], [3e10, 0, 0], [0, 1e20, 0]]]
+    )
+    m = np.array([1.0, 2.0, 1.0, 0.5, 1.0, 1.5, 0.0, 0.0, 0.0])
+    s = sources(q, m=m)
+    t = targets(np.array([[1e9, 0.0, 0.0], [0.0, -2e9, 1e9]]))
+
+    def gradient(b):
+        def total(m):
+            pot = run(b, "potential", gn.Sources(q=s.q, m=m, h=s.h), t)
+            return jnp.sum(1e9 * pot)
+
+        return np.asarray(jax.grad(total)(s.m))
+
+    got, want = gradient(TREE), gradient(REF)
+    np.testing.assert_allclose(got[:7], want[:7], rtol=1e-6)  # inside the box
+    assert not np.any(got[7:])
+
+
+def test_source_softening_out_of_range() -> None:
+    """A massive source's softening 1e9 times the system's size: NaN, flagged.
+
+    float32 sums can't hold it. On a massless source it is no matter.
+    """
+    h = np.full(N, 0.05)
+    h[3] = 1e12
+    s = sources(points(), h=h)
+    t = targets(s.q, h=h, self_index=np.arange(N))
+    assert np.all(np.isnan(run(TREE, "accelerations", s, t)))
+    stats = TREE.stats(s, t)
+    assert bool(stats["bad_sources"])
+    assert bool(stats["invalid"])
+    assert np.all(np.isfinite(run(TREE64, "accelerations", s, t)))
+    assert not bool(TREE64.stats(s, t)["invalid"])
+
+    h[3] = 1e300
+    s = sources(points(), m=np.where(np.arange(N) == 3, 0.0, 1 / N), h=h)
+    t = targets(points(seed=36), h=0.05)
+    for b in (TREE, TREE64):
+        assert not bool(b.stats(s, t)["invalid"])
+        got, want = run(b, "accelerations", s, t), run(REF, "accelerations", s, t)
+        assert np.percentile(rel_errors(got, want), 99) < 5e-3
+
+    # within range: fine, and a target that far out is still right
+    h[3] = 1e6
+    s = sources(points(), h=h)
+    t = targets(np.array([[1e9, 0.0, 0.0], [0.0, 3e10, 0.0]]), h=0.0)
+    assert not bool(TREE.stats(s, t)["invalid"])
+    got, want = run(TREE, "accelerations", s, t), run(REF, "accelerations", s, t)
+    assert np.max(rel_errors(got, want)) < 5e-3
+
+
+@pytest.mark.parametrize("scale", [1.0, 3.0857e19])
+def test_sources_at_one_point_as_their_own_targets(scale) -> None:
+    """No distance at all to set the length unit: a softening does, in any units.
+
+    The centre of mass is that point exactly, so no target is a rounding
+    error away from it.
+    """
+    for h in ([0.0, 0.1, 0.1], [1e-24, 1e-24, 1e-24]):
+        q = scale * np.full((3, 3), [0.1, 0.2, 0.3])
+        s = sources(q, m=[0.3, 0.6, 0.7], h=scale * np.array(h))
+        t = gn.Targets(q=s.q, h=s.h, self_index=jnp.arange(3))
+        assert not bool(TREE.stats(s, t)["invalid"])
+        assert not np.any(run(TREE, "accelerations", s, t))
+        got, want = run(TREE, "potential", s, t), run(REF, "potential", s, t)
+        np.testing.assert_allclose(got, want, rtol=1e-6)
+
+
+def test_point_sources_with_an_unsoftened_one() -> None:
+    """The length unit is then a softening or a distance that is not zero.
+
+    Probes far inside the softening, and most targets on the point; a huge
+    softening elsewhere (a massless source, a target) sets nothing.
+    """
+    s = sources(np.full((3, 3), 0.25), h=np.array([0.0, 0.01, 0.01]))
+    own = np.concatenate([np.arange(3), [-1, -1, -1, -1]])
+    for r, n in ((1e-12, 7), (1e-12, 5), (1e3, 7)):
+        q = np.concatenate([np.asarray(s.q), 0.25 + r * on_sphere(4, 1.0, seed=37)])
+        t = gn.Targets(q=jnp.asarray(q[:n]), h=jnp.zeros(n), self_index=own[:n])
+        assert not bool(TREE.stats(s, t)["invalid"])
+        got, want = run(TREE, "potential", s, t), run(REF, "potential", s, t)
+        np.testing.assert_allclose(got, want, rtol=1e-6)
+
+    q = np.array([[0.25, 0.25, 0.25], [5.0, 0.0, 0.0]])
+    s = sources(q, m=[1.0, 0.0], h=np.array([0.0, 1e19]))
+    t = gn.Targets(
+        q=jnp.asarray([q[0], q[0], q[0] + [1.0, 0.0, 0.0], q[0]]),
+        h=jnp.asarray([0.0, 0.1, 0.2, 1e25]),
+        self_index=jnp.asarray([0, -1, -1, -1]),
+    )
+    got, want = run(TREE, "potential", s, t), run(REF, "potential", s, t)
+    np.testing.assert_allclose(got, want, rtol=1e-6)
+
+
+def test_huge_target_softening() -> None:
+    """float32 can't hold its square: that row is a point mass's in float64.
+
+    The other rows and their derivatives are not affected.
+    """
+    s = sources(points(), h=0.05)
+    h = np.full(N, 0.05)
+    h[:4] = [1e12, 1e20, 1e60, 1e150]  # `DirectSum` gives zero from 1e154
+    t = targets(points(seed=38), h=h)
+    got, want = run(TREE, "potential", s, t), run(REF, "potential", s, t)
+    np.testing.assert_allclose(got[:4], want[:4], rtol=1e-6)
+    assert np.percentile(rel_errors(got[4:], want[4:]), 99) < 5e-3
+
+    def gradient(b):
+        def total(q, m, hs, ht):
+            pot = b.potential(gn.Sources(q=q, m=m, h=hs), targets(t.q, h=ht), G=1.0)
+            return jnp.sum(pot[4:])
+
+        return jax.grad(total, argnums=(0, 1, 2, 3))(s.q, s.m, s.h, t.h)
+
+    for got, want in zip(gradient(TREE), gradient(REF), strict=True):
+        assert np.all(np.isfinite(got))
+        scale = np.max(np.abs(want))
+        np.testing.assert_allclose(got, want, atol=2e-2 * scale)
+
+
+def test_tiny_softening_gradient() -> None:
+    """A padded slot of a pair list is skipped by index, not by its softening."""
+    for n in (2, 40):
+        s = sources(points(n, seed=39), h=1e-16)
+        t = gn.Targets(q=s.q, h=s.h, self_index=jnp.arange(n))
+
+        def energy(q, b, s=s, t=t):
+            pot = b.potential(
+                gn.Sources(q=q, m=s.m, h=s.h),
+                gn.Targets(q=q, h=t.h, self_index=t.self_index),
+                G=1.0,
+            )
+            return 0.5 * jnp.sum(s.m * pot)
+
+        got, want = (np.asarray(jax.grad(energy)(s.q, b)) for b in (TREE, REF))
+        np.testing.assert_allclose(got, want, atol=1e-4 * np.max(np.abs(want)))
+
+
 def test_one_huge_softening() -> None:
     """One target with a softening far above the system's size leaves the rest alone."""
     s = sources(points())
@@ -661,10 +833,11 @@ def test_point_mass_is_for_far_rows_only() -> None:
     for potential in (True, False):
         fn = ft.partial(
             _point_mass,
-            mass=2.0,
-            big=big,
+            shift=jnp.zeros((len(q), 3)),
+            mass=jnp.full((len(q), 1), 2.0),
             ht=jnp.zeros(len(q)),
-            h2=0.0,
+            big=big,
+            wide=2.0**52,
             potential=potential,
         )
         far, value = fn(q)

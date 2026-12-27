@@ -601,7 +601,8 @@ class _PairFn:
     """Plummer pair with softening ``max(h_i, h_j)``.
 
     ``a = (x, y, z, h, self_index)``, ``b = (x, y, z, h, m, index)``; padded
-    sources have ``m = 0``. Skipped pairs are masked with a double ``where``.
+    sources have ``m = 0`` and index -1. Skipped pairs are masked with a
+    double ``where``.
     """
 
     potential: bool
@@ -619,7 +620,8 @@ class _PairFn:
         r2 = x * x + y * y + z * z
         h = jnp.maximum(ht, hs)
         e2 = h * h
-        skip = (it == js) | ((ms == 0) & (r2 + e2 == 0))
+        # A padded slot copies a real source: a pair at zero distance.
+        skip = (it == js) | (js == -1) | ((ms == 0) & (r2 + e2 == 0))
         inv = _rsqrt(jnp.where(skip, jnp.ones_like(r2), r2) + e2)
         s = jnp.where(skip, jnp.zeros_like(r2), ms) * inv
         if self.potential:
@@ -923,32 +925,47 @@ def _invalid_term_jvp(
     return _invalid_term(invalid, inputs), jnp.where(invalid, scale * t, 0)
 
 
-# Targets farther than this many length units from the centre of mass see the
-# root node's monopole: the next term of the expansion is below 1e-14 of it.
+# Targets farther than this many length units from the centre of mass see a
+# point mass: the next term of the expansion is below 1e-14 of it.
 _FAR = 2.0**24
+# The largest softening of a massive source, in sizes, that narrow sums can
+# hold with every target up to `_FAR` softenings away still in range.
+_SOFT = 2.0**30
+# A target softening, in length units, from which float32's 1 / h^3 is zero.
+_WIDE = 2.0**52
 
 
 def _point_mass(
-    d: Array, mass: Array, big: Array, ht: Array, h2: Array, *, potential: bool
+    d: Array,
+    shift: Array,
+    mass: Array,
+    ht: Array,
+    big: Array,
+    wide: Array,
+    *,
+    potential: bool,
 ) -> tuple[Array, Array]:
-    """Return which rows (N, 3) are longer than ``big``, and a point mass's results.
+    """Return the far rows, and a point mass's results there.
 
-    The potentials (N, 1) or accelerations (N, 3) at ``d`` of ``mass`` at the
-    origin, without ``G``, and zero in the other rows. The softening is a
-    node's: ``max(ht^2, h2)``, with the targets' ``ht`` (N,) and the sources'
-    mean ``h2``. The norm is taken after dividing by the largest component, so
-    it can't overflow.
+    A row is far if ``d`` (N, 3) is longer than ``big`` or its softening
+    ``ht`` (N,) is larger than ``wide``. The results are the potentials (N, 1)
+    or accelerations (N, 3) at ``d`` of ``mass`` (N, 1) at ``-shift`` (N, 3)
+    with softening ``ht``, without ``G``, and zero in the other rows. The norm
+    is taken after dividing by the largest term, so it can't overflow.
     """
     x = lax.stop_gradient(d)
+    e = lax.stop_gradient(ht)[:, None]
     top = jnp.max(jnp.abs(x), axis=1, keepdims=True)
     top = jnp.where(top > 0, top, 1)  # a constant: nothing depends on it
     far = jnp.sum((x / top) ** 2, axis=1, keepdims=True) > (big / top) ** 2
-    # all three `where`s: the other rows give no NaN derivative
-    part = jnp.where(far, d / top, 1)
+    far = far | (e > wide)
+    top = jnp.maximum(top, jnp.where(jnp.isfinite(e), e, 0))
+    # all four `where`s: the other rows give no NaN derivative
+    part = jnp.where(far, (d + shift) / top, 1)
     soft = jnp.where(far, ht[:, None], 0) / top
-    e2 = jnp.maximum(soft * soft, jnp.where(far, h2 / top / top, 0))
-    norm = jnp.sqrt(jnp.sum(part * part, axis=1, keepdims=True) + e2)
+    norm = jnp.sqrt(jnp.sum(part * part, axis=1, keepdims=True) + soft * soft)
     inv = 1 / top / norm  # 1 / sqrt(r^2 + softening^2)
+    mass = jnp.where(far, mass, 0)
     value = -mass * inv if potential else -mass * inv * inv * (part / norm)
     return far[:, 0], jnp.where(far, value, 0)
 
@@ -988,60 +1005,107 @@ def _solve(
     qs = jnp.where(fin[:, None], qs, 0)
     m, h = jnp.where(fin & (m >= 0), m, 0), jnp.where(fin, h, 0)
     ht, inside = targets.h, ok
+    # An index that names no source is no index. The cast comes first: an
+    # unsigned dtype has no -1.
+    own = targets.self_index
+    named = (own >= 0) & (own < m.shape[0])
+    own = jnp.where(named, jnp.where(named, own, 0).astype(jnp.int32), -1)
     # the far rows and their results; the tree's unit of the result
     point: tuple[Array, Array, Array] | None = None
     if jnp.dtype(dtype).itemsize < jnp.dtype(wide).itemsize:
         # Recentre before narrowing, as `PallasDirectSum` does.
-        w = m.astype(wide)
+        w, hw = m.astype(wide), h.astype(wide)
+        # The massive sources' box. A massless source outside it has no mass
+        # derivative, here as in the tree.
+        heavy = w > 0
+        top = jnp.max(jnp.where(heavy[:, None], qs, -jnp.inf), axis=0)
+        low = jnp.min(jnp.where(heavy[:, None], qs, jnp.inf), axis=0)
+        inbox = jnp.all((qs >= low) & (qs <= top), axis=1)
+        w = jnp.where(inbox, w, lax.stop_gradient(w))
         wtot = jnp.sum(w)
-        com = jnp.where(
-            wtot > 0,
-            jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
-            jnp.median(qs, axis=0),
-        )
+        mass = _unit(wtot)
+        extent = jnp.max(top / 2 - low / 2)  # exactly zero for one point
+        # One point is its own centre whatever the masses, and without the
+        # mean's rounding error: that would count as a distance where there
+        # is none. The weights are in units of `mass`, so nothing overflows.
+        wc = jnp.where(extent == 0, lax.stop_gradient(w), w) / mass
+        com = jnp.sum(wc[:, None] * qs, 0) / jnp.where(wtot > 0, jnp.sum(wc), 1)
+        exact = jnp.where(top == low, top, com)  # also on one axis alone
+        com = com + lax.stop_gradient(exact - com)
+        com = jnp.where(wtot > 0, com, jnp.median(qs, axis=0))
         lim = jnp.finfo(wide).max  # type: ignore[no-untyped-call]
         d = jnp.clip(qt - com, -lim, lim)  # the difference may have overflowed
         # The narrow dtype can't hold every unit system (metres, kilograms).
         # So the tree works in units of the massive sources' size and mass.
         # Powers of two: nothing is rounded, and the tree is the same in any
-        # units. The size is half the longest side of their box (exactly zero
-        # for particles at one point, which `com` misses by rounding) or
-        # their smallest softening, whichever is larger: no pair of them is
-        # effectively closer. If both are zero the sources are an unsoftened
-        # point, and the targets' median distance is the unit.
-        heavy = w > 0
-        top = jnp.max(jnp.where(heavy[:, None], qs, -jnp.inf), axis=0)
-        low = jnp.min(jnp.where(heavy[:, None], qs, jnp.inf), axis=0)
-        soft = jnp.min(jnp.where(heavy, h, jnp.inf))
-        soft = jnp.where(jnp.isfinite(soft), soft, 0).astype(wide)
-        size = jnp.maximum(jnp.max(top / 2 - low / 2), soft)
-        reach = jnp.nanmedian(jnp.where(ok, jnp.max(jnp.abs(d), axis=1), jnp.nan))
-        size = jnp.where(size > 0, size, reach)
-        length = _unit(jnp.where(size > 0, size, 0))  # also if it is NaN
-        mass = _unit(wtot)
-        # From `_FAR` lengths on the sources are one node to rounding, and
-        # the narrow dtype starts to lose the derivatives (powers of 1 / r)
-        # to underflow. A target out there gets the root node's monopole,
-        # with a node's softening, in the wide dtype, and no leaf.
-        h2 = jnp.sum(w * h * h) / jnp.where(wtot > 0, wtot, 1)
+        # units. The size is half the longest side of their box or their
+        # smallest softening, whichever is larger: no pair of them is
+        # effectively closer. If both are zero the sources are a point with
+        # an unsoftened particle. The size is then the first of these that
+        # is not zero: their smallest softening that is, the median distance
+        # of the targets away from them, the smallest softening there is.
+        soft = jnp.min(jnp.where(heavy, hw, jnp.inf))
+        size = jnp.maximum(extent, jnp.where(jnp.isfinite(soft), soft, 0))
+        soft = jnp.min(jnp.where(heavy & (hw > 0), hw, jnp.inf))
+        size = jnp.where(size > 0, size, jnp.where(jnp.isfinite(soft), soft, 0))
+        dist = jnp.max(jnp.abs(d), axis=1)
+        reach = jnp.nanmedian(jnp.where(ok & (dist > 0), dist, jnp.nan))
+        size = jnp.where(size > 0, size, reach)  # NaN if there is none
+        soft = jnp.minimum(
+            jnp.min(jnp.where(hw > 0, hw, jnp.inf)),
+            jnp.min(jnp.where(ht > 0, ht, jnp.inf).astype(wide)),
+        )
+        size = jnp.where(size > 0, size, jnp.where(jnp.isfinite(soft), soft, 0))
+        length = _unit(jnp.where(size > 0, size, 0))
+        # A massive source's softening that the narrow dtype can't hold next
+        # to the system's size.
+        hmax = jnp.max(jnp.where(heavy, hw, 0))
+        bad_sources = bad_sources | (hmax > _SOFT * jnp.where(size > 0, size, 1))
+        # From `_FAR` lengths on the sources are a point mass to rounding,
+        # and the narrow dtype starts to lose the derivatives (powers of
+        # 1 / r) to underflow. A target out there gets the point mass's
+        # result in the wide dtype, and no leaf. It must also be that far
+        # from the largest softening, which then counts for nothing; only
+        # the target's own softening is left. So does a target with a
+        # softening of `_WIDE` lengths, wherever it is: no source's is
+        # larger, and the sources' extent is nothing next to it. A target's
+        # own source is left out: the rest is `wtot - w_own`, centred
+        # `shift` from `com` (exact unless that source holds nearly all the
+        # mass).
+        k = jnp.maximum(own, 0)
+        w_own = jnp.where(own >= 0, w[k], 0)[:, None]
+        rest = wtot - w_own
+        shift = jnp.where(rest > 0, w_own / jnp.where(rest > 0, rest, 1), 0)
+        shift = shift * jnp.where(own[:, None] >= 0, qs[k] - com, 0)
         far, value = _point_mass(
-            d, wtot, _FAR * length, ht.astype(wide), h2, potential=potential
+            d,
+            shift,
+            rest,
+            ht.astype(wide),
+            _FAR * jnp.maximum(length, hmax),
+            _WIDE * length,
+            potential=potential,
         )
         gain = mass / length if potential else mass / length / length
         point, inside = (far, value, gain), ok & ~far
         com = lax.stop_gradient(com)  # the tree's results don't depend on it
         qt = jnp.where(far[:, None], 0, (qt - com) / length)
-        qs, m = (qs - com) / length, w / mass
-        h, ht = h.astype(wide) / length, ht.astype(wide) / length
-    qt, qs = qt.astype(dtype), qs.astype(dtype)
+        qs, m = (qs - com) / length, m.astype(wide) / mass
+        h, ht = hw / length, jnp.where(far, 0, ht.astype(wide) / length)
+    qt, qs, m, h = (x.astype(dtype) for x in (qt, qs, m, h))
+    # A softening whose square the sums can't hold: bad on a massive source.
+    # A massless one's only enters its own mass derivative, and is clipped.
+    cap = jnp.sqrt(jnp.finfo(dtype).max) / 4  # type: ignore[no-untyped-call]
+    bad_sources = bad_sources | jnp.any((m > 0) & (h > cap))
+    h = jnp.where(m > 0, h, jnp.minimum(h, cap))
 
-    tree = _source_tree(qs, m.astype(dtype), h.astype(dtype), cfg)
+    tree = _source_tree(qs, m, h, cfg)
     leaves = _target_leaves(qt, inside, tree, cfg)
     order = leaves.order
     columns = (
         *(qt[order, n] for n in range(3)),
         ht.astype(dtype)[order],
-        targets.self_index.astype(jnp.int32)[order],
+        own[order],
     )
     out, used = _evaluate(tree, leaves, columns, cfg, potential=potential)
 
@@ -1105,10 +1169,19 @@ class BarnesHut(AbstractForceBackend):
 
     The softening is per particle: ``max(h_i, h_j)`` between pairs, and
     ``max(h_i^2, <h^2>)`` against a node, with the mass-weighted mean over the
-    node. Only `PlummerKernel` is supported, and masses must be non-negative.
-    Sources with zero mass exert nothing. Their mass derivative is approximate,
-    and zero for one outside the box of the massive particles or, near a
-    target, in a leaf that holds no mass.
+    node. The mean is exact for equal softenings. It costs accuracy, in
+    values and derivatives, where a node is accepted closer than the
+    softening of some of its particles and others have a far smaller one. In
+    a Gaussian cloud of 5e5 particles, half with softening 0.01 of its scale
+    and half with 0.1, the 99th-percentile error is the 1e-3 of equal
+    softenings; with 0.3 it is 2e-2 and with 1 it is 0.2, on the particles
+    with the small softening.
+    Only `PlummerKernel` is supported, and masses and softenings must be
+    non-negative. Sources with zero mass exert nothing. Their mass derivative
+    is approximate, and without meaning if their softening is far larger than
+    their node (it grows as the softening squared). It is zero for one
+    outside the box of the massive particles or, near a target, in a leaf
+    that holds no mass.
 
     The tree and interaction lists are fixed under differentiation; values
     differentiate in the source positions, masses and softenings and the target
@@ -1126,11 +1199,14 @@ class BarnesHut(AbstractForceBackend):
     ``leaf_factor``.
 
     Three kinds of input give other results than `DirectSum`. A source with a
-    negative mass, or with an infinite softening (it would make a node's
-    softening infinite), makes every result NaN, where `DirectSum`'s are
-    finite. A target at the exact position of a massless source that is not
-    its own (``self_index``), both with zero softening, skips that pair and
-    stays finite, where `DirectSum` gives NaN.
+    negative mass, or with a softening that is infinite or, if it has mass,
+    too large for the sums (it would make a node's softening infinite), makes
+    every result NaN, where `DirectSum`'s are finite. Too large means more
+    than about 1e153 for float64 sums and 1e18 for float32 sums, and for
+    float32 sums of float64 inputs more than about 1e9 times the system's
+    size (below). A target at the exact position of a massless source that is
+    not its own (``self_index``), both with zero softening, skips that pair
+    and stays finite, where `DirectSum` gives NaN.
 
     The first call for a given set of array shapes compiles, which takes tens
     of seconds at large N. For a batch of systems use `jax.lax.map`: under
@@ -1143,25 +1219,43 @@ class BarnesHut(AbstractForceBackend):
     positions' dtype) is not accepted here.
 
     float32 sums of float64 inputs are taken about the sources' centre of
-    mass, in units of the massive sources' size (their extent, or their
-    smallest softening if that is larger) and total mass, so the unit system
-    does not matter. They still drop accuracy that the inputs carry
-    and that `PallasDirectSum`'s default keeps. Use ``precision="float64"``
-    in these cases:
+    mass, in units of the massive sources' size and total mass, so the unit
+    system does not matter. The size is half the longest side of their box,
+    or their smallest softening if that is larger. For sources at one point
+    with an unsoftened one among them it is their smallest softening that is
+    not zero, else the median distance of the targets away from them, else
+    the smallest softening that is not zero of any source or target. The
+    sums still drop accuracy that the inputs carry and that
+    `PallasDirectSum`'s default keeps. Use ``precision="float64"`` in these
+    cases:
 
     - Groups of particles much farther apart than their size (say 1e-3 across
       and 1e4 apart) lose their internal forces.
     - Unsoftened particles closer together than about 1e-7 of their distance
       from the centre of mass can land on one float32 position, which gives
-      NaN or infinity.
-    - An acceleration, or a derivative, below about 1e-38 in those units is
-      lost. Tangents and cotangents pass through float32 in those units too:
+      NaN or infinity. So does any pair closer, softening included, than
+      about 1e-19 sizes, and its derivatives from about 1e-10.
+    - A target away from its own source, when that source holds more than
+      about 1e4 times the other sources' mass, loses digits: the source's
+      term is taken out of its node's sum.
+    - A potential, acceleration or derivative below about 1e-38 in those
+      units is lost, and so is one with a term that small on the way: with a
+      target softening above about 1e8 sizes, the derivative in it. The mass
+      derivative of a source with less than about 1e-12 of the total mass is
+      rounding noise.
+      Tangents and cotangents pass through float32 in those units too:
       scale them, or the loss, to the system, or use ``precision="float64"``.
 
-    A target farther than about 2e7 sizes from the centre of mass gets the
-    result of the sources as one node (their total mass at the centre of
-    mass, with a node's softening), computed in float64: the sources are that
-    to rounding, and float32 would lose the derivatives to underflow.
+    A target farther than about 2e7 sizes from the centre of mass, and than
+    2e7 times the largest softening of a massive source, gets the result of
+    the sources as one point mass with the target's softening, computed in
+    float64: the sources are that to rounding, and float32 would lose the
+    derivatives to underflow. So does a target with a softening above about
+    1e16 sizes, wherever it is. The target's own source is left out, as
+    everywhere. The derivatives are the point mass's: in the sources'
+    softenings they are zero, and all of the softening's is the target's.
+    Between the two distances, which differ only if a softening is far larger
+    than the system, float32 loses derivatives from about 1e9 sizes.
 
     ``evaluation`` picks the sums: ``"xla"`` (plain JAX), ``"pallas"``
     (`pair_sum` kernels) or ``"auto"``, which is ``"pallas"`` on GPU and TPU

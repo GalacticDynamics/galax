@@ -3,6 +3,7 @@
 __all__ = ["FarField"]
 
 import math
+import operator
 from dataclasses import KW_ONLY
 
 from jaxtyping import Array
@@ -229,8 +230,9 @@ class FarField(AbstractPotential):
     ) -> None:
         usys = source.units
         # static fields: equinox warns on a NumPy integer
-        l_max, n_r = int(l_max), int(n_r)
-        n_theta, n_phi = n_theta and int(n_theta), n_phi and int(n_phi)
+        l_max, n_r = operator.index(l_max), operator.index(n_r)
+        n_theta = None if n_theta is None else operator.index(n_theta)
+        n_phi = None if n_phi is None else operator.index(n_phi)
         # A square grid: the density need not be band-limited in angle.
         n_ang = max(32, 4 * l_max + 2)
         uvec, w_ang = angular_grid(n_theta or n_ang, n_phi or n_ang)

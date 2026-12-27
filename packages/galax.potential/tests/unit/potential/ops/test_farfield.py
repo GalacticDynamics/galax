@@ -351,6 +351,8 @@ def test_stored_settings() -> None:
     assert (far.n_theta, far.n_phi) == (8, 9)
     assert u.ustrip("kpc", far.r_max) == 16
     assert u.ustrip("Myr", far.t) == 1000
+    with pytest.raises(TypeError):  # not truncated
+        gp.ops.FarField(_plummer(), l_max=2, r_max=16, n_r=16.5)
 
 
 KW = {
@@ -403,30 +405,41 @@ def test_replace_source_units() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "far",
-    [
-        gp.ops.FarField(_plummer(), n_theta=8, n_phi=9, **KW),
-        gp.ops.FarField.from_particles(
-            u.Q([[0, 0, 1], [0, 0, -1]], "kpc"), u.Q([M, M], "Msun"),
-            l_max=2, units=UNITS,
-        ),
-    ],
-    ids=["density", "particles"],
-)  # fmt: skip
-def test_pickle_and_copy(far) -> None:
+# Built in the tests: a FarField at import fails collection under type checking.
+def _density_far(s: float):
+    return gp.ops.FarField(
+        _plummer(s * M), l_max=2, r_max=12.0 * s, t=100.0 * s, n_r=16,
+        n_theta=8, n_phi=9,
+    )  # fmt: skip
+
+
+def _particle_far(s: float):
+    return gp.ops.FarField.from_particles(
+        u.Q([[0, 0, s], [0, 0, -s]], "kpc"), u.Q([s * M, s * M], "Msun"),
+        l_max=2, units=UNITS,
+    )  # fmt: skip
+
+
+ROUND_TRIP = pytest.mark.parametrize(
+    "build", [_density_far, _particle_far], ids=["density", "particles"]
+)
+
+
+@ROUND_TRIP
+def test_pickle_and_copy(build) -> None:
     """Pickling and deep copying keep everything."""
+    far = build(1.0)
     assert eqx.tree_equal(pickle.loads(pickle.dumps(far)), far)
     assert eqx.tree_equal(copy.deepcopy(far), far)
 
 
-def test_serialise_leaves(tmp_path) -> None:
-    """A saved file restores the array settings over a template's."""
-    far = gp.ops.FarField(_plummer(), **KW)
+@ROUND_TRIP
+def test_serialise_leaves(build, tmp_path) -> None:
+    """A saved file restores the array leaves over a template's."""
+    far = build(1.0)
     path = tmp_path / "far.eqx"
     eqx.tree_serialise_leaves(path, far)
-    blank = gp.ops.FarField(_plummer(1.0), l_max=2, r_max=1.0, n_r=16)
-    assert eqx.tree_equal(eqx.tree_deserialise_leaves(path, blank), far)
+    assert eqx.tree_equal(eqx.tree_deserialise_leaves(path, build(2.0)), far)
 
 
 def test_returned_from_jit() -> None:

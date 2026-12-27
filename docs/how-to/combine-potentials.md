@@ -172,12 +172,6 @@ before you add them. To keep a whole model as one component, pass it to
 Q(2., '')
 ```
 
-`+` raises a `TypeError` if the potential on its left is a transformed one, such
-as [`TranslatedPotential`][galax.potential.TranslatedPotential], or a
-`galax.potential.ops.TidalExpansion` or
-[`FarField`][galax.potential.ops.FarField]. Pass those to `CompositePotential`
-instead.
-
 ## Start from a Milky Way model
 
 `galax.potential.MilkyWayPotential`, `galax.potential.MilkyWayPotential2022`,

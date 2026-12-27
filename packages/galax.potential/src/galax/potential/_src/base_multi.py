@@ -219,8 +219,8 @@ class AbstractCompositePotential(AbstractPotential):
     # ===========================================
     # Convenience
 
-    def __add__(self, other: AbstractPotential) -> "galax.potential.CompositePotential":
-        return self | other
+    def __add__(self, other: Any) -> "galax.potential.CompositePotential":
+        return self | other  # type: ignore[no-any-return]
 
 
 # =================

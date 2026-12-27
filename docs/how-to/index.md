@@ -32,6 +32,9 @@ function or class, look in the [reference](../reference/index.md).
 - [How to add a far field](add-a-far-field.md): replace a mass by its multipole
   expansion outside a sphere, from a density or from particles, and pair it with
   an inner expansion.
+- [How to rotate a tabulated bar](rotate-a-tabulated-bar.md): turn a
+  `CylindricalBasisPotential` through its coefficients, at a constant or a
+  changing pattern speed.
 
 ## Orbits
 

@@ -12,11 +12,12 @@ import jax
 import numpy as np
 import pytest
 
+import dataclassish
 import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
-from galax.potential.params import Custom
+from galax.potential.params import Custom, Integrated, Linear
 
 KW = {"units": "galactic"}
 
@@ -518,6 +519,91 @@ def test_a_time_per_position() -> None:
         [tdep.potential(x, ti).value for x, ti in zip(POINTS, ts, strict=True)]
     )
     assert jnp.allclose(batched.value, one_by_one, rtol=1e-12)
+
+
+# --- a rotating bar, from time-dependent coefficients -----------------------------
+
+
+def turned_S(t, angle, S, T):  # as in docs/how-to/rotate-a-tabulated-bar.md
+    m_angle = jnp.arange(S(t).shape[-1]) * angle(t)
+    return S(t) * jnp.cos(m_angle) - T(t) * jnp.sin(m_angle)
+
+
+def turned_T(t, angle, S, T):
+    m_angle = jnp.arange(S(t).shape[-1]) * angle(t)
+    return S(t) * jnp.sin(m_angle) + T(t) * jnp.cos(m_angle)
+
+
+@pytest.fixture(scope="module")
+def static() -> gp.CylindricalBasisPotential:
+    return _from(S0, T0)
+
+
+def _turning(static, angle) -> gp.CylindricalBasisPotential:
+    args = (angle, static.Snm, static.Tnm)
+    return dataclassish.replace(
+        static, Snm=Custom(turned_S, args=args), Tnm=Custom(turned_T, args=args)
+    )
+
+
+# Inside the grid, outside it, and on and next to the axis.
+TURN_POINTS = jnp.concat(
+    [
+        u.ustrip("kpc", POINTS),
+        jnp.array([[120.0, 50.0, 30.0], [20.0, -30.0, 150.0], [1e-10, 2e-10, 0.5]]),
+    ]
+)
+OMEGA = 0.03  # rad / Myr
+
+
+def test_turned_coefficients_rotate_the_potential(static) -> None:
+    """Turning S and T by m alpha(t) is turning the potential, cos and sin, m <= 2.
+
+    For a bar that slows down. On ``TURN_POINTS``, potential, force and hessian
+    within 1e-10.
+    """
+    rate = Linear(  # OMEGA (1 - t / 1000 Myr)
+        slope=u.Q(-OMEGA / 1000, "rad/Myr2"),
+        point_time=u.Q(0.0, "Myr"),
+        point_value=u.Q(OMEGA, "rad/Myr"),
+    )
+    turning = _turning(static, Integrated(rate=rate, value=u.Q(0.4, "rad")))
+    alpha = 0.4 + OMEGA * (137.0 - 137.0**2 / 2000)
+    c, s = np.cos(alpha), np.sin(alpha)
+    Q = jnp.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    x0 = TURN_POINTS @ Q  # the same points in the frame of the bar
+
+    got = _derivatives(lambda q: turning._potential(q, 137.0), TURN_POINTS)
+    pot, grad, hess = _derivatives(lambda q: static._potential(q, 0.0), x0)
+    expect = (pot, grad @ Q.T, Q @ hess @ Q.T)
+    for g, e in zip(got, expect, strict=True):
+        err = jnp.linalg.norm((g - e).reshape(len(e), -1), axis=-1)
+        assert jnp.all(err <= 1e-10 * jnp.linalg.norm(e.reshape(len(e), -1), axis=-1))
+
+
+def _derivatives(f, x):
+    return tuple(jax.vmap(d)(x) for d in (f, jax.grad(f), jax.hessian(f)))
+
+
+def test_turning_potential_keeps_the_jacobi_integral(static) -> None:
+    """A steady turn has dPhi/dt = -Omega dPhi/dphi, so E - Omega L_z is conserved.
+
+    The derivatives by Omega and by the starting angle follow from the same
+    dPhi/dphi. On ``TURN_POINTS``, each within 1e-10 of the largest.
+    """
+
+    def pot(Omega, alpha0, t, x):
+        angle = Linear(slope=u.Q(Omega, "rad/Myr"), point_value=u.Q(alpha0, "rad"))
+        return _turning(static, angle)._potential(x, t)
+
+    t = 137.0
+    d_Omega, d_alpha0, d_t = jax.jacfwd(pot, (0, 1, 2))(OMEGA, 0.4, t, TURN_POINTS)
+    grad = jax.grad(lambda x: jnp.sum(pot(OMEGA, 0.4, t, x)))(TURN_POINTS)
+    d_phi = TURN_POINTS[:, 0] * grad[:, 1] - TURN_POINTS[:, 1] * grad[:, 0]
+    tol = 1e-10 * jnp.max(jnp.abs(d_phi))
+    assert jnp.allclose(d_alpha0, -d_phi, rtol=0, atol=tol)
+    assert jnp.allclose(d_t, -OMEGA * d_phi, rtol=0, atol=OMEGA * tol)
+    assert jnp.allclose(d_Omega, -t * d_phi, rtol=0, atol=t * tol)
 
 
 # --- transformations and dtypes ---------------------------------------------------

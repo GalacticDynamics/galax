@@ -3,7 +3,8 @@ permissions: {}
 
 # A PR's CI run keeps going after the PR merges or closes, holding runner slots
 # that open PRs queue for. Concurrency groups are shared by every workflow in
-# the repository, so joining ci.yml's group for this PR cancels its run.
+# the repository, so joining ci.yml's and ci-benchmarks.yml's groups for this PR
+# cancels their runs.
 on:
   pull_request:
     types: [closed]
@@ -22,5 +23,10 @@ jobs:
   cancel:
     name: Cancel
     runs-on: ubuntu-latest
+    # ci-benchmarks.yml's group for this PR, spelled out as above.
+    concurrency:
+      group:
+        CI benchmarks-refs/pull/${{ github.event.pull_request.number }}/merge
+      cancel-in-progress: true
     steps:
       - run: "true"

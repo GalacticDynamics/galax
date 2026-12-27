@@ -226,18 +226,20 @@ IMPLICIT = dfxtra.DiffEqSolver(
 
 
 @pytest.mark.parametrize("solver", [LEAP, IMPLICIT], ids=["leapfrog", "implicit"])
+@pytest.mark.parametrize("row", [2, 4], ids=["row2", "t1-row"])
 @pytest.mark.parametrize(
     ("loop", "batch_size", "banded"),
     [(lstrat.VMap, None, False), (lstrat.Scan, 2, False), (lstrat.Scan, 1, True)],
     ids=["vmap", "scan", "banded"],
 )
-def test_nan_release_blanks_only_itself(solver, loop, batch_size, banded) -> None:
+def test_nan_release_blanks_only_itself(solver, row, loop, batch_size, banded) -> None:
     """A NaN release blanks only its own rows, whatever the solver and bands.
 
     A chunk is one Leapfrog solve; an implicit solver solves each particle alone,
     since one Newton solve over a chunk would couple every particle in it.
     ``banded`` passes the `Uniform` lattice with ``band``, so the chunks solve
-    in two bands.
+    in two bands. Row 2 is in the first band and the last row, the release at
+    ``t1``, is in the second.
     """
     _, w0, idx, lattice = _copies_setup()
     terms = _CopiesField(HOST, plummer(MSAT)).terms(solver)
@@ -248,13 +250,13 @@ def test_nan_release_blanks_only_itself(solver, loop, batch_size, banded) -> Non
     args = (idx, lattice, loop, batch_size)
     good = evolve_per_particle(terms, solver, w0, *args, band=banded)
     bad = evolve_per_particle(
-        terms, solver, w0.at[2, 0, 0].set(jnp.nan), *args, band=banded
+        terms, solver, w0.at[row, 0, 0].set(jnp.nan), *args, band=banded
     )
     assert jnp.all(jnp.isfinite(good))
-    assert jnp.all(jnp.isnan(bad[2, 0, 0]))
-    keep = jnp.ones(5, bool).at[2].set(False)
+    assert jnp.all(jnp.isnan(bad[row, 0, 0]))
+    keep = jnp.ones(5, bool).at[row].set(False)
     np.testing.assert_array_equal(bad[keep], good[keep])
-    np.testing.assert_array_equal(bad[2, 1], good[2, 1])  # its trail
+    np.testing.assert_array_equal(bad[row, 1], good[row, 1])  # its trail
 
 
 @pytest.mark.parametrize("loop", LOOPS)
@@ -433,7 +435,7 @@ def test_bands_match_whole_grid(monkeypatch, progenitor, batch_size, solver) -> 
         )
 
 
-def test_bands_edge_cases() -> None:
+def test_bands_edge_cases(monkeypatch) -> None:
     """One release; the release at ``t1`` alone in a band; NaN lattice."""
     sim = _band_sim(gsp.Copies(), 1, None)
     one = sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(300.0), 1))
@@ -443,8 +445,19 @@ def test_bands_edge_cases() -> None:
     # chunk the last is alone in the second band, solved from index 1.
     assert _bands((0, 1, 2), 1, 2) == ((0, 2, 0), (2, 3, 1))
     sched = gsp.Uniform(jnp.asarray(300.0), 3, 1)
+    jax.clear_caches()
     res = sim(KEY, HOST, W_TODAY, MSAT, sched)
-    assert jnp.all(jnp.isfinite(jnp.concat([res.lead, res.trail])))
+    got = jnp.concat([res.lead, res.trail])
+    assert jnp.all(jnp.isfinite(got))
+    one_band = lambda index, _size, _n_steps: ((0, len(index), 0),)
+    monkeypatch.setattr(sim_mod, "_bands", one_band)
+    jax.clear_caches()
+    res = sim(KEY, HOST, W_TODAY, MSAT, sched)
+    np.testing.assert_allclose(
+        got, jnp.concat([res.lead, res.trail]), rtol=1e-12, atol=0
+    )
+    monkeypatch.undo()
+    jax.clear_caches()
 
     nan = sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(jnp.nan), 12, 4))
     assert jnp.all(jnp.isnan(jnp.concat([nan.lead, nan.trail])))

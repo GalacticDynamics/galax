@@ -118,8 +118,9 @@ def _solve(
 ) -> Any:
     """Solve and return ``ys``; NaN for a failed solve instead of raising.
 
-    ``step_ts`` is the grid, an array or a `Uniform` lattice. A fixed-step
-    solve steps from ``step_ts[k]`` to ``step_ts[k + 1]`` in index time
+    ``step_ts`` is the grid: for a fixed-step solve an array or a `Uniform`
+    lattice, for an adaptive one an array. A fixed-step solve steps from
+    ``step_ts[k]`` to ``step_ts[k + 1]`` in index time
     (`_IndexTime`), so equal or NaN times never make diffrax raise. The terms
     still see physical times. ``gate`` (fixed steps only) wraps each
     index-time term, so it sees the step index ``k``. ``reverse`` solves from
@@ -212,7 +213,8 @@ def solve_on(
 
     A fixed-step solver takes exactly the steps of ``step_ts`` (an array or a
     `Uniform` lattice); ``gate`` wraps each of its terms in index time
-    (`_solve`). An adaptive one runs from ``step_ts[0]`` to ``step_ts[-1]``.
+    (`_solve`). An adaptive one needs an array and runs from ``step_ts[0]`` to
+    ``step_ts[-1]``.
     ``reverse`` runs from the last point to the first. ``start`` (fixed steps,
     static, below the last index) runs from that grid index. ``args`` go to the
     terms. A failed solve returns NaN, it never raises.

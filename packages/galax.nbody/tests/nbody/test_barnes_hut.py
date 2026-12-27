@@ -596,6 +596,61 @@ def test_float32_positions_wider_masses() -> None:
     )
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_far_target_softening(name) -> None:
+    """A far target's softening counts, as it does against any node.
+
+    As large as its distance, infinite (no force) or NaN (a NaN row).
+    """
+    s = sources(points(), m=np.random.default_rng(33).uniform(0.5, 2.0, N) / N)
+    q = np.array([[1e9, 0, 0], [0, 2e9, 1e9], [1e30, 0, 0], [0, 0, 5e12], [3e9, 0, 0]])
+    h = np.array([np.inf, 1e9, np.inf, 4e12, np.nan])
+    got = np.asarray(run(TREE, name, s, targets(q, h=h)))
+    want = np.asarray(run(REF, name, s, targets(q, h=h)))
+    assert not np.any(got[[0, 2]])
+    assert np.all(np.isnan(got[4]))
+    assert np.all(want[[1, 3]] != 0)
+    assert np.max(rel_errors(got[[1, 3]], want[[1, 3]])) < 1e-12
+    # Derivatives: the rows with infinite softening add nothing, and no NaN.
+    # `DirectSum`'s own gradient is NaN with them, so its targets leave them out.
+    keep = np.array([1, 3])
+    scale = 1 / np.abs(want[keep]).reshape(2, -1).max(axis=1)
+    scale = scale.reshape((2,) + (1,) * (want.ndim - 1))
+
+    def gradients(b, rows):
+        def total(qs, m, qt):
+            ss, tt = gn.Sources(q=qs, m=m, h=s.h), targets(qt, h=h[rows])
+            return jnp.sum(scale * run(b, name, ss, tt)[np.isin(rows, keep)])
+
+        return jax.jit(jax.grad(total, (0, 1, 2)))(s.q, s.m, jnp.asarray(q[rows]))
+
+    got, want = gradients(TREE, np.arange(4)), gradients(REF, keep)
+    assert not np.any(np.asarray(got[2])[[0, 2]])
+    for g, w in zip((got[0], got[1], got[2][keep]), want, strict=True):
+        np.testing.assert_allclose(g, w, rtol=1e-6, atol=1e-8 * np.abs(w).max())
+
+
+def test_one_huge_softening() -> None:
+    """One target with a softening far above the system's size leaves the rest alone."""
+    s = sources(points())
+    h = np.full(N, 0.05)
+    h[-1] = 1e14
+    w = weights((N, 3))
+
+    def value_and_gradient(b):
+        def total(q):
+            a = run(b, "accelerations", s, targets(q, h=h, self_index=np.arange(N)))
+            return jnp.sum(w * a), a
+
+        return jax.jit(jax.value_and_grad(total, has_aux=True))(s.q)
+
+    (_, got), got_grad = value_and_gradient(TREE)
+    (_, want), want_grad = value_and_gradient(REF)
+    assert np.all(np.isfinite(got_grad))
+    assert np.percentile(rel_errors(got[:-1], want[:-1]), 99) < 5e-3
+    assert np.percentile(rel_errors(got_grad[:-1], want_grad[:-1]), 99) < 5e-2
+
+
 def test_point_mass_is_for_far_rows_only() -> None:
     """Nearer rows get exactly zero from it, with zero derivative, at the origin too."""
     big = 2.0**24
@@ -604,7 +659,14 @@ def test_point_mass_is_for_far_rows_only() -> None:
     q = jnp.asarray(np.concatenate([np.zeros((1, 3)), q, FAR, huge]))
     near = N + 1  # rows that are not far
     for potential in (True, False):
-        fn = ft.partial(_point_mass, mass=2.0, big=big, potential=potential)
+        fn = ft.partial(
+            _point_mass,
+            mass=2.0,
+            big=big,
+            ht=jnp.zeros(len(q)),
+            h2=0.0,
+            potential=potential,
+        )
         far, value = fn(q)
         np.testing.assert_array_equal(far, np.arange(len(q)) >= near)
         assert not np.any(value[:near])

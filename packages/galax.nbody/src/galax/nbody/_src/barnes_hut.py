@@ -923,27 +923,32 @@ def _invalid_term_jvp(
     return _invalid_term(invalid, inputs), jnp.where(invalid, scale * t, 0)
 
 
-# Targets farther than this many length units from the centre of mass see a
-# point mass: the next term of the expansion is below 1e-14 of it.
+# Targets farther than this many length units from the centre of mass see the
+# root node's monopole: the next term of the expansion is below 1e-14 of it.
 _FAR = 2.0**24
 
 
 def _point_mass(
-    d: Array, mass: Array, big: Array, *, potential: bool
+    d: Array, mass: Array, big: Array, ht: Array, h2: Array, *, potential: bool
 ) -> tuple[Array, Array]:
     """Return which rows (N, 3) are longer than ``big``, and a point mass's results.
 
     The potentials (N, 1) or accelerations (N, 3) at ``d`` of ``mass`` at the
-    origin, without softening or ``G``, and zero in the other rows. The norm
-    is taken after dividing by the largest component, so it can't overflow.
+    origin, without ``G``, and zero in the other rows. The softening is a
+    node's: ``max(ht^2, h2)``, with the targets' ``ht`` (N,) and the sources'
+    mean ``h2``. The norm is taken after dividing by the largest component, so
+    it can't overflow.
     """
     x = lax.stop_gradient(d)
     top = jnp.max(jnp.abs(x), axis=1, keepdims=True)
     top = jnp.where(top > 0, top, 1)  # a constant: nothing depends on it
     far = jnp.sum((x / top) ** 2, axis=1, keepdims=True) > (big / top) ** 2
-    part = jnp.where(far, d / top, 1)  # both `where`s: no NaN derivative at d = 0
-    norm = jnp.sqrt(jnp.sum(part * part, axis=1, keepdims=True))
-    inv = 1 / top / norm  # 1 / r
+    # all three `where`s: the other rows give no NaN derivative
+    part = jnp.where(far, d / top, 1)
+    soft = jnp.where(far, ht[:, None], 0) / top
+    e2 = jnp.maximum(soft * soft, jnp.where(far, h2 / top / top, 0))
+    norm = jnp.sqrt(jnp.sum(part * part, axis=1, keepdims=True) + e2)
+    inv = 1 / top / norm  # 1 / sqrt(r^2 + softening^2)
     value = -mass * inv if potential else -mass * inv * inv * (part / norm)
     return far[:, 0], jnp.where(far, value, 0)
 
@@ -1000,25 +1005,28 @@ def _solve(
         # So the tree works in units of the massive sources' size and mass.
         # Powers of two: nothing is rounded, and the tree is the same in any
         # units. The size is half the longest side of their box (exactly zero
-        # for particles at one point, which `com` misses by rounding) or the
-        # largest softening, whichever is larger: a target far away in these
-        # units is then far beyond both. If both are zero the sources are an
-        # unsoftened point, and the targets' median distance is the unit.
-        heavy = (w > 0)[:, None]
-        top = jnp.max(jnp.where(heavy, qs, -jnp.inf), axis=0)
-        low = jnp.min(jnp.where(heavy, qs, jnp.inf), axis=0)
-        soft = jnp.where(jnp.isfinite(ht), ht, 0).astype(wide)
-        soft = jnp.maximum(jnp.max(jnp.where(w > 0, h, 0)), jnp.max(soft))
+        # for particles at one point, which `com` misses by rounding) or
+        # their smallest softening, whichever is larger: no pair of them is
+        # effectively closer. If both are zero the sources are an unsoftened
+        # point, and the targets' median distance is the unit.
+        heavy = w > 0
+        top = jnp.max(jnp.where(heavy[:, None], qs, -jnp.inf), axis=0)
+        low = jnp.min(jnp.where(heavy[:, None], qs, jnp.inf), axis=0)
+        soft = jnp.min(jnp.where(heavy, h, jnp.inf))
+        soft = jnp.where(jnp.isfinite(soft), soft, 0).astype(wide)
         size = jnp.maximum(jnp.max(top / 2 - low / 2), soft)
         reach = jnp.nanmedian(jnp.where(ok, jnp.max(jnp.abs(d), axis=1), jnp.nan))
         size = jnp.where(size > 0, size, reach)
         length = _unit(jnp.where(size > 0, size, 0))  # also if it is NaN
         mass = _unit(wtot)
-        # From `_FAR` lengths on the sources are a point mass at their centre
-        # to rounding, and the narrow dtype starts to lose the derivatives
-        # (powers of 1 / r) to underflow. A target out there gets the point
-        # mass's result, in the wide dtype, and no leaf.
-        far, value = _point_mass(d, wtot, _FAR * length, potential=potential)
+        # From `_FAR` lengths on the sources are one node to rounding, and
+        # the narrow dtype starts to lose the derivatives (powers of 1 / r)
+        # to underflow. A target out there gets the root node's monopole,
+        # with a node's softening, in the wide dtype, and no leaf.
+        h2 = jnp.sum(w * h * h) / jnp.where(wtot > 0, wtot, 1)
+        far, value = _point_mass(
+            d, wtot, _FAR * length, ht.astype(wide), h2, potential=potential
+        )
         gain = mass / length if potential else mass / length / length
         point, inside = (far, value, gain), ok & ~far
         com = lax.stop_gradient(com)  # the tree's results don't depend on it
@@ -1136,8 +1144,8 @@ class BarnesHut(AbstractForceBackend):
 
     float32 sums of float64 inputs are taken about the sources' centre of
     mass, in units of the massive sources' size (their extent, or their
-    softening if that is larger) and total mass, so the unit system does not
-    matter. They still drop accuracy that the inputs carry
+    smallest softening if that is larger) and total mass, so the unit system
+    does not matter. They still drop accuracy that the inputs carry
     and that `PallasDirectSum`'s default keeps. Use ``precision="float64"``
     in these cases:
 
@@ -1151,9 +1159,9 @@ class BarnesHut(AbstractForceBackend):
       scale them, or the loss, to the system, or use ``precision="float64"``.
 
     A target farther than about 2e7 sizes from the centre of mass gets the
-    result of the total mass as one unsoftened point there, computed in
-    float64: the sources are that to rounding, and float32 would lose the
-    derivatives to underflow.
+    result of the sources as one node (their total mass at the centre of
+    mass, with a node's softening), computed in float64: the sources are that
+    to rounding, and float32 would lose the derivatives to underflow.
 
     ``evaluation`` picks the sums: ``"xla"`` (plain JAX), ``"pallas"``
     (`pair_sum` kernels) or ``"auto"``, which is ``"pallas"`` on GPU and TPU

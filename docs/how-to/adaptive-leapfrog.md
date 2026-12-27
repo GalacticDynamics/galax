@@ -38,6 +38,13 @@ for long integrations:
 >>> solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=pid, max_steps=100_000)
 ```
 
+The estimate needs one more force in the solver state. With a fixed step nothing
+reads it, so `OrbitSolver` and galax's other solves turn it off, and a gradient
+through the solve stores no more than a plain fixed-step leapfrog. If you call
+`diffrax.diffeqsolve` yourself with a fixed step, or call a `DiffEqSolver` on
+terms instead of a field, pass `gf.Leapfrog(error_estimate=False)` to get the
+same.
+
 ## Integrate an eccentric orbit
 
 We put a star on an orbit around a point mass of $10^{11}\,M_\odot$, starting 20

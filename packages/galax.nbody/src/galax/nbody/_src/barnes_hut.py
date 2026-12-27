@@ -923,6 +923,11 @@ def _invalid_term_jvp(
     return _invalid_term(invalid, inputs), jnp.where(invalid, scale * t, 0)
 
 
+# Targets farther than this many length units from the centre of mass see a
+# point mass: the next term of the expansion is below 1e-14 of it.
+_FAR = 2.0**24
+
+
 def _point_mass(
     d: Array, mass: Array, big: Array, *, potential: bool
 ) -> tuple[Array, Array]:
@@ -968,8 +973,10 @@ def _solve(
     dtype = jax.dtypes.canonicalize_dtype(cfg.precision)
 
     ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
-    qt = jnp.where(ok[:, None], targets.q, 0).astype(q_dtype)
-    qs = sources.q.astype(q_dtype)
+    # the widest input dtype: masses or softenings may be wider than positions
+    wide = jnp.promote_types(out_dtype, q_dtype)
+    qt = jnp.where(ok[:, None], targets.q, 0).astype(wide)
+    qs = sources.q.astype(wide)
     m, h = sources.m, sources.h
     fin = jnp.all(jnp.isfinite(qs), axis=-1) & jnp.isfinite(m) & jnp.isfinite(h)
     bad_sources = ~jnp.all(fin) | jnp.any(m < 0)
@@ -978,39 +985,46 @@ def _solve(
     ht, inside = targets.h, ok
     # the far rows and their results; the tree's unit of the result
     point: tuple[Array, Array, Array] | None = None
-    if jnp.dtype(dtype).itemsize < jnp.dtype(q_dtype).itemsize:
+    if jnp.dtype(dtype).itemsize < jnp.dtype(wide).itemsize:
         # Recentre before narrowing, as `PallasDirectSum` does.
-        w = m.astype(q_dtype)
+        w = m.astype(wide)
         wtot = jnp.sum(w)
         com = jnp.where(
             wtot > 0,
             jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
             jnp.median(qs, axis=0),
         )
-        lim = jnp.finfo(q_dtype).max  # type: ignore[no-untyped-call]
-        # the differences may have overflowed
-        d, ds = jnp.clip(qt - com, -lim, lim), jnp.clip(qs - com, -lim, lim)
+        lim = jnp.finfo(wide).max  # type: ignore[no-untyped-call]
+        d = jnp.clip(qt - com, -lim, lim)  # the difference may have overflowed
         # The narrow dtype can't hold every unit system (metres, kilograms).
-        # So the tree works in units of the massive sources' extent, or of
-        # the softenings if that is zero, and of their mass. Powers of two:
-        # nothing is rounded, and the tree is the same in any units.
-        extent = jnp.max(jnp.where((w > 0)[:, None], jnp.abs(ds), 0))
-        soft = jnp.where(jnp.isfinite(ht), ht, 0).astype(q_dtype)
+        # So the tree works in units of the massive sources' size and mass.
+        # Powers of two: nothing is rounded, and the tree is the same in any
+        # units. The size is half the longest side of their box (exactly zero
+        # for particles at one point, which `com` misses by rounding) or the
+        # largest softening, whichever is larger: a target far away in these
+        # units is then far beyond both. If both are zero the sources are an
+        # unsoftened point, and the targets' median distance is the unit.
+        heavy = (w > 0)[:, None]
+        top = jnp.max(jnp.where(heavy, qs, -jnp.inf), axis=0)
+        low = jnp.min(jnp.where(heavy, qs, jnp.inf), axis=0)
+        soft = jnp.where(jnp.isfinite(ht), ht, 0).astype(wide)
         soft = jnp.maximum(jnp.max(jnp.where(w > 0, h, 0)), jnp.max(soft))
-        length = _unit(jnp.where(extent > 0, extent, soft))
+        size = jnp.maximum(jnp.max(top / 2 - low / 2), soft)
+        reach = jnp.nanmedian(jnp.where(ok, jnp.max(jnp.abs(d), axis=1), jnp.nan))
+        size = jnp.where(size > 0, size, reach)
+        length = _unit(jnp.where(size > 0, size, 0))  # also if it is NaN
         mass = _unit(wtot)
-        # A finite target must stay finite, with finite r^2, after narrowing.
-        # From `big` lengths on the sources are a point mass at their centre:
-        # a target out there gets that result, in the positions' dtype, and
-        # no leaf.
-        big = jnp.sqrt(jnp.finfo(dtype).max) / 4  # type: ignore[no-untyped-call]
-        far, value = _point_mass(d, wtot, big * length, potential=potential)
+        # From `_FAR` lengths on the sources are a point mass at their centre
+        # to rounding, and the narrow dtype starts to lose the derivatives
+        # (powers of 1 / r) to underflow. A target out there gets the point
+        # mass's result, in the wide dtype, and no leaf.
+        far, value = _point_mass(d, wtot, _FAR * length, potential=potential)
         gain = mass / length if potential else mass / length / length
         point, inside = (far, value, gain), ok & ~far
         com = lax.stop_gradient(com)  # the tree's results don't depend on it
         qt = jnp.where(far[:, None], 0, (qt - com) / length)
         qs, m = (qs - com) / length, w / mass
-        h, ht = h.astype(q_dtype) / length, ht.astype(q_dtype) / length
+        h, ht = h.astype(wide) / length, ht.astype(wide) / length
     qt, qs = qt.astype(dtype), qs.astype(dtype)
 
     tree = _source_tree(qs, m.astype(dtype), h.astype(dtype), cfg)
@@ -1049,7 +1063,7 @@ def _solve(
 
     def adjust(x: Array) -> Array:  # in the result's wider dtype
         if point is not None:
-            far, value, gain = point
+            far, value, gain = point  # `value` is without G, `x` with it
             x = jnp.where(far[:, None], G * value, x * gain).astype(x.dtype)
         return x + _invalid_term(invalid, inputs.astype(x.dtype))
 
@@ -1099,8 +1113,9 @@ class BarnesHut(AbstractForceBackend):
     ``leaf_factor * N / leaf_size + leaf_floor``. Two known limits. A few
     targets spread across a face of the sources' bounding box and very close
     to it can overflow ``frontier`` or ``direct`` when the sources are dense
-    there; raise them. Many clumps of fewer particles than ``leaf_size`` are
-    cut into more leaves than there are slots; raise ``leaf_factor``.
+    there; raise them. Many clumps of a few times ``leaf_size`` particles or
+    fewer are cut into more leaves than there are slots; raise
+    ``leaf_factor``.
 
     Three kinds of input give other results than `DirectSum`. A source with a
     negative mass, or with an infinite softening (it would make a node's
@@ -1120,8 +1135,9 @@ class BarnesHut(AbstractForceBackend):
     positions' dtype) is not accepted here.
 
     float32 sums of float64 inputs are taken about the sources' centre of
-    mass, in units of the massive sources' extent and total mass, so the unit
-    system does not matter. They still drop accuracy that the inputs carry
+    mass, in units of the massive sources' size (their extent, or their
+    softening if that is larger) and total mass, so the unit system does not
+    matter. They still drop accuracy that the inputs carry
     and that `PallasDirectSum`'s default keeps. Use ``precision="float64"``
     in these cases:
 
@@ -1131,11 +1147,13 @@ class BarnesHut(AbstractForceBackend):
       from the centre of mass can land on one float32 position, which gives
       NaN or infinity.
     - An acceleration, or a derivative, below about 1e-38 in those units is
-      lost.
+      lost. Tangents and cotangents pass through float32 in those units too:
+      scale them, or the loss, to the system, or use ``precision="float64"``.
 
-    A target farther than about 4.6e18 extents from the centre of mass is out
-    of float32's range: its result is that of the total mass as one
-    unsoftened point there, computed in float64.
+    A target farther than about 2e7 sizes from the centre of mass gets the
+    result of the total mass as one unsoftened point there, computed in
+    float64: the sources are that to rounding, and float32 would lose the
+    derivatives to underflow.
 
     ``evaluation`` picks the sums: ``"xla"`` (plain JAX), ``"pallas"``
     (`pair_sum` kernels) or ``"auto"``, which is ``"pallas"`` on GPU and TPU

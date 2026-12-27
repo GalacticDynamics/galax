@@ -429,8 +429,17 @@ def test_opening_rule_counts_the_offset() -> None:
 # ---------------------------------------------------------------------------
 # Far targets, float32 sums of float64 positions
 
+# From 1e12: float32 holds these places, but not the derivatives out there.
 FAR = np.array(
-    [[1e20, 0, 0], [3e19, 0, 0], [1e20, 1e20, 0], [0, -1e30, 1e25], [1e200, 1e203, 0]]
+    [
+        [1e12, 0, 0],
+        [0, 1e15, -1e16],
+        [1e20, 0, 0],
+        [3e19, 0, 0],
+        [1e20, 1e20, 0],
+        [0, -1e30, 1e25],
+        [1e200, 1e203, 0],
+    ]
 )
 
 
@@ -443,7 +452,7 @@ def far_targets():
 
 @pytest.mark.parametrize("name", NAMES)
 def test_far_targets(system, name) -> None:
-    """Beyond float32's range the sources are a point mass, not a clipped place.
+    """Far away the sources are a point mass, and float32's range does not matter.
 
     With small masses, whose m / r^2 out there is below float32's smallest
     number.
@@ -462,23 +471,27 @@ def test_far_targets(system, name) -> None:
         np.testing.assert_allclose(got[k], -G * float(s.m.sum()) / r, rtol=1e-12)
 
 
-def test_far_target_gradients(system) -> None:
-    """Of the far potentials, in the source and target positions and the masses."""
+@pytest.mark.parametrize("name", NAMES)
+def test_far_target_gradients(system, name) -> None:
+    """Of the far results, in the source and target positions and the masses."""
     s, _ = system
     t = far_targets()
     k = len(FAR) - 1
+    # each row counts the same, whatever its distance
+    w = 1 / np.abs(np.asarray(run(REF, name, s, t)[:k])).max(axis=-1, keepdims=True)
 
     def gradients(b):
         def total(qs, m, qt):
             ss, tt = gn.Sources(q=qs, m=m, h=s.h), gn.Targets(qt, t.h, t.self_index)
-            return jnp.sum(run(b, "potential", ss, tt)[:k])
+            return jnp.sum(w * run(b, name, ss, tt)[:k])
 
         return jax.jit(jax.grad(total, (0, 1, 2)))(s.q, s.m, t.q)
 
     for got, want in zip(gradients(TREE), gradients(REF), strict=True):
         assert np.any(np.asarray(want) != 0)
         scale = np.abs(np.asarray(want)).max()
-        np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-12 * scale)
+        # the point mass is off by size / r, 1e-11 for the nearest row
+        np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-10 * scale)
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -522,10 +535,71 @@ def test_two_distant_masses() -> None:
     assert np.all(np.asarray(want[:, 0]) != 0)
 
 
+# (length unit, mass, softening, gap to a second particle)
+ONE_POINT = {
+    "softened": (1.0, 3.0, 20.0, None),
+    "softened-si": (3.0857e19, 1.989e40, 20.0, None),
+    "softened-pair": (1.0, 3.0, 20.0, 1e-13),
+    "unsoftened-si": (3.0857e16, 2e36, 0.0, None),
+    "unsoftened-small": (1e-12, 3.0, 0.0, None),
+}
+
+
+@pytest.mark.parametrize("case", ONE_POINT)
+def test_one_massive_particle(case) -> None:
+    """A satellite and tracers: the sources have no extent to set the length unit.
+
+    The softening does, or the tracers' distance. The centre of mass
+    ``m * q / m`` misses ``q`` by a rounding error, and two particles may be
+    as close as that: neither may count as the size of the system.
+    """
+    length, mass, h, gap = ONE_POINT[case]
+    centre = np.array([0.1, 0.0, 0.0])
+    qs = centre[None] + np.array([[0.0, 0.0, 0.0], [gap or 0.0, 0.0, 0.0]])
+    qs = qs[: 1 if gap is None else 2]
+    s = sources(length * qs, m=np.full(len(qs), mass), h=length * h)
+    v = points(16, seed=31)
+    q = length * (centre + 30.0 * v / np.linalg.norm(v, axis=1, keepdims=True))
+    w = weights((16, 3))
+
+    def value_and_gradient(b):
+        def total(q):
+            a = run(b, "accelerations", s, targets(q, h=0.0))
+            return jnp.sum(w * a), a
+
+        return jax.jit(jax.value_and_grad(total, has_aux=True))(jnp.asarray(q))
+
+    (_, got), got_grad = value_and_gradient(TREE)
+    (_, want), want_grad = value_and_gradient(REF)
+    assert np.max(rel_errors(got, want)) < 1e-5  # measured 4e-7
+    assert np.max(rel_errors(got_grad, want_grad)) < 1e-5
+
+
+def test_float32_positions_wider_masses() -> None:
+    """Masses beyond float32's range with float32 positions, in kilograms and metres.
+
+    `DirectSum` underflows to zero there, so the reference has float64 positions.
+    """
+    pc, n = 3.0857e16, 64
+    q = (pc * points(n, seed=32)).astype(np.float32)
+    m = np.full(n, 1.989e30)
+    m[0] = 1.989e39
+
+    def system(dtype):
+        s = sources(q.astype(dtype), m=m, h=0.01 * pc)
+        return s, targets(s.q, h=0.01 * pc, self_index=np.arange(n))
+
+    got = run(TREE, "accelerations", *system(np.float32))
+    assert got.dtype == jnp.float64
+    assert np.max(rel_errors(got, run(REF, "accelerations", *system(np.float64)))) < (
+        1e-4
+    )
+
+
 def test_point_mass_is_for_far_rows_only() -> None:
     """Nearer rows get exactly zero from it, with zero derivative, at the origin too."""
-    big = jnp.sqrt(jnp.finfo(jnp.float32).max) / 4
-    q = points(seed=18) * np.geomspace(1e-30, 0.99 * float(big) / 6, N)[:, None]
+    big = 2.0**24
+    q = points(seed=18) * np.geomspace(1e-30, 0.99 * big / 6, N)[:, None]
     huge = [[1e305, -1.7e308, 1e308]]  # its norm overflows float64
     q = jnp.asarray(np.concatenate([np.zeros((1, 3)), q, FAR, huge]))
     near = N + 1  # rows that are not far
@@ -538,8 +612,8 @@ def test_point_mass_is_for_far_rows_only() -> None:
         jac = jax.jacfwd(lambda x, fn=fn: fn(x)[1])(q)
         assert np.all(np.isfinite(jac))
         assert not np.any(jac[:near])
-    want = -2.0 * FAR[:3] / np.linalg.norm(FAR[:3], axis=1, keepdims=True) ** 3
-    np.testing.assert_allclose(value[near : near + 3], want, rtol=1e-14)
+    want = -2.0 * FAR[:5] / np.linalg.norm(FAR[:5], axis=1, keepdims=True) ** 3
+    np.testing.assert_allclose(value[near : near + 5], want, rtol=1e-14)
 
 
 # ---------------------------------------------------------------------------

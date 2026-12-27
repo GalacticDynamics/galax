@@ -230,7 +230,9 @@ def test_mapping_inputs_match_stacked():
         for k, (q, p) in W0.items()
     }
     for w0 in (psp, arr, vec):
-        np.testing.assert_allclose(field.parse_inputs(0.0, w0)[1][1], P[:2], rtol=1e-14)
+        q, p = field.parse_inputs(0.0, w0)[1]
+        np.testing.assert_allclose(q, Q[:2], rtol=1e-14)
+        np.testing.assert_allclose(p, P[:2], rtol=1e-14)
     with pytest.raises(ValueError, match="the bodies are"):
         field.parse_inputs(0.0, {"mw": W0["mw"]})
 

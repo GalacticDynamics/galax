@@ -6,8 +6,8 @@ description:
 
 # galax.nbody
 
-`galax.nbody` holds N-body dynamics. `NBodyField` integrates softened point
-masses and massless tracers, with direct-summation force backends. A
+`galax.nbody` holds N-body dynamics. `NBodyField` gives the forces on softened
+point masses and massless tracers, with direct-summation force backends. A
 `RigidBodyField` moves the centres of a few rigid potentials, such as the Milky
 Way and the LMC, under each other's gravity, with Chandrasekhar dynamical
 friction. Among the galax packages it depends on `galax.fields`, `galax.orbits`
@@ -27,5 +27,5 @@ and `galax.potential`. `galax.dynamics.nbody` re-exports its names.
 
 ## Not yet written
 
-- Reference pages for `NBodyField`, `System`, the force backends and the
-  softening kernels.
+- Reference pages for the rest of `galax.nbody`, such as `NBodyField`, `System`,
+  `evolve`, the force backends, the softening kernels and the gradient policies.

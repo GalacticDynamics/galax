@@ -127,8 +127,8 @@ as the default of `galax.orbits.OrbitSolver`.
 ## Choose who feels whom
 
 By default every body feels every other. Pass `feels` to choose. In the
-restricted runs of Vasiliev, Belokurov & Erkal (2021, Eq. 3), the Milky Way and
-the LMC do not feel Sgr. Here Sgr feels both of them, and neither feels Sgr:
+restricted runs of Vasiliev, Belokurov & Erkal (2021, Eq. 3), Sgr feels the
+Milky Way and the LMC, and neither of them feels Sgr:
 
 ```pycon
 >>> sgr = gp.PlummerPotential(m_tot=u.Q(4e8, "Msun"), r_s=u.Q(1.5, "kpc"), units="galactic")

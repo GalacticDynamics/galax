@@ -333,8 +333,7 @@ class _ConstantStep(dfx.AbstractAdaptiveStepSizeController):
     """A constant step size that `ClipStepSizeController` accepts.
 
     diffrax 0.7.1 and later only wrap adaptive controllers in
-    `ClipStepSizeController`, and `Leapfrog` has no error estimate to drive
-    one. This steps by `dt0` and ignores tolerances.
+    `ClipStepSizeController`. This steps by `dt0` and ignores tolerances.
     """
 
     rtol: float = 0.0

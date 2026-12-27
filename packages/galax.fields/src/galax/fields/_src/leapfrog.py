@@ -84,16 +84,17 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     zero length or the other direction, there is no previous force, and the
     estimate of the ``p`` error is ``h/2 (a1 - a0)``, the difference from an
     explicit Euler step. For small ``h`` that is larger than the true error, so
-    the controller only shrinks the step. The estimate needs a scalar control,
-    as from `diffrax.ODETerm`. With `diffrax.ConstantStepSize` nothing reads
-    the estimate, and the states are those of the plain step above.
+    the controller only shrinks the step. The estimate multiplies by the
+    control through the terms' ``prod``, as the step does. With
+    `diffrax.ConstantStepSize` nothing reads the estimate, and the states are
+    those of the plain step above.
 
     With adaptive steps the step size depends on the state, so the solve is no
-    longer symplectic: the energy error drifts instead of staying bounded. Use
-    fixed steps when the energy over many orbits matters. Between steps the
-    solution is interpolated linearly, which adds an error of order ``h**2`` to
-    saves between steps; ``diffrax.ClipStepSizeController(step_ts=ts)`` puts a
-    step on each save time.
+    longer symplectic: the energy error grows with time instead of staying
+    bounded. Use fixed steps when the energy over a long integration matters.
+    Between steps the solution is interpolated linearly, which adds an error of
+    order ``h**2`` to saves between steps;
+    ``diffrax.ClipStepSizeController(step_ts=ts)`` puts a step on each save time.
 
     Examples
     --------

@@ -48,6 +48,9 @@ function or class, look in the [reference](../reference/index.md).
 - [How to save and differentiate a fixed-step orbit](fixed-step-orbit-hessians.md):
   `ScanAdjoint`, saving every k-th step with `saveat=`, and Hessians with
   respect to the initial conditions.
+- [How to choose Leapfrog's steps adaptively](adaptive-leapfrog.md): an error
+  tolerance in place of a fixed step, when it beats a fixed step, saving between
+  steps, and batches of orbits.
 
 ## N-body
 

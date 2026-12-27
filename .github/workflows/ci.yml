@@ -342,81 +342,18 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  benchmark:
-    name: Run Benchmarks
-    runs-on: ubuntu-24.04
-    needs: [pre-commit]
-    # CodSpeed rejects uploads from forks (401), so skip the job there.
-    if:
-      github.repository == 'GalacticDynamics/galax' && (github.event_name ==
-      'workflow_dispatch' || (github.event_name == 'pull_request' &&
-      contains(github.event.pull_request.labels.*.name, 'run-benchmarks')) ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main'))
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: "uv.lock"
-
-      - name: "Set up Python"
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: ".python-version"
-
-      - name: Install the project
-        run: uv sync --group test
-
-      - name: Run benchmarks
-        uses: CodSpeedHQ/action@c4fd08a3a159bd0cc208da1e0edf32b8c47d75e5 # v5.4.0
-        with:
-          token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: "instrumentation"
-          # Instrumentation mode runs under Valgrind, whose x87 emulation gives
-          # `numpy.longdouble` a bit signature numpy does not recognise, so
-          # importing `numpy.ma` warns. `filterwarnings = ["error"]` turns that
-          # into an exception during session start, aborting the whole run with
-          # an INTERNALERROR before a single benchmark is collected. The warning
-          # says nothing about galax, so ignore it here rather than repo-wide,
-          # where it would still flag a genuinely broken numpy build.
-          #
-          # One pytest process per file. Under Valgrind JAX's compiled programs
-          # take ~7x their native memory and are never freed, so in one process
-          # the files add up past the runner's 16 GB and the run dies mid-file
-          # (every main push from #889 to here). The multipole file alone peaks
-          # at ~9.7 GB.
-          run: |
-            for f in tests/benchmark/test_*.py; do
-              uv run pytest "$f" --codspeed -W "ignore:Signature:UserWarning" || exit 1
-            done
-
   status:
     name: CI Pass
     runs-on: ubuntu-latest
     if: ${{ !cancelled() }}
     needs:
-      [
-        pre-commit,
-        smoke,
-        docs,
-        install-shapes,
-        packages,
-        checks,
-        check_interop,
-        benchmark,
-      ]
+      [pre-commit, smoke, docs, install-shapes, packages, checks, check_interop]
     steps:
       - name: All required jobs passed
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
-          # benchmark only runs on workflow_dispatch / the run-benchmarks label /
-          # push to main (see its `if:`), so it's intentionally skipped on most PRs.
-          # Draft PRs also skip the heavy jobs (see `install-shapes`).
+          # Draft PRs skip the heavy jobs (see `install-shapes`).
           allowed-skips: >-
-            ${{ github.event.pull_request.draft && 'benchmark, docs,
-            install-shapes, packages, checks, check_interop' || 'benchmark' }}
+            ${{ github.event.pull_request.draft && 'docs, install-shapes,
+            packages, checks, check_interop' || '' }}

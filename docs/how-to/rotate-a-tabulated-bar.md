@@ -150,7 +150,8 @@ When the pattern speed changes, the bar angle is its integral,
 $\alpha(t) = \alpha_0 + \int \Omega_b\, dt$, and not $\Omega_b(t)\, t$.
 `galax.potential.params.Integrated` does the integral for a rate that is
 constant or linear in time. This bar starts at the pattern speed above and slows
-down at a steady rate, to half of it after 2 Gyr:
+down at a steady rate, to half of it after 2 Gyr. It would stop at 4 Gyr and
+then turn backwards, so use it only before that:
 
 ```pycon
 >>> rate = gp.params.Linear(
@@ -165,12 +166,15 @@ down at a steady rate, to half of it after 2 Gyr:
 
 For any other $\Omega_b(t)$, integrate it yourself and give the angle as a
 `Custom` parameter, in closed form or
-[from a table](time-dependent-parameters.md#tabulated-values).
+[from a table](time-dependent-parameters.md#tabulated-values) that covers the
+whole integration.
 
 ## Gradients with respect to the pattern speed
 
-The pattern speed and the starting angle are ordinary leaves of the potential,
-so JAX differentiates through them:
+To differentiate with respect to the pattern speed or the starting angle, build
+the potential inside the function. `Snm` and `Tnm` each hold a copy of the
+angle, so a gradient with respect to the potential itself would be split between
+the two copies:
 
 ```pycon
 >>> def phi_at_star(Omega):

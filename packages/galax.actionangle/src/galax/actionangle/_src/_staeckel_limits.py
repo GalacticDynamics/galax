@@ -1098,7 +1098,9 @@ def chunked_lanes(
     idx = jnp.nonzero(cand, size=n_ch * K, fill_value=N)[0].reshape(n_ch, K)
     # a chunk with no candidate: NaN, and False for the flags
     empty = jax.tree.map(
-        lambda b: jnp.full((K, *b.shape[1:]), b.dtype != bool and jnp.nan, b.dtype),
+        lambda b: jnp.full(
+            (K, *b.shape[1:]), False if b.dtype == bool else jnp.nan, b.dtype
+        ),
         base,
     )
 

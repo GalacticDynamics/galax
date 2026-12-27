@@ -16,7 +16,6 @@ from typing import Any
 
 import jax
 import jax.numpy as jnp
-import numpy as np
 from plum import dispatch
 
 import unxt as u
@@ -167,10 +166,9 @@ def _aaf(
     if phi_inf is not None:
         phi_inf = _ustrip(usys, "specific energy", phi_inf)
     batch = jnp.broadcast_shapes(t.shape, delta.shape)
-    n = int(np.prod(batch))
-    w6 = jnp.broadcast_to(jnp.concat([q, p], axis=-1), (*batch, 6)).reshape(n, 6)
-    flat = [jnp.broadcast_to(x, batch).reshape(n) for x in (delta, t)]
-    pinf = None if phi_inf is None else jnp.broadcast_to(phi_inf, batch).reshape(n)
+    w6 = jnp.broadcast_to(jnp.concat([q, p], axis=-1), (*batch, 6)).reshape(-1, 6)
+    flat = [jnp.broadcast_to(x, batch).reshape(-1) for x in (delta, t)]
+    pinf = None if phi_inf is None else jnp.broadcast_to(phi_inf, batch).reshape(-1)
     out = _flat(pot, w6, *flat, pinf)
     return tuple(x.reshape(*batch, 3) for x in out)
 

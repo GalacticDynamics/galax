@@ -45,9 +45,10 @@ from ._staeckel_prolate import IOM, SAFE_W6, Fset, integrals_of_motion, make_F
 from ._utils import chandrupatla, mod_2pi, safe_sqrt
 
 N_GL: Final = 32  # Gauss-Legendre nodes per branch: the mpmath tests need 32
-_X, _W = (jnp.asarray(a / 2) for a in np.polynomial.legendre.leggauss(N_GL))
+# numpy float64, cast when traced: jax arrays made at import would stay
+# float32 if x64 is enabled after import
+_X, _W = (a / 2 for a in np.polynomial.legendre.leggauss(N_GL))
 _X = _X + 0.5  # nodes and weights on [0, 1]
-_PI: Final = jnp.pi
 N_NUMIN_ITER: Final = 32  # Chandrupatla iterations for nu_min
 
 
@@ -151,7 +152,7 @@ def _theta(
         jnp.where(deg, 1.0, hi + lo - 2 * tau),
     )
     # at tau = hi with tau-dot = -0, arctan2 gives -pi: the same point as pi
-    return jnp.where(th == -_PI, th + 2 * _PI, th)
+    return jnp.where(th == -jnp.pi, th + 2 * jnp.pi, th)
 
 
 def _lane(
@@ -219,7 +220,7 @@ def _lane(
     th_l, th_n = jnp.where(shell, 0.0, th_l), jnp.where(planar, 0.0, th_n)
     # separate calls, so that XLA drops the angle quadrature when only the
     # actions are used
-    pi = jnp.asarray(_PI, D2.dtype)
+    pi = jnp.asarray(jnp.pi, D2.dtype)
     Il = _integrals(Ql, lmin, lmax, D2, pi, 0.0)
     In = _integrals(Qn, nmin, nmax, D2, pi, s_amp)
     Sl = _integrals(Ql, lmin, lmax, D2, th_l, 0.0)
@@ -228,9 +229,9 @@ def _lane(
     # Actions and their (E, I3, L_z) derivatives (Sanders A1, A4-A9). A lane
     # that does not cross the plane covers [nu_min, nu_max] once per z period.
     cz = jnp.where(crossing, 2.0, 1.0)
-    Jr, Jz = Il[0] / _PI, cz * In[0] / _PI
-    dJr = jnp.stack([Il[1], -Il[2], -Lz * Il[3]]) / (4 * _PI)
-    dJz = cz * jnp.stack([In[1], -In[2], -Lz * (In[3] + sing_int(_PI))]) / (4 * _PI)
+    Jr, Jz = Il[0] / pi, cz * In[0] / pi
+    dJr = jnp.stack([Il[1], -Il[2], -Lz * Il[3]]) / (4 * pi)
+    dJz = cz * jnp.stack([In[1], -In[2], -Lz * (In[3] + sing_int(pi))]) / (4 * pi)
 
     det = dJr[0] * dJz[1] - dJr[1] * dJz[0]
     ok = jnp.isfinite(det) & (det != 0)
@@ -259,7 +260,7 @@ def _lane(
     # (at rest below the plane, sigma-dot = 0 and _theta's arctan2 gives +pi:
     # z is moving up from there, as for sigma-dot < 0)
     down = (iom.sigdot < 0) | ((iom.sigdot == 0) & (iom.sigma < 0))
-    add_z = jnp.where(crossing & down, _PI, 0.0)
+    add_z = jnp.where(crossing & down, jnp.pi, 0.0)
     # L_z = 0: theta_phi is the longitude of the ascending node, phi or phi +
     # pi by the sense of the motion in the meridional plane (z v_R - R v_z)
     # (a sign only: no gradient)
@@ -267,15 +268,35 @@ def _lane(
     Rs = jnp.sqrt(jnp.where(ax, 1.0, R2))
     vRs = jnp.where(ax, jnp.sqrt(vxs * vxs + vys * vys), (xs * vxs + ys * vys) / Rs)
     Rs = jnp.where(ax, 0.0, Rs)
-    node = jnp.where((Lz == 0) & (zs * vRs - Rs * vzs > 0), _PI, 0.0)
+    node = jnp.where((Lz == 0) & (zs * vRs - Rs * vzs > 0), jnp.pi, 0.0)
     th = dSdE * Om + dSdI3 * dI3dJ + jnp.stack([0.0, dSdLz + node, add_z])
     # Undefined angles follow `isochrone_actions_angles_freqs`, with zero
     # gradient: theta_R = 0 on a shell, theta_z by its psi = pi/2 rule.
     th = th.at[0].set(jnp.where(shell, 0.0, th[0]))
-    th = th.at[2].set(jnp.where(planar, sg(th[2]) + _PI / 2, th[2]))
+    th = th.at[2].set(jnp.where(planar, sg(th[2]) + jnp.pi / 2, th[2]))
 
     J = jnp.stack([Jr, Lz, Jz])
     return J, mod_2pi(th), Om, ok
+
+
+def _fsets(
+    phi: Callable[..., Array],
+    phiz: Callable[..., Array],
+    w6: Array,
+    D2: Array,
+    t: Array,
+) -> tuple[Callable[[Array, Array], Array], IOM, Fset, Fset]:
+    """One lane's frozen potential and integrals, and its live and frozen F."""
+
+    def ph(R: Array, z: Array) -> Array:
+        return phi(R, z, t)
+
+    def phz(R: Array, z: Array) -> Array:
+        return phiz(R, z, sg(t))
+
+    iomz = integrals_of_motion(phz, sg(w6), D2)
+    F = make_F(ph, integrals_of_motion(ph, w6, D2))
+    return phz, iomz, F, make_F(phz, iomz)
 
 
 def _limits(
@@ -287,16 +308,7 @@ def _limits(
     phi_inf: Array | None,
 ) -> tuple[Any, Array, Array]:
     """One lane's limits (simple-root tangents), and F(0), its roundoff."""
-
-    def ph(R: Array, z: Array) -> Array:
-        return phi(R, z, t)
-
-    def phz(R: Array, z: Array) -> Array:
-        return phiz(R, z, sg(t))
-
-    iom = integrals_of_motion(ph, w6, D2)
-    iomz = integrals_of_motion(phz, sg(w6), D2)
-    F, Fz = make_F(ph, iom), make_F(phz, iomz)
+    phz, iomz, F, Fz = _fsets(phi, phiz, w6, D2, t)
     pinf = default_phi_inf(phz, iomz) if phi_inf is None else phi_inf
     lim = attach_tangents(find_limits(Fz, iomz, pinf), F, Fz, shell=False)
     F0, n0 = (sg(x) for x in Fz.F_noise(jnp.zeros_like(D2)))
@@ -311,16 +323,7 @@ def _nu_min(
     t: Array,
 ) -> Array:
     """nu_min of a lane with F(0) < 0, with its simple-root tangent."""
-
-    def ph(R: Array, z: Array) -> Array:
-        return phi(R, z, t)
-
-    def phz(R: Array, z: Array) -> Array:
-        return phiz(R, z, sg(t))
-
-    iom = integrals_of_motion(ph, w6, D2)
-    iomz = integrals_of_motion(phz, sg(w6), D2)
-    F, Fz = make_F(ph, iom), make_F(phz, iomz)
+    _, iomz, F, Fz = _fsets(phi, phiz, w6, D2, t)
     b = sg(iomz.absnu)
     fa, fb = Fz.F_nu(jnp.zeros_like(b)), Fz.F_nu(b)
     fb = jnp.where(fb < 0, 0.0, fb)  # the phase point is in the allowed region
@@ -359,16 +362,14 @@ def staeckel_aaf(
 
     ``phi(R, z, t)`` is the live potential and ``phiz`` the same with its
     parameters stop-gradiented (`phi_rz` of the potential and of
-    ``jax.tree.map(stop_gradient, pot)``). ``w6`` (N, 6) and ``D2``, ``t``
-    (N,) are bare arrays; ``phi_inf`` is a scalar or (N,), or None for
-    `default_phi_inf`. Invalid and unbound lanes give NaN for all but J_phi.
+    ``jax.tree.map(stop_gradient, pot)``). ``w6`` (N, 6) and ``D2``, ``t``,
+    ``phi_inf`` (N,) are bare arrays, ``phi_inf`` None for `default_phi_inf`.
+    Invalid and unbound lanes give NaN for all but J_phi.
     """
     N = w6.shape[0]
-    pinf = None if phi_inf is None else jnp.broadcast_to(phi_inf, (N,))
-    lim, F0, n0 = jax.vmap(
-        lambda w, d, t_, p: _limits(phi, phiz, w, d, t_, p),
-        in_axes=(0, 0, 0, None if pinf is None else 0),
-    )(w6, D2, t, pinf)
+    lim, F0, n0 = jax.vmap(lambda w, d, t_, p: _limits(phi, phiz, w, d, t_, p))(
+        w6, D2, t, phi_inf
+    )
     tay = taylor_coeffs_batch(phi, w6, D2, lim, None, shell=True, t=t)  # noqa: S604
 
     # nu_min where the orbit does not reach the plane: F(0) = D2 I3 < 0,
@@ -415,8 +416,7 @@ def staeckel_aaf(
         crossing | bad,
     )
     bad = (bad | ~ok)[:, None]
-    nan = jnp.nan
-    J = jnp.where(bad, J.at[:, 0].set(nan).at[:, 2].set(nan), J)
+    J = jnp.where(bad, J.at[:, 0].set(jnp.nan).at[:, 2].set(jnp.nan), J)
     # J_phi = L_z from the input: invalid lanes ran on a safe placeholder
     J = J.at[:, 1].set(w6[:, 0] * w6[:, 4] - w6[:, 1] * w6[:, 3])
-    return J, jnp.where(bad, nan, th), jnp.where(bad, nan, Om)
+    return J, jnp.where(bad, jnp.nan, th), jnp.where(bad, jnp.nan, Om)

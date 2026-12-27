@@ -192,8 +192,9 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       crossing the focal segment, and its J_z and Ω_z are those of that
       family: with Δ = 0 a near-radial isochrone orbit with pericentre
       inside 1e-4 r is not reproduced. Where |L_z| is so small that ν_max
-      rounds to Δ², Ω_φ and θ_φ are those of L_z = 0. An orbit held on the
-      z axis inside the foci (R = 0 and v_R = 0) keeps λ = Δ², and its
+      rounds to Δ², Ω_φ is that of L_z = 0, and θ_φ can differ by π from
+      its value at L_z = 0, which adds the ascending node. An orbit held on
+      the z axis inside the foci (R = 0 and v_R = 0) keeps λ = Δ², and its
       frequencies are undefined in these coordinates: it gives NaN.
     - J_R, Ω_φ and θ_φ lose accuracy as |L_z| → 0 on orbits that pass close
       to the focal segment. There λ_min comes within a small fraction of

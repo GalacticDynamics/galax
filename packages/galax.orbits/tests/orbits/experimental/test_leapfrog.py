@@ -1020,6 +1020,27 @@ def test_drop_unread_estimate_keeps_a_preset_inner_solver():
     assert gfu.drop_unread_estimate(solver) is solver
 
 
+@pytest.mark.parametrize(
+    "controller",
+    [dfx.ConstantStepSize(), dfx.PIDController(rtol=1e-6, atol=1e-6)],
+    ids=["constant", "pid"],
+)
+def test_drop_unread_estimate_keeps_a_wrapped_leapfrog(controller):
+    """A wrapped Leapfrog comes back unchanged, though diffrax's isinstance matches."""
+    solver = dfx.HalfSolver(gf.Leapfrog())
+    assert gfu.drop_unread_estimate(solver, controller) is solver
+
+
+def test_orbitsolver_solves_with_a_wrapped_leapfrog():
+    """`HalfSolver(Leapfrog())` with a PID controller solves, as it did before."""
+    pid = dfx.PIDController(rtol=1e-6, atol=1e-6)
+    solver = go.OrbitSolver(dfx.HalfSolver(gf.Leapfrog()), stepsize_controller=pid)
+    pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
+    w0 = (jnp.array([20.0, 0, 0]), jnp.array([0, 0.04, 0]))
+    soln = solver.solve(go.HamiltonianField(pot), w0, 0.0, 100.0, dt0=1.0)
+    assert soln.result == dfx.RESULTS.successful
+
+
 def test_leapfrog_subclass_adds_a_required_field():
     """A subclass may add a field without a default, as before the switch."""
 

@@ -140,7 +140,9 @@ def drop_unread_estimate(solver: Any, stepsize_controller: Any, /) -> Any:
     """
     fixed = (dfx.ConstantStepSize, dfx.StepTo)
     if not (
-        isinstance(solver, Leapfrog)
+        # Not `isinstance`: diffrax's metaclass also matches a wrapped Leapfrog
+        # (`HalfSolver(Leapfrog())`), which has no `error_estimate`.
+        issubclass(type(solver), Leapfrog)
         and solver.error_estimate
         and isinstance(stepsize_controller, fixed)
     ):

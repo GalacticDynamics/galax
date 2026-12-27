@@ -10,11 +10,10 @@ description:
 `galax.nbody.RigidBodyField` moves the centres of a few massive bodies, each a
 rigid potential, under each other's gravity. A
 `galax.nbody.ChandrasekharFriction` term slows a satellite as it moves through a
-host. This is the model of the papers that rewind the LMC, Sgr and the SMC
-through the Milky Way. Use it to get the bodies' paths, for example to move
-their potentials along them with
-`galax.potential.params.TimeDependentTranslationParameter`. The friction formula
-and the Coulomb logarithms are described in the
+host. This is the model of the papers that rewind the LMC and Sgr through the
+Milky Way. Use it to get the bodies' paths, for example to move their potentials
+along them with `galax.potential.params.TimeDependentTranslationParameter`. The
+friction formula and the Coulomb logarithms are described in the
 [dynamical friction reference](../reference/api/orbits/dynamical-friction.md).
 
 For these examples:
@@ -158,9 +157,10 @@ satellite and the host, in the field's length unit.
 | Jethwa, Erkal & Belokurov (2016)        | `log_ratio` with `jethwa2016_b_min(r_s)`       |
 
 Here $r_s$ is the satellite's scale radius. Bind $b_\mathrm{min}$ as an array
-with `equinox.Partial`. Then it is a leaf of the field, and
-`equinox.filter_grad` of a function that takes the field differentiates with
-respect to it. A Python float gets no gradient.
+with `equinox.Partial`. Then it is a leaf of the field, and a function that
+takes the field can be differentiated with respect to it, as in
+[Take gradients and batch](#take-gradients-and-batch). A Python float is not
+differentiated.
 
 ```pycon
 >>> lnl = eqx.Partial(df.sqrt_log_ratio, b_min=jnp.asarray(20.0))  # 2 r_s, in kpc

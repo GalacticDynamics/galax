@@ -188,8 +188,8 @@ class RigidBodyField(AbstractOrbitField):
     ordinary ODE solver.
 
     Bodies at the same position are not guarded against. Each feels the other
-    potential's gradient at its centre (0 for galax's NFW and Hernquist
-    potentials).
+    potential's gradient at its centre: 0 for galax's NFW and Hernquist
+    potentials, and NaN for a point mass such as `KeplerPotential`.
 
     **References**
 

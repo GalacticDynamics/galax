@@ -27,8 +27,8 @@ the [reference](../reference/index.md).
 ## Interoperability
 
 - [EXP expansions in galax](exp-conventions.md): how `galax.interop.expcode`
-  maps EXP's spherical expansions onto galax potentials, and how closely the
-  result matches EXP.
+  maps EXP's spherical and disk expansions onto galax potentials, and how
+  closely the result matches EXP.
 
 ## Not yet written
 

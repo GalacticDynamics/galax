@@ -1,16 +1,19 @@
 ---
 description:
-  Load a spherical basis-function expansion from EXP as a galax potential, with
-  its units, snapshot times and moving centre.
+  Load a spherical or disk basis-function expansion from EXP as a galax
+  potential, with its units, snapshot times and moving centre.
 ---
 
 # How to load an EXP expansion
 
 [EXP](https://github.com/EXP-code/EXP) represents a simulated galaxy or halo as
 a basis-function expansion: a set of basis functions, and a set of coefficients
-at each saved time. `galax.interop.expcode.load_spherical` reads a spherical
-expansion from EXP's files and returns a galax potential that runs in JAX, so
-you can integrate orbits in it, differentiate it and use it in `jax.jit`.
+at each saved time. [`load_spherical`][galax.interop.expcode.load_spherical]
+reads a spherical expansion from EXP's files and
+[`load_cylindrical`][galax.interop.expcode.load_cylindrical] a disk one. Each
+returns a galax potential that runs in JAX, so you can integrate orbits in it,
+differentiate it and use it in `jax.jit`. Most of this page loads a halo.
+[Load a disk](#load-a-disk) shows what changes for a disk.
 
 Install it with the `interop-expcode` extra. It needs `h5py`, not EXP or pyEXP:
 
@@ -29,10 +32,15 @@ A spherical expansion is three files:
   both.
 - The HDF5 coefficient file, from an EXP run or from pyEXP's `WriteH5Coefs`.
 
+A disk expansion is two files, the `EmpCylSL` basis cache and the coefficient
+file.
+
 Only the current HDF5 layouts are supported. Older caches, older coefficient
 files and EXP's native binary files raise an error that says so. Read older
 coefficients with pyEXP and write them again with `WriteH5Coefs`, and remake an
-older cache by building the basis with a current EXP or pyEXP.
+older cache by building the basis with a current EXP or pyEXP. A newer EXP can
+build a different disk basis, so compute a disk's coefficients again with the
+new cache.
 
 ## Make example files
 
@@ -152,9 +160,9 @@ it to the accuracy of the tables in the files.
 
 An EXP run's units are a length, a mass, a time or velocity scale, and the value
 of $G$ in them, which is 1 unless the run set it. Without a time or velocity
-scale, the time unit follows from the length, the mass and $G$. `load_spherical`
-reads them from the coefficient file's `Units` dataset, which pyEXP writes when
-you call `setUnits`. Use `galax.interop.expcode.exp_units` to see them:
+scale, the time unit follows from the length, the mass and $G$. The loaders read
+them from the coefficient file's `Units` dataset, which pyEXP writes when you
+call `setUnits`. Use [`exp_units`][galax.interop.expcode.exp_units] to see them:
 
 ```pycon
 >>> from galax.interop.expcode import exp_units
@@ -311,18 +319,71 @@ which makes the potential cheaper to evaluate. Radial orders count from 0, so
 >>> mono = load_spherical(**files, l_max=0, n_max=0)
 ```
 
+## Load a disk
+
+`load_cylindrical` takes the basis cache and the coefficient file, and no model
+file. This example writes both by hand, with a Miyamoto-Nagai disk as the only
+basis function:
+
+```pycon
+>>> from galax.interop.expcode import load_cylindrical
+>>> a, h, n = 3.0, 0.3, 100  # radial and vertical scales, grid cells
+>>> top = 20 * a / np.sqrt(2)
+>>> xi = np.linspace(*((r - a) / (r + a) for r in (1e-3 * a, top)), n + 1)
+>>> R = a * (1 + xi) / (1 - xi)
+>>> z = h * np.sinh(np.linspace(-1, 1, n + 1) * np.arcsinh(top / h))
+>>> with h5py.File(d / "disk_cache.h5", "w") as f:
+...     f.attrs.update(geometry="cylinder", forceID="Cylinder", Version="1.1")
+...     f.attrs.update(mmax=0, nmax=1, numx=n, numy=n, cmapr=1, cmapz=1)
+...     f.attrs.update(rmin=1e-3, rmax=20.0, ascl=a, hscl=h)
+...     f["Cosine/0/0/potC"] = -1 / np.hypot(R[:, None], a + np.hypot(z, h))
+...
+>>> with h5py.File(d / "disk_coefs.h5", "w") as f:
+...     f.attrs.update(CoefficientOutputVersion="1.0", geometry="cylinder")
+...     f.attrs.update(mmax=0, nmax=1)
+...     f["Units"] = units
+...     f["snapshots/00000000/coefficients"] = np.full((1, 1), 5.0 + 0j)
+...     f["snapshots/00000000"].attrs["Time"] = 0.0
+...
+>>> disk = load_cylindrical(cache=d / "disk_cache.h5", coefs=d / "disk_coefs.h5")
+>>> type(disk).__name__
+'CylindricalBasisPotential'
+```
+
+Units, `snapshots=` and the moving centre work as they do for a halo. To
+truncate the expansion, pass `m_max` and `n_max`. EXP puts the functions that
+are odd in $z$ at the largest `n`, so `n_max` removes those first.
+
+If the loader warns that the cache has `cmapz = 2`, remake it with EXP's
+default, `cmapz: 1`. The potential and force far from the plane are wrong
+otherwise. If you use the same EXP version and change no other setting, the
+basis functions stay the same and the coefficient file still fits. If not,
+compute the coefficients again with the new cache.
+
+A run with a halo and a disk has separate files for each. Load both and add them
+up:
+
+```pycon
+>>> galaxy = gp.CompositePotential(halo=pot, disk=disk)
+>>> galaxy.potential(jnp.array([8.0, 0, 0]), 0.0).round(3)
+Array(-0.689, dtype=float64)
+```
+
+That is $-1/9$ from the halo and $-5/\sqrt{8^2 + 3.3^2}$ from the disk, in the
+run's units.
+
 ## What it does not read yet
 
 - A `Rotation` other than the identity raises `NotImplementedError`. galax
   cannot yet rotate a potential by an angle that changes with time.
-- Basis flags (`NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M`, `M0_ONLY`) are applied only
-  when the file records them, which files from pyEXP do not. With `EVEN_M`, EXP
-  up to v7.10.1 evaluates some terms differently from galax, and the loader
-  warns when the file records the flag.
+- Basis flags (`NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` and `M0_ONLY` for a sphere,
+  `EVEN_M` and `mlim` for a disk) are applied only when the file records them,
+  which files from pyEXP do not. With `EVEN_M`, EXP up to v7.10.1 evaluates some
+  terms of a sphere differently from galax, and `load_spherical` warns when the
+  file records the flag and keeps such terms.
 - pyEXP writes no basis name for the coefficients it computes, so coefficients
-  from its Bessel basis load without an error. Pass only coefficients made with
-  the cache's own basis.
-- Cylindrical (disk) expansions are not supported yet.
+  from its Bessel and flat-disk bases load without an error. Pass only
+  coefficients made with the cache's own basis.
 
 [EXP expansions in galax](../explanation/exp-conventions.md) explains the
 rotation, basis-flag and basis-name limits, how the loader maps EXP's

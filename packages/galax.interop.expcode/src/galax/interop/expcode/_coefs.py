@@ -1,27 +1,31 @@
 """What every EXP coefficient file holds: units and a series of snapshots.
 
-The layout is EXP's (`expui/Coefficients.cc`: `Coefs::WriteH5Units`,
-`SphCoefs::SphCoefs(HighFive::File&)` and `SphCoefs::WriteH5Times`). The root
-holds the attributes `lmax`, `nmax`, `scale`, `geometry` and
-`CoefficientOutputVersion`, the snapshot `count` and an optional `Units`
-dataset. Each group
-`snapshots/<8-digit index>` holds the attributes `Time`, `Center` and
-`Rotation` and the complex dataset `coefficients`.
+The layout is EXP's (`expui/Coefficients.cc`: `Coefs::WriteH5Units`, and the
+file constructors and `WriteH5Times` of `SphCoefs` and `CylCoefs`). The root
+holds the attributes `lmax` and `scale` (spherical) or `mmax` (cylindrical),
+`nmax`, `geometry`, `CoefficientOutputVersion` and `config`, the snapshot `count`
+and an optional `Units` dataset. Each group `snapshots/<8-digit index>` holds the
+attributes `Time`, `Center` and `Rotation` and the complex dataset
+`coefficients`.
 """
 
 __all__ = [
+    "basis_config",
     "exp_units",
     "gravity",
     "interpolate_in_time",
+    "move_centre",
     "open_h5",
     "read_series",
     "read_units",
+    "run_units",
     "text",
 ]
 
 import math
 import os
 import pathlib
+import re
 
 from typing import Any
 
@@ -79,6 +83,24 @@ def read_units(f: h5py.File, /) -> dict[str, tuple[str, float]]:
         )
         for row in f["Units"][()]
     }
+
+
+# A `KEY: value` pair of a scalar, in block or flow (`{KEY: value}`) style YAML.
+_SETTING = re.compile(
+    r"(\w+)\s*:\s*([\"']?)([\w.+-]+)\2(?=\s*(?:[,}#]|$))", re.MULTILINE
+)
+
+
+def basis_config(f: h5py.File, /) -> tuple[dict[str, str], set[str]]:
+    """Read the basis settings EXP's N-body code saves, and which are true.
+
+    They are the YAML in the root attribute `config`. pyEXP's holds no
+    settings. True is what yaml-cpp's `as<bool>` reads as true.
+    """
+    config = text(f.attrs.get("config", ""))
+    settings = {m[1]: m[3] for m in _SETTING.finditer(config)}
+    true = {k for k, v in settings.items() if v.lower() in ("true", "yes", "on", "y")}
+    return settings, true
 
 
 def gravity(table: dict[str, tuple[str, float]], /) -> float:
@@ -165,7 +187,7 @@ def exp_units(
             f"the run's {' and '.join(missing)} {'scales are' if s else 'scale is'} "
             f"unknown. Pass {'them' if s else 'it'} to exp_units "
             f"({', '.join(f'{k}=...' for k in missing)}), and pass the result to "
-            "load_spherical as units=."
+            "the loader as units=."
         )
         raise ValueError(msg)
 
@@ -181,12 +203,44 @@ def exp_units(
     return u.unitsystem(L, M, T, u.unit("rad"))
 
 
+def run_units(
+    coefs: Path, units: Any, table: dict[str, tuple[str, float]], /
+) -> u.AbstractUnitSystem:
+    """Return the run's units: the file's, or `units` if they agree with it.
+
+    `table` is the file's `Units` dataset, from `read_units`.
+    """
+    if units is None:
+        return exp_units(coefs)
+    units = u.unitsystem(units)
+    # A scale the file does not record is the one given. The time unit is
+    # fixed by a recorded time, velocity or mass scale (with the length
+    # given); with none of them the units given define it.
+    recorded = {k for k, (unit, _) in table.items() if unit != "none"}
+    run = exp_units(
+        coefs,
+        **{k: u.Q(1.0, units[k]) for k in ("length", "mass") if k not in recorded},
+    )
+    checked = ["length"] if "length" in recorded else []
+    if recorded & {"time", "velocity", "mass"}:
+        checked.append("time")
+    if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in checked):
+        msg = (
+            f"{os.fspath(coefs)!r} sets the run's units to "
+            f"{', '.join(str(run[k]) for k in checked)}, but the units given "
+            f"have {', '.join(str(units[k]) for k in checked)}. Build them "
+            "with exp_units."
+        )
+        raise ValueError(msg)
+    return units
+
+
 def read_series(
     f: h5py.File, /, snapshots: Any = None
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Read the snapshots of an EXP coefficient file, in time order.
 
-    As in pyEXP (`SphCoefs`, keyed by `Coefs::roundTime` in
+    As in pyEXP (`SphCoefs` and `CylCoefs`, keyed by `Coefs::roundTime` in
     `expui/Coefficients.H`), the groups `snapshots/00000000` up to the root
     `count` are read (all groups if there is no `count`), times are rounded to
     8 decimals, the snapshots are sorted by time, and a later group replaces
@@ -198,9 +252,10 @@ def read_series(
     """
     if "CoefficientOutputVersion" not in f.attrs:
         msg = (
-            f"{f.filename!r} has no CoefficientOutputVersion attribute, so it is "
-            "in EXP's older HDF5 layout, which is not supported. Re-save it with "
-            "a current pyEXP (Coefs.WriteH5Coefs)."
+            f"{f.filename!r} has no CoefficientOutputVersion attribute. It is "
+            "either a basis cache, or a coefficient file in EXP's older HDF5 "
+            "layout, which is not supported: re-save it with a current pyEXP "
+            "(Coefs.WriteH5Coefs)."
         )
         raise ValueError(msg)
     names = sorted(f["snapshots"])
@@ -270,3 +325,20 @@ def interpolate_in_time(
     if times.shape[0] == 1:
         return values[0]
     return gp.params.Custom(func=_linear_in_time, args=(times, values))
+
+
+def move_centre(
+    pot: gp.AbstractPotential, times: u.AbstractQuantity, centers: np.ndarray, /
+) -> gp.AbstractPotential:
+    """Put the expansion at `centers` `(nt, 3)`; `pot` itself if they are all 0.
+
+    EXP evaluates the expansion at x - Center (`computeAccel` of `Spherical`
+    and `Cylindrical` in `expui/BiorthBasis.cc`), and TranslatedPotential
+    evaluates its base at x - translation.
+    """
+    if not np.any(centers):
+        return pot
+    centers_q = u.Q(centers, pot.units["length"])
+    return gp.TranslatedPotential(
+        pot, translation=interpolate_in_time(times, centers_q)
+    )

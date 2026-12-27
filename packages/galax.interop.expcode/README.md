@@ -21,6 +21,9 @@ halo = gxe.load_spherical(**files)
 # Coefficients from EXP's N-body code, which records no length or mass scale:
 units = gxe.exp_units(files["coefs"], length=u.Q(1, "kpc"), mass=u.Q(1e10, "Msun"))
 halo = gxe.load_spherical(**files, units=units)
+
+# A disk needs no model file:
+disk = gxe.load_cylindrical(cache="disk_cache.h5", coefs="disk_coefs.h5", units=units)
 ```
 
 See the [galax documentation](https://galax.readthedocs.io) for usage: the

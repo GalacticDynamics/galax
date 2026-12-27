@@ -33,6 +33,11 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   `RigidBodyField` and `ChandrasekharFriction`. The rest of `galax.nbody` has no
   page yet.
 
+## Interoperability
+
+- [`galax.interop.expcode`](api/interop/expcode/index.md): load the
+  basis-function expansions of the EXP N-body code.
+
 ## Potentials
 
 - [`galax.potential`](api/potential/index.md): the hub, with links to every page
@@ -58,7 +63,6 @@ Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
 `galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`
 (all but `RigidBodyField` and `ChandrasekharFriction`), `galax.streams`,
 `galax.interop.gala`, `galax.orbits` (all but its summaries and dynamical
-friction), `galax.actionangle`, `galax.dynamics` and `galax.interop.expcode`.
-`galax.potential` objects get their pages as their docstrings move to Markdown;
-each area page of the [hub](api/potential/index.md) lists which are still to
-come.
+friction), `galax.actionangle` and `galax.dynamics`. `galax.potential` objects
+get their pages as their docstrings move to Markdown; each area page of the
+[hub](api/potential/index.md) lists which are still to come.

@@ -5,7 +5,6 @@ __all__ = ["load_spherical"]
 import math
 import os
 import pathlib
-import re
 import warnings
 
 from typing import Any
@@ -17,22 +16,15 @@ import unxt as u
 import galax.potential as gp
 from ._coefs import (
     Path,
-    exp_units,
+    basis_config,
     gravity,
     interpolate_in_time,
+    move_centre,
     open_h5,
     read_series,
     read_units,
+    run_units,
     text,
-)
-
-# The basis flags that make EXP skip terms when it evaluates an expansion
-# (`Spherical::sph_eval` in `expui/BiorthBasis.cc`), set to a YAML true
-# (yaml-cpp's `as<bool>`) in block (`KEY: true`) or flow (`{KEY: true}`) style.
-_SKIP_FLAGS = re.compile(
-    r"(?<!\w)(NO_L0|NO_L1|EVEN_L|EVEN_M|M0_ONLY)\s*:\s*([\"']?)(?i:true|yes|on|y)\2"
-    r"(?=\s*(?:[,}#]|$))",
-    re.MULTILINE,
 )
 
 
@@ -271,32 +263,9 @@ def load_spherical(
         lmax, nmax = int(f.attrs["lmax"]), int(f.attrs["nmax"])
         scale = float(f.attrs["scale"])
         table = read_units(f)
-        config = text(f.attrs.get("config", ""))
-        skip = {m[1] for m in _SKIP_FLAGS.finditer(config)}
+        _, skip = basis_config(f)
         times, centers, coefs_ = read_series(f, snapshots)
-    if units is None:
-        units = exp_units(coefs)
-    else:
-        units = u.unitsystem(units)
-        # A scale the file does not record is the one given. The time unit is
-        # fixed by a recorded time, velocity or mass scale (with the length
-        # given); with none of them the units given define it.
-        recorded = {k for k, (unit, _) in table.items() if unit != "none"}
-        run = exp_units(
-            coefs,
-            **{k: u.Q(1.0, units[k]) for k in ("length", "mass") if k not in recorded},
-        )
-        checked = ["length"] if "length" in recorded else []
-        if recorded & {"time", "velocity", "mass"}:
-            checked.append("time")
-        if any(abs(units[k].to(run[k]) - 1) > 1e-6 for k in checked):
-            msg = (
-                f"{os.fspath(coefs)!r} sets the run's units to "
-                f"{', '.join(str(run[k]) for k in checked)}, but the units given "
-                f"have {', '.join(str(units[k]) for k in checked)}. Build them "
-                "with exp_units."
-            )
-            raise ValueError(msg)
+    units = run_units(coefs, units, table)
     if (lmax, nmax) != (cache_lmax, cache_nmax):
         msg = (
             f"the coefficients have (lmax, nmax) = {(lmax, nmax)} but the cache "
@@ -328,6 +297,8 @@ def load_spherical(
     c[:, :, ls, ms] = np.swapaxes(coefs_, 1, 2)
     c = c * np.where(np.arange(lmax + 1) > 0, math.sqrt(2), 1.0)
     l, m = np.indices((lmax + 1, lmax + 1))
+    # The flags that make EXP skip terms when it evaluates an expansion
+    # (`Spherical::sph_eval` in `expui/BiorthBasis.cc`).
     drop = {
         "NO_L0": l == 0,
         "NO_L1": l == 1,
@@ -335,7 +306,7 @@ def load_spherical(
         "EVEN_M": m % 2 == 1,
         "M0_ONLY": m > 0,
     }
-    for flag in skip:
+    for flag in skip & drop.keys():
         c[:, :, drop[flag]] = 0
     c = c[:, : n_max + 1, : l_max + 1, : l_max + 1]
 
@@ -350,10 +321,4 @@ def load_spherical(
         interpolate_in_time(times_q, u.Q(c.imag, "")),
         units=units,
     )
-    if not np.any(centers):
-        return pot
-    # EXP evaluates the expansion at x - Center (`Spherical::computeAccel`), and
-    # TranslatedPotential evaluates its base at x - translation.
-    return gp.TranslatedPotential(
-        pot, translation=interpolate_in_time(times_q, u.Q(centers, units["length"]))
-    )
+    return move_centre(pot, times_q, centers)

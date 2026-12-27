@@ -4,7 +4,7 @@
 each area page from `scripts/api_pages.toml`. If this test fails, add any new
 public name to its area in that file and run
 
-    uv run python scripts/gen_api_pages.py
+    uv run --extra interop-expcode python scripts/gen_api_pages.py
 
 then commit the pages it writes.
 """
@@ -256,6 +256,8 @@ def test_unlisted_submodule_is_reported(fake):
 
 
 def test_committed_pages_are_in_sync():
+    # The generator imports every documented package, and this one is an extra.
+    pytest.importorskip("galax.interop.expcode")
     result = subprocess.run(  # noqa: S603
         [sys.executable, str(SCRIPT), "--check"],
         capture_output=True,

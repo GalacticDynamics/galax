@@ -47,7 +47,7 @@ function or class, look in the [reference](../reference/index.md).
 
 We are porting
 [gala's tutorials](https://gala.adrian.pw/en/latest/tutorials.html) to `galax`,
-one at a time. These are still to come:
+one at a time. These are still to come; the one on EXP is not from gala:
 
 - The orbit from [An orbit in a rotating bar](an-orbit-in-a-rotating-bar.md),
   integrated in the rotating frame, which turns with the bar, from the first
@@ -59,5 +59,7 @@ one at a time. These are still to come:
   in a rotating frame.
 - A potential from a density, with spherical splines and with SCF, once `galax`
   has spherical-spline potentials and SCF coefficients from a density function.
+- Orbits in an EXP run whose centre moves, with
+  [`galax.interop.expcode`](../reference/api/interop/expcode/index.md).
 - Diffusion of orbits and the phase spiral, once `galax` has stochastic
   integration.

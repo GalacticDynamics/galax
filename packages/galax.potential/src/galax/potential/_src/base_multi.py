@@ -7,7 +7,7 @@ import functools as ft
 import uuid
 from dataclasses import MISSING, replace
 
-from collections.abc import Hashable, ItemsView, Iterator, KeysView, Mapping, ValuesView
+from collections.abc import ItemsView, Iterator, KeysView, Mapping, ValuesView
 from typing import TYPE_CHECKING, Any, cast, override
 
 import equinox as eqx
@@ -289,10 +289,14 @@ def replace(
     Q(1.e+12, 'solMass')
 
     """
-    # AbstractCompositePhaseSpaceCoordinate is both a Mapping and a dataclass
-    # so we need to disambiguate the method to call
-    method = replace.invoke(Mapping[Hashable, Any], Mapping[str, Any])
-    return method(obj, replacements)
+    # No `units`: they follow the components, which this form can convert.
+    return type(obj)(
+        cast(
+            "dict[str, AbstractPotential]",
+            dataclassish.replace(dict(obj), replacements),
+        ),
+        constants=obj.constants,
+    )
 
 
 ##############################################################################

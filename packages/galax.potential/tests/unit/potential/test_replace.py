@@ -81,7 +81,7 @@ def test_replace_keeps_units_and_constants(cls):
     }
     pot = cls(**kw)
 
-    got = replace(pot, halo=halo)
-
-    assert got.units == pot.units
-    assert got.constants["G"] == pot.constants["G"]
+    # By keyword, and as a dict of component updates.
+    for got in (replace(pot, halo=halo), replace(pot, {"halo": {"m": halo.m}})):
+        assert got.units == pot.units
+        assert got.constants["G"] == pot.constants["G"]

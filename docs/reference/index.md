@@ -34,6 +34,11 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   modules next to each potential class.
 - [Potentials from papers](potential/papers.md): `galax.potential.papers`.
 
+## Simulations
+
+- [`galax.simulation`](api/simulation/index.md): the interface of a simulation
+  and the plan of its stages.
+
 ## General
 
 - [Glossary](glossary.md): terms used in the documentation.

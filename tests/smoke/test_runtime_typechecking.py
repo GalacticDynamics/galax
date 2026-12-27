@@ -19,6 +19,7 @@ PORTIONS = (
     "orbits",
     "nbody",
     "streams",
+    "simulation",
     "dynamics",
     "actionangle",
 )

@@ -16,12 +16,13 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Astronomy",
   "Typing :: Typed",
 ]
-# Seven galax dependencies, all downward. Six are imported: this portion sits
+# Eight galax dependencies. Six are imported, all downward: this portion sits
 # above `galax.coordinates`, `galax.potential`, `galax.fields`, `galax.orbits`,
 # `galax.nbody` and `galax.streams`, and below `galax.actionangle` in the import
-# graph. The seventh, `galax.df`, is installed but not imported: as the umbrella
-# this portion pulls it in without re-exporting anything from it. Not `galax` --
-# depending on the root would recreate the very cycle this PR dissolves.
+# graph. `galax.df` and `galax.simulation` are installed but not imported: as the
+# umbrella this portion pulls them in without re-exporting anything from them.
+# Not `galax` -- depending on the root would recreate the very cycle this PR
+# dissolves.
 #
 # `numpy` was imported at module scope by `_src/orbit/base.py`, which now lives
 # in `galax.orbits` (and declares its own floor). This portion no longer imports
@@ -40,6 +41,7 @@ dependencies = [
   "galax.nbody",
   "galax.orbits",
   "galax.potential",
+  "galax.simulation",
   "galax.streams",
   "interpax>=0.3.16",
   "jax>=0.7.2",
@@ -73,6 +75,7 @@ Homepage = "https://github.com/GalacticDynamics/galax"
 "galax.nbody" = { workspace = true }
 "galax.orbits" = { workspace = true }
 "galax.potential" = { workspace = true }
+"galax.simulation" = { workspace = true }
 "galax.streams" = { workspace = true }
 
 [build-system]

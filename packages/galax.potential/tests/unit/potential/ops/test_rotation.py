@@ -97,8 +97,8 @@ def test_inverse_undoes_the_rotation(angle: gp.params.AbstractParameter) -> None
 
 def test_inverse_of_a_uniform_rotation_is_uniform() -> None:
     """The time symmetry is read from the angle's type, so the inverse keeps it."""
-    slowing = gp.params.Integrated(rate=u.Q(3.0, "deg/Myr"), value=PHI_B)
-    for angle in (SPIN, slowing):
+    integrated = gp.params.Integrated(rate=u.Q(3.0, "deg/Myr"), value=PHI_B)
+    for angle in (SPIN, integrated):
         pot = gp.TransformedPotential(_bar(), gp.ops.ZRotation(angle).inverse)
         assert pot.time_symmetry is gp.TimeSymmetry.ZROTATING
 
@@ -241,10 +241,14 @@ def test_base_keeps_its_own_derivatives(op: cx.ops.AbstractOperator) -> None:
     assert np.all(pot._density(xyz, t) == 5.0)
 
 
-def test_shapes_and_vmap() -> None:
-    """One point or many, at one time or many, and mapped over both."""
+@pytest.mark.parametrize("n", [3, 16])
+def test_shapes_and_vmap(n: int) -> None:
+    """One point or many, at one time or many, and mapped over both.
+
+    Three times could be mistaken for the three components of one point.
+    """
     pot = gp.TransformedPotential(_bar(), ROTZ)
-    xyz, t = XYZ.ustrip("kpc"), T.ustrip("Myr")
+    xyz, t = XYZ[:n].ustrip("kpc"), T[:n].ustrip("Myr")
     for name, sh in (
         ("_potential", ()),
         ("_gradient", (3,)),
@@ -254,12 +258,25 @@ def test_shapes_and_vmap() -> None:
     ):
         f = getattr(pot, name)
         batched = f(xyz, t)
-        assert batched.shape == (16, *sh)
+        assert batched.shape == (n, *sh)
         assert f(xyz[0], t[0]).shape == sh
-        assert f(xyz, t[0]).shape == (16, *sh)
-        assert f(xyz[0], t).shape == (16, *sh)
+        assert f(xyz, t[0]).shape == (n, *sh)
+        assert f(xyz[0], t).shape == (n, *sh)
         mapped = jax.jit(jax.vmap(f))(xyz, t)
         _close(u.Q(mapped, ""), u.Q(batched, ""), rtol=1e-13)
+
+
+@pytest.mark.parametrize("op", [TILT, gp.ops.ZRotation(PHI_B)], ids=["tilt", "turn"])
+@pytest.mark.parametrize("method", METHODS)
+def test_one_point_at_many_times(op: cx.ops.AbstractOperator, method: str) -> None:
+    """The times keep their axis when neither the operator nor the base uses them."""
+    base = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units=G)
+    f = getattr(gp.TransformedPotential(base, op), f"_{method}")
+    xyz, t = XYZ[0].ustrip("kpc"), T.ustrip("Myr")
+    want = f(xyz, t[0])
+    got = f(xyz, t)
+    assert got.shape == (16, *want.shape)
+    np.testing.assert_allclose(got, np.broadcast_to(want, got.shape), atol=1e-14)
 
 
 def test_float32_stays_float32() -> None:

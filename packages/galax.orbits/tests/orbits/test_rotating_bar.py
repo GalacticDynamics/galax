@@ -1,7 +1,7 @@
 """An orbit in a potential turned by `galax.potential.ops.ZRotation`."""
 
 import numpy as np
-from plum import convert
+import pytest
 
 import quaxed.numpy as jnp
 import unxt as u
@@ -49,11 +49,22 @@ def test_jacobi_energy_is_conserved() -> None:
     orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0.0, 1_000.0, 101), "Myr"))
 
     usys = pot.units
-    xyz = convert(orbit.q, u.Q).ustrip(usys["length"])
-    vxyz = convert(orbit.p, u.Q).ustrip(usys["speed"])
     energy = gp.total_energy(pot, orbit).ustrip(usys["specific energy"])
-    l_z = xyz[:, 0] * vxyz[:, 1] - xyz[:, 1] * vxyz[:, 0]
+    l_z = go.specific_angular_momentum(orbit).z.ustrip(usys["length"] * usys["speed"])
     e_j = energy - omega.ustrip("rad/Myr") * l_z
 
     assert np.ptp(energy) / np.abs(e_j[0]) > 1e-3  # the bar does work on the orbit
     np.testing.assert_allclose(e_j, e_j[0], rtol=1e-6)
+
+
+def test_orbit_is_refused() -> None:
+    """Rotating only the samples would leave the interpolant behind."""
+    w0 = gc.PhaseSpaceCoordinate(
+        q=u.Q([4.0, 0.5, 0.2], "kpc"),
+        p=u.Q([30.0, 190.0, 10.0], "km/s"),
+        t=u.Q(0.0, "Myr"),
+    )
+    pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    orbit = go.compute_orbit(pot, w0, u.Q(jnp.linspace(0.0, 10.0, 3), "Myr"))
+    with pytest.raises(NotImplementedError):
+        gp.ops.ZRotation(u.Q(90.0, "deg"))(orbit)

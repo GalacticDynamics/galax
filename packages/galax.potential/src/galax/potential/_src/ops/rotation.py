@@ -33,9 +33,8 @@ from galax.potential._src.xfm.xop import (
 def _as_angle(value: Any, /) -> AbstractParameter:
     """Convert to an angle parameter. A bare number is refused: it has no unit."""
     q = value.value if isinstance(value, Constant) else value
-    if not (isinstance(q, AbstractParameter) or callable(q)) and (
-        u.dimension_of(q) != u.dimension("angle")
-    ):
+    # Parameters are callable, and are checked when they are evaluated.
+    if not callable(q) and u.dimension_of(q) != u.dimension("angle"):
         msg = f"ZRotation needs an angle such as u.Q(90, 'deg'), not {q!r}."
         raise ValueError(msg)
     return converter_parameter(value)
@@ -167,11 +166,12 @@ class ZRotation(cxo.AbstractOperator):  # type: ignore[misc]
 
     @cxo.AbstractOperator.__call__.dispatch
     def __call__(
-        self: "ZRotation", w: gc.AbstractBasicPhaseSpaceCoordinate, /
-    ) -> gc.AbstractBasicPhaseSpaceCoordinate:
+        self: "ZRotation", w: gc.PhaseSpaceCoordinate, /
+    ) -> gc.PhaseSpaceCoordinate:
         r"""Rotate a phase-space coordinate at its own time.
 
-        The velocity is that of the moved point, $R p + \dot{R} x$.
+        The velocity is that of the moved point, $R p + \dot{R} x$. An orbit is
+        not accepted, because its interpolant would not be rotated.
         """
         xyz = convert(w.q.vconvert(cx.CartesianPos3D), u.Q)
         vel = convert(w.p.vconvert(cx.CartesianVel3D, w.q), u.Q)
@@ -212,14 +212,8 @@ def rotation_matrix(xop: ZRotation, t: u.AbstractQuantity, /) -> Array:
     theta = u.ustrip("rad", xop.angle(t))
     c, s = jnp.cos(theta), jnp.sin(theta)
     zero, one = jnp.zeros_like(c), jnp.ones_like(c)
-    return jnp.stack(  # type: ignore[no-any-return]
-        [
-            jnp.stack([c, -s, zero], axis=-1),
-            jnp.stack([s, c, zero], axis=-1),
-            jnp.stack([zero, zero, one], axis=-1),
-        ],
-        axis=-2,
-    )
+    entries = [c, -s, zero, s, c, zero, zero, zero, one]
+    return jnp.stack(entries, axis=-1).reshape(*c.shape, 3, 3)  # type: ignore[no-any-return]
 
 
 # ---------------------------------------------------------------------------

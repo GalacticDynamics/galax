@@ -374,8 +374,9 @@ run's units.
 
 ## What it does not read yet
 
-- A `Rotation` other than the identity raises `NotImplementedError`. galax
-  cannot yet rotate a potential by an angle that changes with time.
+- A `Rotation` other than the identity raises `NotImplementedError`. galax can
+  only turn a potential about $z$ by an angle that changes with time, and EXP's
+  matrix may turn it about any axis.
 - Basis flags (`NO_L0`, `NO_L1`, `EVEN_L`, `EVEN_M` and `M0_ONLY` for a sphere,
   `EVEN_M` and `mlim` for a disk) are applied only when the file records them,
   which files from pyEXP do not. With `EVEN_M`, EXP up to v7.10.1 evaluates some

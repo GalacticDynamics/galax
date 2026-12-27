@@ -13,10 +13,14 @@ the potential of the mass that is not expanded. The
 [explanation](../../../explanation/tidal-and-far-field-expansions.md) describes
 where each one converges.
 
-`Stretch` and `ZStretch` move points. A `galax.potential.TransformedPotential`
-or `galax.potential.TransformedDensity` applies them, and
-[`galax.potential.solve`](solvers.md) gives the potential of a stretched
-spherical density.
+`ZRotation`, `Stretch` and `ZStretch` move points. A
+[`TransformedPotential`][galax.potential.TransformedPotential] or
+[`TransformedDensity`][galax.potential.TransformedDensity] moves a potential or
+a density with them, together with the operators of `coordinax.ops`. `ZRotation`
+turns about the $z$ axis by an angle that may depend on time, such as the angle
+of a bar with a pattern speed. For a fixed rotation about any other axis, use
+`coordinax.ops.GalileanRotation`. [`galax.potential.solve`](solvers.md) gives
+the potential of a stretched spherical density.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->
@@ -24,6 +28,7 @@ spherical density.
 | --- | --- |
 | [`ops.FarField`][galax.potential.ops.FarField] | The far field of a mass, as an outer multipole expansion. |
 | [`ops.TidalExpansion`][galax.potential.ops.TidalExpansion] | The Taylor expansion of a potential about a centre. |
+| [`ops.ZRotation`][galax.potential.ops.ZRotation] | Rotate space about the $z$ axis by an angle that may depend on time. |
 | [`ops.Stretch`][galax.potential.ops.Stretch] | Stretch space along the $y$ and $z$ axes. |
 | [`ops.ZStretch`][galax.potential.ops.ZStretch] | Stretch space along the $z$ axis. |
 <!-- prettier-ignore-end -->

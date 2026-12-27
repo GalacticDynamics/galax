@@ -680,6 +680,39 @@ def test_leapfrog_step_without_init():
     assert jnp.allclose(err[1], h / 2 * (a1 - a0), rtol=1e-12, atol=0)
 
 
+class _PerRowTerm(dfx.ODETerm):
+    """One control per row, broadcast by `prod` (as the stream spray's terms do)."""
+
+    scale: jax.Array
+
+    def contr(self, t0, t1, **kwargs):
+        return (t1 - t0) * self.scale
+
+    def prod(self, vf, control):
+        return jax.tree.map(lambda v: v * control[:, None], vf)
+
+
+def test_leapfrog_error_estimate_per_row_control():
+    """With one control per row, each row's estimate is its own lone step's."""
+    scale = jnp.array([1.0, 0.5])
+    terms = tuple(_PerRowTerm(term.vector_field, scale) for term in KEPLER_TERMS)
+    y0 = _kepler_y0(0.5)
+    y0s = tuple(jnp.stack([x, x]) for x in y0)
+    solver, h = gf.Leapfrog(), 0.01
+    state = solver.init(terms, 0.0, h, y0s, None)
+    y1, err1, _, state, _ = solver.step(
+        terms, 0.0, h, y0s, None, state, made_jump=False
+    )
+    _, err2, _, _, _ = solver.step(terms, h, 2 * h, y1, None, state, made_jump=False)
+    for row, s in enumerate(scale):
+        _, lone1, _, _, _ = solver.step(
+            KEPLER_TERMS, 0.0, h * s, y0, None, None, made_jump=False
+        )
+        _, _, lone2 = _one_step_with_history(y0, h * s)
+        for got, want in zip((*err1, *err2), (*lone1, *lone2), strict=True):
+            assert jnp.allclose(got[row], want, rtol=1e-12, atol=1e-18)
+
+
 def test_leapfrog_one_force_evaluation_per_step_adaptive():
     """Under `PIDController`, one force per accepted or rejected step."""
     force, n_evals = _counting_force()

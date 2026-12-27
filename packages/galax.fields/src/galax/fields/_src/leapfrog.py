@@ -189,16 +189,17 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         y1 = (q1, p1)
 
         # Leading-order local error (class docstring), from the forces at hand.
+        # Products go through `g.prod`, which knows how a control (one per
+        # orbit, say) broadcasts over the state.
         h = cg
-        da = a1**ω - a0**ω
-        q_err = (-(h**2) / 6 * da).ω
+        da = (a1**ω - a0**ω).ω
+        q_err = g.prod(da, -(h**2) / 6)
         has_prev = h * k > 0  # a previous step of the same direction
-        # Safe denominators where there's no previous step, so gradients stay finite.
-        ratio = h / jnp.where(has_prev, k, 1)
+        # Safe denominator where there's no previous step, so gradients stay finite.
         coeff = h**2 / jnp.where(has_prev, 6 * (h + k), 1)
-        p_prev = (coeff * (da - ratio * (a0**ω - a_prev**ω))).ω
-        p_first = (0.5 * h * da).ω
-        p_err = jax.tree.map(lambda x, y: jnp.where(has_prev, x, y), p_prev, p_first)
+        c_da = jnp.where(has_prev, coeff, 0.5 * h)
+        c_prev = jnp.where(has_prev, coeff * h / jnp.where(has_prev, k, 1), 0)
+        p_err = (g.prod(da, c_da) ** ω - g.prod((a0**ω - a_prev**ω).ω, c_prev) ** ω).ω
 
         dense_info = {"y0": y0, "y1": y1}
         return y1, (q_err, p_err), dense_info, (a1, a0, h), RESULTS.successful

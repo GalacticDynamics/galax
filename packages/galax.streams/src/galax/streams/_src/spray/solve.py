@@ -68,8 +68,9 @@ class _IndexTime(dfx.AbstractTerm):  # type: ignore[misc]
 
     A step between equal grid points has zero control, so it leaves the state as
     it is; diffrax's `StepTo` rejects such a step in physical time. A `Uniform`
-    ``grid`` computes its points from its scalars, so a step's times carry no
-    lattice-sized array (nor, in a gradient, a lattice-sized cotangent).
+    ``grid`` computes its points from its scalars, so there is no lattice-sized
+    table of physical times and no lattice-sized cotangent in a gradient; the
+    step controller keeps its index grid.
     ``reverse`` (a `Uniform` ``grid``) reads the points last to first, so a
     solve from the last point to the first runs forward in index time, as on
     the reversed table.

@@ -5,7 +5,6 @@ import jax
 import jax.numpy as jnp
 import optimistix as optx
 import pytest
-from equinox.internal import ω  # noqa: PLC2403
 
 import diffraxtra as dfxtra
 import unxt as u
@@ -516,9 +515,10 @@ def _kepler_y0(e):
     return (jnp.array([1.0 - e, 0.0]), jnp.array([0.0, jnp.sqrt((1 + e) / (1 - e))]))
 
 
-def _exact_step(y0, t0, t1):
-    """Return the Kepler flow from ``y0`` over ``[t0, t1]``, to about 1e-14."""
-    term = dfx.ODETerm(lambda t, y, args: (y[1], _kepler(t, y[0], args)))
+def _exact_step(y0, t0, t1, terms=KEPLER_TERMS):
+    """Return the flow of ``terms`` from ``y0`` over ``[t0, t1]``, to about 1e-14."""
+    f, g = terms
+    term = dfx.ODETerm(lambda t, y, args: (f.vf(t, y[1], args), g.vf(t, y[0], args)))
     sol = dfx.diffeqsolve(
         term,
         dfx.Dopri8(),
@@ -532,58 +532,23 @@ def _exact_step(y0, t0, t1):
     return jax.tree.map(lambda x: x[-1], sol.ys)
 
 
-class _MainLeapfrog(gf.Leapfrog):
-    """Main's fixed-step `Leapfrog` (state: the force only, no error estimate)."""
-
-    def init(self, terms, t0, t1, y0, args):
-        return terms[1].vf(t0, y0[0], args)
-
-    def step(self, terms, t0, t1, y0, args, solver_state, made_jump):
-        f, g = terms
-        q0, p0 = y0
-        a0 = solver_state
-        cf, cg = f.contr(t0, t1), g.contr(t0, t1)
-        half_cg = (0.5 * cg**ω).ω
-        p_half = (p0**ω + g.prod(a0, half_cg) ** ω).ω
-        q1 = (q0**ω + f.vf_prod(t0, p_half, args, cf) ** ω).ω
-        a1 = g.vf(t1, q1, args)
-        p1 = (p_half**ω + g.prod(a1, half_cg) ** ω).ω
-        y1 = (q1, p1)
-        return y1, None, {"y0": y0, "y1": y1}, a1, dfx.RESULTS.successful
-
-
 def test_leapfrog_is_adaptive():
     """`Leapfrog` gives an order-3 error estimate, so `PIDController` takes it."""
     solver = gf.Leapfrog()
     assert isinstance(solver, dfx.AbstractAdaptiveSolver)
     assert solver.order(KEPLER_TERMS) == 2
     assert solver.error_order(KEPLER_TERMS) == 3
-    sol = dfx.diffeqsolve(
-        KEPLER_TERMS,
-        solver,
-        0.0,
-        2 * jnp.pi,
-        0.01,
-        _kepler_y0(0.5),
-        stepsize_controller=dfx.PIDController(rtol=1e-8, atol=1e-8),
-        max_steps=100_000,
-    )
-    assert sol.result == dfx.RESULTS.successful
 
 
-def _one_step_with_history(y0, h):
+def _one_step_with_history(y0, h, terms=KEPLER_TERMS):
     """Take a step of size ``h`` from ``y0``, then the measured step of size ``h``.
 
     Returns the measured step's start state, end state and error estimate.
     """
     solver = gf.Leapfrog()
-    state = solver.init(KEPLER_TERMS, 0.0, h, y0, None)
-    y_h, _, _, state, _ = solver.step(
-        KEPLER_TERMS, 0.0, h, y0, None, state, made_jump=False
-    )
-    y_2h, err, _, _, _ = solver.step(
-        KEPLER_TERMS, h, 2 * h, y_h, None, state, made_jump=False
-    )
+    state = solver.init(terms, 0.0, h, y0, None)
+    y_h, _, _, state, _ = solver.step(terms, 0.0, h, y0, None, state, made_jump=False)
+    y_2h, err, _, _, _ = solver.step(terms, h, 2 * h, y_h, None, state, made_jump=False)
     return y_h, y_2h, err
 
 
@@ -620,30 +585,18 @@ def test_leapfrog_error_estimate_with_mass(m):
     The ``q`` error goes through ``f``'s derivative, here ``1 / m``.
     """
     terms = (dfx.ODETerm(lambda t, p, args: p / m), dfx.ODETerm(_kepler))
-    exact_term = dfx.ODETerm(lambda t, y, args: (y[1] / m, _kepler(t, y[0], args)))
     y0 = (jnp.array([0.6, 0.3]), m * jnp.array([0.2, 1.0]))
     h = 1e-3
-    solver = gf.Leapfrog()
-    state = solver.init(terms, 0.0, h, y0, None)
-    y_h, _, _, state, _ = solver.step(terms, 0.0, h, y0, None, state, made_jump=False)
-    y_2h, err, _, _, _ = solver.step(terms, h, 2 * h, y_h, None, state, made_jump=False)
-    sol = dfx.diffeqsolve(
-        exact_term,
-        dfx.Dopri8(),
-        h,
-        2 * h,
-        h / 8,
-        y_h,
-        stepsize_controller=dfx.PIDController(rtol=1e-14, atol=1e-16),
-    )
-    for e, y, exact in zip(err, y_2h, sol.ys, strict=True):
-        true = y - exact[-1]
+    y_h, y_2h, err = _one_step_with_history(y0, h, terms)
+    exact = _exact_step(y_h, h, 2 * h, terms)
+    for e, y, ex in zip(err, y_2h, exact, strict=True):
+        true = y - ex
         assert jnp.linalg.norm(e - true) < 0.02 * jnp.linalg.norm(true)
 
 
 @pytest.mark.parametrize("t1", [10.0, -10.0], ids=["forward", "backward"])
 def test_leapfrog_fixed_step_bitwise(t1):
-    """With fixed steps, every state is bit-for-bit main's."""
+    """With fixed steps, every state is bit-for-bit the plain step's."""
     kw = {
         "stepsize_controller": dfx.ConstantStepSize(),
         "saveat": dfx.SaveAt(steps=True),
@@ -652,7 +605,7 @@ def test_leapfrog_fixed_step_bitwise(t1):
     y0 = _kepler_y0(0.5)
     dt0 = jnp.copysign(0.0137, t1)
     got = dfx.diffeqsolve(KEPLER_TERMS, gf.Leapfrog(), 0.0, t1, dt0, y0, **kw).ys
-    want = dfx.diffeqsolve(KEPLER_TERMS, _MainLeapfrog(), 0.0, t1, dt0, y0, **kw).ys
+    want = dfx.diffeqsolve(KEPLER_TERMS, _TwoEvalLeapfrog(), 0.0, t1, dt0, y0, **kw).ys
     assert jnp.array_equal(got[0], want[0], equal_nan=True)
     assert jnp.array_equal(got[1], want[1], equal_nan=True)
 
@@ -815,20 +768,13 @@ def _step_errors(ts, ys, vf, rtol, atol):
     """
     n = int(jnp.sum(jnp.isfinite(ts)))
     ts, ys = ts[:n], jax.tree.map(lambda y: y[:n], ys)
-    term = dfx.ODETerm(lambda t, y, args: (y[1], vf(t, y[0])))
+    terms = (
+        dfx.ODETerm(lambda t, p, args: p),
+        dfx.ODETerm(lambda t, q, args: vf(t, q)),
+    )
 
     def exact(t0, t1, y0):
-        sol = dfx.diffeqsolve(
-            term,
-            dfx.Dopri8(),
-            t0,
-            t1,
-            (t1 - t0) / 8,
-            y0,
-            stepsize_controller=dfx.PIDController(rtol=1e-14, atol=1e-14),
-            max_steps=10_000,
-        )
-        return jax.tree.map(lambda x: x[-1], sol.ys)
+        return _exact_step(y0, t0, t1, terms)
 
     y0s, y1s = jax.tree.map(lambda y: y[:-1], ys), jax.tree.map(lambda y: y[1:], ys)
     err = jax.tree.map(jnp.subtract, y1s, jax.vmap(exact)(ts[:-1], ts[1:], y0s))

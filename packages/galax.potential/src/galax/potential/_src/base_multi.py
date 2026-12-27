@@ -4,6 +4,7 @@ __all__ = ["AbstractCompositePotential", "AbstractPreCompositedPotential"]
 
 
 import functools as ft
+import sys
 import uuid
 from dataclasses import MISSING, replace
 
@@ -40,17 +41,21 @@ class AbstractCompositePotential(AbstractPotential):
 
     _data: eqx.AbstractVar[dict[str, AbstractPotential]]
 
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
+    # `copy.replace` is new in 3.13. On 3.12 a `__replace__` would make
+    # dataclassish's dispatch ambiguous on the pre-composited potentials.
+    if sys.version_info >= (3, 13):
 
-        # From Python 3.13, `@dataclass` writes a `__replace__` on each class
-        # without one of its own, which would shadow the inherited method.
-        type(cls).__setattr__(cls, "__replace__", cls.__replace__)
+        def __init_subclass__(cls, **kwargs: Any) -> None:
+            super().__init_subclass__(**kwargs)
 
-    def __replace__(self, /, **changes: Any) -> "AbstractCompositePotential":
-        """Replace components, for `copy.replace` (Python 3.13+)."""
-        # The plum dispatch at module level, not `dataclasses.replace`.
-        return replace(self, **changes)
+            # `@dataclass` writes a `__replace__` on each class without one of
+            # its own, which would shadow the inherited method.
+            type(cls).__setattr__(cls, "__replace__", cls.__replace__)
+
+        def __replace__(self, /, **changes: Any) -> "AbstractCompositePotential":
+            """Replace components, for `copy.replace`."""
+            # The plum dispatch at module level, not `dataclasses.replace`.
+            return replace(self, **changes)
 
     @property
     def spatial_symmetry(self) -> SpatialSymmetry:

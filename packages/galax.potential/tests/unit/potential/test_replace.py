@@ -85,3 +85,10 @@ def test_replace_keeps_units_and_constants(cls):
     for got in (replace(pot, halo=halo), replace(pot, {"halo": {"m": halo.m}})):
         assert got.units == pot.units
         assert got.constants["G"] == pot.constants["G"]
+
+
+def test_replace_dict_form_on_milkyway():
+    # On Python 3.12, a `__replace__` on this class made the dispatch ambiguous.
+    got = replace(gp.MilkyWayPotential(), {"halo": nfw2})
+
+    assert got["halo"].m == nfw2.m

@@ -27,8 +27,7 @@ dependencies = [
   # PyPI; they get one at the first coordinated release.
   "galax.interop.astropy>0.0.3",
   "galax.potential",
-  "plum>=2.8.0; python_version < '3.14'",
-  "plum>=2.9.0; python_version >= '3.14'",
+  "plum>=2.11.0",
   "unxt>=2.2,<3",
   "unxts.interop.gala>=2.2.1,<3",
 ]

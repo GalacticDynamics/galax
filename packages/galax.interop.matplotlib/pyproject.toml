@@ -23,8 +23,7 @@ dependencies = [
   "galax.potential",
   "matplotlib>=3.8",
   "plotting_backends>=0.1",
-  "plum>=2.8.0; python_version < '3.14'",
-  "plum>=2.9.0; python_version >= '3.14'",
+  "plum>=2.11.0",
   "unxt>=2.2,<3",
 ]
 description = "Matplotlib plotting backend for galax"

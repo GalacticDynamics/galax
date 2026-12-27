@@ -30,8 +30,7 @@ dependencies = [
   "jax>=0.7.2",
   "jaxtyping>=0.3.3",
   "numpy>=2.0",
-  "plum>=2.8.0; python_version < '3.14'",
-  "plum>=2.9.0; python_version >= '3.14'",
+  "plum>=2.11.0",
   "unxt>=2.2,<3",
 ]
 description = "N-body dynamics for galax"

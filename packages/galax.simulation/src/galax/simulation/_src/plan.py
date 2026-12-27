@@ -8,30 +8,53 @@ import pathlib
 from dataclasses import asdict, dataclass
 
 from collections.abc import Iterable, Mapping
-from typing import SupportsIndex
+from types import NoneType
+from typing import Any, SupportsIndex
 
 Names = tuple[str, ...]
 Pair = tuple[str, str]
 Feels = tuple[tuple[str, Names], ...]
 Forces = tuple[tuple[str, Pair], ...]
-#: Names by name, as anything that `dict` takes.
+#: Names by name, as a mapping or as pairs.
 Graph = Mapping[str, Iterable[str]] | Iterable[tuple[str, Iterable[str]]]
 
 _VERSION = 1
+#: The types that `json` gives the fields. It gives `True` for `true`, so compare
+#: with `type`, not `isinstance`.
+_IN_JSON: dict[str, tuple[type, ...]] = {
+    "stages": (list,),
+    "lag": (list,),
+    "segments": (int, NoneType),
+    "feels": (dict, NoneType),
+    "forces": (dict, NoneType),
+}
 
 
-def _names(names: Iterable[str], /) -> Names:
-    # A string would be read as one name per letter. The order of a set changes
-    # from one process to the next.
-    if isinstance(names, str | set | frozenset):
-        msg = f"expected names in order, such as a tuple, got {names!r}"
-        raise ValueError(msg)  # noqa: TRY004
-    return tuple(names)
+def _dict(items: Mapping[str, Any] | Iterable[tuple[str, Any]], /) -> dict[str, Any]:
+    """Return `dict(items)`, but refuse a name that is given twice."""
+    if isinstance(items, Mapping):
+        return dict(items)
+    pairs = list(items)
+    out = dict(pairs)
+    if len(out) < len(pairs):
+        names = [name for name, _ in pairs]
+        msg = f"{next(n for n in names if names.count(n) > 1)!r} is given twice"
+        raise ValueError(msg)
+    return out
 
 
-def _unordered(names: Iterable[str], /) -> Names:
-    """Return names whose order has no meaning, sorted."""
-    return _names(names if isinstance(names, str) else sorted(set(names)))
+def _names(names: object, /, *, ordered: bool = True) -> Names:
+    """Return the names, sorted and without repeats if their order has no meaning."""
+    # A string would be read as one name per letter, and a mapping would lose its
+    # values. The order of a set changes from one process to the next.
+    refused = str | Mapping | set | frozenset if ordered else str | Mapping
+    if isinstance(names, Iterable) and not isinstance(names, refused):
+        names = tuple(names)
+        if all(isinstance(name, str) for name in names):
+            return names if ordered else tuple(sorted(set(names)))
+    order = " in order" if ordered else ""
+    msg = f"expected names{order}, such as a tuple, got {names!r}"
+    raise ValueError(msg)
 
 
 def _pair(pair: Iterable[str], /) -> Pair:
@@ -43,11 +66,11 @@ def _pair(pair: Iterable[str], /) -> Pair:
 
 
 def _feels(feels: Graph, /) -> Feels:
-    return tuple((k, _unordered(v)) for k, v in dict(feels).items())
+    return tuple((k, _names(v, ordered=False)) for k, v in _dict(feels).items())
 
 
 def _forces(forces: Graph | None, /) -> Forces:
-    return tuple((k, _pair(v)) for k, v in dict(forces or {}).items())
+    return tuple((k, _pair(v)) for k, v in _dict(forces or {}).items())
 
 
 def _needs(feels: Feels, forces: Forces, /) -> dict[str, set[str]]:
@@ -70,19 +93,11 @@ def _loops(needs: Mapping[str, set[str]], /) -> list[Names]:
             if k in reach[v]:
                 reach[v] |= reach[k]
 
-    out: list[Names] = []
-
-    def visit(v: str) -> None:
-        if any(v in loop for loop in out):
-            return
-        for w in needs:
-            if w in reach[v] and v not in reach[w]:
-                visit(w)
-        out.append(tuple(w for w in needs if w in reach[v] and v in reach[w]))
-
-    for v in needs:
-        visit(v)
-    return out
+    loops = {v: tuple(w for w in needs if reach[w] == reach[v]) for v in needs}
+    # A group needs all that the groups it needs do, so sorting by how many puts
+    # each loop after the ones it needs.
+    order = sorted(needs, key=lambda v: len(reach[v]))
+    return list(dict.fromkeys(loops[w] for v in needs for w in order if w in reach[v]))
 
 
 @dataclass(frozen=True, init=False)
@@ -143,13 +158,17 @@ class Plan:
         feels: Graph | None = None,
         forces: Graph | None = None,
     ) -> None:
+        stages = tuple(_names(stage) for stage in stages)
+        if () in stages:
+            msg = f"a stage is empty: {stages}"
+            raise ValueError(msg)
         segments = None if segments is None else operator.index(segments)
         lag = tuple(sorted({_pair(pair) for pair in lag}))
         if (segments or 0) < 1 if lag else segments is not None:
             msg = "a plan has `segments`, at least one, exactly when it has a `lag`"
             raise ValueError(msg)
         for name, value in (
-            ("stages", tuple(_names(stage) for stage in stages)),
+            ("stages", stages),
             ("lag", lag),
             ("segments", segments),
             ("feels", None if feels is None else _feels(feels)),
@@ -223,7 +242,7 @@ class Plan:
                 raise ValueError(msg)
 
         needs = _needs(feels, forces)
-        external = _unordered(external)
+        external = _names(external, ordered=False)
         if both := needs.keys() & external:
             msg = f"{sorted(both)} cannot be both simulated and external"
             raise ValueError(msg)
@@ -291,9 +310,21 @@ class Plan:
         (('mw', 'lmc'), ('gcs',))
 
         """
-        data = json.loads(pathlib.Path(path).read_bytes())
-        version = data.pop("version", None)
-        if version != _VERSION:
-            msg = f"plan file version {version}; this galax reads version {_VERSION}"
-            raise ValueError(msg)
-        return cls(**data)
+        path = pathlib.Path(path)
+        try:
+            data = json.loads(path.read_bytes(), object_pairs_hook=_dict)
+            if not isinstance(data, dict):
+                msg = f"expected a JSON object, got {type(data).__name__}"
+                raise TypeError(msg)  # noqa: TRY301
+            version = data.pop("version", None)
+            if version is True or version != _VERSION:
+                msg = f"version {version!r}; this galax reads version {_VERSION}"
+                raise ValueError(msg)  # noqa: TRY301
+            for name, types in _IN_JSON.items():
+                if name in data and type(data[name]) not in types:
+                    msg = f"`{name}` cannot be {data[name]!r}"
+                    raise ValueError(msg)  # noqa: TRY301
+            return cls(**data)
+        except (RecursionError, TypeError, ValueError) as e:
+            msg = f"cannot read the plan file {path}: {e}"
+            raise ValueError(msg) from e

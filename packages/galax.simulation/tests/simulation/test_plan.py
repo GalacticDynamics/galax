@@ -1,5 +1,6 @@
 """Tests of the order in which a simulation runs its groups."""
 
+import itertools
 import json
 import re
 
@@ -15,6 +16,9 @@ FEELS = {
     "pert": ("mw", "lmc", "sgr"),
     **GAL,
 }
+#: The error for something that is not a list of names, without or with the
+#: type-checking hook.
+NAMES = "(expected names, |Type-check error)"
 
 
 def lagged() -> gsim.Plan:
@@ -56,6 +60,14 @@ def test_a_graph_may_hold_iterators() -> None:
         gsim.Plan([("gcs",), ("mw",)]).check(graph())
 
 
+def test_a_long_chain_of_groups() -> None:
+    """The depth of the graph is not limited by Python's recursion limit."""
+    names = [f"g{i}" for i in range(1100)]
+    feels = {name: (below,) for name, below in itertools.pairwise(names)}
+    plan = gsim.Plan.from_graph({**feels, names[-1]: ()})
+    assert plan.stages == tuple((name,) for name in reversed(names))
+
+
 def test_a_force_is_a_dependency() -> None:
     """The target of a force runs with or after its source."""
     feels = {"gcs": (), "mw": ()}
@@ -87,12 +99,23 @@ def test_a_simulated_name_cannot_be_external(external) -> None:
         ({"gcs": "mw", "mw": ()}, {}, "'mw'"),  # a string instead of a tuple
         ({"gcs": ()}, {"push": ("gcs",)}, "target, source"),
         ({"gcs": (), "mw": ()}, {"push": {"gcs", "mw"}}, "order"),  # a set has none
+        # the last one would win, as in a dict
+        ([("mw", ()), ("gcs", ("mw",)), ("gcs", ())], {}, "'gcs' is given twice"),
+        ({"gcs": ()}, [("push", ("gcs", "gcs"))] * 2, "'push' is given twice"),
     ],
 )
 def test_bad_graphs_raise(feels, forces, match) -> None:
     """A name that is nowhere in the graph is an error, not a new group."""
     with pytest.raises(ValueError, match=match):
         gsim.Plan.from_graph(feels, forces)
+
+
+def test_a_malformed_pair_is_named() -> None:
+    """The type-checking hook looks at one pair at random, so it may miss this one."""
+    with pytest.raises(
+        (ValueError, TypeError), match="element #1 has|Type-check error"
+    ):
+        gsim.Plan.from_graph([("mw", ()), ("gcs",)])
 
 
 @pytest.mark.parametrize(
@@ -126,6 +149,12 @@ def test_a_stage_must_not_be_a_set() -> None:
     """Its order would change from one process to the next."""
     with pytest.raises(ValueError, match="order"):
         gsim.Plan([{"mw", "lmc"}])
+
+
+def test_a_stage_must_not_be_empty() -> None:
+    """There would be nothing to solve in it."""
+    with pytest.raises(ValueError, match="empty"):
+        gsim.Plan([("mw",), ()])
 
 
 def test_segments_must_be_an_integer() -> None:
@@ -228,4 +257,39 @@ def test_unknown_file_version_raises(tmp_path) -> None:
     """A file from a later galax is not read as if it were today's format."""
     (tmp_path / "plan.json").write_text('{"version": 99, "stages": []}')
     with pytest.raises(ValueError, match="99"):
+        gsim.Plan.load(tmp_path / "plan.json")
+
+
+@pytest.mark.parametrize(
+    ("text", "match"),
+    [
+        ("", "Expecting value"),
+        pytest.param("[" * 100_000, "", id="nested too deeply"),
+        ("[]", "JSON object, got list"),
+        ('{"stages": []}', "version None"),
+        ('{"version": true, "stages": []}', "version True"),
+        ('{"version": "1", "stages": []}', "version '1'"),
+        ('{"version": 1}', "stages"),
+        ('{"version": 1, "stages": [], "stage": []}', "'stage'"),
+        ('{"version": 1, "stages": null}', "`stages` cannot be None"),
+        ('{"version": 1, "stages": {}}', "`stages` cannot be {}"),
+        ('{"version": 1, "stages": [], "lag": {}}', "`lag` cannot be {}"),
+        ('{"version": 1, "stages": [], "segments": "3"}', "`segments` cannot be '3'"),
+        ('{"version": 1, "stages": [], "segments": true}', "`segments` cannot be True"),
+        ('{"version": 1, "stages": [], "feels": []}', r"`feels` cannot be \[\]"),
+        ('{"version": 1, "stages": [], "forces": []}', r"`forces` cannot be \[\]"),
+        ('{"version": 1, "stages": [["mw", 1]]}', "1"),
+        (
+            '{"version": 1, "stages": [], "feels": {"mw": null}}',
+            f"{NAMES}.*None",
+        ),
+        ('{"version": 1, "stages": [{"mw": 1}]}', "(names in order|Type-check error)"),
+        ('{"version": 1, "stages": [], "feels": {"mw": {"lmc": 1}}}', NAMES),
+        ('{"version": 1, "stages": [], "feels": {"a": [], "a": []}}', "'a' is given"),
+    ],
+)
+def test_malformed_files_raise(text, match, tmp_path) -> None:
+    """The error names the file and what is wrong in it."""
+    (tmp_path / "plan.json").write_text(text)
+    with pytest.raises(ValueError, match=rf"(?s)plan\.json: .*{match}"):
         gsim.Plan.load(tmp_path / "plan.json")

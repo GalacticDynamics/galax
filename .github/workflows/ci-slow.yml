@@ -80,12 +80,18 @@ jobs:
         # code 5 (no tests collected) is expected for a target with no slow
         # tests; any other non-zero code fails the run, after the remaining
         # targets have run.
+        #
+        # galax.potential's slow tests, all in one file, run on the runner's 4
+        # cores, at under 2 GB per worker. `worksteal` keeps neighbouring
+        # cases on one worker, where they share compiled functions.
         run: |
           failed=()
           ran=0
           for target in packages/*/ docs tests/unit tests/integration; do
             echo "::group::$target"
-            uv run --no-sync pytest "$target" -m slow && ran=1 ||
+            args=()
+            [ "$target" != packages/galax.potential/ ] || args=(-n 4 --dist worksteal)
+            uv run --no-sync pytest "$target" -m slow "${args[@]}" && ran=1 ||
               [ $? -eq 5 ] || failed+=("$target")
             echo "::endgroup::"
           done

@@ -1112,7 +1112,7 @@ def assert_notes_hold(
                     )
                     checked = True
                 pot_e, radii, t = rebuilt(pot, direction, s, log_g, span, start)
-                with jax.disable_jit():  # used once: compiling it is most of the time
+                with jax.disable_jit():  # used once, so not worth compiling
                     p_e = pot_e.params(t)
                 got, want = f32_vs_f64(
                     pot_e, fns, p_e, jnp.asarray(radii), t, mode, position

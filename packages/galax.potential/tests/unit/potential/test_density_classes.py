@@ -111,6 +111,33 @@ def test_equals_density_of_float32(pair):
         assert np.array_equal(got, gp.DensityOf(pot)._density(xyz, t))
 
 
+def test_radial_derivatives_in_si_units(pair):
+    """Four derivatives in ln r, far out, are the same in SI as in galactic units.
+
+    A power of a length in metres overflows in them, and the result is then
+    wrong without being NaN.
+    """
+    _, dens_cls, params = pair
+    x = jnp.log(jnp.array([0.01, 1.0, 15.0, 100.0, 1e3, 1e6]))  # kpc
+
+    def log_slopes(units):
+        rho = dens_cls(**quantities(params), units=units)
+        kpc = u.Q(1.0, "kpc").ustrip(rho.units["length"])
+
+        def f(x):
+            return gp.density(rho, jnp.exp(x) * kpc * jnp.array([1.0, 0, 0]), 0.0)
+
+        want = [f]
+        for _ in range(4):
+            want.append(jax.jacfwd(want[-1]))
+        nu, *dnu = (np.asarray(jax.vmap(g)(x)) for g in want)
+        ok = nu > 0  # the ones with a cutoff are 0 far out
+        return np.array(dnu)[:, ok] / nu[ok]
+
+    got, want = log_slopes("si"), log_slopes(G)
+    np.testing.assert_allclose(got, want, rtol=1e-11, atol=1e-11)
+
+
 def test_parameters_are_those_of_the_potential(pair):
     pot_cls, dens_cls, _ = pair
     pot, rho = build(pair)

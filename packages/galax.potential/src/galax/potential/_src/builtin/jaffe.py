@@ -210,8 +210,11 @@ def density(
     where :math:`m_{\mathrm{tot}}` is the total mass and :math:`r_s` is the
     scale radius.
     """
-    _result = p["m_tot"] * p["r_s"] / (4 * jnp.pi * r**2 * (r + p["r_s"]) ** 2)
-    return _result  # type: ignore[no-any-return]
+    # In terms of r / r_s: each derivative adds powers of the denominator, and
+    # powers of a length in SI units overflow, which gives a wrong result.
+    s = r / p["r_s"]
+    rho0 = p["m_tot"] / (4 * jnp.pi * p["r_s"] ** 3)
+    return rho0 / (s * (1 + s)) ** 2  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

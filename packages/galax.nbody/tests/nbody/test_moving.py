@@ -72,7 +72,7 @@ def test_matches_the_bodies_at_the_nodes(frame, keys):
 
 @pytest.mark.parametrize("frame", [None, "mw"])
 def test_between_the_nodes(frame):
-    """With nodes 10 Myr apart, the force between them is within 1e-6 (relative)."""
+    """With nodes 10 Myr apart, each force component is within 2e-6 of the largest."""
     pot = gn.moving_potential(FIELD, T2, Q2, P2, frame=frame)
     for k in range(1, 400, 20):
         x, want = expected(frame, k)
@@ -129,11 +129,13 @@ def test_bad_frame_raises(bodies, frame, match):
 def test_wrong_shape_raises():
     with pytest.raises(ValueError, match="must have shape"):
         gn.moving_potential(FIELD, T2, Q2[:, :1], P2[:, :1])
+    with pytest.raises(ValueError, match="t must have shape"):
+        gn.moving_potential(FIELD, T2[0], Q2, P2)
 
 
 def test_frame_accepts_a_bare_time():
     frame = gn.moving_potential(FIELD, T2, Q2, P2, frame="mw")["frame"]
     np.testing.assert_array_equal(
         u.ustrip("kpc/Myr2", frame.a(-500.0)),
-        u.ustrip("kpc/Myr2", frame.a(u.Q(-500.0, "Myr"))),
+        u.ustrip("kpc/Myr2", frame.a(u.Q(-0.5, "Gyr"))),
     )

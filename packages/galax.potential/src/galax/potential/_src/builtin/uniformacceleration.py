@@ -54,7 +54,7 @@ class UniformAccelerationPotential(AbstractSinglePotential):
 
     `a` is a vector of three components, constant or a
     `galax.potential.params` parameter of time that returns one, such as
-    `galax.potential.params.Custom` around a spline.
+    `galax.potential.params.Custom` with a spline in its `args`.
 
     Examples
     --------

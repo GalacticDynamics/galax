@@ -63,12 +63,13 @@ def moving_potential(
         Positions and velocities of shape `(T, N, 3)`, in the field's units or
         as Quantities. The velocities are used only for the frame's
         acceleration, which can depend on them, for example through dynamical
-        friction on the frame body. Raises `ValueError` if `q` or `p` is not
-        of shape `(T, N, 3)` for the field's `N` bodies.
+        friction on the frame body. Raises `ValueError` unless `t` has shape
+        `(T,)` and `q` and `p` have shape `(T, N, 3)` for the field's `N`
+        bodies.
     frame
         `None` (default) for the frame of the paths, or the name of the body
-        to centre on. Raises `ValueError` for an unknown name, or when a body
-        is itself called `"frame"`.
+        to centre on. Raises `ValueError` for an unknown name, or, when
+        `frame` names a body, if a body is itself called `"frame"`.
 
     Returns
     -------
@@ -108,6 +109,9 @@ def moving_potential(
     t = ustrip_float(units["time"], t)
     q = ustrip_float(units["length"], q)
     p = ustrip_float(units["speed"], p)
+    if t.ndim != 1:
+        msg = f"t must have shape (T,), got {t.shape}"
+        raise ValueError(msg)
     shape = (t.shape[0], len(field.names), 3)
     if q.shape != shape or p.shape != shape:
         msg = f"q and p must have shape {shape}, got {q.shape} and {p.shape}"

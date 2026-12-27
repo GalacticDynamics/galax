@@ -167,6 +167,17 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       angles along an integrated orbit advance as Ω t to 1e-6 rad. Isochrone
       with Δ = 0: actions and frequencies match the exact transform to 1e-6
       of their largest component, angles to 1e-6 rad.
+    - gala's and agama's fudge at the same Δ (Miyamoto-Nagai and
+      `~galax.potential.MilkyWayPotential2022`) agree to 1e-4 of the
+      largest action, 1e-5 of the largest frequency and 3e-5 rad, the
+      difference being their per-orbit quadrature order. galpy's
+      ``actionAngleStaeckel`` agrees on Kuzmin-Kutuzov; elsewhere its fudge
+      holds a different coordinate fixed and differs by percents.
+    - In other potentials the actions are approximate. Along the tested
+      disk orbits, with Δ the orbit's median `staeckel_fudge_delta`, J_R
+      varies by under 10% (Miyamoto-Nagai) and 3% (MilkyWayPotential2022)
+      and J_z by under 1%.
+    - XLA drops the angle quadrature when only the actions are used.
     - An orbit that does not reach the plane (I₃ < 0) covers [ν_min, ν_max]
       once per z period, so its J_z is (1/π) ∫ p dν over that range, where
       an orbit that crosses the plane has (2/π) ∫ p dν from 0. J_z so jumps

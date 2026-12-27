@@ -217,8 +217,13 @@ def _lane(
     th_l = _theta(Ql, iom.lam, uv_l, lmin, lmax)
     th_n = _theta(Qn, iom.absnu, uv_n, nmin, nmax)
     th_l, th_n = jnp.where(shell, 0.0, th_l), jnp.where(planar, 0.0, th_n)
-    Il, Sl = _integrals(Ql, lmin, lmax, D2, jnp.stack([_PI, th_l]), 0.0).T
-    In, Sn = _integrals(Qn, nmin, nmax, D2, jnp.stack([_PI, th_n]), s_amp).T
+    # separate calls, so that XLA drops the angle quadrature when only the
+    # actions are used
+    pi = jnp.asarray(_PI, D2.dtype)
+    Il = _integrals(Ql, lmin, lmax, D2, pi, 0.0)
+    In = _integrals(Qn, nmin, nmax, D2, pi, s_amp)
+    Sl = _integrals(Ql, lmin, lmax, D2, th_l, 0.0)
+    Sn = _integrals(Qn, nmin, nmax, D2, th_n, s_amp)
 
     # Actions and their (E, I3, L_z) derivatives (Sanders A1, A4-A9). A lane
     # that does not cross the plane covers [nu_min, nu_max] once per z period.

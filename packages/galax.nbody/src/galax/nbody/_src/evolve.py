@@ -17,7 +17,6 @@ import unxt as u
 from unxt.quantity import AllowValue
 
 import galax.fields as gf
-import galax.fields.utils as gfu
 import galax.potential as gp
 from .field import NBodyField
 
@@ -218,9 +217,6 @@ def _solve(
     # and the save times into their uses separately, with and without an fma,
     # and `StepTo` rejects a t1 that is off ts[-1] by one rounding.
     grid = jax.lax.optimization_barrier(t0 + dt * jnp.arange(n_steps + 1))  # type: ignore[no-untyped-call]
-    controller = dfx.StepTo(ts=grid)
-    # Fixed steps don't read Leapfrog's error estimate; drop it, and its state.
-    solver = gfu.drop_unread_estimate(solver, controller)
     return dfx.diffeqsolve(
         field.terms(solver),
         solver,
@@ -228,7 +224,7 @@ def _solve(
         grid[-1],
         None,
         y0,
-        stepsize_controller=controller,
+        stepsize_controller=dfx.StepTo(ts=grid),
         saveat=dfx.SaveAt(t0=True, ts=grid[save_every::save_every]),
         max_steps=n_steps,
         adjoint=adjoint,

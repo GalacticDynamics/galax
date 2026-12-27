@@ -26,7 +26,8 @@ It also shows a case where a fixed step does better.
 
 ## Make an adaptive Leapfrog solver
 
-Pass a `diffrax.PIDController` as the step-size controller of a
+Build the solver with `gf.Leapfrog(error_estimate=True)`, and pass a
+`diffrax.PIDController` as the step-size controller of a
 `galax.orbits.OrbitSolver`. Its `rtol` and `atol` bound the estimated error of
 each step, relative to the state and absolute, in the potential's units. They do
 not bound the error at the end of the orbit, which grows as the errors of many
@@ -35,15 +36,14 @@ for long integrations:
 
 ```pycon
 >>> pid = dfx.PIDController(rtol=1e-8, atol=1e-8)
->>> solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=pid, max_steps=100_000)
+>>> leapfrog = gf.Leapfrog(error_estimate=True)
+>>> solver = go.OrbitSolver(leapfrog, stepsize_controller=pid, max_steps=100_000)
 ```
 
-The estimate needs one more force in the solver state. With a fixed step nothing
-reads it, so `OrbitSolver` and galax's other solves turn it off, and a gradient
-through the solve stores no more than a plain fixed-step leapfrog. If you call
-`diffrax.diffeqsolve` yourself with a fixed step, or call a `DiffEqSolver` on
-terms instead of a field, pass `gf.Leapfrog(error_estimate=False)` to get the
-same.
+The estimate is off by default, because it needs one more force in the solver
+state and a fixed step never reads it. Without it, an adaptive controller raises
+`RuntimeError: Cannot use adaptive step sizes with a solver that does not provide error estimates.`
+For fixed steps, keep the default `gf.Leapfrog()`.
 
 ## Integrate an eccentric orbit
 
@@ -154,7 +154,7 @@ with jax.enable_x64(True):
         pid = dfx.PIDController(rtol=rtol, atol=rtol)
         # A step on every save time, so no save is interpolated.
         adaptive = go.OrbitSolver(
-            gf.Leapfrog(),
+            gf.Leapfrog(error_estimate=True),
             stepsize_controller=dfx.ClipStepSizeController(pid, step_ts=ts),
             max_steps=1_000_000,
         ).solve(field, w0, 0.0, t1, saveat=saveat)
@@ -207,9 +207,7 @@ step on each save time with `diffrax.ClipStepSizeController`:
 
 ```pycon
 >>> clip = dfx.ClipStepSizeController(pid, step_ts=u.ustrip("Myr", ts))
->>> solver_on_ts = go.OrbitSolver(
-...     gf.Leapfrog(), stepsize_controller=clip, max_steps=100_000
-... )
+>>> solver_on_ts = go.OrbitSolver(leapfrog, stepsize_controller=clip, max_steps=100_000)
 >>> orbit = go.compute_orbit(pot, jnp.concat(w0), ts, solver=solver_on_ts)
 >>> orbit.shape
 (401,)
@@ -300,7 +298,7 @@ the maximum norm, `optimistix.max_norm`:
 
 ```pycon
 >>> pid_max = dfx.PIDController(rtol=1e-8, atol=1e-8, norm=optx.max_norm)
->>> batch = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=pid_max, max_steps=100_000)
+>>> batch = go.OrbitSolver(leapfrog, stepsize_controller=pid_max, max_steps=100_000)
 >>> w0s = jnp.array([[20.0, 0, 0, 0, 0.04, 0], [20.0, 0, 0, 0, 0.08, 0]])
 >>> orbits = go.compute_orbit(pot, w0s, ts, solver=batch)
 >>> orbits.shape

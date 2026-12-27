@@ -156,8 +156,8 @@ difference between the two.
   center, where the star moves fastest.
 - `OrbitSolver` stops with an error after 65,536 steps. For a longer run, raise
   `max_steps`.
-- Leapfrog can also choose its own steps to meet a tolerance, but then its
-  energy error grows slowly. See
+- With `error_estimate=True`, Leapfrog can also choose its own steps to meet a
+  tolerance, but then its energy error grows slowly. See
   [how to choose Leapfrog's steps adaptively](adaptive-leapfrog.md).
 
 ## Compare the solvers over 10 Gyr
@@ -271,12 +271,12 @@ fields and their units.
 
 ## Fix a solver error
 
-| Message                                                                              | What to do                                                                                                                                                                                                                           |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                                                                                         |
-| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, use `diffrax.StepTo`. For `gf.Leapfrog`, keep the default `error_estimate=True`. |
-| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, use `diffrax.StepTo`, or `diffrax.PIDController` for an adaptive solver.                                                                                                      |
-| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use `jax.jacfwd`, or give `OrbitSolver` `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                              |
+| Message                                                                              | What to do                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                                                                                                 |
+| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, use `diffrax.StepTo`. For adaptive steps with `gf.Leapfrog`, pass `error_estimate=True`. |
+| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, use `diffrax.StepTo`, or `diffrax.PIDController` for an adaptive solver.                                                                                                              |
+| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use `jax.jacfwd`, or give `OrbitSolver` `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                                      |
 
 ## Compare with gala
 

@@ -1,7 +1,5 @@
 """Tests for `SpraySimulator` in whole-stream mode."""
 
-from dataclasses import replace
-
 import diffrax as dfx
 import equinox as eqx
 import jax
@@ -149,7 +147,7 @@ def test_leapfrog_adaptive(mode) -> None:
     sched = gsp.Uniform(jnp.asarray(500.0), 8)
     df = gsp.Fardal2015DF()
     leap = dfxtra.DiffEqSolver(
-        gf.Leapfrog(),
+        gf.Leapfrog(error_estimate=True),
         stepsize_controller=dfx.PIDController(rtol=1e-9, atol=1e-9),
         adjoint=dfx.RecursiveCheckpointAdjoint(),
         max_steps=100_000,
@@ -427,71 +425,3 @@ def test_nan_start_is_nan_and_cheap() -> None:
     assert jnp.all(jnp.isnan(run(w0.at[0, 0].set(jnp.nan))))
     jax.effects_barrier()
     assert len(COUNT) < n_good, (len(COUNT), n_good)
-
-
-@pytest.mark.parametrize(
-    ("controller", "want"),
-    [(dfx.ConstantStepSize(), False), (dfx.PIDController(rtol=1e-5, atol=1e-5), True)],
-    ids=["fixed", "adaptive"],
-)
-def test_spray_drops_unread_estimate(controller, want) -> None:
-    """The spray steps without the estimate when its steps are fixed.
-
-    The solver is swapped in after the simulator is built, so the check is made
-    when it solves.
-    """
-    seen = []
-
-    class Spy(gf.Leapfrog):
-        def step(self, terms, t0, t1, y0, args, solver_state, made_jump):
-            seen.append(self.error_estimate)
-            return super().step(terms, t0, t1, y0, args, solver_state, made_jump)
-
-    sim = gsp.SpraySimulator(gsp.Fardal2015DF(), gsp.WholeStream())
-    solver = dfxtra.DiffEqSolver(Spy(), stepsize_controller=controller)
-    sim = replace(sim, solver=solver)
-    sim(KEY, HOST, W_TODAY, MSAT, gsp.Uniform(jnp.asarray(500.0), 10))
-    assert set(seen) == {want}
-
-
-class _EstimateOn(gf.Leapfrog):
-    """Keeps the estimate: the code before the switch.
-
-    `drop_unread_estimate` leaves a subclass whose ``__init__`` takes no
-    ``error_estimate`` unchanged.
-    """
-
-    def __init__(self):
-        pass
-
-
-def test_spray_fixed_step_gradient_costs_as_plain_step() -> None:
-    """The default lattice solve's gradient costs what the plain step's does.
-
-    `Leapfrog(error_estimate=False)` is the plain step, bit for bit. With the
-    estimate kept, the checkpoints store one more force.
-    """
-    sched = gsp.Uniform(jnp.asarray(500.0), 50)
-
-    def grad_cost(lf):
-        solver = dfxtra.DiffEqSolver(
-            lf,
-            stepsize_controller=dfx.ConstantStepSize(),
-            adjoint=dfx.RecursiveCheckpointAdjoint(),
-            max_steps=None,
-        )
-        sim = gsp.SpraySimulator(gsp.Fardal2015DF(), gsp.WholeStream(), solver=solver)
-        f = jax.jit(jax.grad(lambda w: jnp.sum(sim(KEY, HOST, w, MSAT, sched).lead)))
-        compiled = f.lower(W_TODAY).compile()
-        cost = compiled.cost_analysis()
-        cost = cost[0] if isinstance(cost, list) else cost
-        mem = compiled.memory_analysis().temp_size_in_bytes
-        return f(W_TODAY), mem, cost["flops"]
-
-    g, mem, flops = grad_cost(gf.Leapfrog())
-    g_plain, mem_plain, flops_plain = grad_cost(gf.Leapfrog(error_estimate=False))
-    g_on, mem_on, _ = grad_cost(_EstimateOn())
-    assert (mem, flops) == (mem_plain, flops_plain)
-    assert mem_on > mem
-    np.testing.assert_array_equal(g, g_plain)
-    np.testing.assert_allclose(g, g_on, rtol=1e-9, atol=0)  # another program: rounding

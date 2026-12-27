@@ -25,7 +25,6 @@ import unxt as u
 from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
-import galax.fields.utils as gfu
 import galax.potential as gp
 from galax.nbody import NBodyField
 from galax.orbits import AbstractOrbitField, HamiltonianField, Orbit, OrbitSolver
@@ -139,8 +138,6 @@ def _solve_augmented(
     """
     if dt0 is not None:
         dt0 = jnp.where(t1 >= t0, 1, -1) * jnp.abs(dt0)
-    # Terms skip the field dispatch, which drops Leapfrog's unread estimate.
-    solver = gfu.drop_unread_estimate(solver)
     soln = solver(terms, t0=t0, t1=t1, dt0=dt0, y0=y0, saveat=saveat)
     return soln.ys
 

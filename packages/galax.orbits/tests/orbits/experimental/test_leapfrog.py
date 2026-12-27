@@ -1,12 +1,9 @@
 # ruff: noqa: ARG005
 
-from dataclasses import replace
 
 import diffrax as dfx
-import equinox as eqx
 import jax
 import jax.numpy as jnp
-import jaxmore.loop_strategies as lstrat
 import optimistix as optx
 import pytest
 
@@ -16,7 +13,6 @@ from xmmutablemap import ImmutableMap
 
 import galax.coordinates as gc
 import galax.fields as gf
-import galax.fields.utils as gfu
 import galax.orbits as go
 import galax.orbits._src.experimental as experimental
 import galax.potential as gp
@@ -337,7 +333,8 @@ class _ConstantStep(dfx.AbstractAdaptiveStepSizeController):
     """A constant step size that `ClipStepSizeController` accepts.
 
     diffrax 0.7.1 and later only wrap adaptive controllers in
-    `ClipStepSizeController`. This steps by `dt0` and ignores tolerances.
+    `ClipStepSizeController`, and the default `Leapfrog` has no error estimate to
+    drive one. This steps by `dt0` and ignores tolerances.
     """
 
     rtol: float = 0.0
@@ -539,7 +536,7 @@ def _exact_step(y0, t0, t1, terms=KEPLER_TERMS):
 
 def test_leapfrog_is_adaptive():
     """`Leapfrog` gives an order-3 error estimate, so `PIDController` takes it."""
-    solver = gf.Leapfrog()
+    solver = gf.Leapfrog(error_estimate=True)
     assert isinstance(solver, dfx.AbstractAdaptiveSolver)
     assert solver.order(KEPLER_TERMS) == 2
     assert solver.error_order(KEPLER_TERMS) == 3
@@ -550,7 +547,7 @@ def _one_step_with_history(y0, h, terms=KEPLER_TERMS):
 
     Returns the measured step's start state, end state and error estimate.
     """
-    solver = gf.Leapfrog()
+    solver = gf.Leapfrog(error_estimate=True)
     state = solver.init(terms, 0.0, h, y0, None)
     y_h, _, _, state, _ = solver.step(terms, 0.0, h, y0, None, state, made_jump=False)
     y_2h, err, _, _, _ = solver.step(terms, h, 2 * h, y_h, None, state, made_jump=False)
@@ -619,7 +616,7 @@ def test_leapfrog_error_estimate_dtype():
     """A float32 step gives a float32 error estimate."""
     y0 = jax.tree.map(lambda x: x.astype(jnp.float32), _kepler_y0(0.5))
     t0, t1 = jnp.float32(0.0), jnp.float32(0.01)
-    solver = gf.Leapfrog()
+    solver = gf.Leapfrog(error_estimate=True)
     state = solver.init(KEPLER_TERMS, t0, t1, y0, None)
     y1, err, _, state, _ = solver.step(
         KEPLER_TERMS, t0, t1, y0, None, state, made_jump=False
@@ -638,7 +635,7 @@ def test_leapfrog_adaptive_gradient_is_finite():
         y0 = (jnp.array([0.5, 0.0]), jnp.array([0.0, vy0]))
         sol = dfx.diffeqsolve(
             KEPLER_TERMS,
-            gf.Leapfrog(),
+            gf.Leapfrog(error_estimate=True),
             0.0,
             3.0,
             0.01,
@@ -656,7 +653,7 @@ def test_leapfrog_step_without_init():
     """``solver_state=None`` is a fresh start: the first-order fallback estimate."""
     y0 = _kepler_y0(0.5)
     h = 0.01
-    solver = gf.Leapfrog()
+    solver = gf.Leapfrog(error_estimate=True)
     y1, err, _, _, _ = solver.step(
         KEPLER_TERMS, 0.0, h, y0, None, None, made_jump=False
     )
@@ -674,7 +671,7 @@ def test_leapfrog_error_estimate_gradient_without_history(k):
     (`PIDController` stops gradients through the error, so a solve can't see it.)
     """
     y0 = _kepler_y0(0.5)
-    solver = gf.Leapfrog()
+    solver = gf.Leapfrog(error_estimate=True)
     state = solver.init(KEPLER_TERMS, 0.0, 0.01, y0, None)._replace(k=jnp.asarray(k))
 
     def p_err(t1):
@@ -688,7 +685,9 @@ def test_leapfrog_error_estimate_gradient_without_history(k):
 
 def test_leapfrog_init_at_integer_times_stores_a_floating_control():
     """An integer time gives a floating control, which later steps don't truncate."""
-    state = gf.Leapfrog().init(KEPLER_TERMS, 0, 0, _kepler_y0(0.5), None)
+    state = gf.Leapfrog(error_estimate=True).init(
+        KEPLER_TERMS, 0, 0, _kepler_y0(0.5), None
+    )
     assert jnp.issubdtype(state.k.dtype, jnp.inexact)
 
 
@@ -696,7 +695,7 @@ def test_leapfrog_error_estimate_jump_per_lane():
     """Under `jax.vmap` only the lane that jumped drops its history."""
     y0 = _kepler_y0(0.5)
     h = 0.01
-    solver = gf.Leapfrog()
+    solver = gf.Leapfrog(error_estimate=True)
     state = solver.init(KEPLER_TERMS, 0.0, h, y0, None)
     y_h, _, _, state, _ = solver.step(
         KEPLER_TERMS, 0.0, h, y0, None, state, made_jump=False
@@ -734,7 +733,7 @@ def test_leapfrog_error_estimate_per_row_control():
     terms = tuple(_PerRowTerm(term.vector_field, scale) for term in KEPLER_TERMS)
     y0 = _kepler_y0(0.5)
     y0s = tuple(jnp.stack([x, x]) for x in y0)
-    solver, h = gf.Leapfrog(), 0.01
+    solver, h = gf.Leapfrog(error_estimate=True), 0.01
     state = solver.init(terms, 0.0, h, y0s, None)
     y1, err1, _, state, _ = solver.step(
         terms, 0.0, h, y0s, None, state, made_jump=False
@@ -754,7 +753,7 @@ def test_leapfrog_one_force_evaluation_per_step_adaptive():
     force, n_evals = _counting_force()
     sol = dfx.diffeqsolve(
         (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(force)),
-        gf.Leapfrog(),
+        gf.Leapfrog(error_estimate=True),
         0.0,
         10.0,
         0.5,
@@ -811,7 +810,7 @@ def test_leapfrog_adaptive_meets_tolerance_kepler(t1, tol):
     """An e = 0.9 Kepler orbit: every accepted step is within twice the tolerance."""
     sol = dfx.diffeqsolve(
         KEPLER_TERMS,
-        gf.Leapfrog(),
+        gf.Leapfrog(error_estimate=True),
         0.0,
         t1,
         jnp.copysign(1e-3, t1),
@@ -833,7 +832,8 @@ def test_leapfrog_adaptive_meets_tolerance_nfw(tol):
     pot = gp.NFWPotential(m=1e12, r_s=15, units="galactic")
     field = HamiltonianField(pot)
     solver = go.OrbitSolver(
-        gf.Leapfrog(), stepsize_controller=dfx.PIDController(rtol=tol, atol=tol)
+        gf.Leapfrog(error_estimate=True),
+        stepsize_controller=dfx.PIDController(rtol=tol, atol=tol),
     )
     sol = solver.solve(
         field, (W0[:3], W0[3:]), 0.0, 2000.0, dt0=1.0, saveat=STEPS, max_steps=100_000
@@ -863,7 +863,7 @@ def test_leapfrog_adaptive_jump_ts_under_vmap():
     def solve(q0):
         return dfx.diffeqsolve(
             (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(_jumpy)),
-            gf.Leapfrog(),
+            gf.Leapfrog(error_estimate=True),
             0.0,
             2.0,
             0.01,
@@ -886,7 +886,7 @@ def test_leapfrog_adaptive_no_worse_than_fixed():
     y0, period = _kepler_y0(0.9), 2 * jnp.pi
     adaptive = dfx.diffeqsolve(
         KEPLER_TERMS,
-        gf.Leapfrog(),
+        gf.Leapfrog(error_estimate=True),
         0.0,
         period,
         1e-3,
@@ -915,185 +915,38 @@ def test_leapfrog_adaptive_no_worse_than_fixed():
     assert error(adaptive) < error(fixed)
 
 
-# The error estimate turned off for fixed steps
+# With and without the error estimate
 
 
-def _spy():
-    """Make a `Leapfrog` that records ``error_estimate`` when a step is traced.
-
-    Each call makes a new class, so jit's cache never hides its steps.
-    """
-    seen = []
-
-    class Spy(gf.Leapfrog):
-        def step(self, terms, t0, t1, y0, args, solver_state, made_jump):
-            seen.append(self.error_estimate)
-            return super().step(terms, t0, t1, y0, args, solver_state, made_jump)
-
-    return Spy(), seen
-
-
-def test_leapfrog_without_error_estimate():
-    """``error_estimate=False``: the state is the force, the steps are the same."""
+def test_leapfrog_default_has_no_error_estimate():
+    """By default the state is the force, and the steps are those with the estimate."""
     y0 = _kepler_y0(0.5)
-    solver = gf.Leapfrog(error_estimate=False)
+    solver = gf.Leapfrog()
     state = solver.init(KEPLER_TERMS, 0.0, 0.01, y0, None)
     assert jnp.array_equal(state, _kepler(0.0, y0[0], None))
     y1, err, _, state, _ = solver.step(
         KEPLER_TERMS, 0.0, 0.01, y0, None, state, made_jump=False
     )
     assert err is None
-    want = gf.Leapfrog().step(KEPLER_TERMS, 0.0, 0.01, y0, None, None, made_jump=False)
+    want = gf.Leapfrog(error_estimate=True).step(
+        KEPLER_TERMS, 0.0, 0.01, y0, None, None, made_jump=False
+    )
     assert all(jnp.array_equal(a, b) for a, b in zip(y1, want[0], strict=True))
     assert jnp.array_equal(state, _kepler(0.01, y1[0], None))
 
 
-def test_leapfrog_without_error_estimate_rejects_adaptive_steps():
-    """An adaptive controller raises rather than step without an estimate."""
+def test_leapfrog_default_rejects_adaptive_steps():
+    """Without the estimate, an adaptive controller raises diffrax's error."""
     with pytest.raises(RuntimeError, match="does not provide error estimates"):
         dfx.diffeqsolve(
             KEPLER_TERMS,
-            gf.Leapfrog(error_estimate=False),
+            gf.Leapfrog(),
             0.0,
             1.0,
             0.01,
             _kepler_y0(0.5),
             stepsize_controller=dfx.PIDController(rtol=1e-6, atol=1e-6),
         )
-
-
-@pytest.mark.parametrize(
-    ("controller", "want"),
-    [
-        (dfx.ConstantStepSize(), False),
-        (dfx.StepTo(ts=jnp.linspace(0.0, 1.0, 5)), False),
-        (dfx.PIDController(rtol=1e-6, atol=1e-6), True),
-        (
-            dfx.ClipStepSizeController(
-                dfx.PIDController(rtol=1e-6, atol=1e-6), step_ts=jnp.array([0.5])
-            ),
-            True,
-        ),
-    ],
-    ids=["constant", "step-to", "pid", "clip-pid"],
-)
-def test_drop_unread_estimate(controller, want):
-    """Fixed-step controllers turn the estimate off; adaptive ones keep it."""
-    solver = gfu.drop_unread_estimate(gf.Leapfrog(), controller)
-    assert isinstance(solver, gf.Leapfrog)
-    assert solver.error_estimate is want
-    dopri = dfx.Dopri5()
-    assert gfu.drop_unread_estimate(dopri, controller) is dopri
-
-
-def test_drop_unread_estimate_keeps_subclass_without_the_argument():
-    """A subclass whose ``__init__`` takes no ``error_estimate`` is kept as is."""
-
-    class Tagged(gf.Leapfrog):
-        tag: int = eqx.field(static=True)
-
-        def __init__(self, tag):
-            self.tag = tag
-
-    solver = Tagged(7)
-    assert gfu.drop_unread_estimate(solver, dfx.ConstantStepSize()) is solver
-
-
-def test_drop_unread_estimate_keeps_diffeqsolver_subclass_without_the_argument():
-    """A `DiffEqSolver` subclass whose ``__init__`` sets its controller is kept."""
-
-    class Fixed(dfxtra.DiffEqSolver):
-        def __init__(self, solver):
-            super().__init__(solver, stepsize_controller=dfx.ConstantStepSize())
-
-    solver = Fixed(gf.Leapfrog())
-    assert gfu.drop_unread_estimate(solver) is solver
-
-
-def test_drop_unread_estimate_keeps_a_preset_inner_solver():
-    """A `DiffEqSolver` subclass that pins its solver (``init=False``) is kept."""
-
-    class Preset(dfxtra.DiffEqSolver):
-        solver: dfx.AbstractSolver = eqx.field(default_factory=gf.Leapfrog, init=False)
-
-    solver = Preset(stepsize_controller=dfx.ConstantStepSize())
-    assert gfu.drop_unread_estimate(solver) is solver
-
-
-@pytest.mark.parametrize(
-    "controller",
-    [dfx.ConstantStepSize(), dfx.PIDController(rtol=1e-6, atol=1e-6)],
-    ids=["constant", "pid"],
-)
-def test_drop_unread_estimate_keeps_a_wrapped_leapfrog(controller):
-    """A wrapped Leapfrog comes back unchanged, though diffrax's isinstance matches."""
-    solver = dfx.HalfSolver(gf.Leapfrog())
-    assert gfu.drop_unread_estimate(solver, controller) is solver
-
-
-def test_orbitsolver_solves_with_a_wrapped_leapfrog():
-    """`HalfSolver(Leapfrog())` with a PID controller solves, as it did before."""
-    pid = dfx.PIDController(rtol=1e-6, atol=1e-6)
-    solver = go.OrbitSolver(dfx.HalfSolver(gf.Leapfrog()), stepsize_controller=pid)
-    pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
-    w0 = (jnp.array([20.0, 0, 0]), jnp.array([0, 0.04, 0]))
-    soln = solver.solve(go.HamiltonianField(pot), w0, 0.0, 100.0, dt0=1.0)
-    assert soln.result == dfx.RESULTS.successful
-
-
-def test_leapfrog_subclass_adds_a_required_field():
-    """A subclass may add a field without a default, as before the switch."""
-
-    class Tagged(gf.Leapfrog):
-        tag: int = eqx.field(static=True)
-
-    solver = gfu.drop_unread_estimate(Tagged(7), dfx.ConstantStepSize())
-    assert (solver.tag, solver.error_estimate) == (7, False)
-
-
-@pytest.mark.parametrize("loop", [lstrat.Scan, lstrat.VMap])
-@pytest.mark.parametrize(
-    ("controller", "want"),
-    [(dfx.ConstantStepSize(), False), (dfx.PIDController(rtol=1e-6, atol=1e-6), True)],
-    ids=["fixed", "adaptive"],
-)
-def test_orbitsolver_drops_unread_estimate(loop, controller, want):
-    """`OrbitSolver` steps a batch without the estimate when its steps are fixed."""
-    spy, seen = _spy()
-    solver = go.OrbitSolver(spy, stepsize_controller=controller, max_steps=1000)
-    pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
-    w0 = (
-        jnp.array([[20.0, 0, 0], [15, 0, 0]]),
-        jnp.array([[0, 0.04, 0], [0, 0.05, 0]]),
-    )
-    # Batched times: scalar ones take the scalar solve, whatever the loop.
-    t0, t1 = jnp.zeros(2), jnp.full(2, 100.0)
-    solver.solve(loop, go.HamiltonianField(pot), w0, t0, t1, dt0=1.0)
-    assert set(seen) == {want}
-
-
-def test_orbitsolver_keeps_estimate_for_a_controller_swapped_in():
-    """A fixed-step `OrbitSolver` given an adaptive controller later still adapts."""
-    spy, seen = _spy()
-    fixed = go.OrbitSolver(spy, stepsize_controller=dfx.ConstantStepSize())
-    solver = replace(fixed, stepsize_controller=dfx.PIDController(rtol=1e-6, atol=1e-6))
-    pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
-    w0 = (jnp.array([20.0, 0, 0]), jnp.array([0, 0.04, 0]))
-    solver.solve(go.HamiltonianField(pot), w0, 0.0, 100.0, dt0=1.0)
-    assert set(seen) == {True}
-
-
-def test_diffeqsolver_on_field_drops_unread_estimate():
-    """A `DiffEqSolver` called on a field steps without the estimate when fixed.
-
-    `integrate_field`, `OrbitSolver` and the experimental `integrate_orbit` all
-    solve through this call.
-    """
-    spy, seen = _spy()
-    field = go.HamiltonianField(gp.KeplerPotential(m_tot=1e11, units="galactic"))
-    solver = dfxtra.DiffEqSolver(spy, stepsize_controller=dfx.ConstantStepSize())
-    solver(field, 0.0, 10.0, 1.0, (jnp.array([20.0, 0, 0]), jnp.array([0, 0.04, 0])))
-    assert set(seen) == {False}
 
 
 @pytest.mark.parametrize(
@@ -1134,7 +987,9 @@ def test_orbitsolver_init_time_dtype_then_adaptive_solve(t0):
     field = go.HamiltonianField(gp.KeplerPotential(m_tot=1e11, units="galactic"))
     w0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.22, 0]))
     pid = dfx.PIDController(rtol=1e-7, atol=1e-7)
-    solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=pid, max_steps=10_000)
+    solver = go.OrbitSolver(
+        gf.Leapfrog(error_estimate=True), stepsize_controller=pid, max_steps=10_000
+    )
     t1 = u.Q(jnp.float64(10.0), "Myr")  # the solve's time dtype
     solver.solve(field, solver.init(field, w0, t0), t1)
 
@@ -1145,21 +1000,12 @@ def test_orbitsolver_resume_across_controllers_raises():
     field = go.HamiltonianField(pot)
     w0 = (jnp.array([20.0, 0, 0]), jnp.array([0, 0.04, 0]))
     pid = dfx.PIDController(rtol=1e-6, atol=1e-6)
-    state = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=pid).init(field, w0, 0.0)
+    state = go.OrbitSolver(
+        gf.Leapfrog(error_estimate=True), stepsize_controller=pid
+    ).init(field, w0, 0.0)
     fixed = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
     with pytest.raises(ValueError, match="error_estimate"):
         fixed.step(field, state, 1.0, None)
-
-
-class _EstimateOn(gf.Leapfrog):
-    """Keeps the estimate: the code before the switch.
-
-    `drop_unread_estimate` leaves a subclass whose ``__init__`` takes no
-    ``error_estimate`` unchanged.
-    """
-
-    def __init__(self):
-        pass
 
 
 def _compiled_grad(loss, x):
@@ -1171,12 +1017,10 @@ def _compiled_grad(loss, x):
     return f(x), compiled.memory_analysis().temp_size_in_bytes, cost["flops"]
 
 
-def test_orbitsolver_fixed_step_gradient_costs_as_plain_step():
-    """A fixed-step checkpointed gradient costs what the plain step's does.
+def test_fixed_step_gradient_with_estimate_stores_more():
+    """With fixed steps the estimate changes no result, but costs gradient memory.
 
-    `Leapfrog(error_estimate=False)` is the plain step, bit for bit (see
-    `test_leapfrog_without_error_estimate`). With the estimate kept, the
-    checkpoints store one more force, so the memory goes up.
+    A checkpointed gradient stores the estimate's extra force at every checkpoint.
     """
     pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
     q0 = jnp.tile(jnp.array([20.0, 0, 0]), (64, 1))
@@ -1194,12 +1038,7 @@ def test_orbitsolver_fixed_step_gradient_costs_as_plain_step():
             solver.solve(field, (q0, p), 0.0, 200.0, dt0=1.0).ys[0]
         )
 
-    g, mem, flops = _compiled_grad(loss_for(gf.Leapfrog()), p0)
-    g_plain, mem_plain, flops_plain = _compiled_grad(
-        loss_for(gf.Leapfrog(error_estimate=False)), p0
-    )
-    g_on, mem_on, _ = _compiled_grad(loss_for(_EstimateOn()), p0)
-    assert (mem, flops) == (mem_plain, flops_plain)
+    g, mem, _ = _compiled_grad(loss_for(gf.Leapfrog()), p0)
+    g_on, mem_on, _ = _compiled_grad(loss_for(gf.Leapfrog(error_estimate=True)), p0)
     assert mem_on > mem
-    assert jnp.array_equal(g, g_plain)
     assert jnp.allclose(g, g_on, rtol=1e-9, atol=0)  # another program: rounding

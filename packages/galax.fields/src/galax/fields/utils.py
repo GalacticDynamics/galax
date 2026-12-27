@@ -4,6 +4,6 @@
 exported from `galax.fields` itself -- import the module explicitly.
 """
 
-__all__ = ["drop_unread_estimate", "parse_saveat"]
+__all__ = ["parse_saveat"]
 
-from ._src.utils import drop_unread_estimate, parse_saveat
+from ._src.utils import parse_saveat

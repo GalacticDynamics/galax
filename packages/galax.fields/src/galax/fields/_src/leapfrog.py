@@ -78,14 +78,14 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     afresh. When resuming a solve from a saved ``solver_state`` after an event or
     a change to ``y``, pass ``made_jump=jnp.array(True)``: with
     ``ConstantStepSize`` a Python ``True`` stays static, so every step would
-    evaluate the force afresh. The solver state is the force at the step start,
-    the force at the previous accepted step's start and that step's control
-    (the first alone with ``error_estimate=False``).
+    evaluate the force afresh. The solver state is the force at the step start.
 
-    Each step also estimates its local error, at no extra evaluation of ``g``,
-    so it works with an adaptive controller such as `diffrax.PIDController`.
-    With ``a = g(t, q)`` along the path and step ``h``, the local errors are, to
-    leading order,
+    With ``error_estimate=True`` each step also estimates its local error, at
+    no extra evaluation of ``g``, so it works with an adaptive controller such
+    as `diffrax.PIDController`. Without it, an adaptive controller raises
+    diffrax's ``RuntimeError: Cannot use adaptive step sizes with a solver that
+    does not provide error estimates.`` With ``a = g(t, q)`` along the path and
+    step ``h``, the local errors are, to leading order,
 
         q1 - q(t1) = -h**3/6 f'(p) da/dt
         p1 - p(t1) = h**3/12 d2a/dt2
@@ -100,17 +100,12 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     zero length or the other direction, there is no previous force, and the
     estimate of the ``p`` error is ``h/2 (a1 - a0)``, the difference from an
     explicit Euler step. For small ``h`` that is larger than the true error, so
-    the controller takes a shorter step than it needs after a restart. With
-    `diffrax.ConstantStepSize` nothing reads the estimate, and the states are
-    those of the plain step above. But the solver state holds one more force
-    than the plain step needs, and a gradient through a checkpointed adjoint
-    such as `diffrax.RecursiveCheckpointAdjoint` stores it at every checkpoint.
-    With ``error_estimate=False`` the solver keeps only the plain step's force
-    and returns no estimate, so an adaptive controller raises. galax's solves
-    with fixed steps turn the estimate off (see
-    `galax.fields.utils.drop_unread_estimate`). With `diffrax.diffeqsolve`, or
-    a `diffraxtra.DiffEqSolver` called on terms instead of a field, pass
-    ``error_estimate=False`` yourself for fixed steps.
+    the controller takes a shorter step than it needs after a restart. The
+    estimate leaves each step's result as it is, and adds the force at the
+    previous accepted step's start and that step's control to the solver
+    state. Leave it off for fixed steps, where nothing reads it: a gradient
+    through a checkpointed adjoint such as `diffrax.RecursiveCheckpointAdjoint`
+    would store the extra force at every checkpoint.
 
     With adaptive steps the step size depends on the state, so the solve is no
     longer symplectic: the energy error grows with time instead of staying
@@ -138,7 +133,8 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
 
     The same orbit with steps chosen to a tolerance:
 
-    >>> sol = dfx.diffeqsolve(terms, gf.Leapfrog(), t0=0.0, t1=2 * jnp.pi, dt0=0.01,
+    >>> sol = dfx.diffeqsolve(terms, gf.Leapfrog(error_estimate=True), t0=0.0,
+    ...                       t1=2 * jnp.pi, dt0=0.01,
     ...                       y0=(jnp.array(1.0), jnp.array(0.0)),
     ...                       stepsize_controller=dfx.PIDController(rtol=1e-6,
     ...                                                             atol=1e-6))
@@ -148,9 +144,8 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
 
     """
 
-    #: Whether to estimate the local error (see above). Without it the solver
-    #: state is the force alone, and an adaptive controller raises.
-    error_estimate: bool = eqx.field(default=True, static=True, kw_only=True)
+    #: Whether to estimate the local error, for adaptive steps (see above).
+    error_estimate: bool = eqx.field(default=False, static=True, kw_only=True)
 
     term_structure: ClassVar = (AbstractTerm, AbstractTerm)
     interpolation_cls: ClassVar[Callable[..., LocalLinearInterpolation]] = (
@@ -197,16 +192,11 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         if solver_state is None:
             solver_state = self.init(terms, t0, t1, y0, args)
         elif isinstance(solver_state, _EstimateState) != bool(self.error_estimate):
-            # A state saved with the other setting: a step with one controller,
-            # resumed with another, or passed between diffrax and a galax solve.
             other = not self.error_estimate
             msg = (
                 f"Leapfrog(error_estimate={self.error_estimate}) got a solver "
-                f"state saved by Leapfrog(error_estimate={other}). galax's solves "
-                "with fixed steps turn the estimate off and its adaptive solves "
-                "keep it. Save and resume with the same stepsize controller, give "
-                "your own diffrax call the setting the galax solve uses (False for "
-                "fixed steps), or start the solve afresh."
+                f"state saved by Leapfrog(error_estimate={other}). Resume with "
+                "the solver that saved it, or start the solve afresh."
             )
             raise ValueError(msg)
         if self.error_estimate:
@@ -276,4 +266,5 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
 Leapfrog.__init__.__doc__ = """**Arguments:**
 
 - `error_estimate`: whether to estimate the local error, for adaptive steps.
+  Default `False`.
 """

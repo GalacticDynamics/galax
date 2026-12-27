@@ -71,6 +71,7 @@ function or class, look in the [reference](../reference/index.md).
 - How to place and rotate a potential with transforms.
 - How to choose the solve options for streams, once the `galax.streams` guides
   are written.
+- How to follow clusters in a moving Milky Way.
 - How to compute actions and angles.
 - How to use a tracer density that differs from the potential's own in the Jeans
   equation.

@@ -15,6 +15,7 @@ def test_all() -> None:
         "AbstractSimulation",
         "Info",
         "Path",
+        "Plan",
         "Result",
         "Span",
     }

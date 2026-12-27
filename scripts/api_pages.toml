@@ -274,3 +274,17 @@ members = ["from_particles", "source", "expansion"]
 
 [package."galax.potential".options."galax.potential.DensityOf"]
 members = ["potential", "units", "spatial_symmetry", "time_symmetry"]
+
+[package."galax.simulation"]
+docs_dir = "reference/api/simulation"
+modules = ["galax.simulation"]
+
+[package."galax.simulation".areas.index]
+members = [
+  "galax.simulation.AbstractSimulation",
+  "galax.simulation.Plan",
+  "galax.simulation.Span",
+  "galax.simulation.Result",
+  "galax.simulation.Path",
+  "galax.simulation.Info",
+]

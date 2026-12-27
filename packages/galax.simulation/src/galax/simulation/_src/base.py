@@ -17,8 +17,8 @@ from unxt.quantity import AllowValue
 class Span(eqx.Module):
     """The times a simulation covers.
 
-    All three times are values, so changing them does not compile a jitted
-    simulation again.
+    All three times are values, so new times of the same type and unit do not
+    compile a jitted simulation again.
 
     Parameters
     ----------
@@ -49,9 +49,15 @@ class Span(eqx.Module):
     end: Any
 
     def __init__(self, start: Any, today: Any = 0.0, end: Any = None) -> None:
+        # Leaves that keep their unit in `jax.jit`, unlike an astropy Quantity,
+        # and that `equinox.filter_jit` traces, unlike a Python number.
+        start, today, end = (
+            u.Q.from_(t) if hasattr(t, "unit") else jnp.asarray(t)
+            for t in (start, today, today if end is None else end)
+        )
         self.start = start
         self.today = today
-        self.end = today if end is None else end
+        self.end = end
 
     def ustrip(self, units: u.AbstractUnitSystem, /) -> "Span":
         """Return the span with its times as floating-point arrays in `units`.
@@ -77,6 +83,11 @@ class Span(eqx.Module):
 class Info(eqx.Module):
     """How a simulation went.
 
+    Parameters
+    ----------
+    ok
+        Whether every solve succeeded. The paths of a solve that failed are NaN.
+
     Examples
     --------
     >>> import jax.numpy as jnp
@@ -87,12 +98,21 @@ class Info(eqx.Module):
 
     """
 
-    #: Whether every solve succeeded. The paths of a solve that failed are NaN.
     ok: Bool[Array, ""]
 
 
 class Path(eqx.Module):
     """The path of one group, as arrays in the simulation's units.
+
+    Parameters
+    ----------
+    t
+        The times.
+    q
+        The positions, with one row per time. A group of N objects has an axis
+        of length N after the time axis.
+    p
+        The velocities, with the shape of `q`.
 
     Examples
     --------
@@ -107,17 +127,23 @@ class Path(eqx.Module):
 
     """
 
-    #: The times.
     t: Float[Array, "S"]
-    #: The positions, with one row per time. A group of N objects has an axis of
-    #: length N after the time axis.
     q: Float[Array, "S *N 3"]
-    #: The velocities, with the shape of `q`.
     p: Float[Array, "S *N 3"]
 
 
 class Result(eqx.Module):
     """What a simulation returns.
+
+    Parameters
+    ----------
+    groups
+        The path of each group, by name. `result[name]` looks one up.
+    hosts
+        The table of the massive groups' paths, which a later simulation can
+        read, or None when there are no massive groups.
+    info
+        Whether the simulation succeeded.
 
     Examples
     --------
@@ -131,12 +157,8 @@ class Result(eqx.Module):
 
     """
 
-    #: The path of each group, by name.
     groups: dict[str, Path]
-    #: The table of the massive groups' paths, which a later simulation can
-    #: read, or None when there are no massive groups.
     hosts: Any
-    #: Whether the simulation succeeded.
     info: Info
 
     def __getitem__(self, name: str) -> Path:
@@ -172,7 +194,8 @@ class AbstractSimulation(eqx.Module):
     ...
     ...     def step(self, params, state, t1, *, hosts=None):
     ...         t, q, p = state
-    ...         return (t1, q + (t1 - t) * p, p), gsim.Info(jnp.array(True))
+    ...         q = q + (t1 - t) * p
+    ...         return (t1, q, p), gsim.Info(ok=jnp.isfinite(q).all())
     ...
     ...     def run(
     ...         self, params, span, *, ts=None, key=None, hosts=None, state=None

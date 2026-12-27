@@ -1,5 +1,7 @@
 """Tests of the times, results and base class of a simulation."""
 
+import astropy.units as apyu
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -18,9 +20,10 @@ def test_span_defaults_to_ending_today() -> None:
 
 def test_span_ustrip_converts_and_keeps_bare_numbers() -> None:
     """Quantities are converted, bare numbers are already in the units."""
-    s = gsim.Span(u.Q(-3, "Gyr"), end=100.0).ustrip(u.unitsystem("galactic"))
+    s = gsim.Span(u.Q(-3, "Gyr"), u.Q(-1, "Gyr"), 100.0)
+    s = s.ustrip(u.unitsystem("galactic"))
     np.testing.assert_allclose(
-        [s.start, s.today, s.end], [-3000.0, 0.0, 100.0], rtol=1e-15
+        [s.start, s.today, s.end], [-3000.0, -1000.0, 100.0], rtol=1e-15
     )
 
 
@@ -33,18 +36,25 @@ def test_span_ustrip_gives_floating_point_arrays(time) -> None:
         assert jnp.issubdtype(t.dtype, jnp.floating)
 
 
-def test_span_is_traced_by_value() -> None:
-    """New times do not compile a jitted function again."""
+@pytest.mark.parametrize("jit", [jax.jit, eqx.filter_jit])
+@pytest.mark.parametrize(
+    "time",
+    [float, jnp.asarray, lambda t: u.Q(t, "Myr"), lambda t: t / 1e3 * apyu.Gyr],
+    ids=["float", "array", "unxt", "astropy"],
+)
+def test_span_is_traced_by_value(jit, time) -> None:
+    """New times do not compile a jitted function again, and keep their units."""
     n = 0
 
-    @jax.jit
+    @jit
     def f(s: gsim.Span) -> jax.Array:
         nonlocal n
         n += 1
+        s = s.ustrip(u.unitsystem("galactic"))
         return s.end - s.start
 
-    assert f(gsim.Span(jnp.array(-2.0), jnp.array(0.0))) == 2
-    assert f(gsim.Span(jnp.array(-3.0), jnp.array(0.0))) == 3
+    np.testing.assert_allclose(f(gsim.Span(time(-2.0))), 2, rtol=1e-15)
+    np.testing.assert_allclose(f(gsim.Span(time(-3.0))), 3, rtol=1e-15)
     assert n == 1
 
 
@@ -62,3 +72,4 @@ def test_abstract_simulation_cannot_be_built() -> None:
     """Only subclasses with all three methods can be built."""
     with pytest.raises(TypeError):
         gsim.AbstractSimulation()
+    assert gsim.AbstractSimulation.__abstractmethods__ == {"init", "step", "run"}

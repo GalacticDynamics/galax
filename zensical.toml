@@ -84,6 +84,7 @@ nav = [
       "reference/api/potential/milky-way-models.md",
       "reference/api/potential/composites-and-transforms.md",
       "reference/api/potential/ops.md",
+      "reference/api/potential/solvers.md",
       "reference/api/potential/params.md",
       "reference/api/potential/io.md",
       "reference/api/potential/plot.md",

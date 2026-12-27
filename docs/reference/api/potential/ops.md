@@ -1,18 +1,22 @@
 ---
-description:
-  Operators that take a potential or a density and return a potential, in
-  galax.potential.ops.
+description: Operators on potentials and densities, in galax.potential.ops.
 ---
 
 # Operators
 
-`galax.potential.ops` holds operators that take a potential or a density and
-return a new potential. Both operators here replace a mass by a series that is
-accurate only in part of space. `FarField` expands the mass inside a sphere, for
-use outside it. `TidalExpansion` expands a potential about a point, for use near
-that point. Add the result to the potential of the mass that is not expanded.
-The [explanation](../../../explanation/tidal-and-far-field-expansions.md)
-describes where each one converges.
+`galax.potential.ops` holds operators on potentials and densities. `FarField`
+and `TidalExpansion` replace a mass by a series that is accurate only in part of
+space, and return it as a potential. `FarField` expands the mass inside a
+sphere, given as a potential or a density, for use outside it. `TidalExpansion`
+expands a potential about a point, for use near that point. Add the result to
+the potential of the mass that is not expanded. The
+[explanation](../../../explanation/tidal-and-far-field-expansions.md) describes
+where each one converges.
+
+`Stretch` and `ZStretch` move points. A `galax.potential.TransformedPotential`
+or `galax.potential.TransformedDensity` applies them, and
+[`galax.potential.solve`](solvers.md) gives the potential of a stretched
+spherical density.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->
@@ -20,6 +24,8 @@ describes where each one converges.
 | --- | --- |
 | [`ops.FarField`][galax.potential.ops.FarField] | The far field of a mass, as an outer multipole expansion. |
 | `galax.potential.ops.TidalExpansion` | |
+| [`ops.Stretch`][galax.potential.ops.Stretch] | Stretch space along the $y$ and $z$ axes. |
+| [`ops.ZStretch`][galax.potential.ops.ZStretch] | Stretch space along the $z$ axis. |
 <!-- prettier-ignore-end -->
 <!-- api-table:end -->
 

@@ -3,17 +3,18 @@
 __all__ = ["FarField"]
 
 import math
+from dataclasses import KW_ONLY
 
 from jaxtyping import Array
 from typing import Any, cast, final
 
+import equinox as eqx
 import jax
 from plum import convert
 
 import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
@@ -118,6 +119,10 @@ class FarField(AbstractPotential):
     `galax.potential.harmonic.angular_grid` in angle. Build it inside a traced
     function to differentiate through the source's parameters.
 
+    The operator keeps its arguments as fields, so it can be saved and rebuilt,
+    and `dataclasses.replace` computes the moments again, but changing a field
+    with `equinox.tree_at` leaves `expansion` stale.
+
     Outside `r_max` it converges to the source's potential as `l_max` grows, if
     all of the source's mass lies inside `r_max`. For an unbounded profile, such
     as NFW or Hernquist, the mass beyond `r_max` is left out, and the field is
@@ -156,6 +161,9 @@ class FarField(AbstractPotential):
         density inside `r_max` need not be band-limited in angle, so this is
         finer than the $l_\max + 1$ nodes in theta and $2 l_\max + 1$ in phi
         that a density band-limited at degree $l_\max$ would need.
+    expansion : optional
+        Ignored. The expansion is always computed from the other arguments;
+        `dataclasses.replace` passes the old one, so it is accepted.
 
     Examples
     --------
@@ -178,13 +186,35 @@ class FarField(AbstractPotential):
     source: AbstractPotential | AbstractDensity
     """The mass being expanded."""
 
+    _: KW_ONLY
+
+    l_max: int = eqx.field(static=True)
+    """The highest degree kept."""
+
+    r_max: u.AbstractQuantity
+    """The radius about the centre that holds the source's mass."""
+
+    center: u.AbstractQuantity
+    """The expansion centre."""
+
+    t: u.AbstractQuantity
+    """The time at which the source's density was read."""
+
+    n_r: int = eqx.field(static=True)
+    """The number of radial quadrature nodes."""
+
+    n_theta: int | None = eqx.field(static=True)
+    """The number of polar nodes, or `None` for the default from `l_max`."""
+
+    n_phi: int | None = eqx.field(static=True)
+    """The number of azimuthal nodes, or `None` for the default from `l_max`."""
+
     expansion: TranslatedPotential
     """The evaluated outer expansion, about the centre."""
 
     def __init__(
         self,
         source: AbstractPotential | AbstractDensity,
-        /,
         *,
         l_max: int,
         r_max: Any,
@@ -193,21 +223,27 @@ class FarField(AbstractPotential):
         n_r: int = 128,
         n_theta: int | None = None,
         n_phi: int | None = None,
+        expansion: Any = None,  # noqa: ARG002  # `replace` passes it back
     ) -> None:
         usys = source.units
         # A square grid: the density need not be band-limited in angle.
         n_ang = max(32, 4 * l_max + 2)
         uvec, w_ang = angular_grid(n_theta or n_ang, n_phi or n_ang)
-        r_max = u.ustrip(AllowValue, usys["length"], r_max)
+        r_max = ustrip_float(usys["length"], r_max)
         # Gauss-Legendre in ln r: it follows a cusp or a small core at any scale.
         s, w_s = gauss_legendre_nodes(n_r, (math.log(_R_MIN), 0.0))
         r = r_max * jnp.exp(s)
         d = r[:, None, None, None] * uvec  # (n_r, n_theta, n_phi, 3)
         c = jnp.zeros(3) if center is None else _strip_position(usys["length"], center)
-        t = u.ustrip(AllowValue, usys["time"], t)
+        t = ustrip_float(usys["time"], t)
         rho = source._density(d + c, t)  # noqa: SLF001
         mass = rho * (w_s * r**3)[:, None, None] * w_ang  # dr = r d(ln r)
         self.source = source
+        self.l_max = l_max
+        self.r_max = u.Q(r_max, usys["length"])
+        self.center = u.Q(c, usys["length"])
+        self.t = u.Q(t, usys["time"])
+        self.n_r, self.n_theta, self.n_phi = n_r, n_theta, n_phi
         self.expansion = _outer_expansion(
             d.reshape(-1, 3),
             mass.reshape(-1),

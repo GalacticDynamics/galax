@@ -82,8 +82,8 @@ def test_every_published_extra_still_exists(extra: str) -> None:
     assert extra in provided
 
 
-# `df` joins this list when the root lists it directly, after its first release
-# (see RELEASING.md).
+# `df` and `simulation` join this list when the root lists them directly, after
+# their first releases (see RELEASING.md).
 @pytest.mark.parametrize(
     "portion",
     [
@@ -129,6 +129,7 @@ def test_no_distribution_depends_on_the_root() -> None:
         "galax.orbits",
         "galax.nbody",
         "galax.streams",
+        "galax.simulation",
         "galax.interop.astropy",
         "galax.interop.expcode",
         "galax.interop.gala",

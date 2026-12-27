@@ -190,10 +190,11 @@ class RigidBodyField(AbstractOrbitField):
 
     Bodies at the same position are not guarded against. Each feels the other
     potential's gradient at its centre: 0 for galax's NFW and Hernquist
-    potentials, and NaN for a point mass such as `KeplerPotential`. The two
-    bodies' pulls on each other are not equal and opposite, so a satellite
-    that friction sinks into the host's centre can carry the pair off
-    together. Check the separation in runs where that can happen.
+    potentials, and NaN for a point mass such as `KeplerPotential`. Friction
+    acts on the satellite with no reaction on the host, and the pulls of two
+    extended potentials on each other are in general not equal and opposite.
+    So a satellite that friction sinks into the host's centre can carry the
+    pair off together. Check the separation in runs where that can happen.
 
     **References**
 

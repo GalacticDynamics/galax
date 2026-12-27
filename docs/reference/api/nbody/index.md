@@ -7,11 +7,12 @@ description:
 # galax.nbody
 
 `galax.nbody` holds N-body dynamics. `NBodyField` gives the forces on softened
-point masses and massless tracers, with direct-summation force backends. A
-`RigidBodyField` moves the centres of a few rigid potentials, such as the Milky
-Way and the LMC, under each other's gravity, with Chandrasekhar dynamical
-friction. Among the galax packages it depends on `galax.fields`, `galax.orbits`
-and `galax.potential`. `galax.dynamics.nbody` re-exports its names.
+point masses and massless tracers, with direct-summation and Barnes–Hut tree
+force backends. A `RigidBodyField` moves the centres of a few rigid potentials,
+such as the Milky Way and the LMC, under each other's gravity, with
+Chandrasekhar dynamical friction. Among the galax packages it depends on
+`galax.fields`, `galax.orbits` and `galax.potential`. `galax.dynamics.nbody`
+re-exports its names.
 
 ## Reference
 

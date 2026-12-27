@@ -75,9 +75,10 @@ Pass the times, positions and velocities to `moving_potential`:
 
 Each component is a body's potential translated along a cubic spline of its
 positions. In galax's tests of two NFW bodies, with points 10 Myr apart, the
-force on a tracer between the points is, in each component, within 2e-6 of the
-largest component of the force from the exact positions. The splines do not
-extrapolate, so outside the solved times the potential is NaN:
+force on a tracer between the points differs, in each component, from the force
+computed from the solved positions by at most 2e-6 times that force's largest
+component. The splines do not extrapolate, so outside the solved times the
+potential is NaN:
 
 ```pycon
 >>> pot.acceleration(u.Q([30.0, 0, 40], "kpc"), u.Q(1, "Gyr"))
@@ -143,7 +144,7 @@ acceleration, the fictitious force of the accelerating frame:
 Positions are then relative to the Milky Way's centre. The Milky Way starts at
 rest at the origin here, so the tracer's initial conditions are the same. Its
 orbit is the one above minus the Milky Way's path, up to the error of the
-splines:
+splines and the solver:
 
 ```pycon
 >>> orbit_mw = go.compute_orbit(pot_mw, w, u.Q(jnp.linspace(0, -3, 301), "Gyr"))

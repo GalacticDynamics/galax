@@ -39,11 +39,6 @@ def bodies_acceleration(x, k):
     return -sum(gp.gradient(pot, x - Q[k, i], TS[k]) for i, pot in enumerate((MW, LMC)))
 
 
-def frame_acceleration(k):
-    """Return the Milky Way's acceleration at fine row `k`."""
-    return FIELD.acceleration(TS[k], Q[k], P[k])[0]
-
-
 def acc(pot, x, t):
     return u.ustrip("kpc/Myr2", pot.acceleration(u.Q(x, "kpc"), u.Q(t, "Myr")))
 
@@ -52,16 +47,24 @@ def expected(frame, k):
     """Return the tracer position and its acceleration at fine row `k`."""
     if frame is None:
         return X, bodies_acceleration(X, k)
-    return X - Q[k, 0], bodies_acceleration(X, k) - frame_acceleration(k)
+    i = FIELD.names.index(frame)
+    a_frame = FIELD.acceleration(TS[k], Q[k], P[k])[i]
+    return X - Q[k, i], bodies_acceleration(X, k) - a_frame
 
 
 @pytest.mark.parametrize(
-    ("frame", "keys"), [(None, ["mw", "lmc"]), ("mw", ["mw", "lmc", "frame"])]
+    ("frame", "keys"),
+    [
+        (None, ["mw", "lmc"]),
+        ("mw", ["mw", "lmc", "frame"]),
+        # The LMC feels friction, so its frame also checks the velocities.
+        ("lmc", ["mw", "lmc", "frame"]),
+    ],
 )
 def test_matches_the_bodies_at_the_nodes(frame, keys):
     """At the nodes the potential is the bodies at their tabulated positions.
 
-    Centred on the Milky Way it is that minus the Milky Way's acceleration.
+    Centred on a body it is that minus the body's acceleration.
     """
     pot = gn.moving_potential(FIELD, T2, Q2, P2, frame=frame)
     assert list(pot.keys()) == keys
@@ -72,7 +75,7 @@ def test_matches_the_bodies_at_the_nodes(frame, keys):
 
 @pytest.mark.parametrize("frame", [None, "mw"])
 def test_between_the_nodes(frame):
-    """With nodes 10 Myr apart, each force component is within 2e-6 of the largest."""
+    """With nodes 10 Myr apart, each component is within 2e-6 times the largest."""
     pot = gn.moving_potential(FIELD, T2, Q2, P2, frame=frame)
     for k in range(1, 400, 20):
         x, want = expected(frame, k)
@@ -95,13 +98,13 @@ def test_outside_the_table_is_nan():
 
 
 def test_quantity_inputs_match_arrays():
-    a = gn.moving_potential(FIELD, T2, Q2, P2, frame="mw")
+    a = gn.moving_potential(FIELD, T2, Q2, P2, frame="lmc")
     b = gn.moving_potential(
         FIELD,
         u.Q(T2 / 1e3, "Gyr"),
         u.Q(Q2, "kpc"),
         u.Q(P2, "kpc/Myr").uconvert("km/s"),
-        frame="mw",
+        frame="lmc",
     )
     np.testing.assert_allclose(acc(a, X, -555.0), acc(b, X, -555.0), rtol=1e-10)
 
@@ -131,6 +134,8 @@ def test_wrong_shape_raises():
         gn.moving_potential(FIELD, T2, Q2[:, :1], P2[:, :1])
     with pytest.raises(ValueError, match="t must have shape"):
         gn.moving_potential(FIELD, T2[0], Q2, P2)
+    with pytest.raises(ValueError, match="T >= 2"):
+        gn.moving_potential(FIELD, T2[:1], Q2[:1], P2[:1])
 
 
 def test_frame_accepts_a_bare_time():

@@ -75,8 +75,12 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     With ``a = g(t, q)`` along the path and step ``h``, the local errors are, to
     leading order,
 
-        q1 - q(t1) = -h**3/6 da/dt
+        q1 - q(t1) = -h**3/6 f'(p) da/dt
         p1 - p(t1) = h**3/12 d2a/dt2
+
+    with ``f'(p)`` the derivative of ``f`` (1 when ``dq/dt = p``). For a
+    nonlinear ``f`` the ``q`` error has a further term in its second
+    derivative, which the estimate leaves out.
 
     The estimate takes ``da/dt`` from ``(a1 - a0) / h`` and ``d2a/dt2`` from a
     second difference with the force at the previous accepted step's start, so
@@ -196,7 +200,9 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         # orbit, say) broadcasts over the state.
         h = cg
         da = (a1**ω - a0**ω).ω
-        q_err = g.prod(da, -(h**2) / 6)
+        # The q error goes through f's derivative, for dq/dt = f(p) other than p.
+        _, df = jax.jvp(lambda p: f.vf(t0, p, args), (p_half,), (g.prod(da, -h / 6),))
+        q_err = f.prod(df, cf)
         has_prev = h * k > 0  # a previous step of the same direction
         # Safe denominator where there's no previous step, so gradients stay finite.
         coeff = h**2 / jnp.where(has_prev, 6 * (h + k), 1)

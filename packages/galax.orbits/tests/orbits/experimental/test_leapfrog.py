@@ -613,6 +613,34 @@ def test_leapfrog_error_estimate_scales_with_order():
     assert max(rel) < 0.02, rel
 
 
+@pytest.mark.parametrize("m", [0.25, 4.0])
+def test_leapfrog_error_estimate_with_mass(m):
+    """With ``dq/dt = p / m`` the estimate is still the true error.
+
+    The ``q`` error goes through ``f``'s derivative, here ``1 / m``.
+    """
+    terms = (dfx.ODETerm(lambda t, p, args: p / m), dfx.ODETerm(_kepler))
+    exact_term = dfx.ODETerm(lambda t, y, args: (y[1] / m, _kepler(t, y[0], args)))
+    y0 = (jnp.array([0.6, 0.3]), m * jnp.array([0.2, 1.0]))
+    h = 1e-3
+    solver = gf.Leapfrog()
+    state = solver.init(terms, 0.0, h, y0, None)
+    y_h, _, _, state, _ = solver.step(terms, 0.0, h, y0, None, state, made_jump=False)
+    y_2h, err, _, _, _ = solver.step(terms, h, 2 * h, y_h, None, state, made_jump=False)
+    sol = dfx.diffeqsolve(
+        exact_term,
+        dfx.Dopri8(),
+        h,
+        2 * h,
+        h / 8,
+        y_h,
+        stepsize_controller=dfx.PIDController(rtol=1e-14, atol=1e-16),
+    )
+    for e, y, exact in zip(err, y_2h, sol.ys, strict=True):
+        true = y - exact[-1]
+        assert jnp.linalg.norm(e - true) < 0.02 * jnp.linalg.norm(true)
+
+
 @pytest.mark.parametrize("t1", [10.0, -10.0], ids=["forward", "backward"])
 def test_leapfrog_fixed_step_bitwise(t1):
     """With fixed steps, every state is bit-for-bit main's."""
@@ -824,7 +852,7 @@ STEP_ERROR_BOUND = 2.0
 @pytest.mark.parametrize("tol", [1e-6, 1e-9])
 @pytest.mark.parametrize("t1", [2 * jnp.pi, -2 * jnp.pi], ids=["forward", "backward"])
 def test_leapfrog_adaptive_meets_tolerance_kepler(t1, tol):
-    """An e = 0.9 Kepler orbit: every accepted step meets the tolerance."""
+    """An e = 0.9 Kepler orbit: every accepted step is within twice the tolerance."""
     sol = dfx.diffeqsolve(
         KEPLER_TERMS,
         gf.Leapfrog(),
@@ -842,7 +870,7 @@ def test_leapfrog_adaptive_meets_tolerance_kepler(t1, tol):
 
 @pytest.mark.parametrize("tol", [1e-6, 1e-9])
 def test_leapfrog_adaptive_meets_tolerance_nfw(tol):
-    """An NFW orbit through `OrbitSolver`: every accepted step meets the tolerance.
+    """An NFW orbit through `OrbitSolver`: every step is within twice the tolerance.
 
     `compute_orbit` takes the same solver.
     """

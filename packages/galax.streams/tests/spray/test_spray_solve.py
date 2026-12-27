@@ -23,7 +23,6 @@ import galax.streams as gs
 from .test_spray_times import TD_HOST, TD_T1
 from galax.streams._src.spray.schedule import Times, Uniform
 from galax.streams._src.spray.simulator import (
-    _reached,
     evolve_per_particle,
     evolve_whole_stream,
 )
@@ -215,14 +214,6 @@ def test_uniform_time_map_has_no_grid_array() -> None:
     for body in bodies:
         carry = body.split("\n")[0]
         assert len(re.findall(rf"f64\[{m}\]", carry)) <= 2, carry
-
-
-def test_release_gate_ignores_an_ulp_of_index_time() -> None:
-    """A time one ulp below a release index has reached it; a stage's does not."""
-    start = jnp.asarray([0.0, 4000.0, 4065.0])
-    ulp_below = jnp.nextafter(start, -jnp.inf)
-    assert jnp.all(_reached(ulp_below, start))
-    assert jnp.all(~_reached(start - 0.02, start))  # the stage of a `Tsit5` step
 
 
 @pytest.mark.parametrize(

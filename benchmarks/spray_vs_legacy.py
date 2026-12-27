@@ -253,8 +253,7 @@ def report(path: str) -> None:
     for r in runs:
         key = (r["host"], r["setup"], r["impl"], r["what"])
         rows.setdefault(key, [])
-        # a run from before "cpus" was recorded gets the reporting machine's
-        if r["load"] - r["cpu_s"] / r["run_s"] <= r.get("cpus", os.cpu_count()):
+        if r["load"] - r["cpu_s"] / r["run_s"] <= r["cpus"]:
             rows[key].append(r)
     print(
         "kept: load - run CPU / run <= the cores of the machine that ran it; "

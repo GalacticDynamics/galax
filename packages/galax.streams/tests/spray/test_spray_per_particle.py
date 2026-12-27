@@ -236,26 +236,19 @@ def test_nan_release_blanks_only_itself(solver, loop, batch_size, banded) -> Non
 
     A chunk is one Leapfrog solve; an implicit solver solves each particle alone,
     since one Newton solve over a chunk would couple every particle in it.
-    ``banded`` passes the `Uniform` lattice and its release indices, so the
-    chunks solve in two bands.
+    ``banded`` passes the `Uniform` lattice with ``band``, so the chunks solve
+    in two bands.
     """
     _, w0, idx, lattice = _copies_setup()
     terms = _CopiesField(HOST, plummer(MSAT)).terms(solver)
-    index = None
     if banded:
         lattice = gsp.Uniform(jnp.asarray(300.0), 5, 8)
         index = tuple(int(i) for i in idx)
         assert len(_bands(index, batch_size, lattice.n_steps())) == 2
-    good = evolve_per_particle(terms, solver, w0, idx, lattice, loop, batch_size, index)
+    args = (idx, lattice, loop, batch_size)
+    good = evolve_per_particle(terms, solver, w0, *args, band=banded)
     bad = evolve_per_particle(
-        terms,
-        solver,
-        w0.at[2, 0, 0].set(jnp.nan),
-        idx,
-        lattice,
-        loop,
-        batch_size,
-        index,
+        terms, solver, w0.at[2, 0, 0].set(jnp.nan), *args, band=banded
     )
     assert jnp.all(jnp.isfinite(good))
     assert jnp.all(jnp.isnan(bad[2, 0, 0]))

@@ -243,6 +243,7 @@ ONE_POINT_MODULES = (
     "gnfw",
     "mn3exponential",
     "mn3sech2",
+    "uniformacceleration",
 )
 
 

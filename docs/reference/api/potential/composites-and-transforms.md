@@ -1,9 +1,9 @@
 # Composites and transforms
 
 Most of these mass models are made from others: sums of potentials, and
-potentials and densities moved, rotated or reshaped by a transform. The exception
-is `UniformAccelerationPotential`, the fictitious force of a frame that
-accelerates, such as the frame of a moving potential.
+potentials and densities moved, rotated or reshaped by a transform. The
+exception is `UniformAccelerationPotential`, the fictitious force of a frame
+that accelerates, such as a frame centred on a moving body.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

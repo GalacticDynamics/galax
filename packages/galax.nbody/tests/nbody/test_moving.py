@@ -124,3 +124,16 @@ def test_bad_frame_raises(bodies, frame, match):
     field = gn.RigidBodyField(bodies)
     with pytest.raises(ValueError, match=match):
         gn.moving_potential(field, T2, Q2, P2, frame=frame)
+
+
+def test_wrong_shape_raises():
+    with pytest.raises(ValueError, match="must have shape"):
+        gn.moving_potential(FIELD, T2, Q2[:, :1], P2[:, :1])
+
+
+def test_frame_accepts_a_bare_time():
+    frame = gn.moving_potential(FIELD, T2, Q2, P2, frame="mw")["frame"]
+    np.testing.assert_array_equal(
+        u.ustrip("kpc/Myr2", frame.a(-500.0)),
+        u.ustrip("kpc/Myr2", frame.a(u.Q(-500.0, "Myr"))),
+    )

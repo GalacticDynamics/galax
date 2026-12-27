@@ -33,8 +33,8 @@ For these examples:
 
 The field is the one of `make_mw_lmc_potential`: the Milky Way, an NFW LMC, and
 friction on the LMC. The Coulomb logarithm has the form of Agama's example
-script, with galax's defaults $b_\mathrm{min} = 1$ kpc and $\sigma = 130$ km/s.
-The LMC's mass in the friction is its mass inside 100 kpc.
+script, with `make_mw_lmc_potential`'s defaults $b_\mathrm{min} = 1$ kpc and
+$\sigma = 130$ km/s. The LMC's mass in the friction is its mass inside 100 kpc.
 
 ```pycon
 >>> mw = gp.MilkyWayPotential(units="galactic")
@@ -43,7 +43,7 @@ The LMC's mass in the friction is its mass inside 100 kpc.
 ...     "lmc",
 ...     "mw",
 ...     mass=gp.spherical_mass_enclosed(lmc, u.Q([100.0, 0, 0], "kpc"), u.Q(0, "Gyr")),
-...     coulomb_log=eqx.Partial(df.sqrt_log_ratio, b_min=1.0),
+...     coulomb_log=eqx.Partial(df.sqrt_log_ratio, b_min=jnp.asarray(1.0)),
 ...     velocity_dispersion=u.Q(130, "km/s"),
 ... )
 >>> field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(fric,))
@@ -73,10 +73,10 @@ Pass the times, positions and velocities to `moving_potential`:
 ```
 
 Each component is a body's potential translated along a cubic spline of its
-positions. In galax's tests, with points 10 Myr apart, the force on a tracer
-between the points is within a relative 1e-6 of the force from the exact
-positions. The splines do not extrapolate, so outside the solved times the
-potential is NaN:
+positions. In galax's tests of two NFW bodies, with points 10 Myr apart, the
+force on a tracer between the points is within a relative 1e-6 of the force from
+the exact positions. The splines do not extrapolate, so outside the solved times
+the potential is NaN:
 
 ```pycon
 >>> pot.acceleration(u.Q([30.0, 0, 40], "kpc"), u.Q(1, "Gyr"))
@@ -185,7 +185,7 @@ with jax.enable_x64(True):
         "lmc",
         "mw",
         mass=gp.spherical_mass_enclosed(lmc, u.Q([100.0, 0, 0], "kpc"), u.Q(0, "Gyr")),
-        coulomb_log=eqx.Partial(df.sqrt_log_ratio, b_min=1.0),
+        coulomb_log=eqx.Partial(df.sqrt_log_ratio, b_min=jnp.asarray(1.0)),
         velocity_dispersion=u.Q(130, "km/s"),
     )
     field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(fric,))

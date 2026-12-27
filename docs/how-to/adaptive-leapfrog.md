@@ -10,8 +10,8 @@ description:
 the Runge–Kutta solvers do. Each step estimates its own error from forces it has
 already computed, so a step still costs one force evaluation. This guide shows
 how to turn that on, and when it pays off: on eccentric orbits around a point
-mass or deep in a steep cusp, where the force near pericenter changes much
-faster than near apocenter. It also shows a case where a fixed step does better.
+mass, where the force near pericenter changes much faster than near apocenter.
+It also shows a case where a fixed step does better.
 
 ```pycon
 >>> import diffrax as dfx
@@ -82,7 +82,7 @@ conditions as arrays in the potential's units, as quantities, or as a
 
 `OrbitSolver.solve` returns the `diffrax.Solution`, whose `stats` count the
 accepted and rejected steps. Each costs one force evaluation, so a fixed step
-with the same number of steps costs the same. We compare both with a
+with the same number of steps costs about the same. We compare both with a
 `diffrax.Dopri8` solve at a tolerance of $10^{-13}$:
 
 ```pycon
@@ -115,7 +115,9 @@ to the exact orbit. A fixed step has to be short enough for the pericenter
 passages, so it is shorter than it needs to be everywhere else. The adaptive
 solve takes long steps near apocenter and short ones near pericenter. The figure
 shows the position error and the relative energy error of both solves along the
-way.
+way. Its adaptive solve also puts a step on each save time (see
+[Save between steps](#save-between-steps)), and its fixed step is rounded up to
+a whole number of steps between saves.
 
 ```python exec="on" html="on" session="adaptive-leapfrog"
 import jax
@@ -193,12 +195,45 @@ with jax.enable_x64(True):
 
 With a fixed step, Leapfrog is symplectic: its energy error swings up and down
 over each orbit but does not grow. In the right panel it jumps at each
-pericenter passage and comes back down after it. With adaptive steps the step
-size depends on the state, which breaks that property, and the energy error
-drifts with time. On this orbit the drift is too slow to see in 4 Gyr, and the
-adaptive error stays far below the fixed step's. The next example shows it
-creeping upward. Use a fixed step when you need the energy error to stay bounded
-however long you integrate.
+pericenter passage and comes back down to a low, flat level. With adaptive steps
+the step size depends on the state, which breaks that property, and the energy
+error drifts with time. The adaptive solve's peaks at pericenter are much lower
+than the fixed step's, but between them its error is higher, and it grows over
+the 4 Gyr. We can check this with the energy at the save times, from solves set
+up as in the figure:
+
+```pycon
+>>> t = u.ustrip("Myr", ts)
+>>> on_ts = go.OrbitSolver(
+...     gf.Leapfrog(),
+...     stepsize_controller=dfx.ClipStepSizeController(pid, step_ts=t),
+...     max_steps=100_000,
+... )
+>>> sol = on_ts.solve(field, w0, 0.0, 4000.0, saveat=dfx.SaveAt(ts=t))
+>>> n = int(sol.stats["num_accepted_steps"] + sol.stats["num_rejected_steps"])
+>>> m = 400 * -(-n // 400)  # a whole number of steps between saves
+>>> fixed = go.OrbitSolver(
+...     gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=m + 1
+... )
+>>> sol_fixed = fixed.solve(field, w0, 0.0, 4000.0, dt0=4000.0 / m, saveat=dfx.SaveAt(ts=t))
+
+>>> def energy_error(s):
+...     q, p = s.ys
+...     e = 0.5 * jnp.sum(p**2, axis=-1) + pot.potential(q, 0.0)
+...     return jnp.abs(e / e[0] - 1)[1:]
+...
+>>> de, de_fixed = energy_error(sol), energy_error(sol_fixed)
+>>> bool(de.max() < de_fixed.max() / 10)  # lower peaks
+True
+>>> bool(jnp.median(de_fixed) < jnp.median(de) / 10)  # higher between peaks
+True
+>>> bool(jnp.median(de[-50:]) > 2 * jnp.median(de[:50]))  # drifts upward
+True
+```
+
+The last line compares the typical error over the last 500 Myr with that over
+the first 500 Myr. Use a fixed step when you need the energy error to stay
+bounded however long you integrate.
 
 ## Use a fixed step when the force changes slowly
 
@@ -222,11 +257,10 @@ NFW halo, from 40 kpc to a pericenter of 4 kpc:
 True
 ```
 
-At the same cost the fixed step ends closer to the exact orbit. The adaptive
-solve's largest energy error over these 4 Gyr is smaller, but in the right panel
-its error creeps upward while the fixed step's does not. The adaptive solve
-still saves you from choosing a step size: you give a tolerance, and it finds
-the steps.
+At the same cost the fixed step ends closer to the exact orbit. In the right
+panel the adaptive solve's energy error again peaks lower and sits higher
+between the peaks than the fixed step's. The adaptive solve still saves you from
+choosing a step size: you give a tolerance, and it finds the steps.
 
 ```python exec="on" html="on" session="adaptive-leapfrog"
 with jax.enable_x64(True):
@@ -272,5 +306,5 @@ the maximum norm, `optimistix.max_norm`:
 (2, 401)
 ```
 
-The same applies to the stream simulators in `galax.streams`, whose adaptive
-solves hold the progenitor and every star in one state.
+The same applies to `galax.streams.spray.WholeStream`, whose adaptive solves
+hold the progenitor and every star in one state.

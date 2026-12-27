@@ -134,6 +134,7 @@ expected_all = [
     "AbstractTransformed",
     "AbstractTransformedPotential",
     "FlattenedInThePotential",
+    "ScaledPotential",
     "TransformedPotential",
     "TriaxialInThePotential",
     "TranslatedPotential",

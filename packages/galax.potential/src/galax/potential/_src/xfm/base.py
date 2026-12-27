@@ -1,4 +1,4 @@
-"""Wrapper to add frame operations to a potential."""
+"""Base class of the wrappers around a potential."""
 
 __all__ = ["AbstractTransformedPotential"]
 

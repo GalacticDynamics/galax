@@ -7,7 +7,6 @@ from unxts.parametric import ParametricQuantity
 
 import unxt as u
 
-import galax.coordinates as gc
 import galax.potential as gp
 
 
@@ -38,7 +37,8 @@ def test_bar_means_of_rotation() -> None:
     hardpot = replace(basepot, alpha=alpha_func)
 
     # Operator means of rotation
-    op = gc.ops.ConstantRotationZOperator(Omega_z=Omega_z_angv)
+    angle = gp.params.Linear(slope=Omega_z_angv, point_value=u.Q(0.0, "deg"))
+    op = gp.ops.ZRotation(angle)
     xpot = gp.TransformedPotential(basepot, op)
 
     # quick test of the op

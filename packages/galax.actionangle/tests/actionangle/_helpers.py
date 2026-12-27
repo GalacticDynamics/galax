@@ -18,6 +18,7 @@ __all__ = [
     "bisect",
     "check_circular_fwd_rev",
     "check_grad_safety",
+    "disk_points",
     "integrate",
     "kk_delta",
     "kk_lambda_roots_decimal",
@@ -147,6 +148,23 @@ def kk_delta(pot: gp.KuzminKutuzovPotential, t: float = 0.0) -> float:
     a = pot.a(t, ustrip=pot.units["length"])
     c = pot.c(t, ustrip=pot.units["length"])
     return float(jnp.sqrt(a**2 - c**2))
+
+
+def disk_points(n: int = 40, seed: int = 5) -> tuple[np.ndarray, np.ndarray]:
+    """Random disk-like phase points, ``q`` in kpc and ``p`` in kpc/Myr, each (n, 3).
+
+    R in [3, 12] kpc, |z| <= 1.5 kpc, v_phi in [0.12, 0.25] kpc/Myr and v_R,
+    v_z ~ N(0, 0.04) kpc/Myr: the live Staeckel-fudge comparisons' points.
+    """
+    rng = np.random.default_rng(seed)
+    R, ph = rng.uniform(3, 12, n), rng.uniform(0, 2 * np.pi, n)
+    z = rng.uniform(-1.5, 1.5, n)
+    vR, vT = rng.normal(0, 0.04, n), rng.uniform(0.12, 0.25, n)
+    vz = rng.normal(0, 0.04, n)
+    c, s = np.cos(ph), np.sin(ph)
+    q = np.stack([R * c, R * s, z], axis=1)
+    p = np.stack([vR * c - vT * s, vR * s + vT * c, vz], axis=1)
+    return q, p
 
 
 def mw2022_parts() -> list[tuple[str, dict[str, float]]]:

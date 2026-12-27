@@ -12,7 +12,7 @@ import unxt as u
 import galax.actionangle as ga
 import galax.potential as gp
 from ._fudge_mp import fudge_mp, kk_phi_mp
-from ._helpers import ISO, _kk, _vc, integrate, kk_delta
+from ._helpers import ISO, _kk, _mn, _vc, disk_points, integrate, kk_delta
 from galax.actionangle._src._staeckel_aaf import phi_rz, staeckel_aaf
 from galax.actionangle._src._utils import G_in_units
 
@@ -432,3 +432,135 @@ def test_nan_lanes_keep_parameter_gradients():
 
     assert np.isfinite(np.asarray(jax.jacfwd(f)(1e11))).all()
     assert np.isfinite(np.asarray(jax.jacrev(f)(1e11))).all()
+
+
+@pytest.mark.array_compare(
+    file_format="text", reference_dir="reference/staeckel_fudge", rtol=1e-9, atol=1e-12
+)
+def test_drift_reference():
+    """J, theta and Omega on the KK lanes and eight MW2022 disk points.
+
+    Each row is (J_R, J_phi, J_z, theta_R, theta_phi, theta_z, Omega_R,
+    Omega_phi, Omega_z) in kpc, Myr and rad. Guards galax's own output
+    against drift, not its accuracy.
+    """
+    w = np.asarray(list(KK_LANES.values()))
+    kk = ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA)
+    q, p = disk_points(8, seed=11)
+    mw = ga.staeckel_fudge(gp.MilkyWayPotential2022(), q, p, 0.0, 1.5)
+    return np.concat(
+        [
+            np.concat([np.asarray(x) for x in (r.actions, r.angles, r.freqs)], axis=1)
+            for r in (kk, mw)
+        ]
+    )
+
+
+def _fudge_flops(consume, n=4):
+    """XLA flops per point of the jitted value-and-gradient of `staeckel_fudge`."""
+    pot = _mn()
+    q, p = disk_points(n, seed=2)
+    w6s = jnp.asarray(np.concat([q, p], axis=1))
+
+    def f(w6s):
+        res = ga.staeckel_fudge(pot, w6s[:, :3], w6s[:, 3:], 0.0, 2.0)
+        return jnp.nansum(consume(res))
+
+    cost = jax.jit(jax.value_and_grad(f)).lower(w6s).compile().cost_analysis()
+    cost = cost[0] if isinstance(cost, list) else cost
+    return cost["flops"] / n
+
+
+def test_flops():
+    """Value and gradient stay under a flop bound; actions alone cost less.
+
+    Measured on Miyamoto-Nagai: 305k flops per point in all and 242k for
+    the actions alone, where XLA drops the angle quadrature (0.79 of the
+    whole). Stacking the action and angle integrals into one call would
+    stop XLA from dropping it.
+    """
+    full = _fudge_flops(lambda r: r.actions.sum() + r.angles.sum() + r.freqs.sum())
+    acts = _fudge_flops(lambda r: r.actions[:, ::2].sum())
+    assert full < 330_000, full
+    assert acts < 0.85 * full, (acts, full)
+
+
+def _rows(res):
+    return np.concat([np.asarray(x) for x in (res.actions, res.angles, res.freqs)], 1)
+
+
+def test_batch_and_jit_independent():
+    """Each KK lane alone, and the batch under an outer jit, equal the batch.
+
+    To 1e-10 of each output's largest value (measured 7.7e-13 alone and
+    3.3e-12 under jit: not bitwise, since XLA fuses differently).
+    """
+    w = jnp.asarray(list(KK_LANES.values()))
+    ref = _rows(ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA))
+    tol = np.broadcast_to(1e-10 * np.abs(ref).max(axis=0), ref.shape)
+    alone = np.concat(
+        [
+            _rows(
+                ga.staeckel_fudge(KK, w[i : i + 1, :3], w[i : i + 1, 3:], 0.0, KK_DELTA)
+            )
+            for i in range(len(w))
+        ]
+    )
+    np.testing.assert_array_less(np.abs(alone - ref), tol)
+    jitted = jax.jit(lambda w: ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA))
+    np.testing.assert_array_less(np.abs(_rows(jitted(w)) - ref), tol)
+
+
+@pytest.mark.parametrize("units", ["si", "solarsystem"])
+def test_independent_of_units(units):
+    """KK in SI or solar-system units equals kpc-Myr-Msun.
+
+    To 2e-9 of each output's largest value (measured 4.5e-10 in SI, on
+    Omega_R; 3.3e-11 in solar-system units).
+    """
+    w = np.asarray(list(KK_LANES.values()))
+    ref = _rows(ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA))
+    pot = gp.KuzminKutuzovPotential(
+        m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"), c=u.Q(1.0, "kpc"), units=units
+    )
+    res = ga.staeckel_fudge(
+        pot,
+        u.Q(w[:, :3], "kpc"),
+        u.Q(w[:, 3:], "kpc/Myr"),
+        u.Q(0.0, "Myr"),
+        u.Q(KK_DELTA, "kpc"),
+    )
+    out = np.concat(
+        [
+            u.ustrip("kpc2/Myr", res.actions),
+            u.ustrip("rad", res.angles),
+            u.ustrip("rad/Myr", res.freqs),
+        ],
+        axis=1,
+    )
+    tol = np.broadcast_to(2e-9 * np.abs(ref).max(axis=0), ref.shape)
+    np.testing.assert_array_less(np.abs(out - ref), tol)
+
+
+@pytest.mark.parametrize(
+    ("name", "w0", "jr_tol", "jz_tol"),
+    [
+        ("MN", [8.0, 0.0, 0.5, 0.02, 0.2, 0.03], 0.1, 0.01),
+        ("MW2022", [8.0, 0.0, 0.3, 0.02, 0.22, 0.02], 0.03, 0.01),
+    ],
+)
+def test_actions_conserved_along_orbit(name, w0, jr_tol, jz_tol):
+    """The fudge in non-Staeckel potentials: actions along an orbit.
+
+    Over 2 Gyr (400 samples), with Delta the median `staeckel_fudge_delta`
+    along the orbit, (max - min) / mean of J_R and J_z stays under the
+    bound. Measured: J_R 6.2e-2 (MN) and 1.6e-2 (MW2022), J_z 2.4e-3 and
+    3.7e-3. This checks the method, not the quadrature.
+    """
+    pot = _mn() if name == "MN" else gp.MilkyWayPotential2022()
+    q, p, t = integrate(pot, np.asarray(w0[:3]), np.asarray(w0[3:]), 2000.0, n=400)
+    delta = np.nanmedian(np.asarray(ga.staeckel_fudge_delta(pot, q, t)))
+    J = np.asarray(ga.staeckel_fudge(pot, q, p, t, delta).actions)
+    spread = (J.max(axis=0) - J.min(axis=0)) / np.abs(J.mean(axis=0))
+    assert spread[0] < jr_tol, spread
+    assert spread[2] < jz_tol, spread

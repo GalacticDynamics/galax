@@ -1,7 +1,7 @@
 ---
 description:
   Integrate particles that pull on each other, alone or inside a galaxy, and
-  check the time step.
+  check the time step and the gradients.
 ---
 
 # How to run an N-body integration
@@ -408,6 +408,67 @@ False
 The list names the capacities to raise. `frontier`, `cells` and `direct` are
 arguments of `BarnesHut`. `leaves` and `target_leaves` are raised through its
 `leaf_factor` and `leaf_floor`.
+
+## Check a gradient through a long run
+
+`jax.grad` works through `evolve`. After a long run, though, the gradient may
+describe only very small changes, even when the run itself is fine. Small
+differences add up over many orbits. With many particles the motion is also
+chaotic, and [Metz et al. (2021)](https://arxiv.org/abs/2111.05803) describe how
+gradients fail in chaotic simulations.
+
+Before you rely on a gradient, compare the change it predicts with the change
+you get. Change the parameter by as much as you care about, for example by the
+uncertainty of a mass or by one update of a fit. Check both directions. A
+central difference averages the two, so their errors can cancel.
+
+Here is that check for the pair in
+[Give both particles mass](#give-both-particles-mass). The function multiplies
+the mass of the body, which is the first particle, by a factor. It returns the
+final distance between the two particles:
+
+```pycon
+>>> w = pair.particles
+>>> def final_distance(factor):
+...     masses = pair_field.masses.at[0].multiply(factor)
+...     scaled = replace(pair_field, masses=masses)
+...     sol = gn.evolve(scaled, w.q, w.p, 0.0, u.Q(0.5, "Myr"), 2000)
+...     body, star = sol.ys[0][-1]
+...     return jnp.linalg.norm(star - body)
+...
+>>> start, slope = jax.value_and_grad(final_distance)(1.0)
+```
+
+Print the predicted and the actual change of the distance in pc, for 0.01% more
+mass, 3% more mass and 3% less mass:
+
+```pycon
+>>> def compare(change):
+...     predicted = slope * change
+...     actual = final_distance(1 + change) - start
+...     return round(1e3 * float(predicted), 3), round(1e3 * float(actual), 3)
+...
+>>> [compare(change) for change in (1e-4, 0.03, -0.03)]
+[(-0.029, -0.028), (-8.602, 19.214), (8.602, 26.391)]
+```
+
+The gradient predicts the change for 0.01% well. For 3% it does not, and for 3%
+more mass it even has the wrong sign. The star goes around the body more than 12
+times in this run, and by the end 3% more mass moves it by more than 50 degrees
+along its orbit.
+
+If the two changes differ by more than you can accept, change the parameter by
+less at a time, shorten the run or differentiate another quantity. Repeat the
+check for each quantity you differentiate and each parameter, because some fail
+sooner than others.
+
+Do not use `gn.StopGrad`, one of the settings for a backend's `grad`, as a way
+around this. By default it ignores how the forces between the particles change
+with their positions, masses and softening lengths. In this example it would
+make the gradient exactly zero.
+
+To make the gradient faster at the cost of memory, see `adjoint` in the
+docstring of `galax.nbody.evolve`.
 
 ## Change the softening kernel or the solver
 

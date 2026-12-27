@@ -573,7 +573,9 @@ def test_turned_coefficients_rotate_the_potential(static) -> None:
     pot, force, hess, _ = _errors(
         turning, lambda q: static._potential(q @ Q, 0.0), TURN_POINTS, t=137.0
     )
-    assert max(pot, force, hess) < 1e-10
+    assert pot < 1e-10
+    assert force < 1e-10
+    assert hess < 1e-10
 
 
 def test_turning_potential_keeps_the_jacobi_integral(static) -> None:

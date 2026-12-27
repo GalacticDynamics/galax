@@ -40,6 +40,18 @@ class AbstractCompositePotential(AbstractPotential):
 
     _data: eqx.AbstractVar[dict[str, AbstractPotential]]
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+
+        # From Python 3.13, `@dataclass` writes a `__replace__` on each class
+        # without one of its own, which would shadow the inherited method.
+        type(cls).__setattr__(cls, "__replace__", cls.__replace__)
+
+    def __replace__(self, /, **changes: Any) -> "AbstractCompositePotential":
+        """Replace components, for `copy.replace` (Python 3.13+)."""
+        # The plum dispatch at module level, not `dataclasses.replace`.
+        return replace(self, **changes)
+
     @property
     def spatial_symmetry(self) -> SpatialSymmetry:
         """The symmetry every component shares.
@@ -252,7 +264,7 @@ def replace(
     extra_keys = set(kwargs) - set(obj)
     kwargs = eqx.error_if(kwargs, any(extra_keys), f"invalid keys {extra_keys}.")
 
-    return type(obj)(**{**obj, **kwargs})
+    return type(obj)(**{**obj, **kwargs}, units=obj.units, constants=obj.constants)
 
 
 @dispatch(precedence=1)

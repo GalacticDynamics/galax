@@ -169,10 +169,10 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       of their largest component, angles to 1e-6 rad.
     - gala's and agama's fudge at the same Δ (Miyamoto-Nagai and
       `~galax.potential.MilkyWayPotential2022`) agree to 1e-4 of the
-      largest action, 1e-5 of the largest frequency and 3e-5 rad, the
-      difference being their per-orbit quadrature order. galpy's
-      ``actionAngleStaeckel`` agrees on Kuzmin-Kutuzov; elsewhere its fudge
-      holds a different coordinate fixed and differs by percents.
+      largest action, 1e-5 of the largest frequency and 3e-5 rad. Both pick
+      their Gauss-Legendre order per orbit; this function always uses 32.
+      galpy's ``actionAngleStaeckel`` agrees on Kuzmin-Kutuzov; in other
+      potentials its fudge holds a different coordinate fixed, and differs.
     - In other potentials the actions are approximate. Along the tested
       disk orbits, with Δ the orbit's median `staeckel_fudge_delta`, J_R
       varies by under 10% (Miyamoto-Nagai) and 3% (MilkyWayPotential2022)
@@ -195,6 +195,13 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       rounds to Δ², Ω_φ and θ_φ are those of L_z = 0. An orbit held on the
       z axis inside the foci (R = 0 and v_R = 0) keeps λ = Δ², and its
       frequencies are undefined in these coordinates: it gives NaN.
+    - J_R, Ω_φ and θ_φ lose accuracy as |L_z| → 0 on orbits that pass close
+      to the focal segment. There λ_min comes within a small fraction of
+      the λ range of Δ², and 32 Gauss-Legendre points in θ do not resolve
+      the integrand next to that turning point. On the tested
+      Kuzmin-Kutuzov orbits with |L_z| = 0.01 kpc² Myr⁻¹, J_R is within
+      3e-5 and Ω_φ within 1e-3 of mpmath; at 1e-3 kpc² Myr⁻¹, Ω_φ can be
+      off by tens of percent. gala's fudge has the same limit.
     - jit and vmap work. Pass one flat batch rather than an outer `jax.vmap`:
       the near-shell, near-planar and ν_min passes are computed on the
       lanes that need them, which an outer vmap undoes.

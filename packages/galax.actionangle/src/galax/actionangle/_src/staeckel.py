@@ -188,7 +188,9 @@ def staeckel_fudge(
 ) -> ActionsAnglesFrequencies:
     """Actions, angles and frequencies from positions, velocities and time."""
     q, p, t, as_quantity = parse_qpt(pot, q, p, t)
-    as_quantity = as_quantity or isinstance(delta, u.AbstractQuantity)
+    as_quantity = as_quantity or any(
+        isinstance(x, u.AbstractQuantity) for x in (delta, phi_inf)
+    )
     return wrap_result(*_aaf(pot, q, p, t, delta, phi_inf), pot, as_quantity)
 
 

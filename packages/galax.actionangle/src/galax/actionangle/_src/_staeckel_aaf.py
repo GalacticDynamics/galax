@@ -133,7 +133,7 @@ def _theta(
     of tau-dot. sin(theta) = 2 sqrt((tau - lo)(hi - tau)) / w is formed as
     2 uvq / (w sqrt(Qr(tau))), with ``uvq`` = tau-dot (lam - |nu|) / sqrt(8)
     on the lambda branch and sigma sigma-dot (lam - |nu|) / sqrt(2) on the nu
-    branch (F(tau) = uvq^2 Qr / ((tau - lo)(hi - tau)) at the phase point):
+    branch (uvq^2 = Qr (tau - lo)(hi - tau) at the phase point):
     linear in the velocities at a turning point and at z = 0, where a square
     root of tau - lo or hi - tau has an infinite slope.
     """
@@ -256,7 +256,10 @@ def _lane(
     dSdI3 = -(Sl[2] + Sn[2]) / 4
     dSdLz = phi_ - Lz * (Sl[3] + Sn[3] + sing_int(th_n)) / 4
     # theta_z = 0 where z crosses the plane upwards
-    add_z = jnp.where(crossing & (iom.sigdot < 0), _PI, 0.0)
+    # (at rest below the plane, sigma-dot = 0 and _theta's arctan2 gives +pi:
+    # z is moving up from there, as for sigma-dot < 0)
+    down = (iom.sigdot < 0) | ((iom.sigdot == 0) & (iom.sigma < 0))
+    add_z = jnp.where(crossing & down, _PI, 0.0)
     # L_z = 0: theta_phi is the longitude of the ascending node, phi or phi +
     # pi by the sense of the motion in the meridional plane (z v_R - R v_z)
     # (a sign only: no gradient)
@@ -351,7 +354,6 @@ def staeckel_aaf(
     D2: Array,
     t: Array,
     phi_inf: Array | None = None,
-    size: int | None = None,
 ) -> tuple[Array, Array, Array]:
     """(J, theta, Omega) of a flat (N,) batch, each (N, 3) in (R, phi, z) order.
 
@@ -367,7 +369,7 @@ def staeckel_aaf(
         lambda w, d, t_, p: _limits(phi, phiz, w, d, t_, p),
         in_axes=(0, 0, 0, None if pinf is None else 0),
     )(w6, D2, t, pinf)
-    tay = taylor_coeffs_batch(phi, w6, D2, lim, size, shell=True, t=t)  # noqa: S604
+    tay = taylor_coeffs_batch(phi, w6, D2, lim, None, shell=True, t=t)  # noqa: S604
 
     # nu_min where the orbit does not reach the plane: F(0) = D2 I3 < 0,
     # beyond F's roundoff (a planar orbit has I3 = 0)
@@ -377,7 +379,7 @@ def staeckel_aaf(
         ~crossing,
         (w6, D2, t),
         jnp.zeros(N, D2.dtype),
-        size,
+        None,
     )
 
     # Lanes without finite limits (unbound, invalid), and orbits held on the

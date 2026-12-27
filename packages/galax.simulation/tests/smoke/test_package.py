@@ -11,7 +11,13 @@ import galax.simulation as gsim
 
 def test_all() -> None:
     """Test the `galax.simulation` API."""
-    assert gsim.__all__ == []
+    assert set(gsim.__all__) == {
+        "AbstractSimulation",
+        "Info",
+        "Path",
+        "Result",
+        "Span",
+    }
     for name in gsim.__all__:
         assert hasattr(gsim, name)
 

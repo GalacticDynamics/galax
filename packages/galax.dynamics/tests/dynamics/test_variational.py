@@ -225,6 +225,23 @@ def test_batched_and_jitted():
 LEAPFROG = gd.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
 
 
+def test_constant_step_drops_unread_estimate():
+    """Fixed-step Leapfrog solves the augmented state without the error estimate.
+
+    These solves pass terms, not a field, so they miss the field call's check.
+    """
+    seen = []
+
+    class Spy(gf.Leapfrog):
+        def step(self, terms, t0, t1, y0, args, solver_state, made_jump):
+            seen.append(self.error_estimate)
+            return super().step(terms, t0, t1, y0, args, solver_state, made_jump)
+
+    solver = gd.OrbitSolver(Spy(), stepsize_controller=dfx.ConstantStepSize())
+    compute_variational(POT, _w0(XV0), u.Q(TS, "Myr"), solver=solver, dt0=0.5)
+    assert set(seen) == {False}
+
+
 def test_constant_step_backward_integration():
     """A positive dt0 also works when integrating backward."""
     _, Df = compute_variational(POT, _w0(XV0), u.Q(TS, "Myr"), solver=LEAPFROG, dt0=0.5)

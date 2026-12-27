@@ -745,3 +745,18 @@ def test_max_steps_is_the_step_count() -> None:
     """``max_steps`` follows ``n_steps``, so the checkpoint memory follows the run."""
     field, q0, p0 = _cluster(n=4)
     assert gn.evolve(field, q0, p0, 0.0, 0.01, 37).stats["max_steps"] == 37
+
+
+def test_evolve_drops_unread_estimate() -> None:
+    """`evolve` steps a `Leapfrog` without its error estimate (fixed steps)."""
+    seen = []
+
+    class Spy(gf.Leapfrog):
+        def step(self, terms, t0, t1, y0, args, solver_state, made_jump):
+            seen.append(self.error_estimate)
+            return super().step(terms, t0, t1, y0, args, solver_state, made_jump)
+
+    field = gn.NBodyField(jnp.full(2, 1e9), 0.1, gp.NullPotential(units="galactic"))
+    q0 = jnp.asarray([[-1.0, 0, 0], [1.0, 0, 0]])
+    gn.evolve(field, q0, jnp.zeros((2, 3)), 0.0, 0.01, 4, solver=Spy())
+    assert set(seen) == {False}

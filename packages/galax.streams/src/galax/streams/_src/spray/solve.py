@@ -19,6 +19,7 @@ import jax.numpy as jnp
 import diffraxtra as dfxtra
 
 import galax.fields as gf
+import galax.fields.utils as gfu
 import galax.potential as gp
 from .fields import _grad, _terms
 from .schedule import Times, Uniform
@@ -136,7 +137,8 @@ def _solve(
 
     sol = dfx.diffeqsolve(
         terms,
-        solver.solver,
+        # Fixed steps don't read Leapfrog's error estimate; drop it, and its state.
+        gfu.drop_unread_estimate(solver.solver, kw["stepsize_controller"]),
         step_ts[0],
         step_ts[-1],
         y0=y0,

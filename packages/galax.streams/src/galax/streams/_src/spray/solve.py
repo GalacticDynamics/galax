@@ -146,11 +146,13 @@ def _solve(
         )
         # Integer index times are exact, so these are the grid's steps. Index
         # time always runs forward; `_IndexTime` reads a reversed grid back to
-        # front.
+        # front. The steps are a `StepTo` over the index grid: a
+        # `ConstantStepSize` has step times an ulp off an integer in the
+        # checkpointed backward pass (diffrax#788), which the release gates read.
         t0, t1 = float(start), float(m - 1)
         kw: dict[str, Any] = {
-            "dt0": 1.0,
-            "stepsize_controller": dfx.ConstantStepSize(),
+            "dt0": None,
+            "stepsize_controller": dfx.StepTo(ts=jnp.arange(start, m, dtype=float)),
             "max_steps": m - 1 - start,
         }
     else:

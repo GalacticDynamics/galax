@@ -23,6 +23,7 @@ import galax.streams as gs
 from .test_spray_times import TD_HOST, TD_T1
 from galax.streams._src.spray.schedule import Times, Uniform
 from galax.streams._src.spray.simulator import (
+    _reached,
     evolve_per_particle,
     evolve_whole_stream,
 )
@@ -195,10 +196,11 @@ def _while_bodies(hlo: str) -> list[str]:
 
 
 def test_uniform_time_map_has_no_grid_array() -> None:
-    """No solve's step carries a lattice-sized array in a gradient.
+    """A solve's gradient loop carries at most the step controller's index grid.
 
-    Read from a ``(M,)`` table, the step's times would add a lattice-sized
-    cotangent to every backward step of every solve.
+    `StepTo` keeps its ``(M,)`` index grid in the backward loops, two arrays of
+    that size in all. Read from a ``(M,)`` table, the step's times would add
+    to them, and to the forward loops.
     """
     sched = Uniform(jnp.asarray(300.0), 4, 20)  # M = 61 lattice points
     m = sched.n_steps() + 1
@@ -211,7 +213,16 @@ def test_uniform_time_map_has_no_grid_array() -> None:
     bodies = _while_bodies(hlo.compile().as_text())
     assert len(bodies) >= 6  # forward and backward of three solves
     for body in bodies:
-        assert re.search(rf"f64\[{m}\]", body) is None, body[:2000]
+        carry = body.split("\n")[0]
+        assert len(re.findall(rf"f64\[{m}\]", carry)) <= 2, carry
+
+
+def test_release_gate_ignores_an_ulp_of_index_time() -> None:
+    """A time one ulp below a release index has reached it; a stage's does not."""
+    start = jnp.asarray([0.0, 4000.0, 4065.0])
+    ulp_below = jnp.nextafter(start, -jnp.inf)
+    assert jnp.all(_reached(ulp_below, start))
+    assert jnp.all(~_reached(start - 0.02, start))  # the stage of a `Tsit5` step
 
 
 @pytest.mark.parametrize(

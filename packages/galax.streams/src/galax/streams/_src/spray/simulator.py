@@ -425,6 +425,16 @@ def evolve_whole_stream(
     return jnp.where(failed, jnp.nan, w)
 
 
+def _reached(t: Array, start: Array) -> Array:
+    """Whether index time ``t`` is at or past the grid index ``start``.
+
+    Index times can be off by an ulp, so a time just below ``start`` counts
+    as having reached it. The tolerance is far below the steps' fractions of a
+    step, which `Tsit5`'s stages sit at.
+    """
+    return t >= start - 1e-6
+
+
 class _FromRelease(dfx.AbstractTerm):  # type: ignore[misc]
     """An index-time ``term`` held at the releases' grid indices ``start``.
 
@@ -448,7 +458,7 @@ class _FromRelease(dfx.AbstractTerm):  # type: ignore[misc]
         return self.term.vf(t, y, args)
 
     def contr(self, t0: Array, t1: Array, **kwargs: Any) -> Any:  # noqa: ARG002
-        return jnp.where(t0 >= self.start, self.term.contr(t0, t1), 0.0)
+        return jnp.where(_reached(t0, self.start), self.term.contr(t0, t1), 0.0)
 
     def prod(self, vf: Any, control: Array) -> Any:
         # One control per release, over the release's (lead, trail, ...) rows.
@@ -604,7 +614,7 @@ class _Gate(_FromRelease):
     """
 
     def vf(self, t: Array, y: Any, args: Any) -> Any:  # noqa: ARG002
-        return self.term.vf(t, y, {"active": (t >= self.start)[1:]})
+        return self.term.vf(t, y, {"active": _reached(t, self.start)[1:]})
 
 
 @dispatch.abstract

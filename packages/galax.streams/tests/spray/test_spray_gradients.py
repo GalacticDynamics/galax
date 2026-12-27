@@ -96,3 +96,48 @@ def test_gradient_matrix(mode, loop, df_cls, prog) -> None:
         ]
     )
     np.testing.assert_allclose(g, fd, rtol=1e-5, atol=1e-7 * jnp.abs(g).max())
+
+
+LONG_MODES = [
+    pytest.param(gsp.Fardal2015DF, gsp.WholeStream(), None, id="whole"),
+    pytest.param(
+        gsp.Fardal2015DF,
+        gsp.PerParticle(gsp.Copies(), lstrat.VMap),
+        None,
+        id="copies-vmap",
+    ),
+    pytest.param(
+        gsp.Fardal2015DF,
+        gsp.PerParticle(gsp.Copies(), lstrat.Scan, 76),
+        None,
+        id="copies-scan",
+    ),
+    pytest.param(
+        gsp.Chen2024DF,
+        gsp.PerParticle(gsp.SharedTrack(), lstrat.VMap),
+        plummer,
+        id="track-vmap",
+    ),
+]
+
+
+@pytest.mark.filterwarnings("ignore:Chen2024DF without a progenitor:RuntimeWarning")
+@pytest.mark.parametrize(("df_cls", "mode", "prog"), LONG_MODES)
+def test_gradient_many_releases(df_cls, mode, prog) -> None:
+    """Reverse mode matches central differences with many releases.
+
+    151 releases of 10 steps each, over 2500 Myr. A fixed-step solve that
+    stepped with `diffrax.ConstantStepSize` instead of `diffrax.StepTo` over
+    the index grid gave a wrong gradient from about this size, with the same
+    values, so the 10-release matrix above did not see it.
+    """
+    sim = gsp.SpraySimulator(df_cls(), mode, progenitor_potential=prog, solver=LEAP)
+
+    def f(s):
+        pot = gp.NFWPotential(m=1e12 * s, r_s=15.0, units=USYS)
+        r = sim(KEY, pot, W_TODAY, MSAT, gsp.Uniform(2500.0, 151, 10))
+        return jnp.sum(r.lead[:, :3]) + jnp.sum(r.trail[:, :3])
+
+    s, h = jnp.asarray(1.0), 1e-7
+    fd = (jax.jit(f)(s + h) - jax.jit(f)(s - h)) / (2 * h)
+    np.testing.assert_allclose(jax.jit(jax.grad(f))(s), fd, rtol=1e-5)

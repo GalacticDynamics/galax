@@ -221,8 +221,8 @@ from the first set to the second over 2 Gyr:
 ... )
 ```
 
-The bar's part of the potential 10 kpc from the centre gets stronger as the bar
-grows:
+As the bar grows, its part of the potential moves outwards. It gets weaker near
+the centre and stronger 10 kpc from it:
 
 ```pycon
 >>> def bar_strength(t):
@@ -240,8 +240,8 @@ True
 ```
 
 Between the two ends the potential is a weighted mean of the short and the long
-bar. To follow a growing bar more closely, add tables at more lengths and blend
-the two nearest in time.
+bar. To follow a growing bar more closely, add tables at more lengths and, at
+each time, blend the one before with the one after.
 
 ## Gradients with respect to the pattern speed
 

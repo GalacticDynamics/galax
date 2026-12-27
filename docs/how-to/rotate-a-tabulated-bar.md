@@ -113,7 +113,7 @@ turns with the bar is the potential of the bar at rest:
     >>> alpha = angle(u.Q(t, "Myr")).ustrip("rad")
     >>> x = 4.0 * jnp.array([jnp.cos(alpha), jnp.sin(alpha), 0.0])
     >>> at_rest = barred.potential(jnp.array([4.0, 0.0, 0.0]), 0.0)
-    >>> bool(jnp.isclose(rotating.potential(x, t), at_rest, rtol=1e-12))
+    >>> bool(abs(rotating.potential(x, t) / at_rest - 1) < 1e-12)
     True
     ```
 

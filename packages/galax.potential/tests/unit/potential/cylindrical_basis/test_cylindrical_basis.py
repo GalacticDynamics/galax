@@ -518,7 +518,7 @@ def test_a_time_per_position() -> None:
     one_by_one = jnp.stack(
         [tdep.potential(x, ti).value for x, ti in zip(POINTS, ts, strict=True)]
     )
-    assert jnp.allclose(batched.value, one_by_one, rtol=1e-12)
+    assert jnp.allclose(batched.value, one_by_one, rtol=1e-12, atol=0)
 
 
 # --- a rotating bar, from time-dependent coefficients -----------------------------
@@ -606,7 +606,7 @@ def test_jit_through_the_potential(mn80) -> None:
     """The potential as a jit argument; vmap and grad are in every `_errors`."""
     x = MN_POINTS[:20]
     f = lambda q: mn80._potential(q, 0.0)
-    assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), f(x), rtol=1e-14)
+    assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), f(x), rtol=1e-14, atol=0)
 
 
 def test_grad_and_vmap_through_the_tables() -> None:
@@ -621,9 +621,9 @@ def test_grad_and_vmap_through_the_tables() -> None:
         return p._potential(x, 0.0)
 
     one = pot(1.0)
-    assert jnp.allclose(jax.jacfwd(pot)(jnp.asarray(1.0)), one, rtol=1e-12)
+    assert jnp.allclose(jax.jacfwd(pot)(jnp.asarray(1.0)), one, rtol=1e-12, atol=0)
     s = jnp.array([0.5, 2.0])
-    assert jnp.allclose(jax.vmap(pot)(s), s[:, None] * one, rtol=1e-12)
+    assert jnp.allclose(jax.vmap(pot)(s), s[:, None] * one, rtol=1e-12, atol=0)
 
 
 def test_float32() -> None:

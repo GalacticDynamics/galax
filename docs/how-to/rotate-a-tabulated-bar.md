@@ -155,9 +155,7 @@ then turn backwards, so use it only before that:
 
 ```pycon
 >>> rate = gp.params.Linear(
-...     slope=u.Q(-0.5 * Omega / 2000.0, "rad/Myr2"),
-...     point_time=u.Q(0.0, "Myr"),
-...     point_value=u.Q(Omega, "rad/Myr"),
+...     slope=u.Q(-0.5 * Omega / 2000.0, "rad/Myr2"), point_value=u.Q(Omega, "rad/Myr")
 ... )
 >>> round(float(rate(u.Q(2.0, "Gyr")).ustrip("rad/Myr") / Omega), 6)
 0.5
@@ -166,8 +164,9 @@ then turn backwards, so use it only before that:
 
 For any other $\Omega_b(t)$, integrate it yourself and give the angle as a
 `Custom` parameter, in closed form or
-[from a table](time-dependent-parameters.md#tabulated-values) that covers the
-whole integration.
+[from a table](time-dependent-parameters.md#tabulated-values). The table must
+cover the whole integration, and its angles must be continuous, without a wrap
+at 360°.
 
 ## Gradients with respect to the pattern speed
 

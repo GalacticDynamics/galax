@@ -129,12 +129,12 @@ GRID_POINTS = (
 FORCE_ATOL = 2e-13
 
 
-def _errors(pot, f, x):
+def _errors(pot, f, x, t=0.0):
     """Worst relative errors in the potential, force and hessian; median hessian.
 
     The force's is the smallest rtol with |dF| <= FORCE_ATOL + rtol |F|.
     """
-    g = lambda q: pot._potential(q, 0.0)
+    g = lambda q: pot._potential(q, t)
     out = []
     for atol, op in ((0.0, lambda h: h), (FORCE_ATOL, jax.grad), (0.0, jax.hessian)):
         a, b = jax.vmap(op(g))(x), jax.vmap(op(f))(x)
@@ -559,30 +559,21 @@ OMEGA = 0.03  # rad / Myr
 def test_turned_coefficients_rotate_the_potential(static) -> None:
     """Turning S and T by m alpha(t) is turning the potential, cos and sin, m <= 2.
 
-    For a bar that slows down. On ``TURN_POINTS``, potential, force and hessian
-    within 1e-10.
+    For a bar that slows down. On ``TURN_POINTS``, potential and hessian within
+    1e-10, and force within 1e-10 plus ``FORCE_ATOL``.
     """
     rate = Linear(  # OMEGA (1 - t / 1000 Myr)
-        slope=u.Q(-OMEGA / 1000, "rad/Myr2"),
-        point_time=u.Q(0.0, "Myr"),
-        point_value=u.Q(OMEGA, "rad/Myr"),
+        slope=u.Q(-OMEGA / 1000, "rad/Myr2"), point_value=u.Q(OMEGA, "rad/Myr")
     )
     turning = _turning(static, Integrated(rate=rate, value=u.Q(0.4, "rad")))
     alpha = 0.4 + OMEGA * (137.0 - 137.0**2 / 2000)
     c, s = np.cos(alpha), np.sin(alpha)
     Q = jnp.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
-    x0 = TURN_POINTS @ Q  # the same points in the frame of the bar
-
-    got = _derivatives(lambda q: turning._potential(q, 137.0), TURN_POINTS)
-    pot, grad, hess = _derivatives(lambda q: static._potential(q, 0.0), x0)
-    expect = (pot, grad @ Q.T, Q @ hess @ Q.T)
-    for g, e in zip(got, expect, strict=True):
-        err = jnp.linalg.norm((g - e).reshape(len(e), -1), axis=-1)
-        assert jnp.all(err <= 1e-10 * jnp.linalg.norm(e.reshape(len(e), -1), axis=-1))
-
-
-def _derivatives(f, x):
-    return tuple(jax.vmap(d)(x) for d in (f, jax.grad(f), jax.hessian(f)))
+    # q @ Q is the point q in the frame of the bar
+    pot, force, hess, _ = _errors(
+        turning, lambda q: static._potential(q @ Q, 0.0), TURN_POINTS, t=137.0
+    )
+    assert max(pot, force, hess) < 1e-10
 
 
 def test_turning_potential_keeps_the_jacobi_integral(static) -> None:

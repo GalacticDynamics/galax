@@ -166,13 +166,14 @@ class PerParticle(eqx.Module):
     release, as no-ops before its own releases. A fixed-step `Scan` over more
     than one chunk, on a `Uniform` schedule, groups the chunks in bands, and
     each band solves only the tail of the grid from its first release (one
-    step before it for the release at ``t1``), so part of the early grid is
-    skipped; a `SharedTrack` with a progenitor potential
-    keeps one band. With fixed steps, `VMap`, a single chunk and `Times` never
-    band, so every chunk steps over the whole grid. An adaptive solve takes
-    each particle's own steps from its release. With `Leapfrog` use `VMap`
-    or a large ``batch_size``: one release per chunk is much slower, and saves
-    little gradient memory over a large one (`benchmarks/spray_vs_legacy.py`).
+    step before it for the release at ``t1``), so, on a lattice of more than
+    one step, part of the early grid is skipped; a `SharedTrack` with a
+    progenitor potential keeps one band. With fixed steps, `VMap`, a single
+    chunk and `Times` never band, so every chunk steps over the whole grid. An
+    adaptive solve takes each particle's own steps from its release. With
+    `Leapfrog` use `VMap` or a large ``batch_size``: one release per chunk is
+    much slower, and saves little gradient memory over a large one
+    (`benchmarks/spray_vs_legacy.py`).
     """
 
     progenitor: SharedTrack | Copies

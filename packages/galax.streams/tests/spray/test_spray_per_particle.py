@@ -348,7 +348,8 @@ def test_infinite_potential_is_not_bad() -> None:
 def test_bands_cover_and_shrink(size) -> None:
     """Each release is in one band and no chunk is split between bands.
 
-    Two bands solve fewer steps.
+    A band starts at its first release's index, or one step before the end for
+    a release at ``t1``. Two bands solve fewer steps.
     """
     index = tuple(range(0, 5 * 101, 5))
     n_steps = 500
@@ -362,7 +363,7 @@ def test_bands_cover_and_shrink(size) -> None:
     for first, stop, start in bands:
         assert first % size == 0
         assert stop > first
-        assert start <= min(index[first], n_steps - 1)
+        assert start == min(index[first], n_steps - 1)
     steps = sum((n_steps - g) * (b - a) for a, b, g in bands)
     if len(bands) == 1:
         assert steps == 101 * n_steps
@@ -429,7 +430,7 @@ def test_bands_match_whole_grid(monkeypatch, progenitor, batch_size, solver) -> 
     jax.clear_caches()
     want_value, want_grad = _band_runs(progenitor, batch_size, solver)()
     assert jnp.all(jnp.isfinite(value))
-    # an implicit solver's no-op steps leave its Newton iterate at round-off
+    # an implicit solver's no-op steps may leave its Newton iterate at round-off
     np.testing.assert_allclose(value, want_value, rtol=1e-12, atol=0)
     for g, w in zip(grad, want_grad, strict=True):
         assert jnp.all(jnp.isfinite(g))
@@ -477,7 +478,11 @@ def test_bands_edge_cases(monkeypatch) -> None:
     ids=["copies", "copies-no-prog", "track", "track-no-prog"],
 )
 def test_band_cap_by_cost(monkeypatch, progenitor, prog_pot, banded) -> None:
-    """Only a run that builds a progenitor track is held to one band."""
+    """A progenitor track holds a run to one band.
+
+    Of the runs that would otherwise use two bands, only one that builds a
+    progenitor track is held to one band.
+    """
     seen = []
     real = sim_mod._bands
 

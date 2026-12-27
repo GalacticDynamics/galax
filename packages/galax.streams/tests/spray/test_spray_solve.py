@@ -199,7 +199,7 @@ def test_uniform_time_map_has_no_grid_array() -> None:
 
     `StepTo` keeps its ``(M,)`` index grid in the backward loops, two arrays of
     that size in all. Read from a ``(M,)`` table, the step's times would add
-    to them, and to the forward loops.
+    to them, and in a forward-only run to the forward loops.
     """
     sched = Uniform(jnp.asarray(300.0), 4, 20)  # M = 61 lattice points
     m = sched.n_steps() + 1

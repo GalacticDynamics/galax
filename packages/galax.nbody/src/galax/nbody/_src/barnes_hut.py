@@ -15,6 +15,7 @@ __all__ = ["BarnesHut"]
 import dataclasses
 import functools as ft
 import math
+import numbers
 import operator
 
 from collections.abc import Callable
@@ -24,17 +25,20 @@ from typing import Any, NamedTuple
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jax import lax
 
 from .backend import AbstractForceBackend
-from .direct import (
-    DirectSum,
-    _as_chunk_size,
-    direct_sum_accelerations,
-    direct_sum_potential,
-)
+from .direct import DirectSum
 from .kernels import AbstractSofteningKernel, PlummerKernel, _rsqrt
-from .pallas_direct import _Launch, _use_triton, pair_sum
+from .pallas_direct import (
+    _check_inputs,
+    _default_launch,
+    _dtypes,
+    _finish,
+    _Launch,
+    pair_sum,
+)
 from .particles import Sources, Targets
 
 _BITS = 21  # Morton bits per dimension
@@ -49,7 +53,9 @@ class _Config(NamedTuple):
 
     theta: float
     precision: str
+    platform: str  # `jax.default_backend()`: the kernels are lowered for it
     pallas: bool
+    interpret: bool  # the Pallas sums run in the interpreter
     leaf_size: int
     frontier: int
     cells: int
@@ -57,7 +63,6 @@ class _Config(NamedTuple):
     leaf_factor: float
     leaf_floor: int
     chunk: int | None
-    batch: int | None
 
 
 class _Tree(NamedTuple):
@@ -217,7 +222,7 @@ def _leaves(
         wide, jnp.int32(-1), lax.max, (size + 1,), (1,), [(size, 0)]
     )
     depth = jnp.minimum(jnp.maximum(deepest + 1, floor), 63)
-    new_cell = jnp.concatenate(
+    new_cell = jnp.concat(
         [jnp.ones(1, bool), shared(slice(1, None), slice(None, -1)) < depth[1:]]
     )
     first = lax.cummax(jnp.where(new_cell, i, 0))
@@ -326,7 +331,7 @@ def _source_tree(q: Array, m: Array, h: Array, cfg: _Config) -> _Tree:
     i = jnp.arange(n0, dtype=jnp.int32)
     in_use = i < nleaf
     h0, l0 = key_hi[start], key_lo[start]
-    common = jnp.concatenate(
+    common = jnp.concat(
         [
             jnp.full(1, -1, jnp.int32),
             _common_depth(h0[1:], l0[1:], h0[:-1], l0[:-1]),
@@ -353,7 +358,7 @@ def _source_tree(q: Array, m: Array, h: Array, cfg: _Config) -> _Tree:
     one, none = jnp.ones(n0, jnp.int32), jnp.zeros(n0, jnp.int32)
     levels.insert(0, (*leaf, i, one, none, none))
     M, X, S, MH, lo, hi, first, nleafs, child, nchild = (
-        jnp.concatenate(a) for a in zip(*levels, strict=True)
+        jnp.concat(a) for a in zip(*levels, strict=True)
     )
     H2 = MH / jnp.where(M > 0, M, 1)
     sorted_ = jnp.arange(N, dtype=jnp.int32)
@@ -576,6 +581,17 @@ def _lists(
     return cells, direct, jnp.stack([peak, ncell, ndir], axis=1)
 
 
+_STATS = ("frontier", "cells", "direct", "leaves", "target_leaves")
+
+
+def _capacities(n_s: int, n_t: int, cfg: _Config) -> dict[str, int]:
+    """Return the capacity behind every entry of `BarnesHut.stats`."""
+    n0 = _leaf_capacity(n_s, cfg)
+    cells, direct = _list_capacity(n0, cfg)
+    sizes = (cfg.frontier, cells, direct, n0, _target_capacity(n_t, n_s, cfg))
+    return dict(zip(_STATS, sizes, strict=True))
+
+
 # ---------------------------------------------------------------------------
 # Evaluation. The pair functions follow `pair_sum`'s contract and are also
 # called directly, on broadcast operands, for the plain-JAX path. Frozen
@@ -656,33 +672,23 @@ class _CellFn:
         )
 
 
-def _launch(dtype: Any) -> _Launch:
+def _launch(cfg: _Config, dtype: Any) -> _Launch:
     """`PallasDirectSum`'s default launch settings."""
-    backend = jax.default_backend()
-    tpu, interpret = backend == "tpu", backend not in ("gpu", "tpu")
-    mosaic = not (tpu or interpret or _use_triton())
-    return _Launch(
-        block_a=8 if tpu else 64 if mosaic else 16,
-        block_b=128 if tpu else 32 if mosaic else 64,
-        num_warps=4,
-        num_stages=None,
-        interpret=interpret,
-        fused=dtype == jnp.float64,
-    )
+    return _default_launch(dtype, interpret=cfg.interpret)
 
 
 def _tile_width(cfg: _Config, dtype: Any) -> int:
     """Target slots per leaf: whole Pallas target tiles, else ``leaf_size``."""
     if not cfg.pallas:
         return cfg.leaf_size
-    block = _launch(dtype).block_a
+    block = _launch(cfg, dtype).block_a
     return -(-cfg.leaf_size // block) * block
 
 
 def _sum(fn: Any, a: tuple[Array, ...], b: tuple[Array, ...], cfg: _Config) -> Array:
     """``fn`` summed over sources: (Q, T) targets, (Q, K) sources -> (Q, T, n)."""
     if cfg.pallas:
-        out = pair_sum(fn, a, b, _launch(a[0].dtype))
+        out = pair_sum(fn, a, b, _launch(cfg, a[0].dtype))
     else:
         cols = tuple(x[:, :, None] for x in a)
         rows = tuple(x[:, None, :] for x in b)
@@ -825,7 +831,7 @@ def _batch_shape(n0: int, cfg: _Config) -> tuple[int, int]:
     them.
     """
     Q = cfg.chunk or (256 if cfg.pallas else 64)
-    return Q, min(cfg.batch or (32 if cfg.pallas else 64), -(-n0 // Q))
+    return Q, min(32 if cfg.pallas else 64, -(-n0 // Q))
 
 
 def _evaluate(
@@ -923,6 +929,26 @@ def _invalid_term_jvp(
     return _invalid_term(invalid, inputs), jnp.where(invalid, scale * t, 0)
 
 
+def _point_mass(
+    d: Array, mass: Array, big: Array, *, potential: bool
+) -> tuple[Array, Array]:
+    """Return which rows (N, 3) are longer than ``big``, and a point mass's results.
+
+    The potentials (N, 1) or accelerations (N, 3) at ``d`` of ``mass`` at the
+    origin, without softening or ``G``, and zero in the other rows. The norm
+    is taken after dividing by the largest component, so it can't overflow.
+    """
+    x = lax.stop_gradient(d)
+    top = jnp.max(jnp.abs(x), axis=1, keepdims=True)
+    top = jnp.where(top > 0, top, 1)  # a constant: nothing depends on it
+    far = jnp.sum((x / top) ** 2, axis=1, keepdims=True) > (big / top) ** 2
+    part = jnp.where(far, d / top, 1)  # both `where`s: no NaN derivative at d = 0
+    norm = jnp.sqrt(jnp.sum(part * part, axis=1, keepdims=True))
+    inv = 1 / top / norm  # 1 / r
+    value = -mass * inv if potential else -mass * inv * inv * (part / norm)
+    return far[:, 0], jnp.where(far, value, 0)
+
+
 @ft.partial(jax.jit, static_argnames=("cfg", "potential"))
 def _solve(
     sources: Sources,
@@ -933,24 +959,8 @@ def _solve(
     potential: bool,
 ) -> tuple[Array, dict[str, Any]]:
     """Return the accelerations (Nt, 3) or potentials (Nt,), and the statistics."""
-    if jnp.ndim(G) != 0:
-        msg = "BarnesHut needs a scalar G"
-        raise ValueError(msg)
-    n_t, n_s = targets.q.shape[0], sources.q.shape[0]
-    if {targets.h.shape, targets.self_index.shape} != {(n_t,)} or {
-        sources.m.shape,
-        sources.h.shape,
-    } != {(n_s,)}:
-        msg = "every Sources and Targets field needs one row per particle"
-        raise ValueError(msg)
-    run = direct_sum_potential if potential else direct_sum_accelerations
-    # DirectSum's dtype
-    out_dtype = jax.eval_shape(
-        ft.partial(run, kernel=PlummerKernel(), G=1.0, chunk_size=1),
-        sources,
-        targets,
-    ).dtype
-    q_dtype = jnp.result_type(targets.q, sources.q, 0.0)
+    _check_inputs("BarnesHut", sources, targets, G)
+    out_dtype, q_dtype = _dtypes(sources, targets, PlummerKernel(), potential=potential)
     dtype = jax.dtypes.canonicalize_dtype(cfg.precision)
 
     ok = jnp.all(jnp.isfinite(targets.q), axis=-1)
@@ -961,25 +971,31 @@ def _solve(
     bad_sources = ~jnp.all(fin) | jnp.any(m < 0)
     qs = jnp.where(fin[:, None], qs, 0)
     m, h = jnp.where(fin & (m >= 0), m, 0), jnp.where(fin, h, 0)
+    inside = ok
+    point: tuple[Array, Array] | None = None  # the far rows, their results
     if jnp.dtype(dtype).itemsize < jnp.dtype(q_dtype).itemsize:
         # Recentre before narrowing, as `PallasDirectSum` does.
         w = m.astype(q_dtype)
         wtot = jnp.sum(w)
-        com = lax.stop_gradient(
-            jnp.where(
-                wtot > 0,
-                jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
-                jnp.median(qs, axis=0),
-            )
+        com = jnp.where(
+            wtot > 0,
+            jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
+            jnp.median(qs, axis=0),
         )
-        qt, qs = qt - com, qs - com
-        # a finite target must stay finite, with finite r^2, after narrowing
+        # A finite target must stay finite, with finite r^2, after narrowing.
+        # From `big` on the sources are a point mass at their centre: a target
+        # out there gets that result, in the positions' dtype, and no leaf.
         big = jnp.sqrt(jnp.finfo(dtype).max) / 4  # type: ignore[no-untyped-call]
-        qt = jnp.clip(qt, -big, big)
+        lim = jnp.finfo(q_dtype).max  # type: ignore[no-untyped-call]
+        d = jnp.clip(qt - com, -lim, lim)  # the difference may have overflowed
+        far, value = _point_mass(d, wtot, big, potential=potential)
+        point, inside = (far, value), ok & ~far
+        com = lax.stop_gradient(com)  # the tree's results don't depend on it
+        qt, qs = jnp.where(far[:, None], 0, qt - com), qs - com
     qt, qs = qt.astype(dtype), qs.astype(dtype)
 
     tree = _source_tree(qs, m.astype(dtype), h.astype(dtype), cfg)
-    leaves = _target_leaves(qt, ok, tree, cfg)
+    leaves = _target_leaves(qt, inside, tree, cfg)
     order = leaves.order
     columns = (
         *(qt[order, n] for n in range(3)),
@@ -988,7 +1004,6 @@ def _solve(
     )
     out, used = _evaluate(tree, leaves, columns, cfg, potential=potential)
 
-    n0, nt0 = tree.count.shape[0], leaves.count.shape[0]
     used_all = {
         "frontier": used[0],
         "cells": used[1],
@@ -996,14 +1011,7 @@ def _solve(
         "leaves": tree.nleaf,
         "target_leaves": leaves.nleaf,
     }
-    kc, kd = _list_capacity(n0, cfg)
-    capacity = {
-        "frontier": cfg.frontier,
-        "cells": kc,
-        "direct": kd,
-        "leaves": n0,
-        "target_leaves": nt0,
-    }
+    capacity = _capacities(sources.q.shape[0], targets.q.shape[0], cfg)
     overflow = {k: used_all[k] > capacity[k] for k in capacity}
     invalid = bad_sources | jnp.any(jnp.stack(list(overflow.values())))
     stats = {
@@ -1011,24 +1019,22 @@ def _solve(
         "bad_sources": bad_sources,
         "overflow": overflow,
         "used": used_all,
-        "capacity": capacity,
     }
 
-    # G in the wider of the two dtypes, before the cast
-    res_dtype = jnp.result_type(G, out_dtype)
-    out = out.astype(jnp.promote_types(out.dtype, res_dtype))
     inputs = jnp.asarray(
         G
         + sum(
             jnp.sum(x) for x in (sources.q, sources.m, sources.h, targets.q, targets.h)
         )
     )
-    out = G * out + _invalid_term(invalid, inputs.astype(out.dtype))
-    out = jnp.where(ok[:, None], out, jnp.nan).astype(res_dtype)
+
+    def adjust(x: Array) -> Array:  # in the result's wider dtype
+        if point is not None:
+            x = jnp.where(point[0][:, None], jnp.asarray(G * point[1], x.dtype), x)
+        return x + _invalid_term(invalid, inputs.astype(x.dtype))
+
+    out = _finish(out, G, ok, out_dtype, adjust)
     return (out[:, 0] if potential else out), stats
-
-
-_STATS = ("frontier", "cells", "direct", "leaves", "target_leaves")
 
 
 def _is_int(v: Any, low: int) -> bool:
@@ -1043,8 +1049,13 @@ def _is_int(v: Any, low: int) -> bool:
 
 def _is_positive(v: Any) -> bool:
     """Whether ``v`` is a positive finite number, not a bool."""
-    number = isinstance(v, int | float) and not isinstance(v, bool)
+    number = isinstance(v, numbers.Real) and not isinstance(v, bool)
     return number and 0 < v < math.inf
+
+
+def _plain(v: Any) -> Any:
+    """Return a NumPy scalar as a Python one: equinox warns of it in a static field."""
+    return v.item() if isinstance(v, np.generic) else v
 
 
 class BarnesHut(AbstractForceBackend):
@@ -1075,15 +1086,42 @@ class BarnesHut(AbstractForceBackend):
     overflow ``frontier`` or ``direct`` when the sources are dense there; raise
     them.
 
+    Three kinds of input give other results than `DirectSum`. A source with a
+    negative mass, or with an infinite softening (it would make a node's
+    softening infinite), makes every result NaN, where `DirectSum`'s are
+    finite. A target at the exact position of a massless source that is not
+    its own (``self_index``), both with zero softening, skips that pair and
+    stays finite, where `DirectSum` gives NaN.
+
     The first call for a given set of array shapes compiles, which takes tens
     of seconds at large N.
 
     ``precision`` is the dtype of the tree and the sums (``"float64"`` means
-    float32 when x64 is off); the result has `DirectSum`'s dtype.
-    ``evaluation`` picks the sums: ``"pallas"`` (`pair_sum`), ``"xla"`` (plain
-    JAX) or ``"auto"``, Pallas on GPU. ``chunk`` is the number of target leaves
-    per evaluation and ``batch`` the number of chunks whose lists are built
-    together; ``None`` picks them by ``evaluation``.
+    float32 when x64 is off); the result has `DirectSum`'s dtype. It defaults
+    to ``"float32"``, unlike `PallasDirectSum`, whose default ``None`` (the
+    positions' dtype) is not accepted here. float32 sums drop accuracy that
+    float64 inputs carry and that `PallasDirectSum`'s default keeps. That
+    matters when groups of particles are much farther apart than their size
+    (say 1e-3 across and 1e4 apart): use ``precision="float64"`` then. In
+    float32 an acceleration, or a derivative, below about 1e-38, before
+    ``G``, is lost. With float64 positions, float32 sums are taken about the
+    sources' centre of mass. A target farther than about 4.6e18 from it is
+    out of their range: its result is that of the total mass as one
+    unsoftened point there, computed in float64.
+
+    ``evaluation`` picks the sums: ``"xla"`` (plain JAX), ``"pallas"``
+    (`pair_sum` kernels) or ``"auto"``, which is ``"pallas"`` on GPU and TPU
+    and ``"xla"`` elsewhere. Off GPU and TPU, ``"pallas"`` runs the plain JAX
+    sums too, unless ``interpret=True``. That runs the kernels in the Pallas
+    interpreter on any platform, as in `PallasDirectSum`: for tests, and very
+    slow. ``"auto"`` never interprets.
+
+    ``leaf_size`` is the most particles in a leaf. Per target leaf,
+    ``frontier`` is the most nodes opened on one level, ``cells`` the longest
+    list of accepted nodes and ``direct`` the longest list of source leaves
+    summed directly. ``chunk`` is the number of target leaves per evaluation
+    (``None`` picks it by ``evaluation``); fewer take less memory and are a
+    little slower.
 
     Examples
     --------
@@ -1098,18 +1136,18 @@ class BarnesHut(AbstractForceBackend):
 
     """
 
-    theta: float = eqx.field(default=0.6, static=True)
+    theta: float = eqx.field(default=0.6, static=True, converter=_plain)
     precision: str = eqx.field(default="float32", static=True)
     kernel: AbstractSofteningKernel = eqx.field(default=PlummerKernel(), static=True)
     evaluation: str = eqx.field(default="auto", static=True)
-    leaf_size: int = eqx.field(default=64, static=True, converter=_as_chunk_size)
-    frontier: int = eqx.field(default=256, static=True, converter=_as_chunk_size)
-    cells: int = eqx.field(default=8192, static=True, converter=_as_chunk_size)
-    direct: int = eqx.field(default=2048, static=True, converter=_as_chunk_size)
-    leaf_factor: float = eqx.field(default=2.0, static=True)
-    leaf_floor: int = eqx.field(default=128, static=True)
-    chunk: int | None = eqx.field(default=None, static=True)
-    batch: int | None = eqx.field(default=None, static=True)
+    interpret: bool = eqx.field(default=False, static=True)
+    leaf_size: int = eqx.field(default=64, static=True, converter=_plain)
+    frontier: int = eqx.field(default=256, static=True, converter=_plain)
+    cells: int = eqx.field(default=8192, static=True, converter=_plain)
+    direct: int = eqx.field(default=2048, static=True, converter=_plain)
+    leaf_factor: float = eqx.field(default=2.0, static=True, converter=_plain)
+    leaf_floor: int = eqx.field(default=128, static=True, converter=_plain)
+    chunk: int | None = eqx.field(default=None, static=True, converter=_plain)
 
     def __check_init__(self) -> None:
         # from 2 / sqrt(3) on, a node containing the target could be accepted
@@ -1127,26 +1165,44 @@ class BarnesHut(AbstractForceBackend):
                 f"evaluation must be 'auto', 'pallas' or 'xla', got {self.evaluation!r}"
             )
             raise ValueError(msg)
-        if not _is_positive(self.leaf_factor):
-            msg = f"leaf_factor must be a positive number, got {self.leaf_factor!r}"
-            raise ValueError(msg)
-        if not _is_int(self.leaf_floor, 0):
-            msg = f"leaf_floor must be a non-negative int, got {self.leaf_floor!r}"
-            raise ValueError(msg)
-        for name in ("chunk", "batch"):
-            v = getattr(self, name)
-            if v is not None and not _is_int(v, 1):
-                msg = f"{name} must be None or a positive int, got {v!r}"
+        ints = ("leaf_size", "frontier", "cells", "direct")
+        chunk = self.chunk is None or _is_int(self.chunk, 1)
+        valid = {
+            "interpret": (isinstance(self.interpret, bool), "a bool"),
+            **{n: (_is_int(getattr(self, n), 1), "a positive int") for n in ints},
+            "leaf_factor": (_is_positive(self.leaf_factor), "a positive number"),
+            "leaf_floor": (_is_int(self.leaf_floor, 0), "a non-negative int"),
+            "chunk": (chunk, "None or a positive int"),
+        }
+        for name, (ok, what) in valid.items():
+            if not ok:
+                msg = f"{name} must be {what}, got {getattr(self, name)!r}"
                 raise ValueError(msg)
 
     def _config(self) -> _Config:
-        pallas = self.evaluation == "pallas" or (
-            self.evaluation == "auto" and jax.default_backend() == "gpu"
+        """Return the settings as plain Python values, with the platform.
+
+        The platform is part of the jit cache key: a trace made for one
+        backend is not reused on another.
+        """
+        platform = jax.default_backend()
+        interpret = self.interpret and self.evaluation == "pallas"
+        pallas = interpret or (self.evaluation != "xla" and platform in ("gpu", "tpu"))
+        index = operator.index
+        return _Config(
+            theta=float(self.theta),
+            precision=self.precision,
+            platform=platform,
+            pallas=pallas,
+            interpret=interpret,
+            leaf_size=index(self.leaf_size),
+            frontier=index(self.frontier),
+            cells=index(self.cells),
+            direct=index(self.direct),
+            leaf_factor=float(self.leaf_factor),
+            leaf_floor=index(self.leaf_floor),
+            chunk=None if self.chunk is None else index(self.chunk),
         )
-        values = {
-            name: getattr(self, name) for name in _Config._fields if name != "pallas"
-        }
-        return _Config(pallas=pallas, **values)
 
     def prepare(self, sources: Sources) -> Sources:
         """Return ``sources`` unchanged; the tree is built at evaluation."""
@@ -1185,21 +1241,24 @@ class BarnesHut(AbstractForceBackend):
 
         ``"used"`` and ``"capacity"`` hold the most nodes opened on one level
         (``frontier``), the longest cell and direct lists of any target leaf,
-        and the source and target leaf counts. A list capacity is at most the
-        number of source leaf slots. With no sources or no targets nothing is
-        built or checked: the flags are False and the used counts zero.
+        and the source and target leaf counts. The capacities are Python ints;
+        a list capacity is at most the number of source leaf slots. With no
+        sources or no targets nothing is built or checked: the flags are False
+        and the used counts zero.
         """
-        if 0 in (prepared.q.shape[0], targets.q.shape[0]):
+        cfg = self._config()
+        n_s, n_t = prepared.q.shape[0], targets.q.shape[0]
+        capacity = {"capacity": _capacities(n_s, n_t, cfg)}
+        if 0 in (n_s, n_t):
             no, zero = jnp.zeros((), bool), jnp.zeros((), jnp.int32)
             return {
                 "invalid": no,
                 "bad_sources": no,
                 "overflow": dict.fromkeys(_STATS, no),
                 "used": dict.fromkeys(_STATS, zero),
-                "capacity": dict.fromkeys(_STATS, 0) | {"frontier": self.frontier},
-            }
+            } | capacity
         prepared, targets = jax.tree.map(lax.stop_gradient, (prepared, targets))
         with jax.numpy_dtype_promotion("standard"):
-            out = _solve(prepared, targets, 1.0, cfg=self._config(), potential=True)
-        stats: dict[str, Any] = out[1]
+            out = _solve(prepared, targets, 1.0, cfg=cfg, potential=True)
+        stats: dict[str, Any] = out[1] | capacity
         return stats

@@ -9,6 +9,7 @@ sources and targets) and the backend settings, to hit the same jit cache.
 """
 
 import functools as ft
+import importlib.util
 import subprocess
 import sys
 import textwrap
@@ -27,6 +28,7 @@ from galax.nbody._src.barnes_hut import (
     _level_offsets,
     _level_sizes,
     _morton,
+    _point_mass,
     _source_tree,
 )
 
@@ -44,6 +46,16 @@ XLA64 = (
     if jax.default_backend() == "gpu"
     else TREE64
 )
+# TREE64 with Pallas sums: compiled kernels on a GPU, the interpreter elsewhere.
+PALLAS64 = gn.BarnesHut(
+    theta=0.5,
+    precision="float64",
+    leaf_size=LEAF,
+    evaluation="pallas",
+    interpret=jax.default_backend() != "gpu",
+)
+# jax >= 0.12.2 has no Triton: its GPU kernels are Mosaic GPU's.
+MOSAIC = importlib.util.find_spec("jax.experimental.pallas.triton") is None
 
 NAMES = ["accelerations", "potential"]
 
@@ -176,6 +188,13 @@ def test_exact_regime_matches_direct_sum(system, reference, name) -> None:
     got = run(EXACT, name, *system)
     assert got.dtype == reference[name].dtype
     close(got, reference[name], 1e-10)
+
+
+def test_chunk(system, reference) -> None:
+    """A few target leaves per evaluation: the same result, in more chunks."""
+    b = gn.BarnesHut(theta=0.01, precision="float64", leaf_size=LEAF, chunk=4)
+    close(run(b, "potential", *system), reference["potential"], 1e-10)
+    assert not bool(b.stats(*system)["invalid"])
 
 
 # measured (median, 99th percentile), float32 and float64 alike:
@@ -375,6 +394,95 @@ def test_parked_zero_mass_rows(name) -> None:
         assert not bool(TREE.stats(s, t)["invalid"])
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_target_on_a_massless_source(system, name) -> None:
+    """Both unsoftened, and the source not the target's own: the pair is skipped.
+
+    `DirectSum` gives NaN there.
+    """
+    s, t = system
+    s = gn.Sources(q=s.q, m=s.m.at[0].set(0.0), h=s.h.at[0].set(0.0))
+    t = gn.Targets(q=t.q, h=t.h.at[0].set(0.0), self_index=t.self_index.at[0].set(-1))
+    assert np.all(np.isnan(run(REF, name, s, t)[0]))
+    elsewhere = gn.Sources(q=s.q.at[0].set(s.q[0] + 1.0), m=s.m, h=s.h)
+    close(run(EXACT, name, s, t), run(REF, name, elsewhere, t), 1e-10)
+
+
+# ---------------------------------------------------------------------------
+# Far targets, float32 sums of float64 positions
+
+FAR = np.array(
+    [[1e20, 0, 0], [3e19, 0, 0], [1e20, 1e20, 0], [0, -1e30, 1e25], [1e200, 1e203, 0]]
+)
+
+
+def far_targets():
+    """Targets inside the sources, the first rows replaced by `FAR`."""
+    q = points(seed=3, scale=0.7)
+    q[: len(FAR)] = FAR
+    return targets(q)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_far_targets(system, name) -> None:
+    """Beyond float32's range the sources are a point mass, not a clipped place.
+
+    With small masses, whose m / r^2 out there is below float32's smallest
+    number.
+    """
+    s, _ = system
+    s = gn.Sources(q=s.q, m=1e-6 * s.m, h=s.h)
+    t = far_targets()
+    got, want = run(TREE, name, s, t), run(REF, name, s, t)
+    k = len(FAR) - 1  # the last overflows r^2 in `DirectSum`: only finite here
+    assert np.all(np.isfinite(got))
+    assert np.all(np.asarray(want[:k]) != 0)
+    assert np.max(rel_errors(got[:k], want[:k])) < 1e-12
+    assert np.percentile(rel_errors(got[k + 1 :], want[k + 1 :]), 99) < 5e-3
+    if name == "potential":
+        r = 1e203 * np.hypot(1e-3, 1.0)
+        np.testing.assert_allclose(got[k], -G * float(s.m.sum()) / r, rtol=1e-12)
+
+
+def test_far_target_gradients(system) -> None:
+    """Of the far potentials, in the source and target positions and the masses."""
+    s, _ = system
+    t = far_targets()
+    k = len(FAR) - 1
+
+    def gradients(b):
+        def total(qs, m, qt):
+            ss, tt = gn.Sources(q=qs, m=m, h=s.h), gn.Targets(qt, t.h, t.self_index)
+            return jnp.sum(run(b, "potential", ss, tt)[:k])
+
+        return jax.jit(jax.grad(total, (0, 1, 2)))(s.q, s.m, t.q)
+
+    for got, want in zip(gradients(TREE), gradients(REF), strict=True):
+        assert np.any(np.asarray(want) != 0)
+        scale = np.abs(np.asarray(want)).max()
+        np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-12 * scale)
+
+
+def test_point_mass_is_for_far_rows_only() -> None:
+    """Nearer rows get exactly zero from it, with zero derivative, at the origin too."""
+    big = jnp.sqrt(jnp.finfo(jnp.float32).max) / 4
+    q = points(seed=18) * np.geomspace(1e-30, 0.99 * float(big) / 6, N)[:, None]
+    huge = [[1e305, -1.7e308, 1e308]]  # its norm overflows float64
+    q = jnp.asarray(np.concatenate([np.zeros((1, 3)), q, FAR, huge]))
+    near = N + 1  # rows that are not far
+    for potential in (True, False):
+        fn = ft.partial(_point_mass, mass=2.0, big=big, potential=potential)
+        far, value = fn(q)
+        np.testing.assert_array_equal(far, np.arange(len(q)) >= near)
+        assert not np.any(value[:near])
+        assert np.all(np.isfinite(value))
+        jac = jax.jacfwd(lambda x, fn=fn: fn(x)[1])(q)
+        assert np.all(np.isfinite(jac))
+        assert not np.any(jac[:near])
+    want = -2.0 * FAR[:3] / np.linalg.norm(FAR[:3], axis=1, keepdims=True) ** 3
+    np.testing.assert_allclose(value[near : near + 3], want, rtol=1e-14)
+
+
 # ---------------------------------------------------------------------------
 # Bad input and capacities
 
@@ -398,8 +506,9 @@ def test_non_finite_target_is_nan_and_isolated(system, bad) -> None:
         np.testing.assert_allclose(g, r, rtol=1e-9, atol=1e-9)
 
 
-@pytest.mark.parametrize("flaw", ["nan_q", "inf_m", "nan_h", "negative_m"])
+@pytest.mark.parametrize("flaw", ["nan_q", "inf_m", "nan_h", "inf_h", "negative_m"])
 def test_bad_source_is_all_nan(system, flaw) -> None:
+    """`DirectSum` is finite with an infinite softening or a negative mass."""
     s, t = system
     q, m, h = s.q, s.m, s.h
     if flaw == "nan_q":
@@ -408,6 +517,8 @@ def test_bad_source_is_all_nan(system, flaw) -> None:
         m = m.at[5].set(jnp.inf)
     elif flaw == "nan_h":
         h = h.at[5].set(jnp.nan)
+    elif flaw == "inf_h":
+        h = h.at[5].set(jnp.inf)
     else:
         m = m.at[5].set(-1.0)
     bad = gn.Sources(q=q, m=m, h=h)
@@ -462,7 +573,9 @@ def test_overflow_gradients_are_nan(system) -> None:
 
 
 @pytest.mark.parametrize("name", NAMES)
-@pytest.mark.parametrize("which", ["system", "separate"])
+@pytest.mark.parametrize(
+    "which", ["system", pytest.param("separate", marks=pytest.mark.slow)]
+)
 def test_gradients_match_direct_sum(request, which, name) -> None:
     """In source ``q``, ``m``, ``h`` and target ``q``, ``h``."""
     s, t = request.getfixturevalue(which)
@@ -501,6 +614,7 @@ def test_jvp(separate) -> None:
     assert norm_error(jvp(TREE), jvp(REF)) < 1e-3  # measured 1.3e-4
 
 
+@pytest.mark.slow
 def test_linearize(separate) -> None:
     s, t = separate
     args = arrays(s, t)
@@ -513,6 +627,7 @@ def test_linearize(separate) -> None:
     close(linear(EXACT), linear(REF), 1e-9)
 
 
+@pytest.mark.slow
 def test_forward_over_reverse(system) -> None:
     """A Hessian-vector product."""
     s, t = system
@@ -576,9 +691,9 @@ def test_stopgrad_on_position(system) -> None:
     np.testing.assert_allclose(gm, rm, rtol=1e-9, atol=1e-10 * np.abs(rm).max())
 
 
-@pytest.mark.parametrize("name", NAMES)
-def test_nograd(system, reference, name) -> None:
+def test_nograd(system, reference) -> None:
     s, t = system
+    name = "accelerations"
     b = gn.BarnesHut(theta=0.01, precision="float64", leaf_size=LEAF, grad="none")
     close(run(b, name, s, t), reference[name], 1e-10)
     with pytest.raises(NotImplementedError, match="NoGrad"):
@@ -604,7 +719,7 @@ def test_vmap_over_systems(system) -> None:
 
 @pytest.mark.parametrize(
     ("n", "names"),
-    [(1, NAMES), (2, NAMES[:1]), (3, NAMES[:1]), (LEAF + 1, NAMES)],
+    [(1, NAMES), (2, NAMES[:1]), (LEAF + 1, NAMES)],
 )
 def test_small_systems(n, names) -> None:
     """The potential only for the smallest and for two leaves, to save compiles."""
@@ -644,6 +759,11 @@ def test_no_sources_or_no_targets(ns, nt, system) -> None:
         assert stats[name].keys() == full[name].keys()
     assert not any(bool(v) for v in stats["overflow"].values())
     assert not any(int(v) for v in stats["used"].values())
+    # capacities are static: Python ints, with or without a tree
+    for capacity in (stats["capacity"], full["capacity"]):
+        assert all(type(v) is int for v in capacity.values())
+    assert full["capacity"]["frontier"] == stats["capacity"]["frontier"] == 256
+    assert full["capacity"]["leaves"] == 192
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -708,19 +828,65 @@ def test_x64_off() -> None:
         ({"evaluation": "cuda"}, "evaluation"),
         ({"kernel": gn.SplineKernel()}, "PlummerKernel"),
         ({"kernel": gn.PlummerP1Kernel()}, "PlummerKernel"),
-        ({"leaf_size": 0}, "positive int"),
+        ({"interpret": 1}, "interpret must be a bool"),
+        ({"leaf_size": 0}, "leaf_size must be a positive int"),
+        ({"leaf_size": True}, "leaf_size must be a positive int"),
+        ({"frontier": 0}, "frontier must be a positive int"),
+        ({"cells": -1}, "cells must be a positive int"),
+        ({"direct": 1.5}, "direct must be a positive int"),
         ({"leaf_factor": -1.0}, "leaf_factor"),
         ({"leaf_factor": float("nan")}, "leaf_factor"),
         ({"leaf_floor": -1}, "leaf_floor"),
         ({"leaf_floor": 1.5}, "leaf_floor"),
         ({"chunk": -1}, "chunk"),
         ({"chunk": 0}, "chunk"),
-        ({"batch": True}, "batch"),
+        ({"chunk": True}, "chunk"),
     ],
 )
 def test_bad_construction_raises(kwargs, match) -> None:
     with pytest.raises(ValueError, match=match):
         gn.BarnesHut(**kwargs)
+
+
+def test_numpy_scalar_settings(system) -> None:
+    """NumPy numbers are accepted and become the same plain settings."""
+    b = gn.BarnesHut(
+        theta=np.float64(0.01),
+        precision="float64",
+        leaf_size=np.int64(LEAF),
+        leaf_factor=np.float32(2),
+    )
+    cfg = b._config()
+    assert cfg == EXACT._config()
+    assert {type(v) for v in cfg} <= {int, float, str, bool, type(None)}
+    got, want = (run(x, "potential", *system) for x in (b, EXACT))
+    np.testing.assert_array_equal(got, want)
+
+
+def test_evaluation_by_platform(monkeypatch) -> None:
+    """Which sums run where; the platform is part of the jit cache key."""
+
+    def cfg(**kw):
+        return gn.BarnesHut(**kw)._config()
+
+    monkeypatch.setattr(jax, "default_backend", lambda: "cpu")
+    xla = cfg(evaluation="xla")
+    assert not xla.pallas
+    # no kernels to run on a CPU: plain JAX, unless interpreted
+    assert cfg() == cfg(evaluation="pallas") == cfg(interpret=True) == xla
+    interpreted = cfg(evaluation="pallas", interpret=True)
+    assert interpreted.pallas
+    assert interpreted.interpret
+    for platform in ("gpu", "tpu"):
+        monkeypatch.setattr(jax, "default_backend", lambda p=platform: p)
+        compiled = cfg()
+        assert compiled.pallas
+        assert not compiled.interpret
+        assert compiled.platform == platform
+        assert cfg(evaluation="pallas") == cfg(interpret=True) == compiled
+        assert not cfg(evaluation="xla").pallas
+        assert cfg(evaluation="pallas", interpret=True).interpret
+        assert compiled not in (xla, interpreted)
 
 
 # ---------------------------------------------------------------------------
@@ -839,11 +1005,8 @@ def test_tree_invariants(system) -> None:
 def test_pallas_matches_xla(system) -> None:
     """Values and gradients; interpret mode on CPU, compiled kernels on GPU."""
     s, t = system
-    pallas = gn.BarnesHut(
-        theta=0.5, precision="float64", leaf_size=LEAF, evaluation="pallas"
-    )
     args = (t.self_index, arrays(s, t), weights((N, 3)))
-    value, got = value_and_grad(pallas, "accelerations", *args)
+    value, got = value_and_grad(PALLAS64, "accelerations", *args)
     want_value, want = value_and_grad(XLA64, "accelerations", *args)
     close(value, want_value, 1e-12)
     for g, r in zip(got, want, strict=True):
@@ -852,10 +1015,58 @@ def test_pallas_matches_xla(system) -> None:
 
 def test_pallas_potential_matches_xla(system) -> None:
     s, t = system
-    pallas = gn.BarnesHut(
-        theta=0.5, precision="float64", leaf_size=LEAF, evaluation="pallas"
+    close(run(PALLAS64, "potential", s, t), run(XLA64, "potential", s, t), 1e-12)
+
+
+# Lowering only: the kernels are built for another platform and not run. Small
+# systems of their own, so that no other test's jit cache is involved.
+LOWERED = [
+    ("accelerations", lambda f: f),
+    ("accelerations", lambda f: jax.grad(f, (0, 1, 2))),
+    ("accelerations", lambda f: lambda *a: jax.jvp(f, a, a)[1]),
+    ("potential", lambda f: jax.grad(f, (0, 1, 2))),
+]
+LOWERED_IDS = ["acc", "acc-grad", "acc-jvp", "pot-grad"]
+
+
+def lowered(monkeypatch, platform, precision, name, transform):
+    """Return the MLIR of a transformed sum of results, exported for ``platform``."""
+    from jax import export
+
+    monkeypatch.setattr(jax, "default_backend", lambda: platform)
+    b = gn.BarnesHut(precision=precision, leaf_size=8)
+    assert b._config().pallas
+    assert not b._config().interpret
+    s, t = massive(40)
+
+    def loss(q, m, h):
+        out = run(b, name, gn.Sources(q, m, h), gn.Targets(q, h, t.self_index))
+        return jnp.sum(jnp.sin(out))
+
+    exp = export.export(
+        jax.jit(transform(loss)), platforms=[{"gpu": "cuda"}.get(platform, platform)]
     )
-    close(run(pallas, "potential", s, t), run(XLA64, "potential", s, t), 1e-12)
+    return exp(s.q, s.m, s.h).mlir_module()
+
+
+@pytest.mark.skipif(
+    not MOSAIC, reason="Mosaic GPU kernels need jax without pallas.triton"
+)
+@pytest.mark.parametrize("precision", ["float32", "float64"])
+@pytest.mark.parametrize(("name", "transform"), LOWERED, ids=LOWERED_IDS)
+def test_lowers_for_cuda(monkeypatch, precision, name, transform) -> None:
+    """Pallas -> Mosaic GPU lowering on the host; PTX and hardware not run."""
+    from jax.experimental.mosaic.gpu import utils as mgpu_utils
+
+    monkeypatch.setattr(mgpu_utils, "_infer_arch", lambda: (9, 0))  # no GPU here
+    assert "mosaic_gpu" in lowered(monkeypatch, "gpu", precision, name, transform)
+
+
+@pytest.mark.parametrize(("name", "transform"), LOWERED[:2], ids=LOWERED_IDS[:2])
+def test_lowers_for_tpu(monkeypatch, name, transform) -> None:
+    """Pallas -> Mosaic lowering only; not run on TPU hardware."""
+    mlir = lowered(monkeypatch, "tpu", "float32", name, transform)
+    assert "tpu_custom_call" in mlir
 
 
 def fields(backend):

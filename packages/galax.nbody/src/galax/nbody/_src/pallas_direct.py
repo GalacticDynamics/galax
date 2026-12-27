@@ -1106,7 +1106,79 @@ _register(
 
 
 # ---------------------------------------------------------------------------
-# Forces
+# Forces. The helpers are shared with `BarnesHut`.
+
+
+def _default_launch(dtype: Any, *, interpret: bool) -> _Launch:
+    """Return the default launch settings on `jax.default_backend`.
+
+    ``dtype`` is the pair sum's.
+    """
+    tpu = jax.default_backend() == "tpu"
+    mosaic = not (tpu or interpret or _use_triton())
+    return _Launch(
+        block_a=8 if tpu else 64 if mosaic else 16,
+        block_b=128 if tpu else 32 if mosaic else 64,
+        num_warps=4,
+        num_stages=None,
+        interpret=interpret,
+        fused=dtype == jnp.float64,
+    )
+
+
+def _check_inputs(name: str, sources: Sources, targets: Targets, G: Any) -> None:
+    """Raise unless ``G`` is a scalar and every field has one row per particle."""
+    if jnp.ndim(G) != 0:
+        msg = f"{name} needs a scalar G"
+        raise ValueError(msg)
+    n_t, n_s = targets.q.shape[0], sources.q.shape[0]
+    if {targets.h.shape, targets.self_index.shape} != {(n_t,)} or {
+        sources.m.shape,
+        sources.h.shape,
+    } != {(n_s,)}:
+        msg = "every Sources and Targets field needs one row per particle"
+        raise ValueError(msg)
+
+
+def _dtypes(
+    sources: Sources,
+    targets: Targets,
+    kernel: AbstractSofteningKernel,
+    *,
+    potential: bool,
+) -> tuple[Any, Any]:
+    """Return `DirectSum`'s dtype, ``G`` aside, and the positions' float dtype."""
+    run = direct_sum_potential if potential else direct_sum_accelerations
+    with jax.numpy_dtype_promotion("standard"):  # also under "strict"
+        # DirectSum's dtype, which follows the kernel.
+        out_dtype = jax.eval_shape(
+            ft.partial(run, kernel=kernel, G=1.0, chunk_size=1), sources, targets
+        ).dtype
+        # The weak 0.0 makes integer positions float, as in DirectSum.
+        q_dtype = jnp.result_type(targets.q, sources.q, 0.0)
+    return out_dtype, q_dtype
+
+
+def _finish(
+    out: Array,
+    G: float | Array,
+    ok: Array,
+    out_dtype: Any,
+    adjust: Callable[[Array], Array] | None = None,
+) -> Array:
+    """Return ``G * out`` in the result dtype, NaN in the rows not ``ok``.
+
+    ``adjust``, if given, maps ``G * out`` before the NaN and the cast.
+    """
+    with jax.numpy_dtype_promotion("standard"):  # also under "strict"
+        # G in the wider of the two dtypes, before the cast, so neither
+        # side's range or digits are lost
+        res_dtype = jnp.result_type(G, out_dtype)
+        out = out.astype(jnp.promote_types(out.dtype, res_dtype))
+        scaled = G * out
+        if adjust is not None:
+            scaled = adjust(scaled)
+        return jnp.where(ok[:, None], scaled, jnp.nan).astype(res_dtype)
 
 
 class PallasDirectSum(AbstractForceBackend):
@@ -1195,28 +1267,11 @@ class PallasDirectSum(AbstractForceBackend):
         self, sources: Sources, targets: Targets, *, G: float | Array, potential: bool
     ) -> Array:
         """Return the accelerations (Nt, 3) or potentials (Nt,) by the pair sum."""
-        if jnp.ndim(G) != 0:
-            msg = "PallasDirectSum needs a scalar G"
-            raise ValueError(msg)
-        n_t, n_s = targets.q.shape[0], sources.q.shape[0]
-        if {targets.h.shape, targets.self_index.shape} != {(n_t,)} or {
-            sources.m.shape,
-            sources.h.shape,
-        } != {(n_s,)}:
-            msg = "every Sources and Targets field needs one row per particle"
-            raise ValueError(msg)
+        _check_inputs("PallasDirectSum", sources, targets, G)
         tpu = jax.default_backend() == "tpu"
         mosaic = not (tpu or self.interpret or _use_triton())
-        run = direct_sum_potential if potential else direct_sum_accelerations
+        out_dtype, q_dtype = _dtypes(sources, targets, self.kernel, potential=potential)
         with jax.numpy_dtype_promotion("standard"):  # also under "strict"
-            # DirectSum's dtype, which follows the kernel (G applied below).
-            out_dtype = jax.eval_shape(
-                ft.partial(run, kernel=self.kernel, G=1.0, chunk_size=1),
-                sources,
-                targets,
-            ).dtype
-            # The weak 0.0 makes integer positions float, as in DirectSum.
-            q_dtype = jnp.result_type(targets.q, sources.q, 0.0)
             wide = jnp.promote_types(out_dtype, q_dtype)
         dtype = jax.dtypes.canonicalize_dtype(
             self.precision
@@ -1255,25 +1310,20 @@ class PallasDirectSum(AbstractForceBackend):
             sources.m.astype(dtype),
             sources.h.astype(dtype),
         )
-        lc = _Launch(
-            block_a=self.block_targets or (8 if tpu else 64 if mosaic else 16),
-            block_b=self.block_sources or (128 if tpu else 32 if mosaic else 64),
+        default = _default_launch(dtype, interpret=self.interpret)
+        lc = default._replace(
+            block_a=self.block_targets or default.block_a,
+            block_b=self.block_sources or default.block_b,
             num_warps=self.num_warps,
             num_stages=self.num_stages,
-            interpret=self.interpret,
             compensated=self.compensated,
-            fused=dtype == jnp.float64 if self.fused_grad is None else self.fused_grad,
+            fused=default.fused if self.fused_grad is None else self.fused_grad,
             slices=self.source_slices,
         )
         fn = _Base(self.kernel, potential)
         terms = pair_sum(fn, [x[None] for x in a], [x[None] for x in b], lc)
         out = jnp.stack([o[0] for o in terms], axis=1)
-        with jax.numpy_dtype_promotion("standard"):
-            # G in the wider of the two dtypes, before the cast, so neither
-            # side's range or digits are lost
-            res_dtype = jnp.result_type(G, out_dtype)
-            out = out.astype(jnp.promote_types(out.dtype, res_dtype))
-            out = jnp.where(ok[:, None], G * out, jnp.nan).astype(res_dtype)
+        out = _finish(out, G, ok, out_dtype)
         return out[:, 0] if potential else out
 
     def prepare(self, sources: Sources) -> Sources:

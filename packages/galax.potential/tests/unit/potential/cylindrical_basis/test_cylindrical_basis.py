@@ -12,11 +12,12 @@ import jax
 import numpy as np
 import pytest
 
+import dataclassish
 import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
-from galax.potential.params import Custom
+from galax.potential.params import Custom, Integrated, Linear
 
 KW = {"units": "galactic"}
 
@@ -128,12 +129,12 @@ GRID_POINTS = (
 FORCE_ATOL = 2e-13
 
 
-def _errors(pot, f, x):
+def _errors(pot, f, x, t=0.0):
     """Worst relative errors in the potential, force and hessian; median hessian.
 
     The force's is the smallest rtol with |dF| <= FORCE_ATOL + rtol |F|.
     """
-    g = lambda q: pot._potential(q, 0.0)
+    g = lambda q: pot._potential(q, t)
     out = []
     for atol, op in ((0.0, lambda h: h), (FORCE_ATOL, jax.grad), (0.0, jax.hessian)):
         a, b = jax.vmap(op(g))(x), jax.vmap(op(f))(x)
@@ -517,7 +518,85 @@ def test_a_time_per_position() -> None:
     one_by_one = jnp.stack(
         [tdep.potential(x, ti).value for x, ti in zip(POINTS, ts, strict=True)]
     )
-    assert jnp.allclose(batched.value, one_by_one, rtol=1e-12)
+    assert jnp.allclose(batched.value, one_by_one, rtol=1e-12, atol=0)
+
+
+# --- a rotating bar, from time-dependent coefficients -----------------------------
+
+
+def turned_S(t, angle, S, T):  # as in docs/how-to/rotate-a-tabulated-bar.md
+    m_angle = jnp.arange(S(t).shape[-1]) * angle(t)
+    return S(t) * jnp.cos(m_angle) - T(t) * jnp.sin(m_angle)
+
+
+def turned_T(t, angle, S, T):
+    m_angle = jnp.arange(S(t).shape[-1]) * angle(t)
+    return S(t) * jnp.sin(m_angle) + T(t) * jnp.cos(m_angle)
+
+
+@pytest.fixture(scope="module")
+def static() -> gp.CylindricalBasisPotential:
+    return _from(S0, T0)
+
+
+def _turning(static, angle) -> gp.CylindricalBasisPotential:
+    args = (angle, static.Snm, static.Tnm)
+    return dataclassish.replace(
+        static, Snm=Custom(turned_S, args=args), Tnm=Custom(turned_T, args=args)
+    )
+
+
+# Inside the grid, outside it, and on and next to the axis.
+TURN_POINTS = jnp.concat(
+    [
+        u.ustrip("kpc", POINTS),
+        jnp.array([[120.0, 50.0, 30.0], [20.0, -30.0, 150.0], [1e-10, 2e-10, 0.5]]),
+    ]
+)
+OMEGA = 0.03  # rad / Myr
+
+
+def test_turned_coefficients_rotate_the_potential(static) -> None:
+    """Turning S and T by m alpha(t) is turning the potential, cos and sin, m <= 2.
+
+    For a bar that slows down. On ``TURN_POINTS``, potential and hessian within
+    1e-10, and force within 1e-10 plus ``FORCE_ATOL``.
+    """
+    rate = Linear(  # OMEGA (1 - t / 1000 Myr)
+        slope=u.Q(-OMEGA / 1000, "rad/Myr2"), point_value=u.Q(OMEGA, "rad/Myr")
+    )
+    turning = _turning(static, Integrated(rate=rate, value=u.Q(0.4, "rad")))
+    alpha = 0.4 + OMEGA * (137.0 - 137.0**2 / 2000)
+    c, s = np.cos(alpha), np.sin(alpha)
+    Q = jnp.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    # q @ Q is the point q in the frame of the bar
+    pot, force, hess, _ = _errors(
+        turning, lambda q: static._potential(q @ Q, 0.0), TURN_POINTS, t=137.0
+    )
+    assert pot < 1e-10
+    assert force < 1e-10
+    assert hess < 1e-10
+
+
+def test_turning_potential_keeps_the_jacobi_integral(static) -> None:
+    """A steady turn has dPhi/dt = -Omega dPhi/dphi, so E - Omega L_z is conserved.
+
+    The derivatives by Omega and by the starting angle follow from the same
+    dPhi/dphi. On ``TURN_POINTS``, each within 1e-10 of the largest.
+    """
+
+    def pot(Omega, alpha0, t, x):
+        angle = Linear(slope=u.Q(Omega, "rad/Myr"), point_value=u.Q(alpha0, "rad"))
+        return _turning(static, angle)._potential(x, t)
+
+    t = 137.0
+    d_Omega, d_alpha0, d_t = jax.jacfwd(pot, (0, 1, 2))(OMEGA, 0.4, t, TURN_POINTS)
+    grad = jax.grad(lambda x: jnp.sum(pot(OMEGA, 0.4, t, x)))(TURN_POINTS)
+    d_phi = TURN_POINTS[:, 0] * grad[:, 1] - TURN_POINTS[:, 1] * grad[:, 0]
+    tol = 1e-10 * jnp.max(jnp.abs(d_phi))
+    assert jnp.allclose(d_alpha0, -d_phi, rtol=0, atol=tol)
+    assert jnp.allclose(d_t, -OMEGA * d_phi, rtol=0, atol=OMEGA * tol)
+    assert jnp.allclose(d_Omega, -t * d_phi, rtol=0, atol=t * tol)
 
 
 # --- transformations and dtypes ---------------------------------------------------
@@ -527,7 +606,7 @@ def test_jit_through_the_potential(mn80) -> None:
     """The potential as a jit argument; vmap and grad are in every `_errors`."""
     x = MN_POINTS[:20]
     f = lambda q: mn80._potential(q, 0.0)
-    assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), f(x), rtol=1e-14)
+    assert jnp.allclose(jax.jit(gp.potential)(mn80, x, 0.0), f(x), rtol=1e-14, atol=0)
 
 
 def test_grad_and_vmap_through_the_tables() -> None:
@@ -542,9 +621,9 @@ def test_grad_and_vmap_through_the_tables() -> None:
         return p._potential(x, 0.0)
 
     one = pot(1.0)
-    assert jnp.allclose(jax.jacfwd(pot)(jnp.asarray(1.0)), one, rtol=1e-12)
+    assert jnp.allclose(jax.jacfwd(pot)(jnp.asarray(1.0)), one, rtol=1e-12, atol=0)
     s = jnp.array([0.5, 2.0])
-    assert jnp.allclose(jax.vmap(pot)(s), s[:, None] * one, rtol=1e-12)
+    assert jnp.allclose(jax.vmap(pot)(s), s[:, None] * one, rtol=1e-12, atol=0)
 
 
 def test_float32() -> None:

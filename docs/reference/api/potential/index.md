@@ -50,6 +50,7 @@ about potentials.
 - [How to define your own density](../../../how-to/define-a-density.md)
 - [How to add a tidal field](../../../how-to/add-a-tidal-field.md)
 - [How to add a far field](../../../how-to/add-a-far-field.md)
+- [How to rotate a tabulated bar](../../../how-to/rotate-a-tabulated-bar.md)
 - [How to load an EXP expansion](../../../how-to/load-an-exp-expansion.md)
 - [How to choose the quadrature order of a Gaussian potential](../../../how-to/choose-a-quadrature-order.md)
 

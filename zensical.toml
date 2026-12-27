@@ -39,6 +39,7 @@ nav = [
     "how-to/add-a-tidal-field.md",
     "how-to/choose-a-quadrature-order.md",
     "how-to/add-a-far-field.md",
+    "how-to/rotate-a-tabulated-bar.md",
     "how-to/choose-a-solver.md",
     "how-to/summarize-an-orbit.md",
     "how-to/variational-equations.md",

@@ -283,6 +283,8 @@ with jax.enable_x64(True):
 - The coefficients $S_{nm}$ and $T_{nm}$ may depend on time, which turns a
   series of snapshots into one potential. See
   [How to give a potential time-dependent parameters](../how-to/time-dependent-parameters.md).
+- They also turn the bar at a pattern speed. See
+  [How to rotate a tabulated bar](../how-to/rotate-a-tabulated-bar.md).
 - `from_grid` also takes tables of $\partial_R \Phi$ and $\partial_z \Phi$, such
   as the negated force tables of an N-body code, and then builds a biquintic
   spline like agama's. For this disk on a grid of 41 nodes per half-axis, that

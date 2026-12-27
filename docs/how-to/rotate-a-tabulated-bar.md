@@ -1,7 +1,8 @@
 ---
 description:
   Turn a bar tabulated with CylindricalBasisPotential through time-dependent
-  coefficients, at a constant or a changing pattern speed.
+  coefficients, at a constant or a changing pattern speed, or with a rotation
+  operator, and let the bar grow as it turns.
 ---
 
 # How to rotate a tabulated bar
@@ -29,6 +30,7 @@ For these examples:
 >>> import dataclassish
 >>> import quaxed.numpy as jnp
 >>> import unxt as u
+>>> import galax.coordinates as gc
 >>> import galax.potential as gp
 ```
 
@@ -144,6 +146,31 @@ The potential takes the place of any other in an orbit integration.
 [An orbit in a rotating bar](../tutorials/an-orbit-in-a-rotating-bar.md) shows
 one, with the Jacobi integral as a check.
 
+## The same rotation with a transform
+
+At a constant pattern speed, a rotation operator gives the same potential.
+`galax.potential.TransformedPotential` applies an operator to any potential,
+tabulated or not. Here the first operator sets the angle at $t = 0$ and the
+second one turns the bar:
+
+```pycon
+>>> turn = cx.ops.GalileanRotation.from_euler(
+...     "z", u.Q(25.0, "deg")
+... ) | gc.ops.ConstantRotationZOperator(Omega_z=u.Q(Omega, "rad/Myr"))
+>>> transformed = gp.TransformedPotential(barred, turn)
+>>> x, t = u.Q([4.0, 1.0, 0.2], "kpc"), u.Q(100.0, "Myr")
+>>> bool(abs(transformed.potential(x, t) / rotating.potential(x, t) - 1) < 1e-12)
+True
+```
+
+This is the shorter way when a constant pattern speed is all you need. The
+operator has one fixed rate, and it takes a single time per call, so evaluate it
+under `jax.vmap` when every position has its own time.
+
+A rotation turns the potential as a whole and can't change the bar itself. For a
+bar whose size changes with time, use the coefficients, as
+[below](#a-bar-that-grows-as-it-turns).
+
 ## A pattern speed that changes
 
 When the pattern speed changes, the bar angle is its integral,
@@ -167,6 +194,54 @@ For any other $\Omega_b(t)$, integrate it yourself and give the angle as a
 [from a table](time-dependent-parameters.md#tabulated-values). The table must
 cover the whole integration, and its angles must be continuous, without a wrap
 at 360°.
+
+## A bar that grows as it turns
+
+The coefficients can also blend several sets of tables, one per $n$. This bar
+starts with the scale length of 3 kpc used above and ends with one of 5 kpc. The
+second set of tables holds the long bar, and the coefficients move the weight
+from the first set to the second over 2 Gyr:
+
+```pycon
+>>> long_bar = 0.3 * disk * (RR / 5.0) ** 2 * jnp.exp(-RR / 5.0)
+>>> long_tables = jnp.stack([disk, 0 * disk, long_bar], axis=-1)
+>>> def growing_S(t):
+...     w = jnp.clip(u.ustrip("Gyr", t) / 2.0, 0.0, 1.0)
+...     return u.Q(jnp.stack([1 - w, w])[:, None] * jnp.ones(3), "")
+...
+>>> growing = gp.CylindricalBasisPotential.from_grid(
+...     u.Q(R, "kpc"),
+...     u.Q(z, "kpc"),
+...     jnp.stack([cos_tables, long_tables], axis=2),  # n = short, long
+...     gp.params.Custom(growing_S),
+...     jnp.zeros((2, 3)),
+...     R_scale=u.Q(1.0, "kpc"),
+...     z_scale=u.Q(0.3, "kpc"),
+...     units="galactic",
+... )
+```
+
+The bar's part of the potential 10 kpc from the centre gets stronger as the bar
+grows:
+
+```pycon
+>>> def bar_strength(t):
+...     along, across = u.Q([[10.0, 0.0, 0.0], [0.0, 10.0, 0.0]], "kpc")
+...     return growing.potential(across, t) - growing.potential(along, t)
+...
+>>> bool(bar_strength(u.Q(2.0, "Gyr")) > bar_strength(u.Q(0.0, "Gyr")))
+True
+```
+
+`rotate` turns it like any other:
+
+```pycon
+>>> growing_and_turning = rotate(growing, angle)
+```
+
+Between the two ends the potential is a weighted mean of the short and the long
+bar. To follow a growing bar more closely, add tables at more lengths and blend
+the two nearest in time.
 
 ## Gradients with respect to the pattern speed
 

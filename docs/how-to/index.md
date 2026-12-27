@@ -34,7 +34,7 @@ function or class, look in the [reference](../reference/index.md).
   an inner expansion.
 - [How to rotate a tabulated bar](rotate-a-tabulated-bar.md): turn a
   `CylindricalBasisPotential` through its coefficients, at a constant or a
-  changing pattern speed.
+  changing pattern speed, or with a rotation operator, and let it grow.
 
 ## Orbits
 

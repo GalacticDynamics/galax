@@ -1,9 +1,10 @@
-"""Drift checks of `galax.df.spherical_jeans` for a tracer in a halo.
+"""Drift checks of `galax.df` for a tracer in a halo.
 
 `CASES` are the halo, tracer and anisotropy combinations that
 `tests/integration/galpy/test_spherical_jeans_vs_galpy.py` compares with galpy.
-The tests here diff galax's own dispersions for them against the files in
-`reference/`, so a change in the output shows up on every PR, galpy or not.
+The tests here diff galax's own dispersions for them, and the inversion's $f_Q$
+for those that `invert` takes, against the files in `reference/`, so a change in
+the output shows up on every PR, galpy or not.
 
 To regenerate the reference files, from the repository root (`-o
 filterwarnings=` because generating skips the test, which raises a warning
@@ -82,3 +83,25 @@ def test_sigma_los_reference():
 def test_sigma_ap_reference():
     """sigma_ap (km/s) in apertures of radius `R`, one row per case in `CASES`."""
     return np.stack([dispersion("aperture_velocity_dispersion", *c) for c in CASES])
+
+
+@array_compare
+def test_eddington_reference():
+    """f_Q at 4 radii from 0.5 to 30 kpc, one row per case but BaesVanHese."""
+    return np.stack(
+        [
+            np.asarray(
+                gdf.eddington.invert(
+                    HALOS[halo],
+                    u.Q(0.0, "Gyr"),
+                    density=TRACERS[tracer],
+                    beta=BETAS[beta],
+                    r_min=R[0],
+                    r_max=R[-1],
+                    n_grid=4,
+                ).f
+            )
+            for halo, tracer, beta in CASES
+            if beta != "BaesVanHese"
+        ]
+    )

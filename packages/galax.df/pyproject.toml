@@ -21,10 +21,13 @@ classifiers = [
 # other portion. `galax.dynamics` installs it. Not `galax` -- depending on the
 # root would recreate the `galax` <-> portion cycle.
 dependencies = [
+  "coordinax>=0.24.3,<0.25",
   "equinox>=0.13.8",
   "galax.coordinates",
   "galax.potential",
+  "interpax>=0.3.16",
   "jax>=0.7.2",
+  "numpy>=2.0",
   "plum>=2.11.0",
   "quaxed>=0.10.5",
   "unxt>=2.2,<3",

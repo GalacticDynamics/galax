@@ -1,7 +1,7 @@
 ---
 description:
   Pick a velocity anisotropy model for the spherical Jeans equation in galax.df,
-  and write your own.
+  write your own, and check that a distribution function exists.
 ---
 
 # How to choose an anisotropy model
@@ -195,6 +195,35 @@ explains both limits. For the examples here they mean:
   profile in a potential with a flat rotation curve needs $\beta_\infty < 1$, so
   `OsipkovMerritt` and `Cuddeford`, which are radial at large radii, give an
   infinite $\sigma_r$ for it. Use `BaesVanHese` with a smaller `beta_inf` there.
+
+A constant, Osipkov-Merritt or Cuddeford model with a central anisotropy from
+$-1/2$ to below 1 has a standard distribution function, which
+`galax.df.eddington.invert` finds. Read `is_physical` to see whether it is
+non-negative:
+
+```pycon
+>>> def is_physical(beta):
+...     df = gdf.eddington.invert(
+...         pot,
+...         u.Q(0.0, "Gyr"),
+...         density=tracer,
+...         beta=beta,
+...         r_min=u.Q(0.01, "kpc"),
+...         r_max=u.Q(1e3, "kpc"),
+...     )
+...     return bool(df.is_physical)
+...
+>>> is_physical(0.5), is_physical(0.8)
+(True, False)
+>>> is_physical(gdf.anisotropy.OsipkovMerritt(u.Q(2.0, "kpc")))
+True
+```
+
+[Jeans models and distribution functions](../explanation/jeans-models-and-distribution-functions.md)
+explains what the answer means. The test covers the radii from `r_min` to
+`r_max`, so use a small `r_min`: a central anisotropy just above the limit shows
+up only very close to the centre. If the answer is `False`, check that a higher
+`order` agrees.
 
 ## Batch and differentiate the parameters
 

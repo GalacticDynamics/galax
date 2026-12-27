@@ -226,6 +226,9 @@ your own JAX code. Every potential also gives its mass
   Jeans equation, with constant or radially varying anisotropy, in
   [`galax.df`](reference/api/df/index.md)
   ([The velocity dispersion of a tracer in a halo](tutorials/velocity-dispersion-of-a-tracer.md)).
+- Distribution functions of spherical tracers by Eddington inversion, with
+  constant, Osipkov-Merritt or Cuddeford anisotropy
+  ([Jeans models and distribution functions](explanation/jeans-models-and-distribution-functions.md)).
 - Conversion to and from [gala](https://gala.adrian.pw/en/latest/) and
   [galpy](https://docs.galpy.org) potentials, and from astropy coordinates.
 

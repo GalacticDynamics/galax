@@ -1,4 +1,4 @@
-"""Velocity anisotropy models for the Jeans equation."""
+"""Velocity anisotropy models."""
 
 __all__ = [
     "AbstractAnisotropy",

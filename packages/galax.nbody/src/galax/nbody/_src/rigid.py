@@ -45,6 +45,8 @@ class ChandrasekharFriction(eqx.Module):
     When the satellite sits at the host's centre, the host's density there is
     finite in galax but enormous for a cusp, so a constant Coulomb logarithm
     gives an enormous friction; `log_ratio` and `sqrt_log_ratio` are 0 there.
+    Even with those, the derivatives of the friction with respect to the
+    positions contain NaN there.
 
     Parameters
     ----------

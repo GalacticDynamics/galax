@@ -7,6 +7,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
+import coordinax as cx
 import unxt as u
 
 import galax.coordinates as gc
@@ -224,7 +225,11 @@ def test_mapping_inputs_match_stacked():
     np.testing.assert_allclose(a.ys[0], b.ys[0], rtol=1e-12)
     psp = {k: gc.PhaseSpacePosition(q=q, p=p) for k, (q, p) in W0.items()}
     arr = {"mw": (Q[0], P[0]), "lmc": (Q[1], P[1])}
-    for w0 in (psp, arr):
+    vec = {
+        k: (cx.vecs.CartesianPos3D.from_(q), cx.vecs.CartesianVel3D.from_(p))
+        for k, (q, p) in W0.items()
+    }
+    for w0 in (psp, arr, vec):
         np.testing.assert_allclose(field.parse_inputs(0.0, w0)[1][1], P[:2], rtol=1e-14)
     with pytest.raises(ValueError, match="the bodies are"):
         field.parse_inputs(0.0, {"mw": W0["mw"]})

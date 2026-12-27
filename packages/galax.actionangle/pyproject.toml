@@ -29,8 +29,7 @@ dependencies = [
   "numpy>=2.0",
   # already a workspace dependency (used by galax.dynamics); needed by the O2GF fits
   "optimistix>=0.0.11",
-  "plum>=2.8.0; python_version < '3.14'",
-  "plum>=2.9.0; python_version >= '3.14'",
+  "plum>=2.11.0",
   "quaxed>=0.10.5",
   "unxt>=2.2,<3",
 ]

@@ -85,7 +85,8 @@ jobs:
         # targets have run.
         #
         # galax.potential's slow tests, all in one file, run on the runner's 4
-        # cores. `worksteal` keeps neighbouring cases on one worker, where they
+        # cores, in under 30 minutes and with under 10 GB of its 16 GB in use.
+        # `worksteal` keeps neighbouring cases mostly on one worker, where they
         # share compiled functions.
         run: |
           failed=()

@@ -293,14 +293,19 @@ def replace(
     >>> new_pot["disk"].m_tot.value
     Q(1.e+12, 'solMass')
 
+    >>> pot = gp.MilkyWayPotential2022()
+    >>> new_pot = replace(pot, {"disk": {"m_tot": u.Q(4.1e10, "Msun")}})
+    >>> new_pot["disk"].m_tot.value
+    Q(4.1e+10, 'solMass')
+
     """
-    # No `units`: they follow the components, which this form can convert.
+    # A `CompositePotential` takes its units from the components, which this form
+    # can convert. A Milky Way model does not, so it keeps its own.
+    keep_units = isinstance(obj, AbstractPreCompositedPotential)
     return type(obj)(
-        cast(
-            "dict[str, AbstractPotential]",
-            dataclassish.replace(dict(obj), replacements),
-        ),
+        dataclassish.replace(dict(obj), replacements),
         constants=obj.constants,
+        **({"units": obj.units} if keep_units else {}),
     )
 
 
@@ -542,36 +547,3 @@ def eval_params(
 
     """
     return {k: eval_params(p, t, ustrip=ustrip) for k, p in pot.items()}
-
-
-@dispatch
-def replace(
-    obj: AbstractPreCompositedPotential,
-    replacements: Mapping[str, Mapping[str, Any]],
-    /,
-) -> AbstractPreCompositedPotential:
-    """Replace the parameters of a pre-composited potential.
-
-    The components are fields, not a Mapping, so dataclassish's recursive
-    replace runs on a plain dict of them.
-
-    Examples
-    --------
-    >>> from dataclassish import replace
-    >>> import unxt as u
-    >>> import galax.potential as gp
-
-    >>> pot = gp.MilkyWayPotential2022()
-    >>> new_pot = replace(pot, {"disk": {"m_tot": u.Q(4.1e10, "Msun")}})
-    >>> new_pot["disk"].m_tot.value
-    Q(4.1e+10, 'solMass')
-
-    """
-    return type(obj)(
-        cast(
-            "dict[str, AbstractPotential]",
-            dataclassish.replace(dict(obj), replacements),  # type: ignore[call-arg]
-        ),
-        units=obj.units,
-        constants=obj.constants,
-    )

@@ -3,7 +3,7 @@
 import jax
 import numpy as np
 import pytest
-from plum import convert
+from plum import NotFoundLookupError, convert
 
 import coordinax as cx
 import quaxed.numpy as jnp
@@ -37,10 +37,8 @@ def _close(a: u.Q, b: u.Q, rtol: float = 1e-12) -> None:
 
 def _bar(**kw: object) -> gp.LongMuraliBarPotential:
     a, b = u.Q(4.0, "kpc"), u.Q(1.0, "kpc")
-    kw = {"alpha": u.Q(0.0, "rad"), **kw}
-    return gp.LongMuraliBarPotential(
-        m_tot=u.Q(1e10, "Msun"), a=a, b=b, c=b, units=G, **kw
-    )
+    kw = {"m_tot": u.Q(1e10, "Msun"), "alpha": u.Q(0.0, "rad"), **kw}
+    return gp.LongMuraliBarPotential(a=a, b=b, c=b, units=G, **kw)
 
 
 # ============================================================================
@@ -81,26 +79,21 @@ def test_angle_is_the_angle_itself() -> None:
     "angle",
     [
         gp.params.Constant(PHI_B),
-        SPIN,
+        gp.params.Linear(SPIN.slope, PHI_B, u.Q(50.0, "Myr")),
         gp.params.Integrated(rate=u.Q(3.0, "deg/Myr"), value=PHI_B),
-        gp.params.Custom(lambda t: u.Q(1.0, "rad/Gyr2") * t**2),
+        lambda t: u.Q(1.0, "rad/Gyr2") * t**2,
     ],
     ids=lambda a: type(a).__name__,
 )
-def test_inverse_undoes_the_rotation(angle: gp.params.AbstractParameter) -> None:
+def test_inverse_undoes_the_rotation(angle: object) -> None:
     op = gp.ops.ZRotation(angle)
-    assert type(op.inverse.angle) is type(angle)
+    sym, inv_sym = (
+        gp.TransformedPotential(_bar(), o).time_symmetry for o in (op, op.inverse)
+    )
+    assert inv_sym is sym  # read from the angle's type
     t, q = op.inverse(*op(T, XYZ))
     np.testing.assert_allclose(q.ustrip("kpc"), XYZ.ustrip("kpc"), atol=1e-12)
     assert jnp.array_equal(t, T)
-
-
-def test_inverse_of_a_uniform_rotation_is_uniform() -> None:
-    """The time symmetry is read from the angle's type, so the inverse keeps it."""
-    integrated = gp.params.Integrated(rate=u.Q(3.0, "deg/Myr"), value=PHI_B)
-    for angle in (SPIN, integrated):
-        pot = gp.TransformedPotential(_bar(), gp.ops.ZRotation(angle).inverse)
-        assert pot.time_symmetry is gp.TimeSymmetry.ZROTATING
 
 
 @pytest.mark.parametrize("bad", [90.0, u.Q(1.0, "kpc"), gp.params.Constant(u.Q(1, ""))])
@@ -109,11 +102,26 @@ def test_angle_needs_an_angle_unit(bad: object) -> None:
         gp.ops.ZRotation(bad)
 
 
+def test_angle_function_without_a_unit_is_not_read_as_radians() -> None:
+    op = gp.ops.ZRotation(gp.params.Custom(lambda t: 1.0 + 0 * t.ustrip("Myr")))
+    with pytest.raises(NotFoundLookupError, match="ustrip"):
+        op(T0, XYZ)
+
+
+def test_position_is_not_read_as_a_time() -> None:
+    """``op(q, p)`` without a time would otherwise leave ``q`` where it was."""
+    with pytest.raises(ValueError, match="takes a time"):
+        gp.ops.ZRotation(PHI_B)(XYZ, u.Q(np.ones((16, 3)), "km/s"))
+
+
 def test_simplify() -> None:
     zero = gp.ops.ZRotation(u.Q(0.0, "deg"))
     assert isinstance(cx.ops.simplify_op(zero), cx.ops.Identity)
-    for op in (gp.ops.ZRotation(PHI_B), ROTZ):
+    some_zero = gp.ops.ZRotation(u.Q([0.0, 90.0], "deg"))
+    for op in (gp.ops.ZRotation(PHI_B), ROTZ, some_zero):
         assert cx.ops.simplify_op(op) is op
+    assert gp.ops.ZRotation(PHI_B).is_inertial
+    assert not ROTZ.is_inertial
 
 
 @pytest.mark.parametrize("cls", [cx.CartesianPos3D, cx.vecs.CylindricalPos])
@@ -166,14 +174,28 @@ def test_velocity_with_one_integer_time() -> None:
 # Potentials moved by a rotation
 
 
+_MONARI = {"R0": u.Q(8.0, "kpc"), "v0": u.Q(220.0, "km/s"), "Rb": u.Q(3.5, "kpc")}
+_STILL = {"Omega": u.Q(0.0, "km/(s kpc)"), "phi_b": u.Q(0.0, "deg")}
+_GROWING = gp.params.Linear(slope=u.Q(1e7, "Msun/Myr"), point_value=u.Q(2e10, "Msun"))
+
+
 @pytest.mark.parametrize("method", METHODS)
-def test_reproduces_monari_pattern_speed(method: str) -> None:
-    """Turning a static bar equals the bar's own ``Omega`` and ``phi_b``."""
-    kw = {"R0": u.Q(8.0, "kpc"), "v0": u.Q(220.0, "km/s"), "Rb": u.Q(3.5, "kpc")}
-    static = gp.MonariEtAl2016BarPotential(
-        **kw, Omega=u.Q(0.0, "km/(s kpc)"), phi_b=u.Q(0.0, "deg"), units=G
-    )
-    want = gp.MonariEtAl2016BarPotential(**kw, Omega=OMEGA, phi_b=PHI_B, units=G)
+@pytest.mark.parametrize(
+    ("static", "want"),
+    [
+        (
+            gp.MonariEtAl2016BarPotential(**_MONARI, **_STILL, units=G),
+            gp.MonariEtAl2016BarPotential(**_MONARI, Omega=OMEGA, phi_b=PHI_B, units=G),
+        ),
+        # The mass changes too, so the base must be evaluated at the right time.
+        (_bar(m_tot=_GROWING), _bar(m_tot=_GROWING, alpha=SPIN)),
+    ],
+    ids=["monari", "growing_long_murali"],
+)
+def test_reproduces_the_bars_own_rotation(
+    static: gp.AbstractPotential, want: gp.AbstractPotential, method: str
+) -> None:
+    """Turning a static bar equals the bar turned by its own parameters."""
     got = gp.TransformedPotential(static, ROTZ)
     _close(getattr(got, method)(XYZ, T), getattr(want, method)(XYZ, T))
 

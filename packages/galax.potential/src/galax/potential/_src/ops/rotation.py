@@ -76,8 +76,8 @@ class ZRotation(cxo.AbstractOperator):  # type: ignore[misc]
 
     A `galax.potential.TransformedPotential` with this operator is the base
     turned by $\theta(t)$, e.g. a bar with a pattern speed. A phase-space
-    coordinate is moved as a point is, so its velocity gains the motion of the
-    turning frame, $\dot\theta\, \hat{z} \times x$.
+    coordinate is moved as a point is, so its velocity is turned too and gains
+    $\dot\theta\, \hat{z} \times x'$, where $x'$ is the turned position.
 
     Parameters
     ----------
@@ -154,6 +154,10 @@ class ZRotation(cxo.AbstractOperator):  # type: ignore[misc]
         self: "ZRotation", t: u.AbstractQuantity, q: u.AbstractQuantity, /
     ) -> tuple[u.AbstractQuantity, u.AbstractQuantity]:
         """Rotate Cartesian vectors of shape ``(*batch, 3)`` at time ``t``."""
+        # A fixed angle doesn't use `t`, so `op(q, p)` would pass unnoticed.
+        if u.dimension_of(t) != u.dimension("time"):
+            msg = f"ZRotation takes a time and a vector, op(t, x), not {t!r}."
+            raise ValueError(msg)
         return t, jnp.matvec(rotation_matrix(self, t), q)
 
     @cxo.AbstractOperator.__call__.dispatch(precedence=1)
@@ -207,7 +211,7 @@ def simplify_op(op: ZRotation, /) -> cxo.AbstractOperator:
 
 @rotation_matrix.dispatch  # type: ignore[misc]
 def rotation_matrix(xop: ZRotation, t: u.AbstractQuantity, /) -> Array:
-    """Return the matrix of the rotation at ``t``, shape ``(*t.shape, 3, 3)``."""
+    """Return the matrix of the rotation at ``t``, shape ``(..., 3, 3)``."""
     # Strict `ustrip`: an angle without a unit is an error, not radians.
     theta = u.ustrip("rad", xop.angle(t))
     c, s = jnp.cos(theta), jnp.sin(theta)

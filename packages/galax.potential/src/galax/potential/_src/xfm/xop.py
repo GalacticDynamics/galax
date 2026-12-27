@@ -101,7 +101,7 @@ def _apply_inverse(
     """Move ``(t, xyz)`` back by ``xop``: the point of the base to evaluate."""
     xyz = u.Q.from_(xyz, units["length"])
     t = u.Q.from_(t, units["time"])
-    # One point per time, also when neither the operator nor the base uses `t`.
+    # Keep the axes of `t` when neither the operator nor the base uses it.
     batch = jnp.broadcast_shapes(xyz.shape[:-1], t.shape)
     return xop.inverse(t, jnp.broadcast_to(xyz, (*batch, 3)))  # type: ignore[no-any-return]
 

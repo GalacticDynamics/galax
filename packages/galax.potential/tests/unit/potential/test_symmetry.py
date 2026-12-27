@@ -431,6 +431,13 @@ def test_no_stronger_symmetry_than_declared(
         (gp.TransformedPotential(_HERNQUIST, _SPIN), "spherical"),
         (gp.TransformedPotential(_MN, _SPIN), "zrotation_zreflection"),
         (gp.TransformedPotential(_TRIAXIAL, _SPIN), "zreflection"),
+        (
+            gp.TransformedPotential(
+                gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
+                _SPIN,
+            ),
+            "none",
+        ),
         (gp.TransformedDensity(gp.DensityOf(_TRIAXIAL), _SPIN), "zreflection"),
         # A fixed rotation may tilt the axis: only a sphere doesn't notice.
         (gp.TransformedPotential(_HERNQUIST, _ROTATION), "spherical"),

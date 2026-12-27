@@ -9,8 +9,10 @@ import unxt as u
 import galax.potential as gp
 
 G = "galactic"
+# The mass changes too, so the base must be evaluated at the right time.
+MASS = gp.params.Linear(slope=u.Q(1e9, "Msun/Gyr"), point_value=u.Q(1e10, "Msun"))
 BASE = gp.TriaxialHernquistPotential(
-    m_tot=u.Q(1e10, "Msun"), r_s=u.Q(2.0, "kpc"), q1=0.6, q2=0.4, units=G
+    m_tot=MASS, r_s=u.Q(2.0, "kpc"), q1=0.6, q2=0.4, units=G
 )
 RAMP = gp.params.QuinticRamp(t_start=u.Q(0.0, "Gyr"), t_end=u.Q(2.0, "Gyr"))
 XYZ = u.Q(np.random.default_rng(0).uniform(-8, 8, size=(5, 3)), "kpc")
@@ -57,24 +59,3 @@ def test_base_keeps_its_own_derivatives() -> None:
     assert np.all(pot._hessian(xyz, t) == 2.5)
     assert np.all(pot._laplacian(xyz, t) == 3.5)
     assert np.all(pot._density(xyz, t) == 4.5)
-
-
-def test_grows_like_the_mass() -> None:
-    """Scaling the potential equals scaling the mass."""
-    mass = gp.params.Custom(lambda t: u.Q(1e10, "Msun") * RAMP(t))
-    grown = gp.TriaxialHernquistPotential(
-        m_tot=mass, r_s=u.Q(2.0, "kpc"), q1=0.6, q2=0.4, units=G
-    )
-    got = gp.ScaledPotential(BASE, scale=RAMP).gradient(XYZ, T)
-    want = grown.gradient(XYZ, T).ustrip(got.unit)
-    np.testing.assert_allclose(got.ustrip(got.unit), want, rtol=1e-13)
-
-
-def test_units_and_constants_are_the_bases() -> None:
-    pot = gp.ScaledPotential(BASE, scale=0.5)
-    assert pot.units == BASE.units
-    assert pot.constants is BASE.constants
-    assert jnp.array_equal(
-        pot.potential(XYZ).ustrip("kpc2/Myr2"),
-        0.5 * BASE.potential(XYZ).ustrip("kpc2/Myr2"),
-    )

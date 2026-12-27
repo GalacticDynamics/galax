@@ -37,8 +37,8 @@ class ScaledPotential(AbstractTransformedPotential):
     base_potential : `galax.potential.AbstractPotential`
         The potential that is scaled.
     scale : `galax.potential.params.AbstractParameter`
-        The dimensionless scale $s(t)$: a number, a dimensionless Quantity, a
-        callable of time or a parameter.
+        The dimensionless scale $s(t)$: a number, a dimensionless Quantity or a
+        parameter, such as a `galax.potential.params.Custom` of a function.
 
     Examples
     --------

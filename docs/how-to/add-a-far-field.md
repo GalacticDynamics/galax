@@ -190,7 +190,7 @@ as an inner multipole expansion:
 >>> inner = gp.ops.TidalExpansion(
 ...     sat, center=u.Q([0.0, 0, 0], "kpc"), l_max=6, l_min=0
 ... ).to_multipole(t)
->>> shell = gp.CompositePotential(far=far6, inner=inner)
+>>> shell = far6 + inner
 ```
 
 `galax.potential.MultipolePotential` can hold both tables in one potential, if
@@ -230,7 +230,7 @@ far = gp.ops.FarField(bar, l_max=6, r_max=u.Q(12.0, "kpc"))
 inner = gp.ops.TidalExpansion(
     sat, center=u.Q([0.0, 0, 0], "kpc"), l_max=6, l_min=0
 ).to_multipole(t)
-shell = gp.CompositePotential(far=far, inner=inner)
+shell = far + inner
 
 x = np.linspace(1.0, 58.0, 230)
 points = u.Q(np.stack([x, np.zeros_like(x), np.zeros_like(x)], axis=-1), "kpc")

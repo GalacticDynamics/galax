@@ -2,12 +2,13 @@ __all__ = ["AbstractDensity", "AbstractPotential", "eval_params"]
 
 import abc
 import functools as ft
+import uuid
 from dataclasses import KW_ONLY, fields, replace
 
 from collections.abc import Mapping
 from jaxtyping import Array
 from types import MappingProxyType
-from typing import Any, ClassVar, Final
+from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 import equinox as eqx
 import jax
@@ -32,6 +33,9 @@ from galax.potential._src.params.field import ParameterField
 from galax.potential._src.params.utils import all_parameters, all_vars
 from galax.potential._src.utils import ustrip_float
 from galax.potential.dataclasses import ModuleMeta
+
+if TYPE_CHECKING:
+    import galax.potential  # noqa: ICN001
 
 #: The default constants. ``G`` is kept out of JAX here, as astropy's NumPy
 #: float64 in a `unxt.StaticQuantity`, and each potential makes it a JAX array
@@ -441,6 +445,22 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
         .. skip: end
         """
         return convert_potential(library, self)
+
+    # =========================================================================
+    # Combining
+
+    def __add__(self, other: Any) -> "galax.potential.CompositePotential":
+        # Deferred: `composite` imports this module.
+        from .composite import CompositePotential
+
+        if not isinstance(other, AbstractPotential):
+            return NotImplemented
+
+        # CompositePotential has better methods for combining potentials
+        if isinstance(other, CompositePotential):
+            return other.__ror__(self)
+
+        return CompositePotential({str(uuid.uuid4()): self, str(uuid.uuid4()): other})
 
 
 ##############################################################################

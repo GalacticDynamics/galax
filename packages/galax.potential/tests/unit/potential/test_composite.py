@@ -355,3 +355,56 @@ def test_nested_replace_of_nested_composite() -> None:
     assert dataclassish.replace(single, {"a": {"units": "si"}}).units == u.unitsystem(
         "si"
     )
+
+
+###############################################################################
+# `+` with a left operand that is neither single nor composite
+
+_KEPLER = gp.KeplerPotential(m_tot=1e12, units="galactic")
+_HERNQUIST = gp.HernquistPotential(m_tot=1e11, r_s=2, units="galactic")
+_LEFTS = {
+    "farfield": gp.ops.FarField.from_particles(
+        u.Q([[0, 0, 1], [0, 0, -1]], "kpc"),
+        u.Q([1e9, 1e9], "Msun"),
+        l_max=2,
+        units="galactic",
+    ),
+    "tidal": gp.ops.TidalExpansion(
+        _HERNQUIST, center=u.Q([8, 0, 0], "kpc"), l_max=2, l_min=0
+    ),
+    "translated": gp.TranslatedPotential(_HERNQUIST, translation=u.Q([1, 2, 3], "kpc")),
+}
+_RIGHTS = {
+    "single": _KEPLER,
+    "composite": gp.CompositePotential(kepler=_KEPLER, halo=_HERNQUIST),
+}
+
+
+@pytest.mark.parametrize("right", _RIGHTS.values(), ids=_RIGHTS)
+@pytest.mark.parametrize("left", _LEFTS.values(), ids=_LEFTS)
+def test_add_wrapper_on_the_left(
+    left: gp.AbstractPotential, right: gp.AbstractPotential
+) -> None:
+    """`left + right` is the composite of the two, in that order."""
+    total = left + right
+
+    assert isinstance(total, gp.CompositePotential)
+    parts = (
+        list(right.values()) if isinstance(right, gp.CompositePotential) else [right]
+    )
+    assert all(a is b for a, b in zip(total.values(), [left, *parts], strict=True))
+    if isinstance(right, gp.CompositePotential):
+        assert list(total.keys())[1:] == list(right.keys())
+
+    q, t = u.Q([8.0, 1.0, 2.0], "kpc"), u.Q(0.0, "Myr")
+    for method in ("potential", "acceleration", "density"):
+        got = getattr(total, method)(q, t)
+        want = getattr(left, method)(q, t) + getattr(right, method)(q, t)
+        assert jnp.allclose(got, want, atol=u.Q(0, want.unit)), method
+
+
+@pytest.mark.parametrize("left", _LEFTS.values(), ids=_LEFTS)
+def test_add_wrapper_incorrect(left: gp.AbstractPotential) -> None:
+    """A right operand that is not a potential raises `TypeError`."""
+    with pytest.raises(TypeError, match="unsupported operand type"):
+        _ = left + 1

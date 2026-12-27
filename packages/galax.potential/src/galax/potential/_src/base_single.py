@@ -1,10 +1,7 @@
 __all__ = ["AbstractSinglePotential", "LaplacianFromDensityMixin"]
 
 import functools as ft
-import uuid
 from dataclasses import KW_ONLY
-
-from typing import Any
 
 import equinox as eqx
 import jax
@@ -15,7 +12,6 @@ from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
 from .base import AbstractPotential, _all_constant, default_constants
-from .composite import CompositePotential
 from .symmetry import TimeSymmetry
 
 
@@ -42,18 +38,6 @@ class AbstractSinglePotential(AbstractPotential):
     def time_symmetry(self) -> TimeSymmetry:
         """`TimeSymmetry.STATIC` when every parameter is a `Constant`."""
         return TimeSymmetry.STATIC if _all_constant(self) else TimeSymmetry.NONE
-
-    ###########################################################################
-
-    def __add__(self, other: Any) -> CompositePotential:
-        if not isinstance(other, AbstractPotential):
-            return NotImplemented
-
-        # CompositePotential has better methods for combining potentials
-        if isinstance(other, CompositePotential):
-            return other.__ror__(self)
-
-        return CompositePotential({str(uuid.uuid4()): self, str(uuid.uuid4()): other})
 
 
 class LaplacianFromDensityMixin(AbstractSinglePotential):

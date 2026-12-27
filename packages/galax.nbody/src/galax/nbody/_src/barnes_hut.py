@@ -16,7 +16,6 @@ import dataclasses
 import functools as ft
 import math
 import numbers
-import operator
 
 from collections.abc import Callable
 from jaxtyping import Array
@@ -36,7 +35,6 @@ from .pallas_direct import (
     _default_launch,
     _dtypes,
     _finish,
-    _Launch,
     pair_sum,
 )
 from .particles import Sources, Targets
@@ -672,23 +670,19 @@ class _CellFn:
         )
 
 
-def _launch(cfg: _Config, dtype: Any) -> _Launch:
-    """`PallasDirectSum`'s default launch settings."""
-    return _default_launch(dtype, interpret=cfg.interpret)
-
-
 def _tile_width(cfg: _Config, dtype: Any) -> int:
     """Target slots per leaf: whole Pallas target tiles, else ``leaf_size``."""
     if not cfg.pallas:
         return cfg.leaf_size
-    block = _launch(cfg, dtype).block_a
+    block = _default_launch(dtype, interpret=cfg.interpret).block_a
     return -(-cfg.leaf_size // block) * block
 
 
 def _sum(fn: Any, a: tuple[Array, ...], b: tuple[Array, ...], cfg: _Config) -> Array:
     """``fn`` summed over sources: (Q, T) targets, (Q, K) sources -> (Q, T, n)."""
     if cfg.pallas:
-        out = pair_sum(fn, a, b, _launch(cfg, a[0].dtype))
+        launch = _default_launch(a[0].dtype, interpret=cfg.interpret)
+        out = pair_sum(fn, a, b, launch)
     else:
         cols = tuple(x[:, :, None] for x in a)
         rows = tuple(x[:, None, :] for x in b)
@@ -929,32 +923,34 @@ def _invalid_term_jvp(
     return _invalid_term(invalid, inputs), jnp.where(invalid, scale * t, 0)
 
 
-def _longer(d: Array, big: Array) -> tuple[Array, Array]:
-    """Return which finite rows (N, 3) are longer than ``big``: (N, 1).
-
-    And each row's largest component (N, 1), or 1 if that is zero, as a
-    constant. Rows are compared after dividing by it, so nothing overflows.
-    """
-    x = lax.stop_gradient(d)
-    top = jnp.max(jnp.abs(x), axis=1, keepdims=True)
-    top = jnp.where(top > 0, top, 1)
-    return jnp.sum((x / top) ** 2, axis=1, keepdims=True) > (big / top) ** 2, top
-
-
 def _point_mass(
     d: Array, mass: Array, big: Array, *, potential: bool
 ) -> tuple[Array, Array]:
     """Return which rows (N, 3) are longer than ``big``, and a point mass's results.
 
     The potentials (N, 1) or accelerations (N, 3) at ``d`` of ``mass`` at the
-    origin, without softening or ``G``, and zero in the other rows.
+    origin, without softening or ``G``, and zero in the other rows. The norm
+    is taken after dividing by the largest component, so it can't overflow.
     """
-    far, top = _longer(d, big)
+    x = lax.stop_gradient(d)
+    top = jnp.max(jnp.abs(x), axis=1, keepdims=True)
+    top = jnp.where(top > 0, top, 1)  # a constant: nothing depends on it
+    far = jnp.sum((x / top) ** 2, axis=1, keepdims=True) > (big / top) ** 2
     part = jnp.where(far, d / top, 1)  # both `where`s: no NaN derivative at d = 0
     norm = jnp.sqrt(jnp.sum(part * part, axis=1, keepdims=True))
     inv = 1 / top / norm  # 1 / r
     value = -mass * inv if potential else -mass * inv * inv * (part / norm)
     return far[:, 0], jnp.where(far, value, 0)
+
+
+def _unit(x: Array) -> Array:
+    """Return the power of two just above ``x``, or 1 for zero, as a constant.
+
+    Dividing by it is exact. The exponent is kept within +-1000, so the unit
+    and its inverse are finite.
+    """
+    x = lax.stop_gradient(x)
+    return jnp.ldexp(jnp.ones_like(x), jnp.clip(jnp.frexp(x)[1], -1000, 1000))
 
 
 @ft.partial(jax.jit, static_argnames=("cfg", "potential"))
@@ -979,8 +975,9 @@ def _solve(
     bad_sources = ~jnp.all(fin) | jnp.any(m < 0)
     qs = jnp.where(fin[:, None], qs, 0)
     m, h = jnp.where(fin & (m >= 0), m, 0), jnp.where(fin, h, 0)
-    inside, far_sources = ok, jnp.zeros((), bool)
-    point: tuple[Array, Array] | None = None  # the far rows, their results
+    ht, inside = targets.h, ok
+    # the far rows and their results; the tree's unit of the result
+    point: tuple[Array, Array, Array] | None = None
     if jnp.dtype(dtype).itemsize < jnp.dtype(q_dtype).itemsize:
         # Recentre before narrowing, as `PallasDirectSum` does.
         w = m.astype(q_dtype)
@@ -990,19 +987,30 @@ def _solve(
             jnp.sum(w[:, None] * qs, 0) / jnp.where(wtot > 0, wtot, 1),
             jnp.median(qs, axis=0),
         )
-        # A finite target must stay finite, with finite r^2, after narrowing.
-        # From `big` on the sources are a point mass at their centre: a target
-        # out there gets that result, in the positions' dtype, and no leaf.
-        # That needs every massive source nearer than `big`.
-        big = jnp.sqrt(jnp.finfo(dtype).max) / 4  # type: ignore[no-untyped-call]
         lim = jnp.finfo(q_dtype).max  # type: ignore[no-untyped-call]
         # the differences may have overflowed
         d, ds = jnp.clip(qt - com, -lim, lim), jnp.clip(qs - com, -lim, lim)
-        far_sources = jnp.any(_longer(ds, big)[0][:, 0] & (w > 0))
-        far, value = _point_mass(d, wtot, big, potential=potential)
-        point, inside = (far, value), ok & ~far
+        # The narrow dtype can't hold every unit system (metres, kilograms).
+        # So the tree works in units of the massive sources' extent, or of
+        # the softenings if that is zero, and of their mass. Powers of two:
+        # nothing is rounded, and the tree is the same in any units.
+        extent = jnp.max(jnp.where((w > 0)[:, None], jnp.abs(ds), 0))
+        soft = jnp.where(jnp.isfinite(ht), ht, 0).astype(q_dtype)
+        soft = jnp.maximum(jnp.max(jnp.where(w > 0, h, 0)), jnp.max(soft))
+        length = _unit(jnp.where(extent > 0, extent, soft))
+        mass = _unit(wtot)
+        # A finite target must stay finite, with finite r^2, after narrowing.
+        # From `big` lengths on the sources are a point mass at their centre:
+        # a target out there gets that result, in the positions' dtype, and
+        # no leaf.
+        big = jnp.sqrt(jnp.finfo(dtype).max) / 4  # type: ignore[no-untyped-call]
+        far, value = _point_mass(d, wtot, big * length, potential=potential)
+        gain = mass / length if potential else mass / length / length
+        point, inside = (far, value, gain), ok & ~far
         com = lax.stop_gradient(com)  # the tree's results don't depend on it
-        qt, qs = jnp.where(far[:, None], 0, qt - com), qs - com
+        qt = jnp.where(far[:, None], 0, (qt - com) / length)
+        qs, m = (qs - com) / length, w / mass
+        h, ht = h.astype(q_dtype) / length, ht.astype(q_dtype) / length
     qt, qs = qt.astype(dtype), qs.astype(dtype)
 
     tree = _source_tree(qs, m.astype(dtype), h.astype(dtype), cfg)
@@ -1010,7 +1018,7 @@ def _solve(
     order = leaves.order
     columns = (
         *(qt[order, n] for n in range(3)),
-        targets.h.astype(dtype)[order],
+        ht.astype(dtype)[order],
         targets.self_index.astype(jnp.int32)[order],
     )
     out, used = _evaluate(tree, leaves, columns, cfg, potential=potential)
@@ -1024,11 +1032,10 @@ def _solve(
     }
     capacity = _capacities(sources.q.shape[0], targets.q.shape[0], cfg)
     overflow = {k: used_all[k] > capacity[k] for k in capacity}
-    invalid = bad_sources | far_sources | jnp.any(jnp.stack(list(overflow.values())))
+    invalid = bad_sources | jnp.any(jnp.stack(list(overflow.values())))
     stats = {
         "invalid": invalid,
         "bad_sources": bad_sources,
-        "far_sources": far_sources,
         "overflow": overflow,
         "used": used_all,
     }
@@ -1042,7 +1049,8 @@ def _solve(
 
     def adjust(x: Array) -> Array:  # in the result's wider dtype
         if point is not None:
-            x = jnp.where(point[0][:, None], jnp.asarray(G * point[1], x.dtype), x)
+            far, value, gain = point
+            x = jnp.where(far[:, None], G * value, x * gain).astype(x.dtype)
         return x + _invalid_term(invalid, inputs.astype(x.dtype))
 
     out = _finish(out, G, ok, out_dtype, adjust)
@@ -1051,12 +1059,7 @@ def _solve(
 
 def _is_int(v: Any, low: int) -> bool:
     """Whether ``v`` is an integer, not a bool, of at least ``low``."""
-    if isinstance(v, bool):
-        return False
-    try:
-        return operator.index(v) >= low
-    except TypeError:
-        return False
+    return isinstance(v, int) and not isinstance(v, bool) and v >= low
 
 
 def _is_positive(v: Any) -> bool:
@@ -1082,8 +1085,8 @@ class BarnesHut(AbstractForceBackend):
     ``max(h_i^2, <h^2>)`` against a node, with the mass-weighted mean over the
     node. Only `PlummerKernel` is supported, and masses must be non-negative.
     Sources with zero mass exert nothing. Their mass derivative is approximate,
-    and zero for one outside the box of the massive particles or in a leaf
-    that holds no mass.
+    and zero for one outside the box of the massive particles or, near a
+    target, in a leaf that holds no mass.
 
     The tree and interaction lists are fixed under differentiation; values
     differentiate in the source positions, masses and softenings and the target
@@ -1093,10 +1096,11 @@ class BarnesHut(AbstractForceBackend):
     finite or has a negative mass, every result (and derivative) is NaN;
     `stats` says which, at the cost of one potential evaluation.
     ``leaf_factor`` and ``leaf_floor`` set the number of leaf slots,
-    ``leaf_factor * N / leaf_size + leaf_floor``. A known limit: a few targets
-    spread across a face of the sources' bounding box and very close to it can
-    overflow ``frontier`` or ``direct`` when the sources are dense there; raise
-    them.
+    ``leaf_factor * N / leaf_size + leaf_floor``. Two known limits. A few
+    targets spread across a face of the sources' bounding box and very close
+    to it can overflow ``frontier`` or ``direct`` when the sources are dense
+    there; raise them. Many clumps of fewer particles than ``leaf_size`` are
+    cut into more leaves than there are slots; raise ``leaf_factor``.
 
     Three kinds of input give other results than `DirectSum`. A source with a
     negative mass, or with an infinite softening (it would make a node's
@@ -1106,23 +1110,32 @@ class BarnesHut(AbstractForceBackend):
     stays finite, where `DirectSum` gives NaN.
 
     The first call for a given set of array shapes compiles, which takes tens
-    of seconds at large N.
+    of seconds at large N. For a batch of systems use `jax.lax.map`: under
+    `jax.vmap` every list length and every skipped batch is evaluated, which
+    takes many times the time and memory.
 
     ``precision`` is the dtype of the tree and the sums (``"float64"`` means
     float32 when x64 is off); the result has `DirectSum`'s dtype. It defaults
     to ``"float32"``, unlike `PallasDirectSum`, whose default ``None`` (the
-    positions' dtype) is not accepted here. float32 sums drop accuracy that
-    float64 inputs carry and that `PallasDirectSum`'s default keeps. That
-    matters when groups of particles are much farther apart than their size
-    (say 1e-3 across and 1e4 apart): use ``precision="float64"`` then. In
-    float32 an acceleration, or a derivative, below about 1e-38, before
-    ``G``, is lost. With float64 positions, float32 sums are taken about the
-    sources' centre of mass. A target farther than about 4.6e18 from it is
-    out of their range: its result is that of the total mass as one
-    unsoftened point there, computed in float64, which is accurate when the
-    sources are compact compared with that distance. A massive source that
-    far from it makes every result NaN, and `stats` reports ``far_sources``;
-    use ``precision="float64"`` for such a system.
+    positions' dtype) is not accepted here.
+
+    float32 sums of float64 inputs are taken about the sources' centre of
+    mass, in units of the massive sources' extent and total mass, so the unit
+    system does not matter. They still drop accuracy that the inputs carry
+    and that `PallasDirectSum`'s default keeps. Use ``precision="float64"``
+    in these cases:
+
+    - Groups of particles much farther apart than their size (say 1e-3 across
+      and 1e4 apart) lose their internal forces.
+    - Unsoftened particles closer together than about 1e-7 of their distance
+      from the centre of mass can land on one float32 position, which gives
+      NaN or infinity.
+    - An acceleration, or a derivative, below about 1e-38 in those units is
+      lost.
+
+    A target farther than about 4.6e18 extents from the centre of mass is out
+    of float32's range: its result is that of the total mass as one
+    unsoftened point there, computed in float64.
 
     ``evaluation`` picks the sums: ``"xla"`` (plain JAX), ``"pallas"``
     (`pair_sum` kernels) or ``"auto"``, which is ``"pallas"`` on GPU and TPU
@@ -1160,7 +1173,7 @@ class BarnesHut(AbstractForceBackend):
     frontier: int = eqx.field(default=256, static=True, converter=_plain)
     cells: int = eqx.field(default=8192, static=True, converter=_plain)
     direct: int = eqx.field(default=2048, static=True, converter=_plain)
-    leaf_factor: float = eqx.field(default=2.0, static=True, converter=_plain)
+    leaf_factor: float = eqx.field(default=3.0, static=True, converter=_plain)
     leaf_floor: int = eqx.field(default=128, static=True, converter=_plain)
     chunk: int | None = eqx.field(default=None, static=True, converter=_plain)
 
@@ -1195,7 +1208,7 @@ class BarnesHut(AbstractForceBackend):
                 raise ValueError(msg)
 
     def _config(self) -> _Config:
-        """Return the settings as plain Python values, with the platform.
+        """Return the settings, with the platform.
 
         The platform is part of the jit cache key: a trace made for one
         backend is not reused on another.
@@ -1203,20 +1216,19 @@ class BarnesHut(AbstractForceBackend):
         platform = jax.default_backend()
         interpret = self.interpret and self.evaluation == "pallas"
         pallas = interpret or (self.evaluation != "xla" and platform in ("gpu", "tpu"))
-        index = operator.index
         return _Config(
-            theta=float(self.theta),
+            theta=self.theta,
             precision=self.precision,
             platform=platform,
             pallas=pallas,
             interpret=interpret,
-            leaf_size=index(self.leaf_size),
-            frontier=index(self.frontier),
-            cells=index(self.cells),
-            direct=index(self.direct),
-            leaf_factor=float(self.leaf_factor),
-            leaf_floor=index(self.leaf_floor),
-            chunk=None if self.chunk is None else index(self.chunk),
+            leaf_size=self.leaf_size,
+            frontier=self.frontier,
+            cells=self.cells,
+            direct=self.direct,
+            leaf_factor=self.leaf_factor,
+            leaf_floor=self.leaf_floor,
+            chunk=self.chunk,
         )
 
     def prepare(self, sources: Sources) -> Sources:
@@ -1255,10 +1267,6 @@ class BarnesHut(AbstractForceBackend):
     def stats(self, prepared: Sources, targets: Targets) -> dict[str, Any]:
         """Return whether a call is invalid, and each capacity against its use.
 
-        Besides ``"overflow"``, the reasons are ``"bad_sources"`` (one is not
-        finite or has a negative mass) and ``"far_sources"`` (a massive one is
-        out of float32's range, see ``precision``).
-
         ``"used"`` and ``"capacity"`` hold the most nodes opened on one level
         (``frontier``), the longest cell and direct lists of any target leaf,
         and the source and target leaf counts. The capacities are Python ints;
@@ -1274,7 +1282,6 @@ class BarnesHut(AbstractForceBackend):
             return {
                 "invalid": no,
                 "bad_sources": no,
-                "far_sources": no,
                 "overflow": dict.fromkeys(_STATS, no),
                 "used": dict.fromkeys(_STATS, zero),
             } | capacity

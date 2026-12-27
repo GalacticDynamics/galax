@@ -408,6 +408,24 @@ def test_target_on_a_massless_source(system, name) -> None:
     close(run(EXACT, name, s, t), run(REF, name, elsewhere, t), 1e-10)
 
 
+def test_opening_rule_counts_the_offset() -> None:
+    """The centre-of-mass offset ``s`` in the opening test, for lopsided nodes.
+
+    A few heavy particles among light ones put a node's centre of mass far
+    from its box centre. Measured: 99th percentile 0.027 and largest 0.077 as
+    written; 0.166 and 0.434 with ``size / theta`` alone.
+    """
+    rng = np.random.default_rng(1)
+    m = np.ones(N)
+    m[rng.permutation(N)[:64]] = 5120.0
+    s = sources(rng.uniform(size=(N, 3)), m=m, h=0.0)
+    t = targets(s.q, h=0.0, self_index=np.arange(N))
+    b = gn.BarnesHut(theta=1.0, precision="float64", leaf_size=LEAF)
+    errors = rel_errors(run(b, "accelerations", s, t), run(REF, "accelerations", s, t))
+    assert np.percentile(errors, 99) < 0.07
+    assert np.max(errors) < 0.18
+
+
 # ---------------------------------------------------------------------------
 # Far targets, float32 sums of float64 positions
 
@@ -463,33 +481,45 @@ def test_far_target_gradients(system) -> None:
         np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-12 * scale)
 
 
-def test_far_massive_source_is_invalid(system) -> None:
-    """float32 can't hold it with the others: NaN and a reason, not a wrong number.
+@pytest.mark.parametrize("name", NAMES)
+def test_units_do_not_matter(system, name) -> None:
+    """float32 sums of float64 inputs work in units of the sources' own size.
 
-    A massless one that far away is allowed, and float64 sums hold both.
+    Powers of two change no bit. Kilograms and metres, with masses and squared
+    distances beyond float32's range, round differently and keep the accuracy.
     """
     s, t = system
-    q = s.q.at[0].set(jnp.array([1e20, 0.0, 0.0]))
-    t = gn.Targets(q=q, h=t.h, self_index=t.self_index)
-    massive = gn.Sources(q=q, m=s.m, h=s.h)
-    assert np.all(np.isnan(run(TREE, "potential", massive, t)))
-    stats = TREE.stats(massive, t)
-    assert bool(stats["invalid"])
-    assert bool(stats["far_sources"])
-    assert not bool(stats["bad_sources"])
-    want = run(REF, "potential", massive, t)
-    assert not bool(TREE64.stats(massive, t)["invalid"])
-    assert np.percentile(rel_errors(run(TREE64, "potential", massive, t), want), 99) < (
-        5e-4
-    )
+    got, want = run(TREE, name, s, t), run(REF, name, s, t)
 
-    massless = gn.Sources(q=q, m=s.m.at[0].set(0.0), h=s.h)
-    stats = TREE.stats(massless, t)
-    assert not bool(stats["invalid"])
-    assert not bool(stats["far_sources"])
-    got, want = run(TREE, "potential", massless, t), run(REF, "potential", massless, t)
-    np.testing.assert_allclose(got[0], want[0], rtol=1e-12)  # a far target
-    assert np.percentile(rel_errors(got[1:], want[1:]), 99) < 5e-4
+    def scaled(length, mass):
+        ss = gn.Sources(q=length * s.q, m=mass * s.m, h=length * s.h)
+        return ss, gn.Targets(q=ss.q, h=ss.h, self_index=t.self_index)
+
+    length, mass = 2.0**70, 2.0**130
+    factor = mass / length if name == "potential" else mass / length**2
+    two = scaled(length, mass)
+    np.testing.assert_array_equal(run(TREE, name, *two), factor * got)
+    for key, used in TREE.stats(*two)["used"].items():
+        assert int(used) == int(TREE.stats(s, t)["used"][key])
+
+    length, mass = 3.0857e19, 1.989e40
+    factor = mass / length if name == "potential" else mass / length**2
+    si = scaled(length, mass)
+    assert not bool(TREE.stats(*si)["invalid"])
+    np.testing.assert_allclose(run(REF, name, *si), factor * want, rtol=1e-12)
+    errors = rel_errors(run(TREE, name, *si), factor * want)
+    # as in the system's own units; measured within 1%
+    assert abs(np.median(errors) / np.median(rel_errors(got, want)) - 1) < 0.25
+    assert np.percentile(errors, 99) < 5e-3
+
+
+def test_two_distant_masses() -> None:
+    """Each far outside float32's range of the other, and its own target."""
+    q = jnp.array([[0.0, 0.0, 0.0], [1e20, 0.0, 0.0]])
+    s, t = sources(q, m=np.ones(2), h=0.0), targets(q, h=0.0, self_index=np.arange(2))
+    got, want = run(TREE, "accelerations", s, t), run(REF, "accelerations", s, t)
+    np.testing.assert_allclose(got[:, 0], want[:, 0], rtol=1e-6)
+    assert np.all(np.asarray(want[:, 0]) != 0)
 
 
 def test_point_mass_is_for_far_rows_only() -> None:
@@ -798,7 +828,7 @@ def test_no_sources_or_no_targets(ns, nt, system) -> None:
     for capacity in (stats["capacity"], full["capacity"]):
         assert all(type(v) is int for v in capacity.values())
     assert full["capacity"]["frontier"] == stats["capacity"]["frontier"] == 256
-    assert full["capacity"]["leaves"] == 192
+    assert full["capacity"]["leaves"] == 224
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -889,7 +919,7 @@ def test_numpy_scalar_settings(system) -> None:
         theta=np.float64(0.01),
         precision="float64",
         leaf_size=np.int64(LEAF),
-        leaf_factor=np.float32(2),
+        leaf_factor=np.float32(3),
     )
     cfg = b._config()
     assert cfg == EXACT._config()

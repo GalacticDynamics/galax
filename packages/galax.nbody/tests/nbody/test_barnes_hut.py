@@ -695,7 +695,11 @@ def test_source_softening_out_of_range() -> None:
     stats = TREE.stats(s, t)
     assert bool(stats["bad_sources"])
     assert bool(stats["invalid"])
-    assert np.all(np.isfinite(run(TREE64, "accelerations", s, t)))
+    # float64 sums hold it, and most rows are right. A row that takes a node
+    # with that source in it is not, in any precision: the node's mean
+    # softening (#1239).
+    got, want = run(TREE64, "accelerations", s, t), run(REF, "accelerations", s, t)
+    assert np.median(rel_errors(got, want)) < 1e-3
     assert not bool(TREE64.stats(s, t)["invalid"])
 
     h[3] = 1e300
@@ -800,6 +804,102 @@ def test_tiny_softening_gradient() -> None:
 
         got, want = (np.asarray(jax.grad(energy)(s.q, b)) for b in (TREE, REF))
         np.testing.assert_allclose(got, want, atol=1e-4 * np.max(np.abs(want)))
+
+
+@pytest.mark.parametrize(
+    ("dtype", "index", "n"),
+    [
+        (np.int8, [100, 127, -1], 300),  # 300 does not fit int8
+        (np.uint8, [100, 255, 7], 300),
+        (np.int16, [0, 100, 300], 300),
+        (np.int64, [5, 2**32 + 5, 2**31 + 5], 300),  # no wrap onto source 5
+        (np.uint32, [5, 2**32 - 1, 2**31 + 5], 300),
+    ],
+)
+def test_self_index_dtypes(dtype, index, n) -> None:
+    """The index is tested in its own dtype: an index names a source or none."""
+    s = sources(points(n, seed=40), h=0.0)
+    index = np.asarray(index, dtype)
+    named = (index >= 0) & (index < n)
+    k = np.where(named, index, 5).astype(int)
+    # on a source, an unsoftened pair unless it is the target's own; and far
+    q = np.concatenate([np.asarray(s.q)[k], 1e9 + np.asarray(s.q)[k]])
+    t = gn.Targets(
+        q=jnp.asarray(q), h=jnp.zeros(2 * len(k)), self_index=np.tile(index, 2)
+    )
+    want = np.asarray(run(REF, "potential", s, t))
+    got = np.asarray(run(TREE, "potential", s, t))
+    ok = np.tile(named, 2)
+    np.testing.assert_allclose(got[ok], want[ok], rtol=5e-3)
+    assert not np.any(np.isfinite(got[~ok][: np.sum(~named)]))  # on a source
+    np.testing.assert_allclose(got[len(k) :], want[len(k) :], rtol=1e-12)
+
+
+def test_source_softening_square_out_of_range() -> None:
+    """Without narrowing too: float32 inputs, a softening of 1e20."""
+    h = np.full(N, 0.05, np.float32)
+    h[3] = 1e20
+    q, m = np.asarray(points(), np.float32), np.full(N, 1 / N, np.float32)
+    t = gn.Targets(q=jnp.asarray(q), h=jnp.asarray(h), self_index=jnp.arange(N))
+    s = gn.Sources(q=jnp.asarray(q), m=jnp.asarray(m), h=jnp.asarray(h))
+    assert np.all(np.isnan(run(TREE, "accelerations", s, t)))
+    assert bool(TREE.stats(s, t)["bad_sources"])
+    # on a massless source it is clipped, and sets nothing
+    m[3] = 0.0
+    s = gn.Sources(q=jnp.asarray(q), m=jnp.asarray(m), h=jnp.asarray(h))
+    assert not bool(TREE.stats(s, t)["invalid"])
+    got, want = run(TREE, "accelerations", s, t), run(REF, "accelerations", s, t)
+    keep = np.arange(N) != 3  # that target's own softening is 1e20
+    assert np.percentile(rel_errors(got[keep], want[keep]), 99) < 5e-3
+
+
+@pytest.mark.parametrize("scale", [1e-20, 1.0, 1e20])
+def test_one_unsoftened_mass_with_targets_on_it(scale) -> None:
+    """The length unit comes from what is left: a distance, then a softening."""
+    p = scale * np.array([0.1, 0.2, 0.3])
+    s = sources([p], m=[2.0], h=0.0)
+    # most targets on the mass (its own): the one away from it sets the unit
+    t = gn.Targets(
+        q=jnp.asarray([p, p, p + scale * np.array([0.7, 0.0, 0.0])]),
+        h=jnp.zeros(3),
+        self_index=jnp.asarray([0, 0, -1]),
+    )
+    for name in NAMES:
+        got, want = run(TREE, name, s, t), run(REF, name, s, t)
+        np.testing.assert_allclose(got, want, rtol=1e-6)
+    # all targets on the mass: a probe's softening sets the unit
+    t = gn.Targets(
+        q=jnp.asarray([p, p]),
+        h=jnp.asarray([0.0, 0.1 * scale]),
+        self_index=jnp.asarray([0, -1]),
+    )
+    got = run(TREE, "potential", s, t)
+    np.testing.assert_allclose(got, [0.0, -2.0 * G / (0.1 * scale)], rtol=1e-6)
+
+
+def test_point_centre_does_not_depend_on_the_masses() -> None:
+    """A far row's mass derivative for sources at one point, a few ulp away."""
+    p = np.array([0.1, 0.2, 0.3])
+    s = sources(np.tile(p, (3, 1)), m=[1.0, 2.0, 1.5], h=1e-30)
+    t = targets(p[None] + np.array([[4 * np.spacing(0.1), 0.0, 0.0]]), h=0.0)
+
+    def gradient(b):
+        def total(m):
+            return b.potential(gn.Sources(q=s.q, m=m, h=s.h), t, G=1.0)[0]
+
+        return np.asarray(jax.grad(total)(s.m))
+
+    np.testing.assert_allclose(gradient(TREE), gradient(REF), rtol=1e-6)
+
+
+def test_mass_times_position_out_of_range() -> None:
+    """The centre of mass is a mean with weights below 1: 1e150 at 1e200."""
+    q = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    qt = np.array([[1.5, 0.0, 0.0], [0.3, 0.3, 0.2]])
+    s = sources(1e200 * q, m=[1e150, 1e150, 1e150], h=0.0)
+    got = run(TREE, "potential", s, targets(1e200 * qt, h=0.0))
+    r = np.linalg.norm(qt[:, None] - q[None], axis=-1)  # `DirectSum` gives 0
+    np.testing.assert_allclose(got, -G * np.sum(1e-50 / r, axis=1), rtol=1e-6)
 
 
 def test_one_huge_softening() -> None:

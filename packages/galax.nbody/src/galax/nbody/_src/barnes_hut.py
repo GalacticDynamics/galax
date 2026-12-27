@@ -970,6 +970,12 @@ def _point_mass(
     return far[:, 0], jnp.where(far, value, 0)
 
 
+def _least(x: Array) -> Array:
+    """Return the smallest finite value above zero in ``x``, or 0 if none is."""
+    least = jnp.min(jnp.where((x > 0) & jnp.isfinite(x), x, jnp.inf))
+    return jnp.where(jnp.isfinite(least), least, 0)
+
+
 def _unit(x: Array) -> Array:
     """Return the power of two just above ``x``, or 1 for zero, as a constant.
 
@@ -1005,10 +1011,16 @@ def _solve(
     qs = jnp.where(fin[:, None], qs, 0)
     m, h = jnp.where(fin & (m >= 0), m, 0), jnp.where(fin, h, 0)
     ht, inside = targets.h, ok
-    # An index that names no source is no index. The cast comes first: an
-    # unsigned dtype has no -1.
+    # An index that names no source is no index. The test is in the index's
+    # own dtype, against a bound that fits it: the number of sources may not
+    # (int8), and a cast to int32 first would wrap a larger index onto a
+    # source. Then the cast, as an unsigned dtype has no -1.
     own = targets.self_index
-    named = (own >= 0) & (own < m.shape[0])
+    if not jnp.issubdtype(own.dtype, jnp.integer):
+        own = own.astype(jnp.int32)
+    most = jnp.iinfo(own.dtype).max  # type: ignore[no-untyped-call]
+    last = min(m.shape[0], int(most) + 1) - 1
+    named = (own >= 0) & (own <= max(last, 0)) & (last >= 0)
     own = jnp.where(named, jnp.where(named, own, 0).astype(jnp.int32), -1)
     # the far rows and their results; the tree's unit of the result
     point: tuple[Array, Array, Array] | None = None
@@ -1044,18 +1056,15 @@ def _solve(
         # an unsoftened particle. The size is then the first of these that
         # is not zero: their smallest softening that is, the median distance
         # of the targets away from them, the smallest softening there is.
-        soft = jnp.min(jnp.where(heavy, hw, jnp.inf))
-        size = jnp.maximum(extent, jnp.where(jnp.isfinite(soft), soft, 0))
-        soft = jnp.min(jnp.where(heavy & (hw > 0), hw, jnp.inf))
-        size = jnp.where(size > 0, size, jnp.where(jnp.isfinite(soft), soft, 0))
+        soft = _least(jnp.where(heavy, hw, 0))
+        size = jnp.where(jnp.any(heavy & (hw <= 0)), 0, soft)
+        size = jnp.maximum(extent, size)
+        size = jnp.where(size > 0, size, soft)
         dist = jnp.max(jnp.abs(d), axis=1)
         reach = jnp.nanmedian(jnp.where(ok & (dist > 0), dist, jnp.nan))
         size = jnp.where(size > 0, size, reach)  # NaN if there is none
-        soft = jnp.minimum(
-            jnp.min(jnp.where(hw > 0, hw, jnp.inf)),
-            jnp.min(jnp.where(ht > 0, ht, jnp.inf).astype(wide)),
-        )
-        size = jnp.where(size > 0, size, jnp.where(jnp.isfinite(soft), soft, 0))
+        soft = _least(jnp.concatenate([hw, ht.astype(wide)]))
+        size = jnp.where(size > 0, size, soft)
         length = _unit(jnp.where(size > 0, size, 0))
         # A massive source's softening that the narrow dtype can't hold next
         # to the system's size.
@@ -1091,7 +1100,7 @@ def _solve(
         com = lax.stop_gradient(com)  # the tree's results don't depend on it
         qt = jnp.where(far[:, None], 0, (qt - com) / length)
         qs, m = (qs - com) / length, m.astype(wide) / mass
-        h, ht = hw / length, jnp.where(far, 0, ht.astype(wide) / length)
+        h, ht = hw / length, ht.astype(wide) / length
     qt, qs, m, h = (x.astype(dtype) for x in (qt, qs, m, h))
     # A softening whose square the sums can't hold: bad on a massive source.
     # A massless one's only enters its own mass derivative, and is clipped.

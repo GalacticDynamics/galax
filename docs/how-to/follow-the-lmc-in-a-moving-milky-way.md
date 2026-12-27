@@ -32,10 +32,11 @@ For these examples:
 ## Solve the paths
 
 The field is the one of `make_mw_lmc_potential`: the Milky Way, an NFW LMC, and
-friction on the LMC. The Coulomb logarithm has the form of Agama's example
-script, with `make_mw_lmc_potential`'s default $b_\mathrm{min} = 1$ kpc. The
-velocity dispersion is its default $\sigma = 130$ km/s. The LMC's mass in the
-friction is its mass inside 100 kpc.
+friction on the LMC. The Coulomb logarithm has the form of Agama's
+`example_lmc_mw_interaction.py`, with `make_mw_lmc_potential`'s default
+$b_\mathrm{min} = 1$ kpc. The velocity dispersion is `make_mw_lmc_potential`'s
+default $\sigma = 130$ km/s. The LMC's mass in the friction is its mass inside
+100 kpc.
 
 ```pycon
 >>> mw = gp.MilkyWayPotential(units="galactic")
@@ -75,10 +76,10 @@ Pass the times, positions and velocities to `moving_potential`:
 
 Each component is a body's potential translated along a cubic spline of its
 positions. In galax's tests of two NFW bodies, with points 10 Myr apart, the
-force on a tracer between the points differs, in each component, from the force
-computed from the solved positions by at most 2e-6 times that force's largest
-component. The splines do not extrapolate, so outside the solved times the
-potential is NaN:
+force on a tracer between the points differs, in each of x, y and z, from the
+force computed from the solved positions by at most 2e-6 times the largest of
+that force's x, y and z. The splines do not extrapolate, so outside the solved
+times the potential is NaN:
 
 ```pycon
 >>> pot.acceleration(u.Q([30.0, 0, 40], "kpc"), u.Q(1, "Gyr"))
@@ -156,8 +157,9 @@ True
 `frame=` can name any body, so `frame="lmc"` gives the potential centred on the
 LMC.
 
-The figure shows the star's distance from the Milky Way's centre in the moving
-potential, in both frames, and in the Milky Way alone, and the LMC's distance.
+The figure shows the star's distance from the Milky Way's centre in both frames
+of the moving potential and in the Milky Way alone. It also shows the LMC's
+distance.
 
 ```python exec="on" html="on" session="moving-potential"
 import jax

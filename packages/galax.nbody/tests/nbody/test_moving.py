@@ -95,6 +95,8 @@ def test_outside_the_table_is_nan():
     for frame in (None, "mw"):
         pot = gn.moving_potential(FIELD, T2, Q2, P2, frame=frame)
         assert jnp.isnan(acc(pot, X, 10.0)).all()
+    frame = gn.moving_potential(FIELD, T2, Q2, P2, frame="mw")["frame"]
+    assert jnp.isnan(u.ustrip("kpc/Myr2", frame.a(10.0))).all()
 
 
 def test_quantity_inputs_match_arrays():

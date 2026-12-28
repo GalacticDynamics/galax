@@ -204,12 +204,10 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
       the λ range of Δ², and 32 Gauss-Legendre points in θ do not resolve
       the integrand next to that turning point. On the tested
       Kuzmin-Kutuzov orbits with |L_z| = 0.01 kpc² Myr⁻¹, J_R is within
-      3e-5 and Ω_φ within 1e-3 of mpmath; at 1e-3 kpc² Myr⁻¹, Ω_φ can be
-      off by tens of percent. gala's fudge has the same limit. On orbits
-      near the z axis ν_max comes close to Δ² instead, and J_z loses
-      accuracy the same way: on the tested orbit through R = 0.3 kpc,
-      z = 4 kpc with |L_z| = 1e-3 kpc² Myr⁻¹, J_z and Ω_φ are within 1e-5
-      of mpmath.
+      3e-5 and Ω_φ within 1e-3 of mpmath. On orbits near the z axis ν_max
+      comes close to Δ² instead, and J_z loses accuracy the same way: on
+      the tested orbit through R = 0.3 kpc, z = 4 kpc with
+      |L_z| = 1e-3 kpc² Myr⁻¹, J_z and Ω_φ are within 1e-5 of mpmath.
     - jit and vmap work. Pass one flat batch rather than an outer `jax.vmap`:
       the near-shell, near-planar and ν_min passes are computed on the
       lanes that need them, which an outer vmap undoes.

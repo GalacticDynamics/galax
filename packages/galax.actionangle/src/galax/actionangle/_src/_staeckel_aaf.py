@@ -22,6 +22,8 @@ give the shell and planar limits of the 1/p integrals.
 
 __all__ = ["phi_rz", "staeckel_aaf"]
 
+import functools as ft
+
 from collections.abc import Callable
 from jaxtyping import Array
 from typing import Any, Final
@@ -42,7 +44,7 @@ from ._staeckel_limits import (
     taylor_coeffs_batch,
 )
 from ._staeckel_prolate import IOM, SAFE_W6, Fset, integrals_of_motion, make_F
-from ._utils import chandrupatla, mod_2pi, safe_sqrt
+from ._utils import chandrupatla, mod_2pi, safe_div, safe_sqrt
 
 N_GL: Final = 32  # Gauss-Legendre nodes per branch: the mpmath tests need 32
 # numpy float64, cast when traced: jax arrays made at import would stay
@@ -81,8 +83,7 @@ def _integrals(
     rt = jnp.sqrt(2 / jnp.where(ok, Qr, 1.0))
     atmd = jnp.where(ok, jnp.abs(tmd), 1.0)
     sgn = jnp.sign(tmd)
-    pos = tau > 0  # tau = 0 only on a planar lane
-    P = jnp.where(pos, w * w * sn2 * cs2 / jnp.where(pos, tau, 1.0), 0.0)
+    P = safe_div(w * w * sn2 * cs2, tau)
     v = jnp.stack(
         [
             P / (rt * atmd),
@@ -364,16 +365,14 @@ def staeckel_aaf(
     ``phi_inf`` (N,) are bare arrays, ``phi_inf`` None for `default_phi_inf`.
     Invalid and unbound lanes give NaN for all but J_phi.
     """
-    lim, F0, n0 = jax.vmap(lambda w, d, t_, p: _limits(phi, phiz, w, d, t_, p))(
-        w6, D2, t, phi_inf
-    )
-    tay = taylor_coeffs_batch(phi, w6, D2, lim, None, shell=True, t=t)  # noqa: S604
+    lim, F0, n0 = jax.vmap(ft.partial(_limits, phi, phiz))(w6, D2, t, phi_inf)
+    tay = taylor_coeffs_batch(phi, w6, D2, lim, shell=True, t=t)  # noqa: S604
 
     # nu_min where the orbit does not reach the plane: F(0) = D2 I3 < 0,
     # beyond F's roundoff (a planar orbit has I3 = 0)
     crossing = lim.planar | ~(-SNAP_NOISE * n0 > F0)
     nmin = chunked_lanes(
-        jax.vmap(lambda w, d, t_: _nu_min(phi, phiz, w, d, t_)),
+        jax.vmap(ft.partial(_nu_min, phi, phiz)),
         ~crossing,
         (w6, D2, t),
         jnp.zeros_like(D2),
@@ -395,14 +394,10 @@ def staeckel_aaf(
     def keep(x: Array, safe: float) -> Array:
         return jnp.where(bad, safe, x)
 
-    J, th, Om, ok = jax.vmap(
-        lambda w, d, t_, lo, hi, nlo, nhi, ty, sh, pl, cr: _lane(
-            lambda R, z: phi(R, z, t_), w, d, lo, hi, nlo, nhi, ty, sh, pl, cr
-        )
-    )(
+    J, th, Om, ok = jax.vmap(lambda t_, *a: _lane(lambda R, z: phi(R, z, t_), *a))(
+        t,
         jnp.where(bad[:, None], jnp.asarray(SAFE_W6, w6.dtype), w6),
         keep(D2, 1.0),
-        t,
         keep(tay.lam_min, 1.5),
         keep(tay.lam_max, 2.5),
         keep(nmin, 0.0),

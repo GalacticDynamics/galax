@@ -7,7 +7,7 @@ import functools as ft
 import uuid
 from dataclasses import MISSING, replace
 
-from collections.abc import Hashable, ItemsView, Iterator, KeysView, Mapping, ValuesView
+from collections.abc import ItemsView, Iterator, KeysView, Mapping, ValuesView
 from typing import TYPE_CHECKING, Any, cast, override
 
 import equinox as eqx
@@ -39,6 +39,18 @@ class AbstractCompositePotential(AbstractPotential):
     """Base class for composite potentials."""
 
     _data: eqx.AbstractVar[dict[str, AbstractPotential]]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+
+        # From 3.13, `@dataclass` writes a `__replace__` on each class without
+        # one of its own, which would shadow the inherited method.
+        type(cls).__setattr__(cls, "__replace__", cls.__replace__)
+
+    def __replace__(self, /, **changes: Any) -> "AbstractCompositePotential":
+        """Replace components, for `copy.replace`."""
+        # The plum dispatch at module level, not `dataclasses.replace`.
+        return replace(self, **changes)
 
     @property
     def spatial_symmetry(self) -> SpatialSymmetry:
@@ -230,7 +242,7 @@ class AbstractCompositePotential(AbstractPotential):
 def replace(
     obj: AbstractCompositePotential, /, **kwargs: Any
 ) -> AbstractCompositePotential:
-    """Replace the parameters of a composite potential.
+    """Replace components of a composite potential.
 
     Examples
     --------
@@ -248,18 +260,17 @@ def replace(
     Q(1.e+12, 'solMass')
 
     """  # noqa: E501
-    # TODO: directly call the Mapping implementation
     extra_keys = set(kwargs) - set(obj)
     kwargs = eqx.error_if(kwargs, any(extra_keys), f"invalid keys {extra_keys}.")
 
-    return type(obj)(**{**obj, **kwargs})
+    return type(obj)(**{**obj, **kwargs}, units=obj.units, constants=obj.constants)
 
 
 @dispatch(precedence=1)
 def replace(
-    obj: AbstractCompositePotential, replacements: Mapping[str, Mapping[str, Any]], /
+    obj: AbstractCompositePotential, replacements: Mapping[str, Any], /
 ) -> AbstractCompositePotential:
-    """Replace the parameters of a composite potential.
+    """Replace components, or their parameters, in a composite potential.
 
     Examples
     --------
@@ -276,11 +287,24 @@ def replace(
     >>> new_pot["disk"].m_tot.value
     Q(1.e+12, 'solMass')
 
+    >>> pot = gp.MilkyWayPotential2022()
+    >>> new_pot = replace(pot, {"disk": {"m_tot": u.Q(4.1e10, "Msun")}})
+    >>> new_pot["disk"].m_tot.value
+    Q(4.1e+10, 'solMass')
+
     """
-    # AbstractCompositePhaseSpaceCoordinate is both a Mapping and a dataclass
-    # so we need to disambiguate the method to call
-    method = replace.invoke(Mapping[Hashable, Any], Mapping[str, Any])
-    return method(obj, replacements)
+    new = dataclassish.replace(dict(obj), replacements)
+    # A Milky Way model does not take its units from the components, so it keeps
+    # its own.
+    if isinstance(obj, AbstractPreCompositedPotential):
+        return type(obj)(new, units=obj.units, constants=obj.constants)
+    # A `CompositePotential` does, so this form can convert them. An unknown name
+    # would add a component, and counting a typo twice is silent.
+    if extra := set(new) - set(obj) - {"units", "constants"}:
+        msg = f"invalid keys {extra}."
+        raise ValueError(msg)
+    # The replacements come last, so they may also set `constants`, wrapped in `F`.
+    return type(obj)(**{"constants": obj.constants} | new)
 
 
 ##############################################################################
@@ -521,36 +545,3 @@ def eval_params(
 
     """
     return {k: eval_params(p, t, ustrip=ustrip) for k, p in pot.items()}
-
-
-@dispatch
-def replace(
-    obj: AbstractPreCompositedPotential,
-    replacements: Mapping[str, Mapping[str, Any]],
-    /,
-) -> AbstractPreCompositedPotential:
-    """Replace the parameters of a pre-composited potential.
-
-    The components are fields, not a Mapping, so dataclassish's recursive
-    replace runs on a plain dict of them.
-
-    Examples
-    --------
-    >>> from dataclassish import replace
-    >>> import unxt as u
-    >>> import galax.potential as gp
-
-    >>> pot = gp.MilkyWayPotential2022()
-    >>> new_pot = replace(pot, {"disk": {"m_tot": u.Q(4.1e10, "Msun")}})
-    >>> new_pot["disk"].m_tot.value
-    Q(4.1e+10, 'solMass')
-
-    """
-    return type(obj)(
-        cast(
-            "dict[str, AbstractPotential]",
-            dataclassish.replace(dict(obj), replacements),  # type: ignore[call-arg]
-        ),
-        units=obj.units,
-        constants=obj.constants,
-    )

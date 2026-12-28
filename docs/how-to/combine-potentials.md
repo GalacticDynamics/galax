@@ -226,25 +226,15 @@ models:
 
 On Python 3.13 or later,
 [`copy.replace`](https://docs.python.org/3/library/copy.html#copy.replace) from
-the standard library does the same for a single potential:
+the standard library also works. Give it the new parameters of a single
+potential, or the new components of a `CompositePotential` or a Milky Way model:
 
 <!-- skip: start if(__import__("sys").version_info < (3, 13), reason="copy.replace needs Python 3.13") -->
 
 ```pycon
 >>> import copy
->>> copy.replace(pot["halo"], m=u.Q(8e11, "Msun")).m
-Constant(Q(8.e+11, 'solMass'))
-```
-
-`copy.replace` raises an error on a `CompositePotential` and on a Milky Way
-model. Use `dataclassish.replace` for those, or replace the component and build
-the model again:
-
-```pycon
->>> light = gp.CompositePotential(
-...     {**pot, "disk": copy.replace(pot["disk"], m_tot=u.Q(4e10, "Msun"))}
-... )
->>> vc(light)
+>>> disk_light = copy.replace(pot["disk"], m_tot=u.Q(4e10, "Msun"))
+>>> vc(copy.replace(pot, disk=disk_light))
 Q(211.7, 'km / s')
 ```
 

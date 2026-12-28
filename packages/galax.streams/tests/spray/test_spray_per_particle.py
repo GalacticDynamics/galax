@@ -140,6 +140,15 @@ def test_copies_end_at_progenitor(loop) -> None:
     np.testing.assert_array_equal(w[-1], w0[-1])
 
 
+def test_zero_batch_size_is_one() -> None:
+    """A direct call with ``batch_size=0`` takes one release per chunk."""
+    terms, w0, idx, lattice = _copies_setup()
+    args = (terms, LEAP, w0, idx, lattice, lstrat.Scan)
+    np.testing.assert_array_equal(
+        evolve_per_particle(*args, 0), evolve_per_particle(*args, 1)
+    )
+
+
 def test_copies_adaptive() -> None:
     sched = gsp.Uniform(jnp.asarray(500.0), 8)
     df = gsp.Fardal2015DF()
@@ -223,6 +232,33 @@ IMPLICIT = dfxtra.DiffEqSolver(
     dfx.Kvaerno3(root_finder=optx.Newton(rtol=1e-8, atol=1e-8)),
     stepsize_controller=dfx.ConstantStepSize(),
 )
+
+
+@pytest.mark.parametrize(
+    ("loop", "batch_size", "starts"),
+    [(lstrat.Scan, 1, [0, 24]), (lstrat.VMap, None, [0])],
+    ids=["scan-two-bands", "vmap-one-band"],
+)
+def test_each_band_solves_from_its_first_release(
+    monkeypatch, loop, batch_size, starts
+) -> None:
+    """Each band's solve starts at its first release's index.
+
+    Releases at lattice indices 0, 8, 16, 24 and 32. With one release per chunk
+    the bands are releases 0:3 and 3:5, so the second solve starts at index 24.
+    """
+    terms, w0, idx, _ = _copies_setup()
+    lattice = gsp.Uniform(jnp.asarray(300.0), 5, 8)
+    seen = []
+    real = sim_mod.solve_on
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get("start", 0))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sim_mod, "solve_on", spy)
+    evolve_per_particle(terms, LEAP, w0, idx, lattice, loop, batch_size, band=True)
+    assert seen == starts
 
 
 @pytest.mark.parametrize("solver", [LEAP, IMPLICIT], ids=["leapfrog", "implicit"])
@@ -478,11 +514,7 @@ def test_bands_edge_cases(monkeypatch) -> None:
     ids=["copies", "copies-no-prog", "track", "track-no-prog"],
 )
 def test_band_cap_by_cost(monkeypatch, progenitor, prog_pot, banded) -> None:
-    """A progenitor track holds a run to one band.
-
-    Of the runs that would otherwise use two bands, only one that builds a
-    progenitor track is held to one band.
-    """
+    """A progenitor track holds a run to one band."""
     seen = []
     real = sim_mod._bands
 

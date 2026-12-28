@@ -162,18 +162,17 @@ class PerParticle(eqx.Module):
     ``loop`` (`jaxmore` `VMap` or `Scan`) sets the chunks: `VMap` takes every
     release at once, `Scan` scans over chunks of ``batch_size`` releases (one
     by default; for adaptive steps, vmapped chunks with `jax.lax.map`).
-    With fixed steps, a chunk steps over the grid from its band's first
-    release, as no-ops before its own releases. A fixed-step `Scan` over more
-    than one chunk, on a `Uniform` schedule, groups the chunks in bands, and
-    each band solves only the tail of the grid from its first release (one
-    step before it for the release at ``t1``), so, on a lattice of more than
-    one step, part of the early grid is skipped; a `SharedTrack` with a
-    progenitor potential keeps one band. With fixed steps, `VMap`, a single
-    chunk and `Times` never band, so every chunk steps over the whole grid. An
-    adaptive solve takes each particle's own steps from its release. With
-    `Leapfrog` use `VMap` or a large ``batch_size``: one release per chunk is
-    much slower, and saves little gradient memory over a large one
-    (`benchmarks/spray_vs_legacy.py`).
+    With fixed steps, the particles of a chunk step as no-ops until their own
+    releases. A fixed-step `Scan` over more than one chunk, on a `Uniform`
+    schedule, groups the chunks in bands, and each band solves only the tail of
+    the grid from its first release (one step before it for the release at
+    ``t1``), so, on a lattice of more than one step, part of the early grid is
+    skipped; a `SharedTrack` with a progenitor potential keeps one band. With
+    fixed steps, `VMap`, a single chunk and `Times` never band, so every chunk
+    steps over the whole grid. An adaptive solve takes each particle's own
+    steps from its release. With `Leapfrog` use `VMap` or a large
+    ``batch_size``: one release per chunk is much slower, and saves little
+    gradient memory over a large one (`benchmarks/spray_vs_legacy.py`).
     """
 
     progenitor: SharedTrack | Copies
@@ -481,13 +480,13 @@ def evolve_per_particle(
     vmapped solve would keep its gradient's accumulators for the closed-over
     inputs (the host, the lattice) once per particle. An implicit solver solves
     each particle on its own instead, as its Newton solve over a chunk would be
-    dense in the whole chunk. With ``band`` and a `Uniform` ``lattice`` (one
-    row of ``i0`` per release), the chunks are grouped in at most two bands
-    (`_bands`), and each band solves only the tail of the lattice from its
-    first release (one step before it for the release at ``t1``). Otherwise
-    every chunk solves the whole ``lattice``. An adaptive solve takes each
-    particle's own steps from ``lattice[i0[i]]``, vmapped over ``j`` (lead,
-    trail) and over ``i`` (`jax.lax.map` for `Scan`).
+    dense in the whole chunk. With fixed steps, ``band`` and a `Uniform`
+    ``lattice`` (one row of ``i0`` per release), the chunks are grouped in at
+    most two bands (`_bands`), and each band solves only the tail of the
+    lattice from its first release (one step before it for the release at
+    ``t1``). Otherwise a fixed-step chunk solves the whole ``lattice``. An
+    adaptive solve takes each particle's own steps from ``lattice[i0[i]]``,
+    vmapped over ``j`` (lead, trail) and over ``i`` (`jax.lax.map` for `Scan`).
 
     A failed adaptive solve gives NaN for its particle only. A non-finite
     ``lattice`` gives NaN for every particle and never raises. An adaptive
@@ -498,34 +497,30 @@ def evolve_per_particle(
     grid = lattice.lattice() if isinstance(lattice, Uniform) else lattice
     ok = jnp.all(jnp.isfinite(grid))
 
+    def solve(w: Array, ts: Array | Uniform, **kw: Any) -> Array:
+        y: Any = (w[..., :3], w[..., 3:]) if split else w
+        y = solve_on(solver, terms, y, ts, **kw)
+        return jnp.concat(y, axis=-1) if split else y
+
     if is_lattice(solver):
-        implicit = isinstance(solver.solver, dfx.AbstractImplicitSolver)
 
         def chunk(start: int) -> Callable[[Array, Array], Array]:
             def one_chunk(w: Array, i: Array) -> Array:
-                gate = lambda x: _FromRelease(x, i)
-                y: Any = (w[..., :3], w[..., 3:]) if split else w
-                y = solve_on(solver, terms, y, lattice, gate=gate, start=start)
-                return jnp.concat(y, axis=-1) if split else y
+                return solve(w, lattice, gate=lambda x: _FromRelease(x, i), start=start)
+
+            if not isinstance(solver.solver, dfx.AbstractImplicitSolver):
+                return one_chunk
 
             # One Newton solve over a chunk would be dense in the whole chunk,
             # so an implicit solver solves each particle on its own (vmapped).
-            def one_particle(w: Array, i: Array) -> Array:
+            def one(w: Array, i: Array) -> Array:
                 return one_chunk(w[None, None], i[None])[0, 0]
 
-            return (
-                jax.vmap(jax.vmap(one_particle, in_axes=(0, None)))
-                if implicit
-                else one_chunk
-            )
+            return jax.vmap(jax.vmap(one, in_axes=(0, None)))
 
         # VMap is one chunk and keeps one band: banding it adds a solve to
         # compile, and compiled slower.
-        size = (
-            (1 if batch_size is None else batch_size)
-            if loop is lstrat.Scan
-            else i0.shape[0]
-        )
+        size = (batch_size or 1) if loop is lstrat.Scan else i0.shape[0]
         bands: tuple[tuple[int, int, int], ...]
         if band and isinstance(lattice, Uniform):
             with jax.ensure_compile_time_eval():  # the bands are static
@@ -538,15 +533,13 @@ def evolve_per_particle(
         )
         return jnp.where(ok, w, jnp.nan)
 
-    grid = jnp.where(ok, grid, 0.0)
+    lattice = jnp.where(ok, grid, 0.0)
 
-    def to_end(w: Array, i: Array) -> Array:
-        t0 = jnp.where(jnp.all(jnp.isfinite(w)), grid[i], grid[-1])
-        y: Any = (w[..., :3], w[..., 3:]) if split else w
-        y = solve_on(solver, terms, y, jnp.stack([t0, grid[-1]]))
-        return jnp.concat(y, axis=-1) if split else y
+    def one(w: Array, i: Array) -> Array:
+        t0 = jnp.where(jnp.all(jnp.isfinite(w)), lattice[i], lattice[-1])
+        return solve(w, jnp.stack([t0, lattice[-1]]))
 
-    pair = jax.vmap(to_end, in_axes=(0, None))
+    pair = jax.vmap(one, in_axes=(0, None))
     if loop is lstrat.Scan:
         w: Array = jax.lax.map(lambda x: pair(*x), (w0, i0), batch_size=batch_size)
     else:

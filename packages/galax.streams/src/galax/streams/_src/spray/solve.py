@@ -87,7 +87,10 @@ class _IndexTime(dfx.AbstractTerm):  # type: ignore[misc]
         return self.grid[k]
 
     def _time(self, s: Array) -> Array:
-        """Physical time at index time ``s``: linear in ``grid``, exact at integers."""
+        """Physical time at index time ``s``.
+
+        Linear in ``grid``, and exact at integers on a finite grid.
+        """
         last = _size(self.grid) - 1
         i = jnp.clip(jnp.floor(s), 0, last).astype(int)
         j = jnp.minimum(i + 1, last)
@@ -124,9 +127,9 @@ def _solve(
     (`_IndexTime`), so equal or NaN times never make diffrax raise. The terms
     still see physical times. ``gate`` (fixed steps only) wraps each
     index-time term, so it sees the step index ``k``. ``reverse`` solves from
-    the grid's last point to its first. ``start`` (static, fixed steps) drops
-    the first ``start`` points along the solve's direction, with no sliced array
-    and with ``gate`` still seeing the grid's own step indices.
+    the grid's last point to its first, reading the grid from that end, so ``k``
+    counts from there. ``start`` (static, fixed steps) drops
+    the first ``start`` points along the solve's direction, with no sliced array.
 
     An adaptive solve over zero time takes no steps, so diffrax drops the
     tangents of its times. Each saved state (at ``saveat.ts``, else at the end)

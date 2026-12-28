@@ -87,7 +87,7 @@ def test_progenitor_adaptive_matches_evaluate_orbit() -> None:
 
 
 def test_lattice_steps_exact() -> None:
-    """A fixed-step solve over a lattice slice reproduces the saved states."""
+    """A fixed-step solve over a lattice slice ends at the last saved state."""
     solver = default_solver()
     ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
     lattice = SCHED.lattice()
@@ -197,10 +197,9 @@ def _while_bodies(hlo: str) -> list[str]:
 def test_uniform_time_map_has_no_grid_array() -> None:
     """A solve's gradient loop carries at most the step controller's index grid.
 
-    `StepTo` keeps one ``(M,)`` index grid in each backward loop, which the
+    `StepTo` keeps one ``(M,)`` index grid in each loop of a solve, which the
     loop's carry line names twice, as input and as output. Read from a ``(M,)``
-    table, the step's times would add arrays of that size, and in a forward-only
-    run to the forward loops.
+    table, the step's times would add arrays of that size to those loops.
     """
     sched = Uniform(jnp.asarray(300.0), 4, 20)  # M = 61 lattice points
     m = sched.n_steps() + 1
@@ -211,7 +210,7 @@ def test_uniform_time_map_has_no_grid_array() -> None:
 
     hlo = jax.jit(jax.grad(loss, argnums=(0, 1))).lower(W_NFW, sched.t_age)
     bodies = _while_bodies(hlo.compile().as_text())
-    assert len(bodies) >= 6  # forward and backward of three solves
+    assert sum(f"f64[{m}]" in b.split("\n")[0] for b in bodies) >= 6  # fwd, bwd of 3
     for body in bodies:
         carry = body.split("\n")[0]
         assert len(re.findall(rf"f64\[{m}\]", carry)) <= 2, carry

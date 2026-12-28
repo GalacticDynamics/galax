@@ -755,6 +755,32 @@ def _graded_nodes(
         )
 
 
+def broadcast_to_batch(
+    f: Callable[[Any, Array], Array], params: Any, xyz: Array, /, *scalars: Any
+) -> Array:
+    """Broadcast ``xyz`` to the batch of ``f(params, w)`` at it and of ``scalars``.
+
+    Parameters that vary in time can carry a batch that ``xyz`` does not, as for
+    one position at many times. The batch is the shape ``f`` returns, not that of
+    the arrays in ``params``, which may hold tables such as a piecewise mass.
+
+    Examples
+    --------
+    >>> import jax.numpy as jnp
+    >>> from galax.potential._src.utils import broadcast_to_batch
+
+    >>> f = lambda p, w: w / p["r_s"] ** 2
+    >>> broadcast_to_batch(f, {"r_s": jnp.ones(4)}, jnp.zeros(3)).shape
+    (4, 3)
+
+    """
+    dtype = jnp.result_type(xyz.dtype, float)
+    w = jax.ShapeDtypeStruct(xyz.shape[:-1], dtype)  # type: ignore[no-untyped-call]
+    batch = jax.eval_shape(f, params, w).shape
+    shape = jnp.broadcast_shapes(xyz.shape[:-1], batch, *map(jnp.shape, scalars))
+    return jnp.broadcast_to(xyz, (*shape, 3))  # type: ignore[no-any-return]
+
+
 def chandrasekhar_integral(
     f: Callable[[Any, Array], Array],
     params: Any,
@@ -806,10 +832,7 @@ def chandrasekhar_integral(
     the quadrature again. With ``support`` the nodes depend on the position,
     and plain autodiff of the integral is faster.
     """
-    # Parameters that vary in time can carry a batch that `xyz` does not, as for
-    # one position at many times. `xyz` takes their batch too.
-    shapes = (jnp.shape(v) for v in jax.tree.leaves((params, q1, q2)))
-    xyz = jnp.broadcast_to(xyz, (*jnp.broadcast_shapes(xyz.shape[:-1], *shapes), 3))
+    xyz = broadcast_to_batch(f, params, xyz, q1, q2)
     # The node axis comes first: (N, 1, ..., 1) against the batch of `xyz`.
     batch = (1,) * (xyz.ndim - 1)
     # An integer position is promoted to the default float, as in the classes.

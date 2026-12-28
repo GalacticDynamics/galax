@@ -16,6 +16,7 @@ docs_dir = "reference/api/potential"
 modules = [
   "galax.potential",
   "galax.potential.ops",
+  "galax.potential.solvers",
   "galax.potential.params",
   "galax.potential.papers",
   "galax.potential.io",
@@ -192,15 +193,38 @@ members = [
 [package."galax.potential".areas.composites-and-transforms]
 members = [
   "galax.potential.CompositePotential",
+  "galax.potential.AbstractTransformed",
   "galax.potential.AbstractTransformedPotential",
   "galax.potential.TransformedPotential",
+  "galax.potential.TransformedDensity",
   "galax.potential.TranslatedPotential",
   "galax.potential.FlattenedInThePotential",
   "galax.potential.TriaxialInThePotential",
 ]
 
 [package."galax.potential".areas.ops]
-members = ["galax.potential.ops.FarField", "galax.potential.ops.TidalExpansion"]
+members = [
+  "galax.potential.ops.FarField",
+  "galax.potential.ops.TidalExpansion",
+  "galax.potential.ops.Stretch",
+  "galax.potential.ops.ZStretch",
+]
+
+[package."galax.potential".areas.solvers]
+members = [
+  "galax.potential.solve",
+  "galax.potential.SolvedPotential",
+  "galax.potential.AbstractSolvedPotential",
+  "galax.potential.solvers.AbstractPotentialSolver",
+  "galax.potential.solvers.EllipsoidalQuadrature",
+  "galax.potential.solvers.AbstractForceLaw",
+  "galax.potential.solvers.AbstractLinearForceLaw",
+  "galax.potential.solvers.Newtonian",
+  "galax.potential.solvers.is_poisson_solution",
+  "galax.potential.solvers.ellipsoidal_psi",
+  "galax.potential.solvers.ellipsoidal_quadrature",
+  "galax.potential.solvers.identity_psi",
+]
 
 [package."galax.potential".areas.params]
 members = [

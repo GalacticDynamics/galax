@@ -34,21 +34,27 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
-from galax.potential._src.builtin.nfw.base import rho0_of_m
+from galax.potential._src.builtin.nfw.base import NFWDensity, rho0_of_m
 from galax.potential._src.kernels import (
     cartesian_gradient,
     cartesian_hessian,
     poisson_laplacian,
 )
+from galax.potential._src.ops.stretch import Stretch
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
+from galax.potential._src.solvers.base import AbstractSolvedPotential
+from galax.potential._src.solvers.ellipsoidal import EllipsoidalQuadrature
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import chandrasekhar_integral
+from galax.potential._src.xfm.xop import TransformedDensity
 
 
 @final
-class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
+class TriaxialNFWPotential(
+    LaplacianFromDensityMixin, AbstractSinglePotential, AbstractSolvedPotential
+):
     r"""Triaxial NFW potential.
 
     The NFW density law on ellipsoids: the density is the spherical NFW profile
@@ -182,6 +188,14 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
           - 4, 5, -
           - 4.6, 4.9, 2.0
 
+    It is a solved potential: its ``source`` is `galax.potential.NFWDensity`
+    stretched by `galax.potential.ops.Stretch`, and its ``solver`` is
+    `galax.potential.solvers.EllipsoidalQuadrature`, so
+    ``gp.SolvedPotential(pot.source, pot.solver, constants=pot.constants)``
+    gives the same potential, to rounding, for positive axis ratios. The module
+    function computes the same integral with the dimensionless integrand and
+    the amplitude applied after the sum.
+
     The functions are in `galax.potential.triaxialnfw`. The gradient and Hessian
     of this class come from automatic differentiation of the potential, whose
     integral supplies its own gradient and Hessian as the sums over the nodes
@@ -238,6 +252,21 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     spatial_symmetry = SpatialSymmetry.PLANE_REFLECTION
     """`SpatialSymmetry.PLANE_REFLECTION`: the potential is even in $x$, $y$ and $z$."""
+
+    @property
+    def source(self) -> TransformedDensity:  # type: ignore[override]
+        """`galax.potential.NFWDensity` stretched by `galax.potential.ops.Stretch`.
+
+        It takes the parameters ``m`` and ``r_s`` of this potential, and ``q1``
+        and ``q2`` as the axis ratios.
+        """
+        base = NFWDensity(m=self.m, r_s=self.r_s, units=self.units)
+        return TransformedDensity(base, Stretch(self.q1, self.q2))
+
+    @property
+    def solver(self) -> EllipsoidalQuadrature:  # type: ignore[override]
+        """Return `galax.potential.solvers.EllipsoidalQuadrature` of this order."""
+        return EllipsoidalQuadrature(order=self.integration_order)
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def rho0(

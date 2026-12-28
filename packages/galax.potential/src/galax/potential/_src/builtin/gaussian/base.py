@@ -17,6 +17,7 @@ __all__ = [
     "m_of_rho0",
     "mass_enclosed",
     "potential",
+    "psi",
     "rho0_of_m",
 ]
 
@@ -275,6 +276,31 @@ def rho0_of_m(p: gt.Params, /) -> gt.Sz0:
 
     """
     return p["m_tot"] / ((2 * jnp.pi) ** 1.5 * p["r_s"] ** 3)  # type: ignore[no-any-return]
+
+
+@ft.partial(jax.jit)
+def psi(p: gt.Params, w: gt.BBtSz0, /) -> gt.BtFloatSz0:
+    r"""Integrate the density over the squared radius, from ``w`` outwards.
+
+    $$
+    \Psi(w) = \int_w^\infty \rho(\sqrt{w'})\, dw'
+        = 2 \rho_0 r_s^2 \exp\left(-\frac{w}{2 r_s^2}\right),
+    $$
+
+    with $\rho_0$ from `galax.potential.gaussian.rho0_of_m`. It is the $\Psi$
+    of `galax.potential.solvers.ellipsoidal_quadrature`, and it is elementwise
+    in ``w``.
+
+    Examples
+    --------
+    >>> import jax.numpy as jnp
+    >>> import galax.potential as gp
+
+    >>> gp.gaussian.psi({"m_tot": (2 * jnp.pi) ** 1.5, "r_s": 1.0}, 0.0)
+    Array(2., dtype=float64, weak_type=True)
+
+    """
+    return 2 * rho0_of_m(p) * p["r_s"] ** 2 * jnp.exp(-(w / p["r_s"] ** 2) / 2)  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

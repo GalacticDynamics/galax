@@ -13,6 +13,7 @@ expected_all = [
     "plot",
     "precision",
     "scf",
+    "solvers",
     # per-potential modules
     "axisymmetricgaussian",
     "burkert",
@@ -47,6 +48,11 @@ expected_all = [
     "zhao",
     # density
     "DensityOf",
+    "TransformedDensity",
+    # solvers
+    "AbstractSolvedPotential",
+    "SolvedPotential",
+    "solve",
     # symmetry
     "SpatialSymmetry",
     "TimeSymmetry",
@@ -122,6 +128,7 @@ expected_all = [
     "AbstractSphericalHarmonicExpansionPotential",
     "AbstractRadialBasisExpansionPotential",
     # xfm
+    "AbstractTransformed",
     "AbstractTransformedPotential",
     "FlattenedInThePotential",
     "TransformedPotential",

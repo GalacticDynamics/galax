@@ -39,6 +39,10 @@ and references are in :class:`~galax.potential.NFWPotential`.
     * - ``m_of_rho0(p)``
       - the characteristic mass :math:`m = 4 \pi \rho_s r_s^3`, from ``p["rho0"]``
         and ``p["r_s"]``
+    * - ``psi(p, w)``
+      - the integral of the density over the squared radius from ``w`` out,
+        ``2 rho_s r_s^2 / (1 + sqrt(w) / r_s)``, which
+        :func:`~galax.potential.solvers.ellipsoidal_quadrature` takes
 
 .. rubric:: Units and shapes
 
@@ -70,6 +74,7 @@ __all__ = [
     "m_of_rho0",
     "mass_enclosed",
     "potential",
+    "psi",
     "rho0_of_m",
 ]
 
@@ -85,5 +90,6 @@ from ._src.builtin.nfw.base import (
     m_of_rho0,
     mass_enclosed,
     potential,
+    psi,
     rho0_of_m,
 )

@@ -24,6 +24,8 @@ about potentials.
 - [Densities](densities.md).
 - [Milky Way models](milky-way-models.md).
 - [Composites and transforms](composites-and-transforms.md).
+- [Solvers](solvers.md): `solve`, which turns a density into a potential, and
+  the numerical methods it uses.
 - [Operators](ops.md), [parameters](params.md), [converting potentials](io.md),
   [plotting](plot.md), [spherical harmonics](harmonic.md) and
   [float range checks](precision.md).
@@ -65,7 +67,7 @@ about potentials.
 
 - A first tutorial on potentials: build a Milky Way-like model from parts,
   evaluate it, and plot its rotation curve and contours.
-- A tutorial on a potential from a density, once densities and solvers land.
+- A tutorial on a potential from a density.
 - How to define your own potential; how to plot a potential's contours; how to
   convert a potential to or from gala or galpy; how to expand a density in
   multipoles.

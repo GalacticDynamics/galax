@@ -76,7 +76,11 @@ jobs:
           # the files add up past the runner's 16 GB and the run dies mid-file
           # (every main push from #889 to here). The multipole file alone peaks
           # at ~9.7 GB.
+          #
+          # `--durations=0` lists each test's setup and call time (pytest hides
+          # those under 5 ms), so the log shows which case to cut when a file
+          # grows too slow.
           run: |
             for f in tests/benchmark/test_*.py; do
-              uv run pytest "$f" --codspeed -W "ignore:Signature:UserWarning" || exit 1
+              uv run pytest "$f" --codspeed --durations=0 -W "ignore:Signature:UserWarning" || exit 1
             done

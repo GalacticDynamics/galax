@@ -344,7 +344,7 @@ def test_infinite_potential_is_not_bad() -> None:
 # --- Static bands ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("size", [1, 7, 64, 101])
+@pytest.mark.parametrize("size", [1, 7, 64, 100, 101])
 def test_bands_cover_and_shrink(size) -> None:
     """Each release is in one band and no chunk is split between bands.
 

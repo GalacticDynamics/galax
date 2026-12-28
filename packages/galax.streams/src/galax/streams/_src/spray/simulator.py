@@ -484,11 +484,11 @@ def evolve_per_particle(
     dense in the whole chunk. With ``band`` and a `Uniform` ``lattice`` (one
     row of ``i0`` per release), the chunks are grouped in at most two bands
     (`_bands`), and each band solves only the tail of the lattice from its
-    first release (one step before it for the release at ``t1``), so the
-    later chunks skip the steps before them. Otherwise every chunk solves the
-    whole ``lattice``. An adaptive solve takes each
-    particle's own steps from ``lattice[i0[i]]``, vmapped over ``j`` (lead,
-    trail) and over ``i`` (`jax.lax.map` for `Scan`).
+    first release (one step before it for the release at ``t1``), so a second
+    band skips the steps before its first release. Otherwise every chunk
+    solves the whole ``lattice``. An adaptive solve takes each particle's own
+    steps from ``lattice[i0[i]]``, vmapped over ``j`` (lead, trail) and over
+    ``i`` (`jax.lax.map` for `Scan`).
 
     A failed adaptive solve gives NaN for its particle only. A non-finite
     ``lattice`` gives NaN for every particle and never raises. An adaptive

@@ -15,14 +15,15 @@ import galax.potential as gp
 from ._coefs import (
     Path,
     basis_config,
+    check_orders,
     gravity,
     interpolate_in_time,
     move_centre,
     open_h5,
+    read_kind,
     read_series,
     read_units,
     run_units,
-    text,
 )
 
 
@@ -62,7 +63,7 @@ def _read_cache(cache: Path, /) -> tuple[dict[str, Any], np.ndarray, np.ndarray]
     """
     with open_h5(cache) as f:
         a = dict(f.attrs)
-        kind = (text(a.get("geometry", "")), text(a.get("forceID", "")))
+        kind = read_kind(f)
         if kind != ("cylinder", "Cylinder"):
             msg = f"{os.fspath(cache)!r} is not an EXP EmpCylSL cache: {kind}"
             raise ValueError(msg)
@@ -268,7 +269,7 @@ def load_cylindrical(
     with open_h5(coefs) as f:
         # pyEXP's field bases write a fieldID in place of the forceID, and the
         # N-body code's flat-disk bases name themselves.
-        kind = (text(f.attrs.get("geometry", "")), text(f.attrs.get("forceID", "")))
+        kind = read_kind(f)
         if (
             kind[0] != "cylinder"
             or kind[1] in ("FlatDisk", "CBDisk")
@@ -276,26 +277,13 @@ def load_cylindrical(
         ):
             msg = f"{os.fspath(coefs)!r} does not hold EmpCylSL coefficients: {kind}"
             raise ValueError(msg)
-        mmax, nmax = int(f.attrs["mmax"]), int(f.attrs["nmax"])
+        orders = int(f.attrs["mmax"]), int(f.attrs["nmax"])
         table = read_units(f)
         settings, flags = basis_config(f)
         times, centers, coefs_ = read_series(f, snapshots)
     units = run_units(coefs, units, table)
-    cache_max = int(attrs["mmax"]), int(attrs["nmax"])
-    if (mmax, nmax) != cache_max:
-        msg = (
-            f"the coefficients have (mmax, nmax) = {(mmax, nmax)} but the cache "
-            f"has {cache_max}"
-        )
-        raise ValueError(msg)
-    m_max = mmax if m_max is None else m_max
-    n_max = nmax - 1 if n_max is None else n_max
-    if not (0 <= m_max <= mmax and 0 <= n_max < nmax):
-        msg = (
-            f"m_max must be in [0, {mmax}] and n_max in [0, {nmax - 1}], "
-            f"got {m_max} and {n_max}"
-        )
-        raise ValueError(msg)
+    cache_orders = int(attrs["mmax"]), int(attrs["nmax"])
+    m_max, n_max = check_orders("m", orders, cache_orders, m_max, n_max)
 
     c = np.swapaxes(coefs_, 1, 2)  # (nt, n, m)
     c[..., 0] = c[..., 0].real  # as EXP reads it: old files hold garbage there

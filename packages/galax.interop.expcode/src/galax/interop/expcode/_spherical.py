@@ -17,10 +17,12 @@ import galax.potential as gp
 from ._coefs import (
     Path,
     basis_config,
+    check_orders,
     gravity,
     interpolate_in_time,
     move_centre,
     open_h5,
+    read_kind,
     read_series,
     read_units,
     run_units,
@@ -58,7 +60,7 @@ def _radial_basis(cache: Path, model: Path, /) -> tuple[np.ndarray, np.ndarray]:
     """
     with open_h5(cache) as f:
         a = f.attrs
-        kind = (text(a.get("geometry", "")), text(a.get("forceID", "")))
+        kind = read_kind(f)
         if kind != ("sphere", "SLGridSph"):
             msg = f"{os.fspath(cache)!r} is not an EXP SLGridSph cache: {kind}"
             raise ValueError(msg)
@@ -251,12 +253,12 @@ def load_spherical(
     with the cache's own basis.
     """
     r, u_nl = _radial_basis(cache, model)
-    cache_nmax, cache_lmax = u_nl.shape[1], u_nl.shape[2] - 1
+    cache_orders = u_nl.shape[2] - 1, u_nl.shape[1]
 
     with open_h5(coefs) as f:
         # The N-body code's Bessel basis is spherical too ("BesselForce"), and
         # pyEXP's field bases write a fieldID in place of the forceID.
-        kind = (text(f.attrs.get("geometry", "")), text(f.attrs.get("forceID", "")))
+        kind = read_kind(f)
         if kind[0] != "sphere" or kind[1] == "BesselForce" or "fieldID" in f.attrs:
             msg = f"{os.fspath(coefs)!r} does not hold SLGridSph coefficients: {kind}"
             raise ValueError(msg)
@@ -266,20 +268,7 @@ def load_spherical(
         _, skip = basis_config(f)
         times, centers, coefs_ = read_series(f, snapshots)
     units = run_units(coefs, units, table)
-    if (lmax, nmax) != (cache_lmax, cache_nmax):
-        msg = (
-            f"the coefficients have (lmax, nmax) = {(lmax, nmax)} but the cache "
-            f"has {(cache_lmax, cache_nmax)}"
-        )
-        raise ValueError(msg)
-    l_max = lmax if l_max is None else l_max
-    n_max = nmax - 1 if n_max is None else n_max
-    if not (0 <= l_max <= lmax and 0 <= n_max < nmax):
-        msg = (
-            f"l_max must be in [0, {lmax}] and n_max in [0, {nmax - 1}], "
-            f"got {l_max} and {n_max}"
-        )
-        raise ValueError(msg)
+    l_max, n_max = check_orders("l", (lmax, nmax), cache_orders, l_max, n_max)
     # EXP goes wrong from m = 2, so only for l >= 2.
     if "EVEN_M" in skip and "M0_ONLY" not in skip and l_max >= 2:
         warnings.warn(

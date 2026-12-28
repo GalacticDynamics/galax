@@ -272,15 +272,13 @@ def write_disk_cache(
     } | (attrs or {})
     with h5py.File(path, "w") as f:
         f.attrs.update({k: v for k, v in header.items() if v is not None})
-        for group, c, m0 in (("Cosine", "C", 0), ("Sine", "S", 1)):
+        for group, m0, sine in (("Cosine", 0, False), ("Sine", 1, not same_tables)):
             for m in range(m0, mmax + 1):
                 for n in range(nmax):
-                    sine = c == "S" and not same_tables
-                    table = disk_table(R[:, None], z[None, :], m, n, sine=sine)
-                    table = np.array(table)
+                    table = np.array(disk_table(R[:, None], z, m, n, sine=sine))
                     if m > 0:  # as EXP does, though its neighbours are not 0
                         table[0, numy // 2] = 0
-                    f[f"{group}/{m}/{n}/pot{c}"] = table
+                    f[f"{group}/{m}/{n}/pot{group[0]}"] = table
     return R, z
 
 

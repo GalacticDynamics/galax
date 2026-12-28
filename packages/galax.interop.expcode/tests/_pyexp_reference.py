@@ -26,6 +26,20 @@ N = 20_000
 TIMES = (0.0, 2.0)
 CENTERS = np.array([[0.0, 0.0, 0.0], [0.3, -0.2, 0.1]])
 
+SPHERE = """
+id: sphereSL
+parameters:
+  numr: 400
+  rmin: 0.001
+  rmax: 1000.0
+  Lmax: {lmax}
+  nmax: {nmax}
+  rmapping: 1.0
+  scale: {scale}
+  modelname: {d}/model.txt
+  cachename: {d}/cache.h5
+"""
+
 
 def sphere(d: pathlib.Path, scale: float, rng: np.random.Generator):
     """Return an ``SLGridSph`` basis and a triaxial Hernquist particle set."""
@@ -38,19 +52,8 @@ def sphere(d: pathlib.Path, scale: float, rng: np.random.Generator):
         f.write(f"{len(r)}\n")
         np.savetxt(f, rows)
 
-    basis = pyEXP.basis.Basis.factory(f"""
-id: sphereSL
-parameters:
-  numr: 400
-  rmin: 0.001
-  rmax: 1000.0
-  Lmax: {LMAX}
-  nmax: {NMAX}
-  rmapping: 1.0
-  scale: {scale}
-  modelname: {d / "model.txt"}
-  cachename: {d / "cache.h5"}
-""")
+    config = SPHERE.format(lmax=LMAX, nmax=NMAX, scale=scale, d=d)
+    basis = pyEXP.basis.Basis.factory(config)
     s = np.sqrt(rng.uniform(size=N))
     v = rng.normal(size=(3, N))
     pos = (
@@ -62,6 +65,24 @@ parameters:
     )
     return basis, pos
 
+
+DISK = """
+id: cylinder
+parameters:
+  acyl: {scale}
+  hcyl: {height}
+  rcylmax: 20.0
+  mmax: {mmax}
+  nmax: {nmax}
+  ncylodd: 3
+  lmaxfid: 16
+  nmaxfid: 16
+  ncylr: 500
+  ncylnx: 128
+  ncylny: 128
+  {model}
+  cachename: {d}/cache.h5
+"""
 
 ELLIPTICAL_DISK = """
 import math
@@ -78,29 +99,16 @@ def disk(d: pathlib.Path, scale: float, rng: np.random.Generator, *, elliptical:
     With one azimuthal node (``pnum``, EXP's default) the sine tables equal the
     cosine ones. With more nodes and an elliptical model disk they differ.
     """
+    height = 0.1 * scale
     model = "pnum: 1"
     if elliptical:
-        code = ELLIPTICAL_DISK.format(scale=scale, height=0.1 * scale)
+        code = ELLIPTICAL_DISK.format(scale=scale, height=height)
         (d / "elliptical_disk.py").write_text(code)
         sys.path.insert(0, str(d))
         model = "pnum: 8\n  dtype: python\n  pyname: elliptical_disk"
-    config = f"""
-id: cylinder
-parameters:
-  acyl: {scale}
-  hcyl: {0.1 * scale}
-  rcylmax: 20.0
-  mmax: {LMAX}
-  nmax: {NMAX}
-  ncylodd: 3
-  lmaxfid: 16
-  nmaxfid: 16
-  ncylr: 500
-  ncylnx: 128
-  ncylny: 128
-  {model}
-  cachename: {d / "cache.h5"}
-"""
+    config = DISK.format(
+        scale=scale, height=height, mmax=LMAX, nmax=NMAX, model=model, d=d
+    )
     basis = pyEXP.basis.Basis.factory(config)
     if not elliptical:
         # Up to v7.10.1 a serial EXP stores the R-force in the sine z-force tables
@@ -114,7 +122,7 @@ parameters:
     R = scale * rng.gamma(2.0, size=N)
     phi = rng.uniform(0, 2 * np.pi, N)
     x, y = R * np.cos(phi), 0.6 * R * np.sin(phi)
-    z = 0.1 * scale * rng.normal(size=N) + 0.05 * x
+    z = height * rng.normal(size=N) + 0.05 * x
     return basis, np.stack([x + 0.3 * y, y, z])
 
 

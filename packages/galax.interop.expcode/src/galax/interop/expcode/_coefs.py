@@ -11,11 +11,13 @@ attributes `Time`, `Center` and `Rotation` and the complex dataset
 
 __all__ = [
     "basis_config",
+    "check_orders",
     "exp_units",
     "gravity",
     "interpolate_in_time",
     "move_centre",
     "open_h5",
+    "read_kind",
     "read_series",
     "read_units",
     "run_units",
@@ -60,6 +62,42 @@ def open_h5(path: Path, /) -> h5py.File:
         )
         raise ValueError(msg)
     return h5py.File(path, "r")
+
+
+def read_kind(f: h5py.File, /) -> tuple[str, str]:
+    """Read the attributes `geometry` and `forceID`, empty when absent."""
+    return text(f.attrs.get("geometry", "")), text(f.attrs.get("forceID", ""))
+
+
+def check_orders(
+    name: str,
+    orders: tuple[int, int],
+    cache_orders: tuple[int, int],
+    top: int | None,
+    n_max: int | None,
+    /,
+) -> tuple[int, int]:
+    """Return the highest orders to keep, `(top, n_max)`, by default all.
+
+    `orders` is the coefficient file's `(<name>max, nmax)`, with `name` `l` or
+    `m`. It must equal the cache's, and the truncation must lie within it.
+    """
+    if orders != cache_orders:
+        msg = (
+            f"the coefficients have ({name}max, nmax) = {orders} but the cache "
+            f"has {cache_orders}"
+        )
+        raise ValueError(msg)
+    limit, nmax = orders
+    top = limit if top is None else top
+    n_max = nmax - 1 if n_max is None else n_max
+    if not (0 <= top <= limit and 0 <= n_max < nmax):
+        msg = (
+            f"{name}_max must be in [0, {limit}] and n_max in [0, {nmax - 1}], "
+            f"got {top} and {n_max}"
+        )
+        raise ValueError(msg)
+    return top, n_max
 
 
 # EXP's canonical names (`expui/UnitValidator.cc`) that astropy does not parse.

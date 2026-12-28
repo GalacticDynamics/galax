@@ -1,22 +1,12 @@
 """`galax.actionangle`."""
 
 __all__ = [
+    "O2GF",
     "ActionsAnglesFrequencies",
-    "IsochroneToy",
-    "O2GFResult",
-    "OscillatorToy",
-    "harmonic_oscillator_actions_angles_freqs",
-    "isochrone_actions_angles_freqs",
-    "o2gf_actions_angles_freqs",
+    "actions_angles_freqs",
     "staeckel_fudge_delta",
 ]
 
-from ._src._o2gf_toy import IsochroneToy, OscillatorToy
-from ._src.api import (
-    harmonic_oscillator_actions_angles_freqs,
-    isochrone_actions_angles_freqs,
-    o2gf_actions_angles_freqs,
-    staeckel_fudge_delta,
-)
-from ._src.o2gf import O2GFResult
+from ._src.api import actions_angles_freqs, staeckel_fudge_delta
+from ._src.o2gf import O2GF
 from ._src.result import ActionsAnglesFrequencies

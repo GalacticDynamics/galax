@@ -249,18 +249,42 @@ def _aaf(
 
 
 @dispatch
-def isochrone_actions_angles_freqs(
+def actions_angles_freqs(
     pot: IsochronePotential, q: Any, p: Any, t: Any, /
 ) -> ActionsAnglesFrequencies:
-    """Actions, angles and frequencies from positions, velocities and time."""
+    """Exact actions, angles and frequencies in an isochrone potential.
+
+    The batch shapes of ``q``, ``p`` (``shape[:-1]``) and ``t`` broadcast
+    together. Angles are in ``[0, 2 pi)``; unbound points give NaN (except
+    ``J_phi``). Values and gradients of bound points are finite. Enable
+    64-bit floats (``jax_enable_x64``) for precision; the transform is
+    scale-free, so float32 works in any unit system that can hold the mass:
+    in SI, at most ~1.7e8 Msun (3.4e38 kg).
+    ``J_r`` goes through ``E``: near circular orbits its absolute precision
+    is ``~ eps L`` (relative ``~ eps / delta^2``, ``delta`` the fractional
+    offset from the circular speed). Coordinate singularities:
+
+    - Radial orbits (``L = 0``, numerically ``1 - e^2 <= 1e-30``): ``theta_r``
+      is correct; ``theta_z`` and ``theta_phi`` (undefined) are set to 0.
+      Near-radial orbits get all three angles.
+    - The origin at rest (``E = Phi(0)``): all angles are set to 0.
+    - Circular orbits: ``theta_r`` (undefined) is 0.
+    - Planar orbits (inclination ``< 1e-10``): ``theta_z`` is undefined (it
+      is conjugate to ``J_z = 0``); the value follows gala's convention
+      (``psi = pi/2``) and ``theta_phi`` stays continuous.
+    - On the z axis ``theta_phi`` is defined (through the longitude of the
+      ascending node) whenever the orbit is not planar.
+    - ``L_z = 0``: ``Omega_phi = 0`` and ``theta_phi`` is the node longitude
+      (no ``theta_z`` term, ``sign(0) = 0``), consistent with the orbit.
+    """
     q, p, t, as_quantity = parse_qpt(pot, q, p, t)
     return wrap_result(*_aaf(pot, q, p, t), pot, as_quantity)
 
 
 @dispatch
-def isochrone_actions_angles_freqs(
+def actions_angles_freqs(
     pot: IsochronePotential, w: gc.AbstractPhaseSpaceCoordinate, /
 ) -> ActionsAnglesFrequencies:
-    """Actions, angles and frequencies of a phase-space coordinate or orbit."""
+    """Exact actions, angles and frequencies of a coordinate or orbit, as above."""
     q, p, t = parse_w(pot, w)
     return wrap_result(*_aaf(pot, q, p, t), pot, as_quantity=True)

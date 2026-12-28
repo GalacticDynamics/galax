@@ -97,11 +97,12 @@ def wrap_result(
     freqs: Array,
     pot: Any,
     as_quantity: bool,  # noqa: FBT001
+    info: Any = None,
 ) -> ActionsAnglesFrequencies:
-    """Attach units (length^2/time, rad, rad/time) if requested."""
+    """Attach units (length^2/time, rad, rad/time) if requested, and ``info``."""
     if as_quantity:
         usys = pot.units
         actions = u.Q(actions, usys["length"] ** 2 / usys["time"])
         angles = u.Q(angles, "rad")
         freqs = u.Q(freqs, u.unit("rad") / usys["time"])
-    return ActionsAnglesFrequencies(actions, angles, freqs)
+    return ActionsAnglesFrequencies(actions, angles, freqs, info)

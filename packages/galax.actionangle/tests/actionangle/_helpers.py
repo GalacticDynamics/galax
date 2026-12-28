@@ -8,9 +8,7 @@ tests.
 __all__ = [
     "HO",
     "HO_OMEGA",
-    "HO_TOY",
     "ISO",
-    "ISO_TOY",
     "KMS",
     "KPC",
     "MYR",
@@ -27,12 +25,14 @@ __all__ = [
     "kk_turning_points",
     "lmj09",
     "mw2022_parts",
+    "o2gf",
     "o2gf_from_point",
 ]
 
 import decimal
 
 from collections.abc import Callable
+from typing import Any
 
 import diffrax as dfx
 import jax
@@ -42,15 +42,10 @@ import numpy as np
 import unxt as u
 from unxt.quantity import AllowValue
 
+import galax.actionangle as ga
 import galax.coordinates as gc
 import galax.dynamics as gd
 import galax.potential as gp
-from galax.actionangle import (
-    IsochroneToy,
-    O2GFResult,
-    OscillatorToy,
-    o2gf_actions_angles_freqs,
-)
 from galax.actionangle._src import (
     _staeckel_limits as limits_mod,
     _staeckel_prolate,
@@ -77,8 +72,6 @@ ISO = gp.IsochronePotential(
 )
 HO_OMEGA = np.array([0.7, 1.3, 2.1])
 HO = gp.HarmonicOscillatorPotential(omega=u.Q(HO_OMEGA, "1/Myr"), units="galactic")
-ISO_TOY = IsochroneToy(m=jnp.asarray(1e11), b=jnp.asarray(2.0))
-HO_TOY = OscillatorToy(omega=jnp.asarray(HO_OMEGA))
 KPC, MYR = u.Q(1.0, "kpc").ustrip("m"), u.Q(1.0, "Myr").ustrip("s")
 KMS = u.Q(1.0, "km/s").ustrip("kpc/Myr")
 # The default integrator tolerance (1e-7) would limit the O2GF tests.
@@ -402,7 +395,7 @@ def integrate(pot, q0, p0, tmax, n=2000, *, orbit=False):
 
 def o2gf_from_point(
     pot: gp.AbstractPotential, xv: np.ndarray, tmax: float, *, n_max: int = 8
-) -> tuple[O2GFResult, np.ndarray]:
+) -> tuple[ga.ActionsAnglesFrequencies, np.ndarray]:
     """Integrate from ``xv`` (kpc, km/s) for ``tmax`` Myr and run O2GF on it.
 
     The orbit is sampled 2000 times. Returns the result and its actions in kpc
@@ -411,8 +404,15 @@ def o2gf_from_point(
     orb = integrate(
         pot, xv[:3], u.ustrip("kpc/Myr", u.Q(xv[3:], "km/s")), tmax, orbit=True
     )
-    res = o2gf_actions_angles_freqs(pot, orb, n_max=n_max)
-    return res, np.asarray(u.ustrip("kpc km/s", res.aaf.actions))
+    res = o2gf(pot, orb, n_max=n_max)
+    return res, np.asarray(u.ustrip("kpc km/s", res.actions))
+
+
+def o2gf(
+    pot: gp.AbstractPotential, *args: Any, **kw: Any
+) -> ga.ActionsAnglesFrequencies:
+    """`ga.actions_angles_freqs` with ``ga.O2GF(**kw)``."""
+    return ga.actions_angles_freqs(pot, *args, ga.O2GF(**kw))
 
 
 # Gradient-safety potentials. NFW and MW2022 (NFW halo) are cuspy: their own

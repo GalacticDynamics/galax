@@ -9,13 +9,9 @@ from galax import actionangle
 def test_all() -> None:
     """Test the `galax.actionangle` API."""
     assert set(actionangle.__all__) == {
+        "O2GF",
         "ActionsAnglesFrequencies",
-        "IsochroneToy",
-        "O2GFResult",
-        "OscillatorToy",
-        "harmonic_oscillator_actions_angles_freqs",
-        "isochrone_actions_angles_freqs",
-        "o2gf_actions_angles_freqs",
+        "actions_angles_freqs",
         "staeckel_fudge_delta",
     }
     assert all(hasattr(actionangle, name) for name in actionangle.__all__)
@@ -26,7 +22,7 @@ import jax.numpy as jnp
 import unxt as u
 import galax.coordinates as gc
 import galax.potential as gp
-from galax.actionangle import isochrone_actions_angles_freqs as f
+from galax.actionangle import actions_angles_freqs as f
 from galax.actionangle import staeckel_fudge_delta as fd
 
 pot = gp.IsochronePotential(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(2.0, "kpc"),

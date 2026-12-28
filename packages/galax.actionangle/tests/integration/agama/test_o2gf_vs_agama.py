@@ -107,7 +107,7 @@ def mapper(agama: ModuleType):
 def test_torus_round_trip(mapper, J: tuple) -> None:
     xv, om = mapper(np.r_[J, ANGLES], frequencies=True)
     res, Jg = o2gf_from_point(gp.MilkyWayPotential2022(), xv, _tmax(om))
-    assert not bool(res.flagged)
+    assert not bool(res.info.flagged)
     ref = np.asarray(J)[_GALAX_ORDER]
     for i, name in enumerate(("J_r", "J_phi", "J_z")):
         np.testing.assert_allclose(Jg[i], ref[i], rtol=TORUS_RTOL[i], err_msg=name)
@@ -122,8 +122,8 @@ def near_resonant(mapper) -> tuple:
 def test_near_resonant_torus_unflagged(near_resonant) -> None:
     """O2GF does not flag the near-resonant torus, though its J_z is wrong."""
     res, _ = near_resonant
-    assert not bool(res.flagged)
-    assert int(res.n_bad_cover) == 0
+    assert not bool(res.info.flagged)
+    assert int(res.info.n_bad_cover) == 0
 
 
 @pytest.mark.xfail(
@@ -153,5 +153,5 @@ def test_vs_agama_staeckel(agama: ModuleType, name: str) -> None:
         units="galactic",
     )
     res, Jg = o2gf_from_point(pot, xv, _tmax(aO))
-    assert not bool(res.flagged)
+    assert not bool(res.info.flagged)
     np.testing.assert_allclose(Jg, aJ[_GALAX_ORDER], rtol=STAECKEL_RTOL)

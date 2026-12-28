@@ -11,6 +11,7 @@ import operator as op
 from collections.abc import Callable
 from typing import Any
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -83,16 +84,19 @@ READERS: dict[str, tuple[Callable[[Any], Any], tuple[str, ...]]] = {
         lambda w: gsc.tidal_radius(GROWING, w, mass=MASS),
         (O, P),
     ),
-    "galax.actionangle.isochrone_actions_angles_freqs": (
-        lambda w: ga.isochrone_actions_angles_freqs(POT, w),
+    "galax.actionangle.actions_angles_freqs[isochrone]": (
+        lambda w: ga.actions_angles_freqs(POT, w),
         (O, P),
     ),
-    "galax.actionangle.harmonic_oscillator_actions_angles_freqs": (
-        lambda w: ga.harmonic_oscillator_actions_angles_freqs(HO, w),
+    "galax.actionangle.actions_angles_freqs[harmonic_oscillator]": (
+        lambda w: ga.actions_angles_freqs(HO, w),
         (O, P),
     ),
-    "galax.actionangle.o2gf_actions_angles_freqs": (
-        lambda w: ga.o2gf_actions_angles_freqs(POT, w, n_max=2),
+    # info.toy carries pot's G, one scalar for the whole batch, so it is left out.
+    "galax.actionangle.actions_angles_freqs[o2gf]": (
+        lambda w: eqx.tree_at(
+            lambda r: r.info.toy, ga.actions_angles_freqs(POT, w, ga.O2GF(2)), None
+        ),
         (O, P),
     ),
     "galax.actionangle.staeckel_fudge_delta": (

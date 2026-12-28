@@ -148,7 +148,7 @@ def test_vs_galpy_isochroneapprox(point: tuple) -> None:
 
     xv, tmax = np.asarray(point[0]), point[1]
     res, Jg = o2gf_from_point(gp.MilkyWayPotential2022(), xv, tmax)
-    assert not bool(res.flagged)
+    assert not bool(res.info.flagged)
 
     pots = _galpy_pot()
     b = estimateBIsochrone(
@@ -179,7 +179,7 @@ def test_vs_galpy_isochrone() -> None:
     )
     xv = np.asarray(ISO_XV)
     res, Jg = o2gf_from_point(pot, xv, ISO_TMAX)
-    assert not bool(res.flagged)
+    assert not bool(res.info.flagged)
 
     aA = actionAngleIsochrone(ip=IsochronePotential(amp=_amp(ISO_M), b=ISO_B / RO))
     Jp = _galpy_actions(aA, xv)

@@ -123,7 +123,7 @@ def solve_o2gf(
 
     Returns ``(J[3], S_n[N], theta0[3], Omega[3], dSn_dJ[3N], n_bad_cover,
     n_nan, n_resonant)``. ``n_nan`` is the number of masked samples. See
-    `o2gf_actions_angles_freqs` for the resonant, badly covered and rest-axis
+    `O2GF` for the resonant, badly covered and rest-axis
     n-vectors. Dropping the resonant modes does not make every system
     regular: in a spherical potential the ``cos(n . theta)`` of n-vectors
     that differ by a resonant vector are still linearly dependent, and there

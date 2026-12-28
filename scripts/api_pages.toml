@@ -323,3 +323,14 @@ members = [
   "galax.simulation.Path",
   "galax.simulation.Info",
 ]
+
+[package."galax.interop.expcode"]
+docs_dir = "reference/api/interop/expcode"
+modules = ["galax.interop.expcode"]
+
+[package."galax.interop.expcode".areas.index]
+members = [
+  "galax.interop.expcode.load_spherical",
+  "galax.interop.expcode.load_cylindrical",
+  "galax.interop.expcode.exp_units",
+]

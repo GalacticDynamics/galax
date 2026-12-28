@@ -70,7 +70,7 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Interoperability
 
-- [How to load an EXP expansion](load-an-exp-expansion.md): a spherical
+- [How to load an EXP expansion](load-an-exp-expansion.md): a spherical or disk
   basis-function expansion from EXP as a galax potential, with its units and
   snapshot times.
 

@@ -76,6 +76,7 @@ nav = [
       "reference/api/nbody/index.md",
       "reference/api/nbody/rigid-body-field.md",
     ] },
+    "reference/api/interop/expcode/index.md",
     { "galax.potential" = [
       "reference/api/potential/index.md",
       "reference/potential/kernel-contract.md",

@@ -5,4 +5,4 @@ import galax.interop.expcode as gxe
 
 def test_public_api() -> None:
     """The readers are the whole public API."""
-    assert set(gxe.__all__) == {"exp_units", "load_spherical"}
+    assert set(gxe.__all__) == {"exp_units", "load_cylindrical", "load_spherical"}

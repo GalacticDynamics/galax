@@ -9,10 +9,9 @@ once it is ready: its source has no reST markup, and every galax object it links
 to is ready too, so the strict build never meets a link to a page that does not
 exist. Until then its area table lists it as plain code.
 
-Usage:
+Usage, with `--check` to report and write nothing:
 
-    uv run python scripts/gen_api_pages.py          # write the pages
-    uv run python scripts/gen_api_pages.py --check  # report, write nothing
+    uv run --extra interop-expcode python scripts/gen_api_pages.py [--check]
 """
 
 import argparse
@@ -202,12 +201,13 @@ def _area_text(path: Path, table: str) -> str | None:
     return f"{head}{TABLE_START}\n{table}\n{TABLE_END}{tail}"
 
 
-def _wanted(pkg: dict, docs: Path, report: list[str], /) -> dict[Path, str]:
+def _wanted(
+    pkg: dict, good: set[str], docs: Path, report: list[str], /
+) -> dict[Path, str]:
     """Return the text each object page and area page of `pkg` should have."""
     objects = collect(pkg)
-    good = ready(objects)
     wanted = {}
-    for name in sorted(good):
+    for name in sorted(good & objects.keys()):
         options = dict(pkg["options"].get(name, {}))
         if isinstance(objects[name], types.ModuleType):
             options.setdefault("members", module_members(objects[name], objects))
@@ -234,8 +234,12 @@ def sync(config: dict, docs: Path, /, *, check: bool) -> list[str]:
     """
     report = list(problems(config))
     wanted: dict[Path, str] = {}
+    # Over all packages at once, since a docstring may link to another package.
+    good = ready(
+        {k: v for p in config["package"].values() for k, v in collect(p).items()}
+    )
     for pkg in config["package"].values():
-        wanted |= _wanted(pkg, docs, report)
+        wanted |= _wanted(pkg, good, docs, report)
         for path in sorted((docs / pkg["docs_dir"]).rglob("*.md")):
             if path not in wanted and path.read_text(encoding="utf-8").startswith(
                 GENERATED

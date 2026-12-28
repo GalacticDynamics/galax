@@ -217,9 +217,9 @@ def test_units_define_an_unrecorded_run(make_run) -> None:
     run = make_run()
     usys = u.unitsystem("kpc", USYS["time"], "Msun", "rad")  # mass is not 1e10 Msun
     x = jnp.asarray([2.0, 0, 0])
-    assert gp.potential(run.load(units=usys), x, 0.0) == gp.potential(
-        run.load(units=USYS), x, 0.0
-    )
+    pot = run.load(units=usys)
+    assert gp.potential(pot, x, 0.0) == gp.potential(run.load(units=USYS), x, 0.0)
+    assert pot.units == usys
 
 
 def test_recorded_units_load(make_run) -> None:

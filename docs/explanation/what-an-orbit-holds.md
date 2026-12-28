@@ -69,6 +69,38 @@ of shape `(2001,)`:
 In gala the time axis comes first and the orbits last, so an `Orbit` of the same
 three orbits has shape `(2001, 3)` there.
 
+An orbit's `t` can also hold one row of times per orbit, with shape
+`(*batch, T)`. This is what `jax.vmap` gives when you map a function that
+computes one orbit, because it stacks every array the function returns:
+
+```pycon
+>>> import jax
+>>> ts = u.Q(jnp.linspace(0, 2, 2001), "Gyr")
+>>> def orbit_of(v):
+...     w0 = gc.PhaseSpaceCoordinate(
+...         q=u.Q([10.0, 0, 0], "kpc"),
+...         p=u.Q(jnp.array([0, 1.0, 0]) * v, "km/s"),
+...         t=u.Q(0.0, "Gyr"),
+...     )
+...     return go.compute_orbit(pot, w0, ts)
+...
+>>> speeds = jnp.array([120.0, 160.0, 190.0])
+>>> vorbits = jax.vmap(orbit_of)(speeds)
+>>> vorbits.q.shape, vorbits.t.shape
+((3, 2001), (3, 2001))
+```
+
+To keep one shared row of times instead, pass the `out_axes` from
+`go.shared_time_out_axes`. It needs an orbit with the structure the function
+returns, which `jax.eval_shape` gives without computing one:
+
+```pycon
+>>> axes = go.shared_time_out_axes(jax.eval_shape(orbit_of, speeds[0]))
+>>> vorbits = jax.vmap(orbit_of, out_axes=axes)(speeds)
+>>> vorbits.q.shape, vorbits.t.shape
+((3, 2001), (2001,))
+```
+
 For a single orbit, indexing with an integer picks one time and gives a
 phase-space coordinate, and a slice keeps an orbit with fewer samples:
 
@@ -77,6 +109,14 @@ phase-space coordinate, and a slice keeps an orbit with fewer samples:
 ('PhaseSpaceCoordinate', 'Orbit')
 >>> orbit[:3].t
 Q([0., 1., 2.], 'Myr')
+```
+
+For a batch, an integer picks one orbit at every time and gives a phase-space
+coordinate, whichever way the orbit holds its times:
+
+```pycon
+>>> vorbits[0].q.shape, vorbits[0].t.shape
+((2001,), (2001,))
 ```
 
 An orbit integrated with `dense=True` also stores a continuous interpolant of

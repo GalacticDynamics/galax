@@ -206,6 +206,18 @@ can signpost them:
   There is no method form: these are plum-dispatched functions, so a third-party
   coordinate type can extend them. `w.kinetic_energy()` is unchanged.
 
+- **An integer index of a batch of orbits picks an orbit, not a time.** For
+  orbits of shape `(*batch, T)` that share one `(T,)` row of times, `orbits[i]`
+  used to keep only time `i` in `t`. It now gives orbit `i` at every time. For
+  every orbit at time `i`, use `orbits[..., i]`; for the time itself,
+  `orbits.t[..., i]`. Both work for either layout. `orbits[(i,)]`, and
+  `orbits[i, ...]` with two or more batch axes, change the same way and still
+  give an `Orbit`. For one orbit or a batch, `orbit[np.int64(i)]` now gives a
+  `PhaseSpaceCoordinate` like `orbit[i]`, and `orbit[True]` an `Orbit` like
+  `orbit[None]`. A hand-built orbit whose `t` only broadcasts against its
+  positions, such as `(1,)` or `(1, T)`, now raises when its shape is read. Give
+  `t` the shape `(T,)` or the orbit's full shape.
+
 - **A hand-built four-unit "galactic" system no longer equals `galactic`.** unxt
   2.2 gave the `galactic` and `solarsystem` unit systems a temperature unit (K),
   so `unitsystem(kpc, Myr, solMass, rad)` is now a different system from

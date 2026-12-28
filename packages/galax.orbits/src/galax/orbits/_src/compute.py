@@ -37,6 +37,24 @@ def _parse_saveat(ts: Any, saveat: dfx.SaveAt | None, /) -> Any:
     return saveat
 
 
+def _requested_times(
+    soln: dfx.Solution, ts: Any, saveat: Any, event: Any, /
+) -> dfx.Solution:
+    """Use the requested ``ts`` as the save times.
+
+    They match diffrax's, but they don't depend on the initial conditions, so
+    under `jax.vmap` the orbit's ``t`` can stay unbatched (see
+    `galax.orbits.shared_time_out_axes`). With a ``saveat``, ``ts`` is only the
+    span, and with an event the solve can stop early and diffrax marks the times
+    it never reached with ``inf``; in both cases diffrax's times are kept.
+    """
+    if saveat is not None or event is not None:
+        return soln
+    t = ts[0] if ts.shape == (1,) else ts  # `unbatch_time` drops a length-1 axis
+    t = jnp.broadcast_to(t, soln.ts.shape).astype(soln.ts.dtype)
+    return eqx.tree_at(lambda s: s.ts, soln, t)
+
+
 @dispatch
 @eqx.filter_jit
 def compute_orbit(
@@ -80,6 +98,7 @@ def compute_orbit(
         )
 
     # Return the orbit
+    soln = _requested_times(soln, ts, saveat, solver.event)
     return Orbit.from_(soln, frame=w0.frame, units=units)
 
 
@@ -119,6 +138,7 @@ def compute_orbit(
     )
 
     # Return the orbit
+    soln = _requested_times(soln, ts, saveat, solver.event)
     return Orbit.from_(soln, frame=w0.frame, units=thefield.units)
 
 

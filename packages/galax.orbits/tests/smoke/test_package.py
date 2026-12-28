@@ -21,6 +21,7 @@ def test_all() -> None:
         "eccentricity",
         "zmax",
         "estimate_period",
+        "shared_time_out_axes",
     }
     for name in go.__all__:
         assert hasattr(go, name)

@@ -38,8 +38,18 @@ def _wrap(x: Array, unit: Any) -> Any:
     return x if unit is None else u.Q(x, unit)
 
 
+def _check_times(t: Any, f: Any, /) -> None:
+    """Raise unless ``t`` is ``(T,)`` or ``(*batch, T)`` for ``f`` of ``(..., T)``."""
+    if jnp.ndim(t) == 0 or jnp.shape(t)[-1:] != jnp.shape(f)[-1:]:
+        msg = (
+            "t must have shape (T,) or (*batch, T), with the T of the "
+            f"values, not {jnp.shape(t)}."
+        )
+        raise ValueError(msg)
+
+
 def _neighbours(t: Array, f: Array) -> tuple[Array, ...]:
-    """Each sample of ``f`` (..., T) and ``t`` (T,) with its two neighbours.
+    """Each sample of ``f`` and ``t``, broadcast together, with its two neighbours.
 
     The first and last samples get NaN for their missing neighbour, so they
     never compare as a peak or an extremum.
@@ -54,7 +64,8 @@ def _neighbours(t: Array, f: Array) -> tuple[Array, ...]:
             jnp.concat([x[..., 1:], nan], axis=-1),
         )
 
-    (f0, f1, f2), (t0, t1, t2) = shifted(f), shifted(jnp.broadcast_to(t, f.shape))
+    t, f = jnp.broadcast_arrays(t, f)
+    (f0, f1, f2), (t0, t1, t2) = shifted(f), shifted(t)
     return f0, f1, f2, t0, t1, t2
 
 
@@ -97,9 +108,7 @@ def _maxima(t: Array, f: Array, *, approximate: bool) -> tuple[Array, Array]:
 
 def _extremum(t: Any, f: Any, *, sign: int, reduce: Reduce, approximate: bool) -> Any:
     """Reduce the local maxima of ``sign * f``; see `pericenter`."""
-    if jnp.ndim(t) != 1:
-        msg = f"orbit summaries need an orbit with t of shape (T,), not {jnp.shape(t)}."
-        raise ValueError(msg)
+    _check_times(t, f)
     (tv, tunit), (fv, funit) = _value(t), _value(f)
     vals, times = _maxima(tv, sign * fv, approximate=approximate)
     vals = sign * vals
@@ -146,7 +155,8 @@ def pericenter(
     ----------
     orbit
         The orbit: any phase-space coordinate, such as an `Orbit`, with
-        positions of shape `(*batch, T)` and times of shape `(T,)`.
+        positions of shape `(*batch, T)` and times of shape `(T,)` or
+        `(*batch, T)`.
     reduce
         Called as `reduce(values, axis=-1)` on the minima, with NaN at the other
         samples, in the unit of the orbit's positions. The default `jnp.nanmean`
@@ -350,7 +360,7 @@ def eccentricity(
 
 
 def _period(t: Array, f: Array, threshold: Array) -> Array:
-    """Peak-to-peak period of ``f`` (..., T) at times ``t`` (T,), as gala's."""
+    """Peak-to-peak period of ``f`` (..., T) at times ``t`` (..., T), as gala's."""
     f0, f1, f2, _, tt, _ = _neighbours(t, f)
 
     def spacing(m: Array) -> tuple[Array, Array]:
@@ -392,11 +402,11 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
       `(*batch, 3)`.
     - `estimate_period(t, f, *, amplitude_threshold=Q(0.01, "kpc"))` returns
       the period of one series `f` of shape `(*batch, T)` sampled at times `t`
-      of shape `(T,)`, with shape `(*batch,)`. Use it for, say, the radial
-      period. The default threshold is for a length `f`; for any other `f`,
-      pass `amplitude_threshold` in its units. For a Quantity `f` it may be in
-      any compatible unit, and for a plain array `f` it must be a plain number
-      in the units of `f`.
+      of shape `(T,)` or `(*batch, T)`, with shape `(*batch,)`. Use it for,
+      say, the radial period. The default threshold is for a length `f`; for
+      any other `f`, pass `amplitude_threshold` in its units. For a Quantity
+      `f` it may be in any compatible unit, and for a plain array `f` it must
+      be a plain number in the units of `f`.
 
     Examples
     --------
@@ -444,9 +454,7 @@ def estimate_period(*args: Any, **kwargs: Any) -> Any:
 def _estimate_period_series(
     t: Any, f: Any, /, *, amplitude_threshold: Any = _AMPLITUDE_THRESHOLD
 ) -> Any:
-    if jnp.ndim(t) != 1:
-        msg = f"estimate_period needs t of shape (T,), not {jnp.shape(t)}."
-        raise ValueError(msg)
+    _check_times(t, f)
     (tv, tunit), (fv, funit) = _value(t), _value(f)
     if funit is None and u.unit_of(amplitude_threshold) is not None:
         msg = (
@@ -471,4 +479,6 @@ def _estimate_period_orbit(
 ) -> Any:
     q = cx.vconvert(cx.CartesianPos3D, orbit.q)
     xyz = jnp.stack([q.x, q.y, q.z], axis=-2)  # (*batch, 3, T)
-    return estimate_period(orbit.t, xyz, amplitude_threshold=amplitude_threshold)
+    # A scalar t is passed on as it is, so that `_check_times` raises.
+    t = orbit.t[..., None, :] if orbit.t.ndim else orbit.t
+    return estimate_period(t, xyz, amplitude_threshold=amplitude_threshold)

@@ -250,9 +250,10 @@ True
 
 ## Summarize any phase-space coordinate
 
-The functions need positions of shape `(*batch, T)` and times of shape `(T,)`.
-They do not need an `Orbit`. A `PhaseSpaceCoordinate` built from the samples
-works, and so do positions in other representations, such as cylindrical ones:
+The functions need positions of shape `(*batch, T)` and times of shape `(T,)` or
+`(*batch, T)`. They do not need an `Orbit`. A `PhaseSpaceCoordinate` built from
+the samples works, and so do positions in other representations, such as
+cylindrical ones:
 
 ```pycon
 >>> import coordinax as cx

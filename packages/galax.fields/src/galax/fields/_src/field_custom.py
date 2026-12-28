@@ -104,8 +104,7 @@ def parse_inputs(
         unit = self.units[u.dimension_of(x)]
         return u.ustrip(unit, x) if ustrip else u.uconvert(unit, x)
 
-    is_q = lambda x: isinstance(x, u.AbstractQuantity)
     return (
-        jax.tree.map(convert, t, is_leaf=is_q),
-        jax.tree.map(convert, y0, is_leaf=is_q),
+        jax.tree.map(convert, t, is_leaf=u.quantity.is_any_quantity),
+        jax.tree.map(convert, y0, is_leaf=u.quantity.is_any_quantity),
     )

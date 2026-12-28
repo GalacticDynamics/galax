@@ -44,6 +44,7 @@ nav = [
     "how-to/summarize-an-orbit.md",
     "how-to/variational-equations.md",
     "how-to/fixed-step-orbit-hessians.md",
+    "how-to/adaptive-leapfrog.md",
     "how-to/run-an-n-body-integration.md",
     "how-to/evolve-rigid-bodies-with-dynamical-friction.md",
     "how-to/choose-an-anisotropy-model.md",

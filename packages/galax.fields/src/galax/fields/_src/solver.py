@@ -244,30 +244,12 @@ default_solver = dfxtra.DiffEqSolver(
 def _parse_t0_t1(
     ts: gt.SzTime, t0: gt.LikeSz0, t1: gt.LikeSz0, /
 ) -> tuple[gt.Sz0, gt.Sz0]:
-    # Parse t0, t1
-    t0, t1 = jnp.asarray(t0), jnp.asarray(t1)
-
-    # Handle t0, t1:
-    # - t0 == t1, t0 and t1 are computed using `ts` array (default)
-    # - t0 != t1, the user-specified values are utilized
-    def false_func(ts: gt.SzTime) -> tuple[gt.Sz0, gt.Sz0]:
-        """Integrating forward in time: t1 > t0."""
-        return ts.min(), ts.max()
-
-    def true_func(ts: gt.SzTime) -> tuple[gt.Sz0, gt.Sz0]:
-        """Integrating backwards in time: t1 < t0."""
-        return ts.max(), ts.min()
-
-    def t0_t1_are_same() -> tuple[gt.Sz0, gt.Sz0]:
-        backwards_int = ts[-1] < ts[0]
-        t0, t1 = jax.lax.cond(backwards_int, true_func, false_func, ts)
-        return t0, t1
-
-    def t0_t1_are_different() -> tuple[gt.Sz0, gt.Sz0]:
-        return t0, t1  # type: ignore[return-value]
-
-    t0, t1 = jax.lax.cond(t0 != t1, t0_t1_are_different, t0_t1_are_same)
-    return t0, t1  # type: ignore[return-value]
+    # t0 == t1 (the default): span `ts`, backwards if `ts` decreases.
+    backwards = ts[-1] < ts[0]
+    start = jnp.where(backwards, ts.max(), ts.min())
+    end = jnp.where(backwards, ts.min(), ts.max())
+    same = t0 == t1
+    return jnp.where(same, start, t0), jnp.where(same, end, t1)
 
 
 @eqx.filter_jit
@@ -420,8 +402,6 @@ def integrate_field(
     saveat = dfx.SaveAt(t0=False, t1=False, ts=ts, dense=dense)  # Make saveat
 
     # Start and end times for the integration
-    # - t0 == t1, t0 and t1 are computed using `ts` array (default)
-    # - t0 != t1, the user-specified values are utilized
     t0 = u.ustrip(AllowValue, u_t, t0)
     t1 = u.ustrip(AllowValue, u_t, t1)
     t0, t1 = _parse_t0_t1(ts, t0, t1)

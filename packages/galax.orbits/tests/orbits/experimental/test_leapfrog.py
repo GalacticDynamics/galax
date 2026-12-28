@@ -3,6 +3,7 @@
 import diffrax as dfx
 import jax
 import jax.numpy as jnp
+import optimistix as optx
 import pytest
 
 import diffraxtra as dfxtra
@@ -142,19 +143,24 @@ def _nfw_leapfrog(t0, t1, w0):
 W0 = jnp.array([15.0, 0.0, 10.0, 0.0, 0.17, -0.05])
 
 
-def test_leapfrog_backward():
-    """t1 < t0 integrates backward: matches a hand-written KDK scan with h = -dt."""
-    pot, w = _nfw_leapfrog(0.0, -1000.0, W0)
+def _kdk_scan(pot, h, n):
+    """Take ``n`` hand-written KDK steps of ``h`` from `W0`; return the final (q, p)."""
 
     def kdk(qp, _):
         q, p = qp
-        h = -1.0
         p = p - 0.5 * h * pot._gradient(q, 0.0)
         q = q + h * p
         p = p - 0.5 * h * pot._gradient(q, 0.0)
         return (q, p), None
 
-    (q, p), _ = jax.lax.scan(kdk, (W0[:3], W0[3:]), length=1000)
+    return jax.lax.scan(kdk, (W0[:3], W0[3:]), length=n)[0]
+
+
+def test_leapfrog_backward():
+    """t1 < t0 integrates backward: matches a hand-written KDK scan with h = -dt."""
+    pot, w = _nfw_leapfrog(0.0, -1000.0, W0)
+
+    q, p = _kdk_scan(pot, -1.0, 1000)
     assert jnp.allclose(w, jnp.concat([q, p]), rtol=1e-12, atol=0)
 
 
@@ -265,15 +271,7 @@ def test_experimental_integrate_orbit_fixed_step_backward():
         solver_kwargs=ImmutableMap({"dt0": 0.5}),
     )
 
-    def kdk(qp, _):
-        q, p = qp
-        h = -0.5
-        p = p - 0.5 * h * pot._gradient(q, 0.0)
-        q = q + h * p
-        p = p - 0.5 * h * pot._gradient(q, 0.0)
-        return (q, p), None
-
-    (q, p), _ = jax.lax.scan(kdk, (W0[:3], W0[3:]), length=100)
+    q, p = _kdk_scan(pot, -0.5, 100)
     assert jnp.allclose(soln.ys[0][-1], q, rtol=1e-12, atol=0)
     assert jnp.allclose(soln.ys[1][-1], p, rtol=1e-12, atol=0)
 
@@ -331,8 +329,8 @@ class _ConstantStep(dfx.AbstractAdaptiveStepSizeController):
     """A constant step size that `ClipStepSizeController` accepts.
 
     diffrax 0.7.1 and later only wrap adaptive controllers in
-    `ClipStepSizeController`, and `Leapfrog` has no error estimate to drive
-    one. This steps by `dt0` and ignores tolerances.
+    `ClipStepSizeController`, and the default `Leapfrog` has no error estimate to
+    drive one. This steps by `dt0` and ignores tolerances.
     """
 
     rtol: float = 0.0
@@ -497,3 +495,507 @@ def test_solve_from_state_reuses_the_stored_force(monkeypatch, request):
     solver.solve(field, state, u.Q(100.0, "Myr"), dt0=10.0).ys[0].block_until_ready()
     jax.effects_barrier()
     assert len(n_evals) == 10
+
+
+# ===================================================================
+# Adaptive step sizes
+
+
+def _kepler(t, q, args):
+    return -q / jnp.sum(q**2, axis=-1, keepdims=True) ** 1.5
+
+
+KEPLER_TERMS = (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(_kepler))
+
+
+def _kepler_y0(e):
+    """Pericentre of a G M = 1, a = 1 Kepler orbit of eccentricity ``e``."""
+    return (jnp.array([1.0 - e, 0.0]), jnp.array([0.0, jnp.sqrt((1 + e) / (1 - e))]))
+
+
+def _exact_step(y0, t0, t1, terms=KEPLER_TERMS):
+    """Return the flow of ``terms`` from ``y0`` over ``[t0, t1]``, to about 1e-14."""
+    f, g = terms
+    term = dfx.ODETerm(lambda t, y, args: (f.vf(t, y[1], args), g.vf(t, y[0], args)))
+    sol = dfx.diffeqsolve(
+        term,
+        dfx.Dopri8(),
+        t0,
+        t1,
+        (t1 - t0) / 8,
+        y0,
+        stepsize_controller=dfx.PIDController(rtol=1e-14, atol=1e-14),
+        max_steps=10_000,
+    )
+    return jax.tree.map(lambda x: x[-1], sol.ys)
+
+
+def test_leapfrog_is_adaptive():
+    """`Leapfrog` gives an order-3 error estimate, so `PIDController` takes it."""
+    solver = gf.Leapfrog(error_estimate=True)
+    assert isinstance(solver, dfx.AbstractAdaptiveSolver)
+    assert solver.order(KEPLER_TERMS) == 2
+    assert solver.error_order(KEPLER_TERMS) == 3
+
+
+def _one_step_with_history(y0, h, terms=KEPLER_TERMS):
+    """Take a step of size ``h`` from ``y0``, then the measured step of size ``h``.
+
+    Returns the measured step's start state, end state and error estimate.
+    """
+    solver = gf.Leapfrog(error_estimate=True)
+    state = solver.init(terms, 0.0, h, y0, None)
+    y_h, _, _, state, _ = solver.step(terms, 0.0, h, y0, None, state, made_jump=False)
+    y_2h, err, _, _, _ = solver.step(terms, h, 2 * h, y_h, None, state, made_jump=False)
+    return y_h, y_2h, err
+
+
+def test_leapfrog_error_estimate_scales_with_order():
+    """Both parts of the estimate shrink as ``h**3`` and match the true error.
+
+    The measured step has history, so both parts use their order-3 formulas.
+    """
+    y0 = _exact_step(_kepler_y0(0.5), 0.0, 0.7)  # off pericentre: all terms on
+    hs = 0.04 * 2.0 ** -jnp.arange(5)
+    est, true = [], []
+    for h in hs:
+        y_h, y_2h, err = _one_step_with_history(y0, h)
+        exact = _exact_step(y_h, h, 2 * h)
+        est.append([jnp.linalg.norm(e) for e in err])
+        true.append([jnp.linalg.norm(a - b) for a, b in zip(y_2h, exact, strict=True)])
+    rel = [  # from the last, smallest step
+        jnp.linalg.norm(e - (a - b)) / jnp.linalg.norm(a - b)
+        for e, a, b in zip(err, y_2h, exact, strict=True)
+    ]
+    est, true = jnp.log(jnp.array(est)), jnp.log(jnp.array(true))
+    slopes = jnp.polyfit(jnp.log(hs), jnp.concat([est, true], axis=1), 1)[0]
+    assert jnp.all(jnp.abs(slopes - 3) < 0.2), slopes  # est q, p; true q, p
+    # At the smallest step the estimate is the true error to 2% (0.7% sampled).
+    assert max(rel) < 0.02, rel
+
+
+@pytest.mark.parametrize("m", [0.25, 4.0])
+def test_leapfrog_error_estimate_with_mass(m):
+    """With ``dq/dt = p / m`` the estimate is still the true error.
+
+    The ``q`` error goes through ``f``'s derivative, here ``1 / m``.
+    """
+    terms = (dfx.ODETerm(lambda t, p, args: p / m), dfx.ODETerm(_kepler))
+    y0 = (jnp.array([0.6, 0.3]), m * jnp.array([0.2, 1.0]))
+    h = 1e-3
+    y_h, y_2h, err = _one_step_with_history(y0, h, terms)
+    exact = _exact_step(y_h, h, 2 * h, terms)
+    for e, y, ex in zip(err, y_2h, exact, strict=True):
+        true = y - ex
+        assert jnp.linalg.norm(e - true) < 0.02 * jnp.linalg.norm(true)
+
+
+@pytest.mark.parametrize("estimate", [False, True], ids=["default", "estimate"])
+@pytest.mark.parametrize("t1", [10.0, -10.0], ids=["forward", "backward"])
+def test_leapfrog_fixed_step_bitwise(t1, estimate):
+    """With fixed steps, every state is bit-for-bit the plain step's, either way."""
+    kw = {
+        "stepsize_controller": dfx.ConstantStepSize(),
+        "saveat": dfx.SaveAt(steps=True),
+        "max_steps": 1000,
+    }
+    y0 = _kepler_y0(0.5)
+    dt0 = jnp.copysign(0.0137, t1)
+    solver = gf.Leapfrog(error_estimate=estimate)
+    got = dfx.diffeqsolve(KEPLER_TERMS, solver, 0.0, t1, dt0, y0, **kw).ys
+    want = dfx.diffeqsolve(KEPLER_TERMS, _TwoEvalLeapfrog(), 0.0, t1, dt0, y0, **kw).ys
+    assert jnp.array_equal(got[0], want[0], equal_nan=True)
+    assert jnp.array_equal(got[1], want[1], equal_nan=True)
+
+
+def test_leapfrog_error_estimate_dtype():
+    """A float32 step gives a float32 error estimate."""
+    y0 = jax.tree.map(lambda x: x.astype(jnp.float32), _kepler_y0(0.5))
+    t0, t1 = jnp.float32(0.0), jnp.float32(0.01)
+    solver = gf.Leapfrog(error_estimate=True)
+    state = solver.init(KEPLER_TERMS, t0, t1, y0, None)
+    y1, err, _, state, _ = solver.step(
+        KEPLER_TERMS, t0, t1, y0, None, state, made_jump=False
+    )
+    _, err2, _, _, _ = solver.step(
+        KEPLER_TERMS, t1, 2 * t1, y1, None, state, made_jump=False
+    )
+    for e in (*err, *err2):
+        assert e.dtype == jnp.float32
+
+
+def test_leapfrog_adaptive_gradient_is_finite():
+    """`jax.grad` through an adaptive solve is finite."""
+
+    def final_x(vy0):
+        y0 = (jnp.array([0.5, 0.0]), jnp.array([0.0, vy0]))
+        sol = dfx.diffeqsolve(
+            KEPLER_TERMS,
+            gf.Leapfrog(error_estimate=True),
+            0.0,
+            3.0,
+            0.01,
+            y0,
+            stepsize_controller=dfx.PIDController(rtol=1e-8, atol=1e-8),
+            max_steps=100_000,
+        )
+        return sol.ys[0][-1, 0]
+
+    grad = jax.grad(final_x)(jnp.sqrt(3.0))
+    assert jnp.isfinite(grad)
+
+
+def test_leapfrog_step_without_init():
+    """``solver_state=None`` is a fresh start: the first-order fallback estimate."""
+    y0 = _kepler_y0(0.5)
+    h = 0.01
+    solver = gf.Leapfrog(error_estimate=True)
+    y1, err, _, _, _ = solver.step(
+        KEPLER_TERMS, 0.0, h, y0, None, None, made_jump=False
+    )
+    a0, a1 = _kepler(0.0, y0[0], None), _kepler(h, y1[0], None)
+    assert jnp.allclose(err[0], -(h**2) / 6 * (a1 - a0), rtol=1e-12, atol=0)
+    assert jnp.allclose(err[1], h / 2 * (a1 - a0), rtol=1e-12, atol=0)
+
+
+@pytest.mark.parametrize("k", [0.0, -0.01], ids=["no-history", "reversed"])
+def test_leapfrog_error_estimate_gradient_without_history(k):
+    """The estimate's gradient is finite on a step with no usable history.
+
+    With ``k = 0`` the ``h / k`` term, and with ``k = -h`` the ``h + k``
+    denominator, would put NaN in the gradient of the unused branch.
+    (`PIDController` stops gradients through the error, so a solve can't see it.)
+    """
+    y0 = _kepler_y0(0.5)
+    solver = gf.Leapfrog(error_estimate=True)
+    state = solver.init(KEPLER_TERMS, 0.0, 0.01, y0, None)._replace(k=jnp.asarray(k))
+
+    def p_err(t1):
+        _, err, _, _, _ = solver.step(
+            KEPLER_TERMS, 0.0, t1, y0, None, state, made_jump=False
+        )
+        return jnp.sum(err[1])
+
+    assert jnp.isfinite(jax.grad(p_err)(0.01))
+
+
+def test_leapfrog_init_at_integer_times_stores_a_floating_control():
+    """An integer time gives a floating control, which later steps don't truncate."""
+    state = gf.Leapfrog(error_estimate=True).init(
+        KEPLER_TERMS, 0, 0, _kepler_y0(0.5), None
+    )
+    assert jnp.issubdtype(state.k.dtype, jnp.inexact)
+
+
+def test_leapfrog_error_estimate_jump_per_lane():
+    """Under `jax.vmap` only the lane that jumped drops its history."""
+    y0 = _kepler_y0(0.5)
+    h = 0.01
+    solver = gf.Leapfrog(error_estimate=True)
+    state = solver.init(KEPLER_TERMS, 0.0, h, y0, None)
+    y_h, _, _, state, _ = solver.step(
+        KEPLER_TERMS, 0.0, h, y0, None, state, made_jump=False
+    )
+
+    def err(solver_state, *, made_jump):
+        return solver.step(
+            KEPLER_TERMS, h, 2 * h, y_h, None, solver_state, made_jump=made_jump
+        )[1]
+
+    got = jax.vmap(lambda j: err(state, made_jump=j))(jnp.array([True, False]))
+    fresh = err(None, made_jump=False)
+    with_history = err(state, made_jump=False)
+    assert not jnp.allclose(fresh[1], with_history[1])
+    for lane, want in ((0, fresh), (1, with_history)):
+        for g, w in zip(got, want, strict=True):
+            assert jnp.allclose(g[lane], w, rtol=1e-12, atol=0)
+
+
+class _PerRowTerm(dfx.ODETerm):
+    """One control per row, broadcast by `prod` (as the stream spray's terms do)."""
+
+    scale: jax.Array
+
+    def contr(self, t0, t1, **kwargs):
+        return (t1 - t0) * self.scale
+
+    def prod(self, vf, control):
+        return jax.tree.map(lambda v: v * control[:, None], vf)
+
+
+def test_leapfrog_error_estimate_per_row_control():
+    """With one control per row, each row's estimate is its own lone step's."""
+    scale = jnp.array([1.0, 0.5])
+    terms = tuple(_PerRowTerm(term.vector_field, scale) for term in KEPLER_TERMS)
+    y0 = _kepler_y0(0.5)
+    y0s = tuple(jnp.stack([x, x]) for x in y0)
+    solver, h = gf.Leapfrog(error_estimate=True), 0.01
+    state = solver.init(terms, 0.0, h, y0s, None)
+    y1, err1, _, state, _ = solver.step(
+        terms, 0.0, h, y0s, None, state, made_jump=False
+    )
+    _, err2, _, _, _ = solver.step(terms, h, 2 * h, y1, None, state, made_jump=False)
+    for row, s in enumerate(scale):
+        _, lone1, _, _, _ = solver.step(
+            KEPLER_TERMS, 0.0, h * s, y0, None, None, made_jump=False
+        )
+        _, _, lone2 = _one_step_with_history(y0, h * s)
+        for got, want in zip((*err1, *err2), (*lone1, *lone2), strict=True):
+            assert jnp.allclose(got[row], want, rtol=1e-12, atol=1e-18)
+
+
+def test_leapfrog_one_force_evaluation_per_step_adaptive():
+    """Under `PIDController`, one force per accepted or rejected step."""
+    force, n_evals = _counting_force()
+    sol = dfx.diffeqsolve(
+        (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(force)),
+        gf.Leapfrog(error_estimate=True),
+        0.0,
+        10.0,
+        0.5,
+        (1.0, -0.5),
+        stepsize_controller=dfx.PIDController(rtol=1e-6, atol=1e-6),
+        max_steps=10_000,
+    )
+    jax.effects_barrier()
+    n_steps = sol.stats["num_accepted_steps"] + sol.stats["num_rejected_steps"]
+    assert sol.stats["num_rejected_steps"] > 0  # the count covers rejections
+    assert len(n_evals) == 1 + int(n_steps)
+
+
+def _step_errors(ts, ys, vf, rtol, atol):
+    """Return the true local error of every step, normalized as `PIDController` does.
+
+    ``ts`` and ``ys`` hold the start and every step's end
+    (``SaveAt(t0=True, steps=True)``, padded with ``inf``). Each step is
+    retaken from its start with a tight `Dopri8`, and its error is divided by
+    ``atol + rtol * max(|y0|, |y1|)`` and RMS-normed over the state.
+    """
+    n = int(jnp.sum(jnp.isfinite(ts)))
+    ts, ys = ts[:n], jax.tree.map(lambda y: y[:n], ys)
+    terms = (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(vf))
+
+    def exact(t0, t1, y0):
+        return _exact_step(y0, t0, t1, terms)
+
+    y0s, y1s = jax.tree.map(lambda y: y[:-1], ys), jax.tree.map(lambda y: y[1:], ys)
+    err = jax.tree.map(jnp.subtract, y1s, jax.vmap(exact)(ts[:-1], ts[1:], y0s))
+
+    def norm(y0, y1, e):
+        scale = jax.tree.map(
+            lambda a, b: atol + rtol * jnp.maximum(jnp.abs(a), jnp.abs(b)), y0, y1
+        )
+        return optx.rms_norm(jax.tree.map(jnp.divide, e, scale))
+
+    return jax.vmap(norm)(y0s, y1s, err)
+
+
+STEPS = dfx.SaveAt(t0=True, steps=True)
+# Every step's true error, normalized as `PIDController` measures it, is below
+# this. The largest sampled is 1.13: Kepler e = 0.3-0.97 both ways, an NFW
+# orbit, and a jumping force, at tolerances 1e-5 to 1e-10.
+STEP_ERROR_BOUND = 2.0
+
+
+@pytest.mark.parametrize("tol", [1e-6, 1e-9])
+@pytest.mark.parametrize("t1", [2 * jnp.pi, -2 * jnp.pi], ids=["forward", "backward"])
+def test_leapfrog_adaptive_meets_tolerance_kepler(t1, tol):
+    """An e = 0.9 Kepler orbit: every accepted step is within twice the tolerance."""
+    sol = dfx.diffeqsolve(
+        KEPLER_TERMS,
+        gf.Leapfrog(error_estimate=True),
+        0.0,
+        t1,
+        jnp.copysign(1e-3, t1),
+        _kepler_y0(0.9),
+        stepsize_controller=dfx.PIDController(rtol=tol, atol=tol),
+        saveat=STEPS,
+        max_steps=100_000,
+    )
+    errs = _step_errors(sol.ts, sol.ys, _kepler, tol, tol)
+    assert errs.max() < STEP_ERROR_BOUND, errs.max()
+
+
+@pytest.mark.parametrize("tol", [1e-6, 1e-9])
+def test_leapfrog_adaptive_meets_tolerance_nfw(tol):
+    """An NFW orbit through `OrbitSolver`: every step is within twice the tolerance.
+
+    `compute_orbit` takes the same solver.
+    """
+    pot = gp.NFWPotential(m=1e12, r_s=15, units="galactic")
+    field = HamiltonianField(pot)
+    solver = go.OrbitSolver(
+        gf.Leapfrog(error_estimate=True),
+        stepsize_controller=dfx.PIDController(rtol=tol, atol=tol),
+    )
+    sol = solver.solve(
+        field, (W0[:3], W0[3:]), 0.0, 2000.0, dt0=1.0, saveat=STEPS, max_steps=100_000
+    )
+    errs = _step_errors(sol.ts, sol.ys, field.dv_dt, tol, tol)
+    assert errs.max() < STEP_ERROR_BOUND, errs.max()
+
+    w0 = gc.PhaseSpaceCoordinate(
+        q=u.Q(W0[:3], "kpc"), p=u.Q(W0[3:], "kpc/Myr"), t=u.Q(0.0, "Myr")
+    )
+    orbit = go.compute_orbit(
+        pot, w0, u.Q(jnp.linspace(0.0, 2000.0, 5), "Myr"), solver=solver, dt0=1.0
+    )
+    final = jnp.array([u.ustrip("kpc", getattr(orbit.q, c))[-1] for c in "xyz"])
+    last = int(jnp.sum(jnp.isfinite(sol.ts))) - 1
+    assert jnp.allclose(final, sol.ys[0][last], rtol=1e-10, atol=0)
+
+
+def test_leapfrog_adaptive_jump_ts_under_vmap():
+    """Steps after a jump in the force meet the tolerance, per vmapped lane.
+
+    The force jumps at 0.55. Dropping the history at the jump is checked
+    directly by `test_leapfrog_error_estimate_jump_per_lane`.
+    """
+    tol = 1e-8
+
+    def solve(q0):
+        return dfx.diffeqsolve(
+            (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(_jumpy)),
+            gf.Leapfrog(error_estimate=True),
+            0.0,
+            2.0,
+            0.01,
+            (q0, -0.5),
+            stepsize_controller=dfx.ClipStepSizeController(
+                dfx.PIDController(rtol=tol, atol=tol), jump_ts=jnp.array([0.55])
+            ),
+            saveat=STEPS,
+            max_steps=10_000,
+        )
+
+    sols = jax.vmap(solve)(jnp.array([1.0, 0.3]))
+    for ts, q, p in zip(sols.ts, *sols.ys, strict=True):
+        errs = _step_errors(ts, (q, p), _jumpy, tol, tol)
+        assert errs.max() < STEP_ERROR_BOUND, errs.max()
+
+
+def test_leapfrog_adaptive_no_worse_than_fixed():
+    """On an e = 0.9 orbit, adaptive steps beat fixed steps at equal force counts."""
+    y0, period = _kepler_y0(0.9), 2 * jnp.pi
+    adaptive = dfx.diffeqsolve(
+        KEPLER_TERMS,
+        gf.Leapfrog(error_estimate=True),
+        0.0,
+        period,
+        1e-3,
+        y0,
+        stepsize_controller=dfx.PIDController(rtol=1e-9, atol=1e-9),
+        max_steps=100_000,
+    )
+    stats = adaptive.stats
+    n_forces = 1 + int(stats["num_accepted_steps"] + stats["num_rejected_steps"])
+    fixed = dfx.diffeqsolve(
+        KEPLER_TERMS,
+        gf.Leapfrog(),
+        0.0,
+        period,
+        period / (n_forces - 1),
+        y0,
+        stepsize_controller=dfx.ConstantStepSize(),
+        max_steps=n_forces,
+    )
+
+    def error(sol):
+        return max(
+            jnp.abs(y[-1] - y_0).max() for y, y_0 in zip(sol.ys, y0, strict=True)
+        )
+
+    assert error(adaptive) < error(fixed)
+
+
+# With and without the error estimate
+
+
+def test_leapfrog_default_has_no_error_estimate():
+    """By default the state is the force alone, and a step returns no estimate."""
+    y0 = _kepler_y0(0.5)
+    solver = gf.Leapfrog()
+    state = solver.init(KEPLER_TERMS, 0.0, 0.01, y0, None)
+    assert jnp.array_equal(state, _kepler(0.0, y0[0], None))
+    y1, err, _, state, _ = solver.step(
+        KEPLER_TERMS, 0.0, 0.01, y0, None, state, made_jump=False
+    )
+    assert err is None
+    assert jnp.array_equal(state, _kepler(0.01, y1[0], None))
+
+
+def test_leapfrog_default_rejects_adaptive_steps():
+    """Without the estimate, an adaptive controller raises diffrax's error."""
+    with pytest.raises(RuntimeError, match="does not provide error estimates"):
+        dfx.diffeqsolve(
+            KEPLER_TERMS,
+            gf.Leapfrog(),
+            0.0,
+            1.0,
+            0.01,
+            _kepler_y0(0.5),
+            stepsize_controller=dfx.PIDController(rtol=1e-6, atol=1e-6),
+        )
+
+
+@pytest.mark.parametrize(
+    ("saved", "resumed"), [(True, False), (False, True)], ids=["on-off", "off-on"]
+)
+def test_leapfrog_state_from_other_setting_raises(saved, resumed):
+    """A state saved with the other ``error_estimate`` raises a clear error.
+
+    One orbit's force is a (3,) array, which a tuple unpacking would split.
+    """
+    y0 = (jnp.array([0.5, 0.0, 0.0]), jnp.array([0.0, 1.7, 0.0]))
+    state = gf.Leapfrog(error_estimate=saved).init(KEPLER_TERMS, 0.0, 0.01, y0, None)
+    with pytest.raises(ValueError, match="error_estimate"):
+        gf.Leapfrog(error_estimate=resumed).step(
+            KEPLER_TERMS, 0.0, 0.01, y0, None, state, made_jump=False
+        )
+
+
+@pytest.mark.parametrize(
+    "t0", [0, u.Q(0, "Myr"), jnp.float32(0)], ids=["int", "int-quantity", "float32"]
+)
+def test_orbitsolver_init_time_dtype_then_adaptive_solve(t0):
+    """A start time of another dtype gives a state an adaptive solve takes."""
+    field = go.HamiltonianField(gp.KeplerPotential(m_tot=1e11, units="galactic"))
+    w0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.22, 0]))
+    pid = dfx.PIDController(rtol=1e-7, atol=1e-7)
+    solver = go.OrbitSolver(
+        gf.Leapfrog(error_estimate=True), stepsize_controller=pid, max_steps=10_000
+    )
+    t1 = u.Q(jnp.float64(10.0), "Myr")  # the solve's time dtype
+    solver.solve(field, solver.init(field, w0, t0), t1)
+
+
+def _compiled_grad(loss, x):
+    """Gradient and compiled temp memory in bytes of ``jax.grad(loss)``."""
+    f = jax.jit(jax.grad(loss))
+    return f(x), f.lower(x).compile().memory_analysis().temp_size_in_bytes
+
+
+def test_fixed_step_gradient_with_estimate_stores_more():
+    """With fixed steps the estimate changes no result, but costs gradient memory.
+
+    A checkpointed gradient stores the estimate's extra force at every checkpoint.
+    """
+    field = go.HamiltonianField(gp.KeplerPotential(m_tot=1e11, units="galactic"))
+    q0 = jnp.tile(jnp.array([20.0, 0, 0]), (64, 1))
+    p0 = jnp.tile(jnp.array([0, 0.04, 0]), (64, 1))
+
+    def loss_for(lf):
+        solver = go.OrbitSolver(
+            lf,
+            stepsize_controller=dfx.ConstantStepSize(),
+            adjoint=dfx.RecursiveCheckpointAdjoint(checkpoints=16),
+            max_steps=200,
+        )
+        return lambda p: jnp.sum(
+            solver.solve(field, (q0, p), 0.0, 200.0, dt0=1.0).ys[0]
+        )
+
+    g, mem = _compiled_grad(loss_for(gf.Leapfrog()), p0)
+    g_on, mem_on = _compiled_grad(loss_for(gf.Leapfrog(error_estimate=True)), p0)
+    assert mem_on > mem
+    assert jnp.allclose(g, g_on, rtol=1e-9, atol=0)  # another program: rounding

@@ -206,20 +206,17 @@ can signpost them:
   There is no method form: these are plum-dispatched functions, so a third-party
   coordinate type can extend them. `w.kinetic_energy()` is unchanged.
 
-- **An integer index of a batch of orbits picks an orbit, not a time.** On an
-  orbit of shape `(*batch, T)` whose times are one shared `(T,)` row,
-  `orbits[0]` used to give a coordinate of the first orbit with only the first
-  time in `t`. It now gives a `PhaseSpaceCoordinate` of the first orbit at every
-  time, matching its positions. Code that read `orbits[i].t` as "time `i`"
-  should use `orbits.t[..., i]`, which works whether the orbits share one row of
-  times or each has its own. The times of `orbits[(i,)]`, and of
-  `orbits[i, ...]` with two or more batch axes, change the same way; both still
-  give an `Orbit`. An orbit built by hand with a `t` that only broadcasts
-  against its positions, such as `(1,)` or `(1, T)` for several orbits, now
-  raises when its shape is read; give `t` the shape `(T,)` or the orbit's full
-  shape. `orbit[np.int64(i)]` now gives a `PhaseSpaceCoordinate` like
-  `orbit[i]`, and `orbit[True]` an `Orbit` like `orbit[None]`, for a single
-  orbit and a batch alike.
+- **An integer index of a batch of orbits picks an orbit, not a time.** For
+  orbits of shape `(*batch, T)` that share one `(T,)` row of times, `orbits[i]`
+  used to keep only time `i` in `t`. It now gives orbit `i` at every time. For
+  every orbit at time `i`, use `orbits[..., i]`; for the time itself,
+  `orbits.t[..., i]`. Both work for either layout. `orbits[(i,)]`, and
+  `orbits[i, ...]` with two or more batch axes, change the same way and still
+  give an `Orbit`. For one orbit or a batch, `orbit[np.int64(i)]` now gives a
+  `PhaseSpaceCoordinate` like `orbit[i]`, and `orbit[True]` an `Orbit` like
+  `orbit[None]`. A hand-built orbit whose `t` only broadcasts against its
+  positions, such as `(1,)` or `(1, T)`, now raises when its shape is read. Give
+  `t` the shape `(T,)` or the orbit's full shape.
 
 - **A hand-built four-unit "galactic" system no longer equals `galactic`.** unxt
   2.2 gave the `galactic` and `solarsystem` unit systems a temperature unit (K),

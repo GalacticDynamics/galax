@@ -40,10 +40,10 @@ def _wrap(x: Array, unit: Any) -> Any:
 
 def _check_times(t: Any, f: Any, /) -> None:
     """Raise unless ``t`` is ``(T,)`` or ``(*batch, T)`` for ``f`` of ``(..., T)``."""
-    if jnp.ndim(t) == 0 or jnp.shape(t)[-1] != jnp.shape(f)[-1]:
+    if jnp.ndim(t) == 0 or jnp.shape(t)[-1:] != jnp.shape(f)[-1:]:
         msg = (
             "t must have shape (T,) or (*batch, T), with the T of the "
-            f"positions, not {jnp.shape(t)}."
+            f"values, not {jnp.shape(t)}."
         )
         raise ValueError(msg)
 

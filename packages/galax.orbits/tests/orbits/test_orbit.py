@@ -64,8 +64,7 @@ class TestOrbit(AbstractBasicPhaseSpaceCoordinate_Test[go.Orbit]):
     def test_getitem_int(self, w: go.Orbit) -> None:
         """Test ``PhaseSpaceCoordinate.__getitem__``."""
         assert not isinstance(w[0], type(w))
-        # The fixture's times are one shared row. On a batch, `w[0]` is the
-        # first orbit at every time, so it keeps all of them.
+        # On a batch, `w[0]` is the first orbit at every time of the shared row.
         t = w.t if w.ndim > 1 else w.t[0]
         assert jnp.all(w[0] == gc.PhaseSpaceCoordinate(q=w.q[0], p=w.p[0], t=t))
 

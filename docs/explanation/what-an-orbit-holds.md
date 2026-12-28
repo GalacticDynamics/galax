@@ -111,6 +111,14 @@ phase-space coordinate, and a slice keeps an orbit with fewer samples:
 Q([0., 1., 2.], 'Myr')
 ```
 
+For a batch, an integer picks one orbit at every time and gives a phase-space
+coordinate, whichever way the orbit holds its times:
+
+```pycon
+>>> vorbits[0].q.shape, vorbits[0].t.shape
+((2001,), (2001,))
+```
+
 An orbit integrated with `dense=True` also stores a continuous interpolant of
 the solution, and calling the orbit with a time evaluates it. The result is an
 `Orbit` at that time, without an interpolant of its own. Here is the radius a

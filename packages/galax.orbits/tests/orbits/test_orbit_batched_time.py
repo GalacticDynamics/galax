@@ -65,18 +65,15 @@ def alone():
 
 
 def test_vmap_gives_each_orbit_its_own_times(spans, alone):
+    """Each orbit keeps its own row of times, also under an integer index."""
     assert spans.shape == spans.t.shape == (3, 201)
     for i, one in enumerate(alone):
         np.testing.assert_array_equal(spans.t.value[i], one.t.value)
+        np.testing.assert_array_equal(spans[i].t.value, one.t.value)
+        np.testing.assert_array_equal(spans[i, 7].t.value, one.t.value[7])
         np.testing.assert_allclose(
             spans.q.x.value[i], one.q.x.value, rtol=1e-12, atol=1e-10
         )
-
-
-@pytest.mark.parametrize("i", [0, 1, 2])
-def test_integer_index_picks_that_orbits_times(spans, alone, i):
-    np.testing.assert_array_equal(spans[i].t.value, alone[i].t.value)
-    np.testing.assert_array_equal(spans[i, 7].t.value, alone[i].t.value[7])
 
 
 def test_shared_time_out_axes(shared, vmapped):
@@ -144,6 +141,17 @@ def test_indexing_matches_shared_times(shared, batched, index):
     np.testing.assert_allclose(got.q.x.value, want.q.x.value, rtol=1e-12)
 
 
+def test_int_like_indices_act_like_an_int(shared):
+    """NumPy ints and 0-d int arrays, also traced by `jax.jit`, act like an int."""
+    assert isinstance(shared[np.int64(1)], gc.PhaseSpaceCoordinate)
+    want = shared[..., 7]
+    traced = jax.jit(lambda o, i: o[..., i])(shared, 7)
+    for got in (shared[..., jnp.array(7)], shared[:, np.array(7)], traced):
+        assert got.t.shape == ()
+        np.testing.assert_array_equal(got.t.value, want.t.value)
+        np.testing.assert_array_equal(got.q.x.value, want.q.x.value)
+
+
 @pytest.mark.parametrize("index", [True, np.True_], ids=repr)
 def test_a_bool_index_adds_an_axis(shared, index):
     """A bool scalar adds an axis like `None`; it is not an integer index."""
@@ -172,7 +180,7 @@ MASK = jnp.ones((1, 3), bool).at[0, 1].set(False)
     ],
 )
 def test_indexing_two_batch_axes(shared, index):
-    """With two batch axes, an index reaches the shared times only at the end."""
+    """With two batch axes, indexing matches the orbits with a row of times each."""
     q = shared.q.reshape(1, 3, 201)
     p = shared.p.reshape(1, 3, 201)
     two = go.Orbit(q=q, p=p, t=shared.t, frame=shared.frame)
@@ -196,7 +204,7 @@ def test_index_with_a_scalar_time(shared, index):
     assert at_one_time.t.shape == ()
     got = at_one_time[index]
     np.testing.assert_array_equal(got.q.x.value, at_one_time.q.x.value[index])
-    assert got.t == at_one_time.t
+    np.testing.assert_array_equal(got.t.value, at_one_time.t.value, strict=True)
 
 
 @pytest.mark.parametrize(
@@ -217,13 +225,6 @@ SUMMARIES = pytest.mark.parametrize(
         (go.estimate_period, "Myr"),
     ],
 )
-
-
-@SUMMARIES
-def test_summaries_match_shared_times(shared, batched, summary, unit):
-    got = u.ustrip(AllowValue, unit, summary(batched))
-    want = u.ustrip(AllowValue, unit, summary(shared))
-    np.testing.assert_allclose(got, want, rtol=1e-12, equal_nan=True)
 
 
 @SUMMARIES

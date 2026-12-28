@@ -13,6 +13,7 @@ __all__ = [
     "ZeroMassRate",
     "ConstantMassRate",
     "Baumgardt1998MassLossRate",
+    "TidalPowerLawMassRate",
     # Events
     "MassBelowThreshold",
     # Sample
@@ -20,6 +21,7 @@ __all__ = [
     # Functions
     "lagrange_points",
     "tidal_radius",
+    "tidal_strength",
     "relaxation_time",
 ]
 
@@ -32,10 +34,12 @@ from ._src.cluster import (
     MassSolver,
     MassVectorField,
     ReleaseTimeSampler,
+    TidalPowerLawMassRate,
     ZeroMassRate,
     lagrange_points,
     radius,
     relax_time,
     relaxation_time,
     tidal_radius,
+    tidal_strength,
 )

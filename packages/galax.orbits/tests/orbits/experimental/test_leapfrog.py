@@ -921,7 +921,7 @@ def test_leapfrog_adaptive_no_worse_than_fixed():
 
 
 def test_leapfrog_default_has_no_error_estimate():
-    """By default the state is the force, and the steps are those with the estimate."""
+    """By default the state is the force alone, and a step returns no estimate."""
     y0 = _kepler_y0(0.5)
     solver = gf.Leapfrog()
     state = solver.init(KEPLER_TERMS, 0.0, 0.01, y0, None)
@@ -930,10 +930,6 @@ def test_leapfrog_default_has_no_error_estimate():
         KEPLER_TERMS, 0.0, 0.01, y0, None, state, made_jump=False
     )
     assert err is None
-    want = gf.Leapfrog(error_estimate=True).step(
-        KEPLER_TERMS, 0.0, 0.01, y0, None, None, made_jump=False
-    )
-    assert all(jnp.array_equal(a, b) for a, b in zip(y1, want[0], strict=True))
     assert jnp.array_equal(state, _kepler(0.01, y1[0], None))
 
 

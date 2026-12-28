@@ -12,6 +12,7 @@ __all__ = [
     "cond_reverse",
     "coord_dispatcher",
     "gauss_legendre",
+    "safe_vector_norm",
     "speed_of_light",
     "ustrip_float",
 ]
@@ -21,6 +22,7 @@ from ._src.utils import (
     cond_reverse,
     coord_dispatcher,
     gauss_legendre,
+    safe_vector_norm,
     speed_of_light,
     ustrip_float,
 )

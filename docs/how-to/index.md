@@ -62,8 +62,8 @@ function or class, look in the [reference](../reference/index.md).
 ## Distribution functions
 
 - [How to choose an anisotropy model](choose-an-anisotropy-model.md): the
-  anisotropy models for the spherical Jeans equation, their limits, and your
-  own.
+  anisotropy models for the spherical Jeans equation, their limits, your own,
+  and whether a distribution function exists.
 
 ## Interoperability
 

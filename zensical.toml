@@ -55,6 +55,7 @@ nav = [
     "explanation/tidal-and-far-field-expansions.md",
     "explanation/what-an-orbit-holds.md",
     "explanation/spherical-jeans-equation.md",
+    "explanation/jeans-models-and-distribution-functions.md",
     "explanation/how-the-milky-way-models-were-fit.md",
     { "Interoperability" = [
       "explanation/exp-conventions.md",
@@ -65,6 +66,7 @@ nav = [
     { "Distribution functions" = [
       "reference/api/df/index.md",
       "reference/api/df/spherical-jeans.md",
+      "reference/api/df/eddington.md",
       "reference/api/df/anisotropy.md",
     ] },
     "reference/api/orbits/summaries.md",

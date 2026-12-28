@@ -47,6 +47,16 @@ class _Inputs(NamedTuple):
     """The potential's radial derivative at such radii."""
 
 
+def radial_gradient(pot: Any, t: Any, /) -> Any:
+    r"""Return $d\Phi/dr$ as a function of radii that broadcast with `t`."""
+
+    def dphi_dr(r: Any) -> Any:
+        grad: Any = gp.gradient(pot, _on_x_axis(r), t)
+        return grad[..., 0]
+
+    return dphi_dr
+
+
 def _prepare(potential: Any, r: Any, t: Any, beta: Any, density: Any) -> _Inputs:
     usys = potential.units
     if not isinstance(beta, AbstractAnisotropy):
@@ -71,11 +81,7 @@ def _prepare(potential: Any, r: Any, t: Any, beta: Any, density: Any) -> _Inputs
     def nu(x: Any) -> Any:
         return gp.density(nu_model, _on_x_axis(x * k_r), t_ * k_t)
 
-    def dphi_dr(x: Any) -> Any:
-        grad: Any = gp.gradient(potential, _on_x_axis(x), t_)
-        return grad[..., 0]
-
-    return _Inputs(beta, r_, nu, dphi_dr)
+    return _Inputs(beta, r_, nu, radial_gradient(potential, t_))
 
 
 def _one_minus_tanh(w: Any) -> Any:
@@ -137,10 +143,10 @@ def radial_velocity_dispersion(
     dtype of `r` and `t`, so such a float64 result from float32 inputs is
     accurate to float32. In float32 use the default order. Its last node is
     at $r' \approx 2 \times 10^{15} r$, so the density and gradient must stay
-    finite that far out. The densities of `IsochronePotential`,
-    `MiyamotoNagaiPotential` and `SatohPotential` do not, so these, and
-    `MilkyWayPotential` through its disks, can give NaN in float32 with their
-    own density; pass another `density` or use float64. `NFWPotential` gives NaN
+    finite that far out. The densities of `MiyamotoNagaiPotential` and
+    `SatohPotential` do not, so these, and `MilkyWayPotential` through its
+    disks, can give NaN in float32 with their own density; pass another
+    `density` or use float64. `NFWPotential` gives NaN
     beyond about $10^4$ in the potential's length unit, which matters in
     parsecs. A higher order moves the last node further out and can overflow at
     any radius. Take gradients in float64: in float32 they can be NaN, or finite

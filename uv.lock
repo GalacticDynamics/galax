@@ -1079,10 +1079,13 @@ test = [
 name = "galax-df"
 source = { editable = "packages/galax.df" }
 dependencies = [
+    { name = "coordinax" },
     { name = "equinox" },
     { name = "galax-coordinates" },
     { name = "galax-potential" },
+    { name = "interpax" },
     { name = "jax" },
+    { name = "numpy" },
     { name = "plum" },
     { name = "quaxed" },
     { name = "unxt" },
@@ -1102,10 +1105,13 @@ test = [
 
 [package.metadata]
 requires-dist = [
+    { name = "coordinax", specifier = ">=0.24.3,<0.25" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "galax-coordinates", editable = "packages/galax.coordinates" },
     { name = "galax-potential", editable = "packages/galax.potential" },
+    { name = "interpax", specifier = ">=0.3.16" },
     { name = "jax", specifier = ">=0.7.2" },
+    { name = "numpy", specifier = ">=2.0" },
     { name = "plum", specifier = ">=2.11.0" },
     { name = "quaxed", specifier = ">=0.10.5" },
     { name = "unxt", specifier = ">=2.2,<3" },

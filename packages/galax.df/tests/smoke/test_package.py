@@ -11,7 +11,16 @@ import galax.df as gdf
 
 def test_all() -> None:
     """Test the `galax.df` API."""
-    assert gdf.__all__ == []
+    assert gdf.__all__ == [
+        "AbstractDF",
+        "AbstractSphericalDF",
+        "SphericalDF",
+        "density",
+        "distribution_function",
+        "radial_velocity_dispersion",
+        "tangential_velocity_dispersion",
+    ]
+    assert gdf.eddington.__all__ == ["check_potential", "invert"]
     assert gdf.spherical_jeans.__all__ == [
         "aperture_velocity_dispersion",
         "line_of_sight_velocity_dispersion",
@@ -26,7 +35,7 @@ def test_all() -> None:
         "beta",
         "log_jeans_factor",
     ]
-    for mod in (gdf.spherical_jeans, gdf.anisotropy):
+    for mod in (gdf, gdf.spherical_jeans, gdf.eddington, gdf.anisotropy):
         for name in mod.__all__:
             assert hasattr(mod, name)
 

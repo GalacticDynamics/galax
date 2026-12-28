@@ -297,9 +297,12 @@ def density(
     where :math:`m` is the mass inside :math:`r_s` and :math:`r_s` is the core
     radius.
     """
-    factor = p["m"] / (jnp.pi * CONST_BURKER)
-    _result = factor / ((r + p["r_s"]) * (r**2 + p["r_s"] ** 2))
-    return _result  # type: ignore[no-any-return]
+    # In terms of r / r_s: each derivative adds powers of the denominator, and
+    # powers of a length in SI units overflow, which gives a wrong result.
+    # The mass comes before 1 / r_s**3, since m / r_s**3 can overflow float32.
+    s = r / p["r_s"]
+    m = p["m"] / (jnp.pi * CONST_BURKER * (1 + s) * (1 + s**2))
+    return m / p["r_s"] ** 3  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)

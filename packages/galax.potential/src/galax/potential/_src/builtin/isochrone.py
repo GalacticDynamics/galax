@@ -173,14 +173,14 @@ class IsochroneDensity(AbstractSingleDensity):
     >>> rho = gp.IsochroneDensity(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(5, "kpc"),
     ...                           units="galactic")
     >>> rho.density(u.Q([2.0, 0.0, 0.0], "kpc"), u.Q(0.0, "Gyr"))
-    Q(37254361.81587036, 'solMass / kpc3')
+    Q(37254361.81587037, 'solMass / kpc3')
 
     The module function `galax.potential.isochrone.density` gives the same value
     from bare numbers in the unit system of the density, with the parameters
     from `params`:
 
     >>> gp.isochrone.density(rho.params(0.0), 2.0)
-    Array(37254361.81587036, dtype=float64, weak_type=True)
+    Array(37254361.81587037, dtype=float64, weak_type=True)
 
     """
 
@@ -235,26 +235,26 @@ def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
 @ft.partial(jax.jit)
 def density(
     p: gt.Params, r: gt.Sz0, /
-) -> Annotated[gt.FloatSz0, Powers(length=6, mass=2)]:
+) -> Annotated[gt.FloatSz0, Powers(length=4, mass=2)]:
     r"""Density function for the isochrone potential.
 
     Derived from the potential via Poisson's equation.
 
     .. math::
 
-        \rho(r) = \frac{m_{\mathrm{tot}}\, r_s
-                  \left(3 r_s s + 2 r^2 + 3 r_s^2\right)}
-                  {4 \pi\, s^3 (r_s + s)^3},
-        \qquad s = \sqrt{r^2 + r_s^2}
+        \rho(r) = \frac{m_{\mathrm{tot}}}{4 \pi\, r_s^3}
+                  \frac{2 + 1 / s}{s^2 (1 + s)^2},
+        \qquad s = \sqrt{1 + r^2 / r_s^2}
 
     where :math:`m_{\mathrm{tot}}` is the total mass and :math:`r_s` is the
     scale radius.
     """
-    r_s, m_tot = p["r_s"], p["m_tot"]
-    s = jnp.sqrt(r**2 + r_s**2)
-    numer = m_tot * r_s * (3 * r_s * s + 2 * r**2 + 3 * r_s**2)
-    denom = 4 * jnp.pi * s**3 * (r_s + s) ** 3
-    return numer / denom  # type: ignore[no-any-return]
+    # In terms of r / r_s: each derivative adds powers of the denominator, and
+    # powers of a length in SI units overflow, which gives a wrong result.
+    # The mass comes before 1 / r_s**3, since m / r_s**3 can overflow float32.
+    s = jnp.sqrt(1 + (r / p["r_s"]) ** 2)
+    m = p["m_tot"] * (2 + 1 / s) / (4 * jnp.pi * (s * (1 + s)) ** 2)
+    return m / p["r_s"] ** 3  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

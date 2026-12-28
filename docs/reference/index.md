@@ -13,8 +13,10 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 - [Spherical Jeans equation](api/df/spherical-jeans.md):
   `galax.df.spherical_jeans`, velocity moments from the spherical Jeans
   equation.
+- [Eddington inversion](api/df/eddington.md): `galax.df.eddington`, the
+  distribution function of a tracer with a given density and anisotropy.
 - [Anisotropy models](api/df/anisotropy.md): `galax.df.anisotropy`, the velocity
-  anisotropy models the Jeans equation takes.
+  anisotropy models.
 
 ## Orbits
 

@@ -97,15 +97,16 @@ $\gamma_0 = 0$, can't have radially biased orbits at its centre. Around a
 central point mass, such as a black hole, the bound is different: for
 $\beta(0) \leq 1/2$ it is $\gamma_0 \geq \beta(0) + 1/2$.
 
-The condition is not sufficient, and the potential matters too. A Plummer tracer
-with a scale radius of 2 kpc in a Hernquist halo with a scale radius of 10 kpc
-meets it with isotropic orbits, but the distribution function that Eddington's
-inversion gives for that pair goes negative near the bottom of the potential
-well. The Osipkov-Merritt inversion for the same tracer goes negative in the
-same way. A Hernquist tracer with the same scale radius in the same halo has a
-non-negative distribution function with a constant $\beta$ of $-0.5$, 0 or 0.5,
-and with Osipkov-Merritt orbits for $r_a = 2$ kpc. `galax.df` does not check
-this for you.
+The condition is not sufficient, and the potential matters too: a cored tracer
+can meet it with isotropic orbits and still have a distribution function that
+goes negative.
+[Jeans models and distribution functions](jeans-models-and-distribution-functions.md#when-a-distribution-function-exists)
+shows one.
+
+The Jeans functions do not check this for you. For a constant, Osipkov-Merritt
+or Cuddeford anisotropy with a central value from $-1/2$ to below 1,
+[`galax.df.eddington.invert`](../reference/api/df/eddington/invert.md) finds the
+distribution function and reports whether it is non-negative.
 
 ## When the integrals converge
 

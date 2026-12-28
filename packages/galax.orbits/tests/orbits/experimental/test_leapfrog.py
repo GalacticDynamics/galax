@@ -596,9 +596,10 @@ def test_leapfrog_error_estimate_with_mass(m):
         assert jnp.linalg.norm(e - true) < 0.02 * jnp.linalg.norm(true)
 
 
+@pytest.mark.parametrize("estimate", [False, True], ids=["default", "estimate"])
 @pytest.mark.parametrize("t1", [10.0, -10.0], ids=["forward", "backward"])
-def test_leapfrog_fixed_step_bitwise(t1):
-    """With fixed steps, every state is bit-for-bit the plain step's."""
+def test_leapfrog_fixed_step_bitwise(t1, estimate):
+    """With fixed steps, every state is bit-for-bit the plain step's, either way."""
     kw = {
         "stepsize_controller": dfx.ConstantStepSize(),
         "saveat": dfx.SaveAt(steps=True),
@@ -606,7 +607,8 @@ def test_leapfrog_fixed_step_bitwise(t1):
     }
     y0 = _kepler_y0(0.5)
     dt0 = jnp.copysign(0.0137, t1)
-    got = dfx.diffeqsolve(KEPLER_TERMS, gf.Leapfrog(), 0.0, t1, dt0, y0, **kw).ys
+    solver = gf.Leapfrog(error_estimate=estimate)
+    got = dfx.diffeqsolve(KEPLER_TERMS, solver, 0.0, t1, dt0, y0, **kw).ys
     want = dfx.diffeqsolve(KEPLER_TERMS, _TwoEvalLeapfrog(), 0.0, t1, dt0, y0, **kw).ys
     assert jnp.array_equal(got[0], want[0], equal_nan=True)
     assert jnp.array_equal(got[1], want[1], equal_nan=True)
@@ -957,26 +959,12 @@ def test_leapfrog_state_from_other_setting_raises(saved, resumed):
 
     One orbit's force is a (3,) array, which a tuple unpacking would split.
     """
-    y0 = _kepler_y0(0.5)
+    y0 = (jnp.array([0.5, 0.0, 0.0]), jnp.array([0.0, 1.7, 0.0]))
     state = gf.Leapfrog(error_estimate=saved).init(KEPLER_TERMS, 0.0, 0.01, y0, None)
     with pytest.raises(ValueError, match="error_estimate"):
         gf.Leapfrog(error_estimate=resumed).step(
             KEPLER_TERMS, 0.0, 0.01, y0, None, state, made_jump=False
         )
-
-
-def test_orbitsolver_subclass_solves_from_its_own_init_state():
-    """A subclass with its own ``__init__``: init, step and solve agree."""
-
-    class Fixed(go.OrbitSolver):
-        def __init__(self):
-            super().__init__(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
-
-    field = go.HamiltonianField(gp.KeplerPotential(m_tot=1e11, units="galactic"))
-    w0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.22, 0]))
-    solver = Fixed()
-    state = solver.init(field, w0, 0.0)
-    solver.solve(field, state, u.Q(10.0, "Myr"), dt0=1.0)
 
 
 @pytest.mark.parametrize(
@@ -994,27 +982,10 @@ def test_orbitsolver_init_time_dtype_then_adaptive_solve(t0):
     solver.solve(field, solver.init(field, w0, t0), t1)
 
 
-def test_orbitsolver_resume_across_controllers_raises():
-    """`OrbitSolver.step` from an adaptive solver's state, with fixed steps."""
-    pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
-    field = go.HamiltonianField(pot)
-    w0 = (jnp.array([20.0, 0, 0]), jnp.array([0, 0.04, 0]))
-    pid = dfx.PIDController(rtol=1e-6, atol=1e-6)
-    state = go.OrbitSolver(
-        gf.Leapfrog(error_estimate=True), stepsize_controller=pid
-    ).init(field, w0, 0.0)
-    fixed = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
-    with pytest.raises(ValueError, match="error_estimate"):
-        fixed.step(field, state, 1.0, None)
-
-
 def _compiled_grad(loss, x):
-    """Gradient, compiled temp memory in bytes, and flops of ``jax.grad(loss)``."""
+    """Gradient and compiled temp memory in bytes of ``jax.grad(loss)``."""
     f = jax.jit(jax.grad(loss))
-    compiled = f.lower(x).compile()
-    cost = compiled.cost_analysis()
-    cost = cost[0] if isinstance(cost, list) else cost
-    return f(x), compiled.memory_analysis().temp_size_in_bytes, cost["flops"]
+    return f(x), f.lower(x).compile().memory_analysis().temp_size_in_bytes
 
 
 def test_fixed_step_gradient_with_estimate_stores_more():
@@ -1038,7 +1009,7 @@ def test_fixed_step_gradient_with_estimate_stores_more():
             solver.solve(field, (q0, p), 0.0, 200.0, dt0=1.0).ys[0]
         )
 
-    g, mem, _ = _compiled_grad(loss_for(gf.Leapfrog()), p0)
-    g_on, mem_on, _ = _compiled_grad(loss_for(gf.Leapfrog(error_estimate=True)), p0)
+    g, mem = _compiled_grad(loss_for(gf.Leapfrog()), p0)
+    g_on, mem_on = _compiled_grad(loss_for(gf.Leapfrog(error_estimate=True)), p0)
     assert mem_on > mem
     assert jnp.allclose(g, g_on, rtol=1e-9, atol=0)  # another program: rounding

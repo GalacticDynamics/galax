@@ -12,7 +12,7 @@ The density is
 .. math::
 
     \rho(R, z) = \rho_0 \exp\left(-\frac{\xi^2}{2 r_s^2}\right),
-    \qquad \rho_0 = \frac{m_{\mathrm{tot}}}{q_2 (2 \pi)^{3/2} r_s^3},
+    \qquad \rho_0 = \frac{m_{\mathrm{tot}}}{|q_2| (2 \pi)^{3/2} r_s^3},
 
 where :math:`\xi^2 = R^2 + z^2 / q_2^2`. The full expressions, limits and
 references are in :class:`~galax.potential.AxisymmetricGaussianPotential`.

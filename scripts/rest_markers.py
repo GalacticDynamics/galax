@@ -39,13 +39,18 @@ def count_markers(source: str, /) -> int:
     are not read.
     """
     tree = ast.parse(textwrap.dedent(source))
-    return sum(
-        len(MARKER_RE.findall(node.value.value))
+    return sum(len(MARKER_RE.findall(node.value)) for node in docstring_nodes(tree))
+
+
+def docstring_nodes(tree: ast.AST, /) -> list[ast.Constant]:
+    """Return the string constants of the string-literal statements in `tree`."""
+    return [
+        node.value
         for node in ast.walk(tree)
         if isinstance(node, ast.Expr)
         and isinstance(node.value, ast.Constant)
         and isinstance(node.value.value, str)
-    )
+    ]
 
 
 def files_with_markers(root: Path, /) -> list[str]:

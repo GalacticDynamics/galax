@@ -1,10 +1,11 @@
-"""Rewrite reST markup in docstrings as Markdown.
+"""Rewrite reST markup in docstrings as Markdown, in place.
 
 It edits only docstrings (the string-literal statements that
-`rest_markers.count_markers` reads) and converts `.. math::` blocks, `:math:`
-roles and cross-reference roles such as `:class:`. Every other reST marker it
-finds is printed as `path:line: marker` and left for you to convert by hand.
-Read the diff, then run the strict docs build.
+`rest_markers.count_markers` reads). It converts `.. math::` blocks, `:math:`
+roles, reST links, and cross-reference roles such as `:class:` whose target is a
+full dotted name. Every other reST marker, a short target such as
+`:class:`NFWPotential`` included, is printed as `path:line: marker` and left
+for you to convert by hand. Read the diff, then run the strict docs build.
 
     uv run python scripts/docstrings_to_markdown.py path/to/file.py ...
 """
@@ -15,12 +16,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from rest_markers import MARKER_RE
+from rest_markers import MARKER_RE, docstring_nodes
 
 _MATH_DIRECTIVE = re.compile(r"^([ \t]*)\.\. math::[ \t]*$")
-_MATH_ROLE = re.compile(r":math:`([^`]+)`")
-_XREF_ROLE = re.compile(r":(?:class|func|meth|attr|obj|data|exc|mod):`([^`]+)`")
-_TITLED = re.compile(r"(.+?)\s*<([^>]+)>")
+# A role's `\ ` escape is dropped; a `[` right after it gets a space.
+_MATH_ROLE = re.compile(r":math:`([^`]+)`(?:\\ )?")
+# `:doc:` and `:ref:` have no Markdown equivalent here; they are reported.
+_XREF_ROLE = re.compile(
+    r":(?:class|func|meth|attr|obj|data|exc|mod):`(~?)(\w+(?:\.\w+)+)`(?:\\ )?"
+)
+_LINK = re.compile(r"`([^`\n]+?) <([^>\n]+)>`_")
 
 
 def _indent(line: str) -> int:
@@ -28,7 +33,7 @@ def _indent(line: str) -> int:
 
 
 def _math_blocks(text: str) -> str:
-    """Turn each `.. math::` block in `text` into a `$$` block at its indent."""
+    """Turn each `.. math::` block into one `$$` block per equation, at its indent."""
     lines = text.split("\n")
     out: list[str] = []
     i = 0
@@ -48,70 +53,73 @@ def _math_blocks(text: str) -> str:
         body = lines[j:k]
         while body and not body[-1].strip():
             body.pop()
-        if (
-            not body
-            or (j == i + 1 and lines[j].strip().startswith(":"))  # options: by hand
-            or any('"""' in b or "'''" in b for b in body)
-        ):
+        if not body or any('"""' in b or "'''" in b for b in body):
             out.append(lines[i])
             i += 1
             continue
         sub = min(_indent(b) for b in body if b.strip())
         pad = " " * base
-        out += [pad + "$$"]
-        out += [pad + b[sub:] if b.strip() else "" for b in body]
-        out += [pad + "$$"]
+        out.append(pad + "$$")
+        for b in body:
+            # A blank line ends an equation: arithmatex needs one per block.
+            out += [pad + b[sub:]] if b.strip() else [pad + "$$", "", pad + "$$"]
+        out.append(pad + "$$")
         i = j + len(body)
     return "\n".join(out)
 
 
+def _space_before_bracket(m: re.Match[str], text: str) -> str:
+    return text + (" " if m.string[m.end() : m.end() + 1] == "[" else "")
+
+
 def _xref(m: re.Match[str]) -> str:
-    content = m.group(1)
-    if titled := _TITLED.fullmatch(content):
-        return f"[{titled.group(1)}][{titled.group(2)}]"
-    if content.startswith("~"):
-        target = content[1:]
-        return f"[`{target.rsplit('.', 1)[-1]}`][{target}]"
-    return f"[`{content}`][{content}]"
+    target = m.group(2)
+    name = target.rsplit(".", 1)[-1] if m.group(1) else target
+    return _space_before_bracket(m, f"[`{name}`][{target}]")
+
+
+def _convert_docstring(seg: str) -> str:
+    seg = _math_blocks(seg)
+    seg = _MATH_ROLE.sub(lambda m: _space_before_bracket(m, f"${m.group(1)}$"), seg)
+    seg = _XREF_ROLE.sub(_xref, seg)
+    return _LINK.sub(r"[\1](\2)", seg)
+
+
+def _spans(src: str) -> list[tuple[int, int, int]]:
+    """Return `(start, end, lineno)` of each docstring in `src`, last first."""
+    lines = src.split("\n")
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
+
+    def offset(lineno: int, col: int) -> int:  # `col` counts UTF-8 bytes
+        return starts[lineno - 1] + len(lines[lineno - 1].encode()[:col].decode())
+
+    return sorted(
+        (
+            (
+                offset(n.lineno, n.col_offset),
+                offset(n.end_lineno, n.end_col_offset),  # type: ignore[arg-type]
+                n.lineno,
+            )
+            for n in docstring_nodes(ast.parse(src))
+        ),
+        reverse=True,
+    )
 
 
 def convert(source: str, /) -> tuple[str, list[str]]:
     """Return `source` with its docstrings converted, and the markers left.
 
-    Each marker left is `"line: marker"`, with the line in `source`.
+    Each marker left is `"line: marker"`, with the line in the returned source.
     """
-    lines = source.splitlines(keepends=True)
-    starts = [0]
-    for line in lines:
-        starts.append(starts[-1] + len(line))
-
-    def offset(lineno: int, col: int) -> int:
-        line = lines[lineno - 1]
-        return starts[lineno - 1] + len(line.encode()[:col].decode())
-
-    def docstrings(src: str) -> list[ast.Constant]:
-        return [
-            node.value
-            for node in ast.walk(ast.parse(src))
-            if isinstance(node, ast.Expr)
-            and isinstance(node.value, ast.Constant)
-            and isinstance(node.value.value, str)
-        ]
-
     out = source
-    for node in sorted(
-        docstrings(source), key=lambda n: (n.lineno, n.col_offset), reverse=True
-    ):
-        a = offset(node.lineno, node.col_offset)
-        b = offset(node.end_lineno, node.end_col_offset)  # type: ignore[arg-type]
-        seg = _math_blocks(out[a:b])
-        seg = _MATH_ROLE.sub(r"$\1$", seg)
-        seg = _XREF_ROLE.sub(_xref, seg)
-        out = out[:a] + seg + out[b:]
+    for a, b, _ in _spans(source):
+        out = out[:a] + _convert_docstring(out[a:b]) + out[b:]
     left = [
-        f"{node.lineno + node.value[: m.start()].count(chr(10))}: {m.group().strip()}"
-        for node in sorted(docstrings(out), key=lambda n: (n.lineno, n.col_offset))
-        for m in MARKER_RE.finditer(node.value)
+        f"{lineno + out[a : a + m.start()].count(chr(10))}: {m.group().strip()}"
+        for a, b, lineno in reversed(_spans(out))
+        for m in MARKER_RE.finditer(out[a:b])
     ]
     return out, left
 

@@ -116,7 +116,7 @@ class TidalExpansion(AbstractPotential):
     convergence is $\sqrt{R^2 + b^2}$.
 
     Sources whose kernel is written in $r^2$ (Plummer, isochrone,
-    logarithmic, Gaussian, Stone--Ostriker) give exact terms at and near their
+    logarithmic, Gaussian, Stone-Ostriker) give exact terms at and near their
     origin. For a kernel in $r = |x|$ (Hernquist, NFW, Burkert, Jaffe,
     Kepler, ...) a centre exactly at the source's origin gives a wrong
     degree-2 term with no warning (NaN for Jaffe and Kepler, which diverge

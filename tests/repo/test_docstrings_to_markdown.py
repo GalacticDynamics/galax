@@ -1,11 +1,9 @@
 """`scripts/docstrings_to_markdown.py` rewrites reST markup in docstrings."""
 
 import importlib.util
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
 
 _spec = importlib.util.spec_from_file_location(
     "docstrings_to_markdown", ROOT / "scripts" / "docstrings_to_markdown.py"
@@ -15,8 +13,6 @@ assert _spec.loader is not None
 d2m = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(d2m)
 
-from rest_markers import count_markers  # noqa: E402
-
 
 def test_inline_math() -> None:
     src = 'def f():\n    r"""Give :math:`x^2` and :math:`\\dots`."""\n'
@@ -25,7 +21,7 @@ def test_inline_math() -> None:
     assert unconverted == []
 
 
-def test_math_block_keeps_indent_and_blank_lines() -> None:
+def test_math_block_keeps_indent_one_block_per_equation() -> None:
     src = (
         'class A:\n    r"""Head.\n\n    .. math::\n\n'
         "        a = b\n            + c,\n\n        d = e\n\n    Tail.\n"
@@ -34,11 +30,10 @@ def test_math_block_keeps_indent_and_blank_lines() -> None:
     out, unconverted = d2m.convert(src)
     assert out == (
         'class A:\n    r"""Head.\n\n    $$\n'
-        "    a = b\n        + c,\n\n    d = e\n    $$\n\n    Tail.\n"
+        "    a = b\n        + c,\n    $$\n\n    $$\n    d = e\n    $$\n\n    Tail.\n"
         '    """\n'
     )
     assert unconverted == []
-    assert count_markers(out) == 0
 
 
 def test_math_block_at_docstring_end() -> None:
@@ -47,19 +42,19 @@ def test_math_block_at_docstring_end() -> None:
     assert out == 'def f():\n    """Head.\n\n    $$\n    a\n    $$\n    """\n'
 
 
-def test_roles_become_autorefs() -> None:
+def test_dotted_roles_become_autorefs_short_ones_are_reported() -> None:
     src = (
         'def f():\n    """See :class:`~galax.potential.NFWPotential`,\n'
         "    :func:`galax.potential.gradient` and\n"
-        '    :meth:`the map <galax.potential.AbstractPotential.potential>`."""\n'
+        '    :meth:`potential`."""\n'
     )
     out, unconverted = d2m.convert(src)
     assert out == (
         'def f():\n    """See [`NFWPotential`][galax.potential.NFWPotential],\n'
         "    [`galax.potential.gradient`][galax.potential.gradient] and\n"
-        '    [the map][galax.potential.AbstractPotential.potential]."""\n'
+        '    :meth:`potential`."""\n'
     )
-    assert unconverted == []
+    assert unconverted == ["4: :meth:`"]
 
 
 def test_comments_and_other_strings_untouched() -> None:
@@ -77,8 +72,26 @@ def test_unconvertible_marker_reported_and_left() -> None:
     assert unconverted == ["4: .. note::", "6: [X1]_"]
 
 
-def test_math_block_with_options_reported() -> None:
-    src = 'def f():\n    """.. math::\n       :label: eq\n\n       a\n    """\n'
-    out, unconverted = d2m.convert(src)
-    assert out == src
-    assert unconverted == ["2: .. math::"]
+def test_role_escapes_and_brackets() -> None:
+    src = (
+        'def f():\n    r"""m : :class:`~unxt.Quantity`\\ [mass]\n'
+        '    or :class:`~unxt.Quantity`[mass], :math:`k`\\ -th."""\n'
+    )
+    out, _ = d2m.convert(src)
+    assert out == (
+        'def f():\n    r"""m : [`Quantity`][unxt.Quantity] [mass]\n'
+        '    or [`Quantity`][unxt.Quantity] [mass], $k$-th."""\n'
+    )
+
+
+def test_rest_links_become_markdown_links() -> None:
+    src = 'def f():\n    """See `the paper <https://e.org/a>`_."""\n'
+    assert d2m.convert(src) == (
+        'def f():\n    """See [the paper](https://e.org/a)."""\n',
+        [],
+    )
+
+
+def test_reported_lines_count_source_lines() -> None:
+    src = 'def f():\n    """A\\nB\n\n    .. note:: x"""\n'
+    assert d2m.convert(src)[1] == ["4: .. note::"]

@@ -1,8 +1,11 @@
-"""Tests for the ``solve(DensityOf(p), Newtonian solver) -> p`` shortcut.
+"""Tests for the known solutions: a Newtonian solve that returns a potential class.
 
-A potential is registered with `galax.potential.solvers.is_poisson_solution`
-only once it is shown to be the Newtonian potential of its own density, with
-Phi -> 0 far away. That is checked here against Newton's shell theorem,
+``solve(DensityOf(p), solver)`` returns ``p``, and ``solve(rho, solver)`` for a
+density class paired with a potential class returns that class;
+`galax.potential.density_of` goes back. A potential is paired with a density
+class, and so accepted by `galax.potential.solvers.is_poisson_solution`, only
+once it is shown to be the Newtonian potential of that density, with Phi -> 0
+far away. That is checked here against Newton's shell theorem,
 
     Phi(r) = -G M(<r) / r - 4 pi G int_r^inf rho(r') r' dr',
 
@@ -18,6 +21,7 @@ import unxt as u
 
 import galax.potential as gp
 from galax.potential._src.base import default_constants
+from galax.potential._src.density import _DENSITY_CLASSES
 
 G = "galactic"
 M = u.Q(1e12, "Msun")
@@ -67,6 +71,12 @@ def _shell_potential(pot: gp.AbstractPotential, r: float) -> float:
     inner = np.sum(np.where(rr < r, wts * rho * rr**3, 0.0)) / r  # dr = r dln r
     outer = np.sum(np.where(rr >= r, wts * rho * rr**2, 0.0))
     return -4 * np.pi * Gval * (inner + outer)
+
+
+def test_registered_is_the_pairing_table() -> None:
+    """Every pair in the table is checked below, and nothing else."""
+    pairs = {type(p): type(gp.density_of(p)) for p in REGISTERED}
+    assert pairs == _DENSITY_CLASSES
 
 
 @pytest.mark.parametrize("pot", REGISTERED, ids=_ids)
@@ -186,3 +196,115 @@ def test_stretched_density_of_a_potential_is_solved() -> None:
     out = gp.solve(src, SOLVER)
     assert isinstance(out, gp.SolvedPotential)
     assert out.source is src
+
+
+@pytest.mark.parametrize("pot", REGISTERED, ids=_ids)
+def test_density_class_round_trip(pot: gp.AbstractPotential) -> None:
+    """`density_of` gives the paired density class, and its solve the potential.
+
+    The density class has the potential's density, so that the table cannot
+    pair a potential with another density that has the same parameter names.
+    """
+    rho = gp.density_of(pot)
+    assert isinstance(rho, gp.AbstractSingleDensity)
+    assert eqx.tree_equal(gp.solve(rho, SOLVER), pot)
+    xyz, t = (
+        u.Q([[0.5, 0.2, 0.1], [3.0, 1.0, 2.0], [40.0, 0.0, 9.0]], "kpc"),
+        u.Q(0, "Gyr"),
+    )
+    np.testing.assert_allclose(
+        rho.density(xyz, t).value, pot.density(xyz, t).value, rtol=1e-12
+    )
+
+
+class _Subclass(gp.HernquistPotential):
+    """A user subclass, which may change the potential."""
+
+
+def test_a_subclass_is_not_paired() -> None:
+    """The pairing reads the exact type, so a subclass gets `DensityOf`."""
+    pot = _Subclass(m_tot=M, r_s=RS, units=G)
+    assert not gp.solvers.is_poisson_solution(pot)
+    assert type(gp.density_of(pot)) is gp.DensityOf
+
+
+class _OtherSolver(gp.solvers.AbstractPotentialSolver):
+    law: gp.solvers.Newtonian = gp.solvers.Newtonian()
+
+
+# What the other solver's own rule returns, whatever the density.
+_OTHER = gp.KeplerPotential(m_tot=M, units=G)
+
+
+@gp.solve.dispatch
+def _solve_other(
+    source: gp.AbstractDensity, solver: _OtherSolver, /, **kw: object
+) -> gp.AbstractPotential:
+    return _OTHER
+
+
+def test_shortcut_with_another_solver() -> None:
+    """A solver's own rule for any density is not ambiguous with the shortcut.
+
+    The shortcut still returns a paired potential; other densities reach the
+    solver's rule.
+    """
+    rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
+    assert type(gp.solve(rho, _OtherSolver())) is gp.HernquistPotential
+    zhao = gp.ZhaoDensity(m=M, r_s=RS, alpha=1.0, beta=4.0, gamma=1.0, units=G)
+    assert gp.solve(zhao, _OtherSolver()) is _OTHER
+    pot = gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G)
+    assert gp.solve(gp.DensityOf(pot), _OtherSolver()) is _OTHER
+
+
+def test_density_class_keeps_parameters_and_takes_constants() -> None:
+    """Time-dependent parameters carry over both ways, and the solve sets G."""
+    r_s = gp.params.Linear(slope=u.Q(1.0, "kpc/Gyr"), point_value=RS)
+    pot = gp.HernquistPotential(m_tot=M, r_s=r_s, units=G)
+    rho = gp.density_of(pot)
+    assert eqx.tree_equal(rho.r_s, pot.r_s)
+    assert eqx.tree_equal(gp.solve(rho, SOLVER), pot)
+    unit = "kpc3 / (Msun Myr2)"
+    twice = {"G": u.Q(2 * u.ustrip(unit, default_constants["G"]), unit)}
+    out = gp.solve(rho, SOLVER, constants=twice)
+    assert eqx.tree_equal(
+        out, gp.HernquistPotential(m_tot=M, r_s=r_s, units=G, constants=twice)
+    )
+
+
+@pytest.mark.parametrize(
+    "pot",
+    [
+        gp.KeplerPotential(m_tot=M, units=G),
+        gp.ZhaoPotential(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
+        gp.CompositePotential(a=REGISTERED[2], b=REGISTERED[5]),
+    ],
+    ids=["kepler", "zhao", "composite"],
+)
+def test_density_of_falls_back_to_density_of_class(pot: object) -> None:
+    """A potential that is not paired gets a `DensityOf` that wraps it."""
+    rho = gp.density_of(pot)
+    assert type(rho) is gp.DensityOf
+    assert rho.potential is pot
+
+
+@pytest.mark.parametrize(
+    ("rho", "solver"),
+    [
+        # A law other than Newton's gives a different potential.
+        (
+            gp.HernquistDensity(m_tot=M, r_s=RS, units=G),
+            gp.solvers.EllipsoidalQuadrature(law=_NotNewton()),
+        ),
+        # Not paired: not every Zhao potential goes to 0 far away.
+        (
+            gp.ZhaoDensity(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
+            SOLVER,
+        ),
+    ],
+    ids=["law", "zhao"],
+)
+def test_density_class_solve_does_not_fire(rho: object, solver: object) -> None:
+    """Otherwise the solve runs, and with no rule for a bare density it raises."""
+    with pytest.raises(NotImplementedError, match="No rule solves a"):
+        gp.solve(rho, solver)

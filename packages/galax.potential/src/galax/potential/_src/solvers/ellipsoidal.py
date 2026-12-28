@@ -31,7 +31,7 @@ from .base import (
 from .laws import AbstractForceLaw, Newtonian
 from galax.potential._src.base import AbstractDensity, default_constants
 from galax.potential._src.base_multi import AbstractCompositePotential
-from galax.potential._src.density import DensityOf
+from galax.potential._src.density import _DENSITY_CLASSES, DensityOf, density_of
 from galax.potential._src.mass_model import AbstractMassModel
 from galax.potential._src.ops.stretch import Stretch, ZStretch, _ratio
 from galax.potential._src.symmetry import SpatialSymmetry
@@ -69,20 +69,22 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
 
     $\Psi$ comes from `galax.potential.solvers.ellipsoidal_psi`, by the base's
     type. NFW and Gaussian densities have closed forms
-    (`galax.potential.nfw.psi`, `galax.potential.gaussian.psi`). The other
-    spherical densities of galax, and `galax.potential.DensityOf` a spherical
-    potential, use the identity $\Psi(m^2) = -(\Phi_s(m) + m \Phi_s'(m)) / 2 \pi
-    G$ from their paired potential $\Phi_s$, which is defined only up to a
-    constant when the base's mass grows at least as fast as $r$, as for a
-    logarithmic potential. At unit axis ratios the identity returns $\Phi_s$
-    itself, constant included. For a `galax.potential.ZhaoDensity` with
-    $\beta = 2$ the potential is $-\infty$, as it is for
-    `galax.potential.ZhaoPotential`. The identity needs $m \Phi_s(m) \to 0$
-    at the centre, which a point mass breaks, so `galax.potential.DensityOf` a
-    `galax.potential.KeplerPotential`, alone or inside a composite or
-    transformed potential, raises a `ValueError`. So does the density of a
-    `galax.potential.HardCutoffNFWPotential` inside one, whose jump at ``r_t``
-    would fall inside the integral.
+    (`galax.potential.nfw.psi`, `galax.potential.gaussian.psi`).
+    `galax.potential.DensityOf` a potential paired with a density class is
+    solved as that class, from `galax.potential.density_of`. The other
+    spherical densities of galax, and `galax.potential.DensityOf` any other
+    spherical potential, use the identity $\Psi(m^2) = -(\Phi_s(m) + m
+    \Phi_s'(m)) / 2 \pi G$ from a spherical potential $\Phi_s$ with that
+    density, which is defined only up to a constant when the base's mass grows
+    at least as fast as $r$, as for a logarithmic potential. At unit axis
+    ratios the identity returns $\Phi_s$ itself, constant included. For a
+    `galax.potential.ZhaoDensity` with $\beta = 2$ the potential is $-\infty$,
+    as it is for `galax.potential.ZhaoPotential`. The identity needs $m
+    \Phi_s(m) \to 0$ at the centre, which a point mass breaks, so
+    `galax.potential.DensityOf` a `galax.potential.KeplerPotential`, alone or
+    inside a composite or transformed potential, raises a `ValueError`. So does
+    the density of a `galax.potential.HardCutoffNFWPotential` inside one, whose
+    jump at ``r_t`` would fall inside the integral.
 
     Parameters
     ----------
@@ -120,9 +122,13 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
 
     In float32 the gradient and Hessian can be NaN close to the centre where
     those in float64 are finite. We have seen this for
-    `galax.potential.DensityOf` a `galax.potential.NFWPotential`, through the
-    identity, and for `galax.potential.JaffeDensity`, whose $\Psi$ diverges at
-    the centre, and not for the NFW, Hernquist and Plummer densities.
+    `galax.potential.DensityOf` a potential with no density class of its own,
+    such as a composite or a `galax.potential.ZhaoPotential`, through the
+    identity, for `galax.potential.ZhaoDensity`, and for
+    `galax.potential.JaffeDensity`, whose $\Psi$ diverges at the centre. We
+    have not seen it for the NFW, Hernquist and Plummer densities, or for
+    `galax.potential.DensityOf` their potentials, which are solved as those
+    densities.
 
     For the identity, the bounds that the tests check at unit axis ratios,
     from 0.01 to 100 scale radii, are 1e-12 in the potential and gradient for
@@ -392,15 +398,20 @@ def ellipsoidal_psi(base: AbstractDensity, t: Any, /) -> tuple[PsiFn, Any, Any]:
 
 @dispatch
 def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
-    r"""Return the identity for the density of a spherical potential.
+    r"""Return $\Psi$ for the density of a spherical potential.
 
-    Each part of a composite potential has the density of its own potential
-    over its own $G$, so $\Psi$ is the identity of $\sum_i \Phi_i / G_i$, with
-    $G = 1$. The potential's arrays are passed as the parameters, so that they
-    are differentiated, and it is rebuilt from them inside $\Psi$. The support
-    is the one registered for the potential's class, or `None`.
+    A potential with a density class of its own uses that class's rule, through
+    `galax.potential.density_of`, so that NFW and the Gaussian get their closed
+    forms. Any other uses the identity. Each part of a composite potential has
+    the density of its own potential over its own $G$, so $\Psi$ is the
+    identity of $\sum_i \Phi_i / G_i$, with $G = 1$. The potential's arrays
+    are passed as the parameters, so that they are differentiated, and it is
+    rebuilt from them inside $\Psi$. The support is the one registered for the
+    potential's class, or `None`.
     """
     pot = base.potential
+    if type(pot) in _DENSITY_CLASSES:
+        return ellipsoidal_psi(density_of(pot), t)
     support = _support(pot, t)
     t = u.ustrip(AllowValue, pot.units["time"], t)
     leaves, treedef = jax.tree.flatten(eqx.filter(pot, eqx.is_array))

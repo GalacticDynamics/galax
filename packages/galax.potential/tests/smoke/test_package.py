@@ -48,6 +48,7 @@ expected_all = [
     "zhao",
     # density
     "DensityOf",
+    "density_of",
     "TransformedDensity",
     # solvers
     "AbstractSolvedPotential",

@@ -1,6 +1,6 @@
 """Densities."""
 
-__all__ = ["AbstractSingleDensity", "DensityOf"]
+__all__ = ["AbstractSingleDensity", "DensityOf", "density_of"]
 
 from dataclasses import KW_ONLY
 
@@ -94,6 +94,8 @@ class DensityOf(AbstractDensity):
 
     The units, the symmetry and the time symmetry are the potential's. It
     covers every potential, including those with no density class of their own.
+    `galax.potential.density_of` returns a built-in potential's paired density
+    class instead, where it has one.
 
     Parameters
     ----------
@@ -138,3 +140,53 @@ class DensityOf(AbstractDensity):
 
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
         return self.potential._density(xyz, t)  # type: ignore[no-any-return]  # noqa: SLF001
+
+
+# The potentials with a density class of their own, potential class -> density
+# class, with the same parameter names. galax.potential._src.solvers.register
+# fills it in.
+_DENSITY_CLASSES: dict[type[AbstractPotential], type[AbstractSingleDensity]] = {}
+
+
+@dispatch
+def density_of(pot: AbstractPotential, /) -> AbstractDensity:
+    r"""Return the density of a potential, as its paired density class if any.
+
+    For a built-in potential paired with a density class, such as
+    `galax.potential.NFWPotential` and `galax.potential.NFWDensity`, it returns
+    that class with the same parameter objects, time-dependent ones included,
+    and the same units. For any other potential, composites included, it
+    returns `galax.potential.DensityOf`, which wraps the potential. Both have
+    the potential's density. A `galax.potential.solve` of the density class
+    with a solver whose law is `galax.potential.solvers.Newtonian` returns the
+    potential's class. `galax.potential.ZhaoPotential` is not paired: for
+    $\beta \le 2$ it does not go to 0 far away, so a solve of
+    `galax.potential.ZhaoDensity` cannot return it.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> pot = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"),
+    ...                       units="galactic")
+    >>> rho = gp.density_of(pot)
+    >>> type(rho).__name__
+    'NFWDensity'
+
+    >>> xyz = u.Q([8.0, 0.0, 0.0], "kpc")
+    >>> t = u.Q(0, "Gyr")
+    >>> bool(rho.density(xyz, t) == pot.density(xyz, t))
+    True
+
+    A potential with no density class gets a `galax.potential.DensityOf`:
+
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
+    >>> type(gp.density_of(pot)).__name__
+    'DensityOf'
+
+    """
+    cls = _DENSITY_CLASSES.get(type(pot))
+    if cls is None:
+        return DensityOf(pot)
+    return cls(**pot.param_objs, units=pot.units)

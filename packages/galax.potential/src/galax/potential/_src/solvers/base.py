@@ -29,7 +29,11 @@ from galax.potential._src.base import (
     default_constants,
 )
 from galax.potential._src.composite import CompositePotential
-from galax.potential._src.density import DensityOf
+from galax.potential._src.density import (
+    _DENSITY_CLASSES,
+    AbstractSingleDensity,
+    DensityOf,
+)
 from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
 
 
@@ -159,15 +163,17 @@ def solved_potential(
 
 
 @dispatch
-def is_poisson_solution(pot: AbstractPotential, /) -> bool:  # noqa: ARG001
+def is_poisson_solution(pot: AbstractPotential, /) -> bool:
     r"""Whether ``pot`` is the Newtonian potential of its own density.
 
     That is, whether it solves Poisson's equation with $\Phi \to 0$ far away,
     with no harmonic part that its density does not show, and whether its
     density does not depend on $G$, as for a potential set by a mass. The answer
-    is read from the type: it is `False` unless the class is registered, after
-    a test checks it. `galax.potential.solve` uses it to return such a potential
-    itself for a Newtonian solve of its density.
+    is read from the type: it is `True` for a built-in potential paired with a
+    density class, each pair checked by a test, and for a
+    `galax.potential.CompositePotential` of them, and `False` otherwise.
+    `galax.potential.solve` uses it to return such a potential itself for a
+    Newtonian solve of its density.
 
     Examples
     --------
@@ -187,7 +193,7 @@ def is_poisson_solution(pot: AbstractPotential, /) -> bool:  # noqa: ARG001
     False
 
     """
-    return False
+    return type(pot) in _DENSITY_CLASSES
 
 
 @dispatch
@@ -221,13 +227,18 @@ def solve(
     Returns
     -------
     `galax.potential.AbstractPotential`
-        Usually a `galax.potential.SolvedPotential`. For a `Newtonian` solve
-        of `galax.potential.DensityOf` a potential that
+        Usually a `galax.potential.SolvedPotential`. A `Newtonian` solve of a
+        known solution returns the potential with no numerical solve. For a
+        density class paired with a potential class, such as
+        `galax.potential.NFWDensity` and `galax.potential.NFWPotential`, it is
+        that potential class, with the same parameter objects and units and
+        with ``constants``. For `galax.potential.DensityOf` a potential that
         `galax.potential.solvers.is_poisson_solution` accepts, it is that
-        potential with ``constants`` in place of its own and its parts', with
-        no numerical solve: its density does not depend on $G$. That result
-        keeps its own type, parameters and derivatives, and has no
-        ``source`` or ``solver``.
+        potential with ``constants`` in place of its own and its parts': its
+        density does not depend on $G$. Either result keeps its own type,
+        parameters and derivatives, and has no ``source`` or ``solver``. To
+        solve such a density numerically, stretch it, for example by
+        `galax.potential.ops.ZStretch` with ratio 1.
 
     Raises
     ------
@@ -245,22 +256,51 @@ def solve(
     >>> type(gp.solve(gp.DensityOf(pot), solver)).__name__
     'HernquistPotential'
 
-    A source with no rule raises:
-
     >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                           units="galactic")
+    >>> type(gp.solve(rho, solver)).__name__
+    'HernquistPotential'
+
+    A source with no rule raises. `galax.potential.ZhaoDensity` is not paired
+    with `galax.potential.ZhaoPotential`, and the quadrature takes only a
+    stretched density:
+
+    >>> rho = gp.ZhaoDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"), alpha=1,
+    ...                      beta=3, gamma=1, units="galactic")
     >>> try:
     ...     gp.solve(rho, solver)
     ... except NotImplementedError as e:
     ...     print(e)
-    No rule solves a HernquistDensity with EllipsoidalQuadrature.
+    No rule solves a ZhaoDensity with EllipsoidalQuadrature.
 
     """
     msg = f"No rule solves a {type(source).__name__} with {type(solver).__name__}."
     raise NotImplementedError(msg)
 
 
-@dispatch
+# Precedence over a rule ``solve(AbstractDensity, SomeSolver)``, which would
+# otherwise be ambiguous with these two.
+@dispatch(precedence=1)
+def solve(
+    source: AbstractSingleDensity,
+    solver: AbstractPotentialSolver,
+    /,
+    *,
+    constants: Any = default_constants,
+) -> AbstractPotential:
+    """Return the paired potential class for a Newtonian solve, else solve.
+
+    See the main rule for the conditions.
+    """
+    pot_cls = next((p for p, d in _DENSITY_CLASSES.items() if d is type(source)), None)
+    if pot_cls is not None and isinstance(solver.law, Newtonian):
+        return pot_cls(**source.param_objs, units=source.units, constants=constants)
+    return solve.invoke(AbstractDensity, type(solver))(
+        source, solver, constants=constants
+    )
+
+
+@dispatch(precedence=1)
 def solve(
     source: DensityOf,
     solver: AbstractPotentialSolver,

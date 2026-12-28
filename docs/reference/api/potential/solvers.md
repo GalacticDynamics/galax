@@ -9,11 +9,15 @@ description:
 `galax.potential.solve` takes a density and a solver and returns the potential
 of that density. The solver is a numerical method, and it holds the force law,
 for now always Newtonian gravity. The result is a `SolvedPotential`, which keeps
-the density and the solver it came from. For the density of a potential that
-`galax.potential.solvers.is_poisson_solution` accepts, `solve` returns that
-potential, with the solve's constants. `EllipsoidalQuadrature` solves a
-spherical density stretched by `galax.potential.ops.Stretch` or
-`galax.potential.ops.ZStretch`.
+the density and the solver it came from. A known solution comes back as its
+potential class, with the solve's constants and no numerical solve: a density
+class paired with a potential class, such as `NFWDensity`, gives that class,
+`NFWPotential`, and the density of a potential that
+`galax.potential.solvers.is_poisson_solution` accepts gives that potential.
+`galax.potential.density_of` goes the other way. To solve such a density
+numerically, stretch it, for example by `galax.potential.ops.ZStretch(1.0)`.
+`EllipsoidalQuadrature` solves a spherical density stretched by
+`galax.potential.ops.Stretch` or `galax.potential.ops.ZStretch`.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->

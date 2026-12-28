@@ -31,6 +31,7 @@ from unxt.quantity import AllowValue
 import galax.coordinates as gc
 import galax.potential as gp
 import galax.streams.custom_types as gt
+from galax.fields.utils import keep_units
 from galax.orbits import angular_speed
 
 
@@ -78,6 +79,7 @@ def tidal_radius(
 # ---------------------------
 
 
+@keep_units
 def tidal_radius_hoerner1957(
     pot: gp.AbstractPotential, xyz: gt.BBtQuSz3, /, *, mass: gt.BBtQuSz0, t: gt.BBtQuSz0
 ) -> gt.BBtQuSz0:
@@ -133,6 +135,7 @@ def tidal_radius(
 # ---------------------------
 
 
+@keep_units
 def tidal_radius_king1962_pointmass(
     pot: gp.AbstractPotential,
     /,
@@ -196,6 +199,7 @@ def tidal_radius(
 
 
 @dispatch
+@keep_units
 @ft.partial(jax.jit)
 def tidal_radius_king1962(
     pot: gp.AbstractPotential,
@@ -216,6 +220,7 @@ def tidal_radius_king1962(
 
 
 @dispatch
+@keep_units
 @ft.partial(jax.jit)
 def tidal_radius_king1962(
     pot: gp.AbstractPotential,

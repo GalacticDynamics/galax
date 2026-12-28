@@ -1,5 +1,6 @@
 """Tests for the variational equations of orbit fields."""
 
+import astropy.units as apyu
 import diffrax as dfx
 import jax
 import jax.numpy as jnp
@@ -297,3 +298,12 @@ def test_dt0_quantity_uses_the_field_time_unit():
     _, D = compute_variational(pot, w0, ts, solver=LEAPFROG, dt0=0.01)
     _, D_q = compute_variational(pot, w0, ts, solver=LEAPFROG, dt0=u.Q(3.6525, "day"))
     assert jnp.allclose(D_q, D, rtol=1e-12)
+
+
+def test_astropy_times():
+    """Astropy times are converted, not read as bare numbers."""
+    w0, ts = make_w0(XV0), u.Q([0.0, 0.1], "Gyr")
+    orbit, D = compute_variational(POT, w0, [0.0, 0.1] * apyu.Gyr)
+    expected, D_expected = compute_variational(POT, w0, ts)
+    assert jnp.allclose(orbit.t.ustrip("Myr"), expected.t.ustrip("Myr"))
+    assert jnp.allclose(D, D_expected)

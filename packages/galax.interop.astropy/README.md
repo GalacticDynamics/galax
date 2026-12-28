@@ -14,15 +14,16 @@ import galax.potential as gp  # astropy conversions already available
 ## Scope
 
 `galax` is built around JAX arrays and `unxt` quantities. Astropy support is a
-convenience that is provided where it costs nothing, and it is never allowed to
-cost anything for JAX inputs. Astropy objects are not a supported input type of
-the public API.
+convenience, and it is never allowed to cost anything inside compiled code. In
+general, astropy objects are not a supported input type of the public API. Most
+functions in `galax.fields`, `galax.orbits`, `galax.streams.cluster` and
+`galax.dynamics` that take a time do accept it as an astropy quantity.
 
-The registered conversions cover the positional forms `pot.potential(q, t)`,
-`pot.gradient(q, t)`, `pot.density(q, t)` and `pot.hessian(q, t)` with astropy
-`Quantity` or `CartesianRepresentation` arguments. Two forms are not covered,
-because they pass through `jax.jit`, which turns astropy arguments into plain
-arrays before `plum` dispatches:
+For potentials, the registered conversions cover the positional forms
+`pot.potential(q, t)`, `pot.gradient(q, t)`, `pot.density(q, t)` and
+`pot.hessian(q, t)` with astropy `Quantity` or `CartesianRepresentation`
+arguments. Two forms are not covered, because they pass through `jax.jit`, which
+turns astropy arguments into plain arrays before `plum` dispatches:
 
 - `t` passed as a keyword, as in `pot.density(q, t=t)`;
 - calling the potential, as in `pot(q, t)`.

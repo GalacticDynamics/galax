@@ -16,6 +16,7 @@ import jax
 import unxt as u
 
 from .fields import AbstractField
+from .utils import keep_units
 
 
 @final
@@ -76,6 +77,7 @@ class CustomField(AbstractField):
 
 
 @AbstractField.parse_inputs.dispatch  # type: ignore[attr-defined,misc]
+@keep_units
 def parse_inputs(
     self: CustomField, t: Any, y0: PyTree, /, *, ustrip: bool
 ) -> tuple[Any, PyTree]:

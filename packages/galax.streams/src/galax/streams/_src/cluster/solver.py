@@ -22,7 +22,7 @@ import galax.streams.custom_types as gt
 from .dmdt import AbstractMassRateField, CustomMassRateField, FieldArgs, MassVectorField
 from .events import MassBelowThreshold
 from galax.fields import AbstractSolver, SolveState
-from galax.fields.utils import parse_saveat
+from galax.fields.utils import keep_units, parse_saveat
 
 _DEFAULT_CONTROLLER: Final = dfx.PIDController(rtol=1e-6, atol=1e-6)
 
@@ -190,6 +190,7 @@ def _for_mass(solver: "MassSolver", y0: Any) -> "MassSolver":
 
 
 @MassSolver.run.dispatch  # type: ignore[attr-defined,misc]
+@keep_units
 def run(
     self: MassSolver,
     field: AbstractMassRateField,
@@ -231,6 +232,7 @@ default_saveat = dfx.SaveAt(t1=True)
 
 
 @MassSolver.solve.dispatch  # type: ignore[attr-defined,misc]
+@keep_units
 @eqx.filter_jit
 def solve(
     self: MassSolver,

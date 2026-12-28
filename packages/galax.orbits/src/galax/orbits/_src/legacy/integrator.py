@@ -22,6 +22,7 @@ from xmmutablemap import ImmutableMap
 import galax.coordinates as gc
 import galax.orbits.custom_types as gt
 from .interp_psp import InterpolatedPhaseSpaceCoordinate
+from galax.fields.utils import keep_units
 from galax.orbits import AbstractOrbitField, OrbitSolver, PhaseSpaceInterpolation
 from galax.orbits._src.solver import DEFAULT_SOLVER
 
@@ -285,6 +286,7 @@ class Integrator(eqx.Module):
 
 
 @Integrator.__call__.dispatch(precedence=2)
+@keep_units
 @eqx.filter_jit
 def call(
     self: Integrator,
@@ -457,6 +459,7 @@ def call(
 
 
 @Integrator.__call__.dispatch(precedence=1)
+@keep_units
 @eqx.filter_jit
 def call(
     self: Integrator,

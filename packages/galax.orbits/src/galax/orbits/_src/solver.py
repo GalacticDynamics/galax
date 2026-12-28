@@ -32,7 +32,7 @@ from .field_base import AbstractOrbitField
 from .utils import parse_to_t_y
 from galax.fields import AbstractField, AbstractSolver, SolveState
 from galax.fields.custom_types import Terms
-from galax.fields.utils import parse_saveat
+from galax.fields.utils import keep_units, parse_saveat
 
 BBtQParr: TypeAlias = tuple[gt.BBtQarr, gt.BBtParr]
 
@@ -744,6 +744,7 @@ def init(
 
 
 @OrbitSolver.run.dispatch
+@keep_units
 def run(
     self: OrbitSolver,
     field: AbstractOrbitField,
@@ -820,6 +821,7 @@ def run(
 
 
 @OrbitSolver.solve.dispatch(precedence=1)  # type: ignore[attr-defined,misc]
+@keep_units
 @ft.partial(eqx.filter_jit)
 def solve(
     self: OrbitSolver,
@@ -933,6 +935,7 @@ def _is_saveat_arr(saveat: Any, /) -> bool:
 
 
 @OrbitSolver.solve.dispatch
+@keep_units
 @ft.partial(eqx.filter_jit)
 def solve(
     self: OrbitSolver,
@@ -978,6 +981,7 @@ def solve(
 
 
 @OrbitSolver.solve.dispatch
+@keep_units
 @ft.partial(eqx.filter_jit)
 def solve(
     self: OrbitSolver,
@@ -1033,6 +1037,7 @@ def solve(
 
 
 @OrbitSolver.solve.dispatch
+@keep_units
 @ft.partial(eqx.filter_jit)
 def solve(
     self: OrbitSolver,
@@ -1153,7 +1158,7 @@ def solve(
     # Parse the inputs
     usys = getattr(field, "units", None)
     t0, qp0 = parse_to_t_y(None, t0, qp0, ustrip=usys)  # TODO: frame
-    t1 = u.ustrip(AllowValue, usys["time"], jnp.asarray(t1))
+    t1 = jnp.asarray(u.ustrip(AllowValue, usys["time"], t1))
     return self.solve(loop_strategy, field, qp0, t0, t1, **kw)
 
 

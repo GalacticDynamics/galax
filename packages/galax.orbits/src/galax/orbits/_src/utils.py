@@ -21,6 +21,7 @@ from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
 import galax.orbits.custom_types as gt
+from galax.fields.utils import keep_units
 from galax.potential.utils import coord_dispatcher, speed_of_light
 
 #####################################################################
@@ -204,8 +205,8 @@ def parse_to_t_y(
     ustrip: UnitSystem,
 ) -> tuple[gt.BBtSz0, gt.BBtQParr]:
     """Convert from tuple of arrays."""
-    # Parse inputs to array-ish objects
-    t = jnp.asarray(t, dtype=None)
+    # Parse inputs to arrays
+    t = jnp.asarray(u.ustrip(AllowValue, ustrip["time"], t))
     # Floats keep their dtype, promoted together; integers become the default
     # float type, and half precision becomes float32 (diffrax steps fail in half
     # precision, so half-precision times are not supported). The
@@ -221,13 +222,11 @@ def parse_to_t_y(
     if to_frame is not None:  # TODO: handle velocity xfm
         raise NotImplementedError  # pragma: no cover
 
-    # Strip units
-    t = u.ustrip(AllowValue, ustrip["time"], t)
-
     return t, (xyz, v_xyz)
 
 
 @coord_dispatcher
+@keep_units
 def parse_to_t_y(
     to_frame: OptRefFrame,
     t: Any,
@@ -346,8 +345,7 @@ def parse_to_t_y(
     *,
     ustrip: UnitSystem,
 ) -> tuple[gt.BBtSz0, gt.BBtQParr]:
-    t, x = tx[..., 0], tx[..., 1:]
-    return parse_to_t_y(to_frame, t, (x, v), ustrip=ustrip)
+    return parse_to_t_y(to_frame, None, (tx, v), ustrip=ustrip)
 
 
 @coord_dispatcher
@@ -379,6 +377,7 @@ def parse_to_t_y(
 
 
 @coord_dispatcher
+@keep_units
 def parse_to_t_y(
     to_frame: OptRefFrame, t: Any, qp: cxv.KinematicSpace, /, *, ustrip: UnitSystem
 ) -> tuple[gt.BBtSz0, gt.BBtQParr]:

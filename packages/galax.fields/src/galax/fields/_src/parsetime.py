@@ -14,7 +14,10 @@ from plum import dispatch
 import quaxed.numpy as jnp
 import unxt as u
 
+from .utils import keep_units
 
+
+@keep_units
 def parse_time_specification(
     units: u.AbstractUnitSystem | None = None,
     *,

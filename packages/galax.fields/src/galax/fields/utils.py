@@ -4,6 +4,6 @@
 exported from `galax.fields` itself -- import the module explicitly.
 """
 
-__all__ = ["parse_saveat"]
+__all__ = ["keep_units", "parse_saveat"]
 
-from ._src.utils import parse_saveat
+from ._src.utils import keep_units, parse_saveat

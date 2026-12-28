@@ -23,6 +23,7 @@ import galax.potential as gp
 from .field_hamiltonian import HamiltonianField
 from .orbit import Orbit
 from .solver import OrbitSolver
+from galax.fields.utils import keep_units
 
 default_solver = OrbitSolver()
 
@@ -56,6 +57,7 @@ def _requested_times(
 
 
 @dispatch
+@keep_units
 @eqx.filter_jit
 def compute_orbit(
     field: HamiltonianField | gp.AbstractPotential,
@@ -103,6 +105,7 @@ def compute_orbit(
 
 
 @dispatch
+@keep_units
 @eqx.filter_jit
 def compute_orbit(
     field: gp.AbstractPotential | HamiltonianField,

@@ -1,10 +1,11 @@
 """Compatibility.
 
-Astropy inputs are supported only in the positional forms registered here, for
-example ``pot.density(q, t)``. ``t=`` as a keyword and ``pot(q, t)`` go through
+Potentials support astropy inputs only in the positional forms registered here,
+for example ``pot.density(q, t)``. ``t=`` as a keyword and ``pot(q, t)`` go through
 ``jax.jit``, which turns astropy arguments into plain arrays before dispatch, so
 they are read in the potential's unit system. Convert with ``unxt.Q.from_``
-first. ``galax`` is JAX-first and keeps its jitted paths as they are.
+first. ``galax`` is JAX-first, so the potentials keep their jitted paths as they
+are.
 """
 
 __all__: tuple[str, ...] = ()

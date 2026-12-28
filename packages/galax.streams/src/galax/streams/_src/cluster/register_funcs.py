@@ -19,9 +19,11 @@ import galax.potential as gp
 import galax.streams.custom_types as gt
 from .api import L1L2LagrangePoints
 from .radius import tidal_radius_king1962
+from galax.fields.utils import keep_units
 
 
 @dispatch
+@keep_units
 @ft.partial(jax.jit)
 def lagrange_points(
     potential: gp.AbstractPotential, x: gt.Sz3, v: gt.Sz3, /, *, mass: gt.Sz0, t: gt.Sz0
@@ -35,6 +37,7 @@ def lagrange_points(
 
 
 @dispatch
+@keep_units
 @ft.partial(jax.jit)
 def lagrange_points(
     potential: gp.AbstractPotential,
@@ -82,6 +85,7 @@ def lagrange_points(
 
 
 @dispatch
+@keep_units
 def lagrange_points(
     pot: gp.AbstractPotential,
     wt: gc.AbstractPhaseSpaceCoordinate,

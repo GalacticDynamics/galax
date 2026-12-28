@@ -26,6 +26,7 @@ from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
 import galax.potential as gp
+from galax.fields.utils import keep_units
 from galax.nbody import NBodyField
 from galax.orbits import AbstractOrbitField, HamiltonianField, Orbit, OrbitSolver
 from galax.orbits.utils import parse_to_t_y
@@ -166,6 +167,7 @@ def _prepare(
     return thefield, solver, units, dt0
 
 
+@keep_units
 @eqx.filter_jit
 def compute_variational(
     field: AbstractOrbitField | gp.AbstractPotential,

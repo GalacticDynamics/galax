@@ -62,6 +62,12 @@ def compute_orbit(
     Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q(500., 'Myr'),
            frame=SimulationFrame(), interpolant=None )
 
+    Times can also be astropy quantities:
+
+    >>> import astropy.units as apyu
+    >>> go.compute_orbit(potential, w0, 0.5 * apyu.Gyr).t
+    Q(500., 'Myr')
+
     We can also integrate a batch of orbits at once:
 
     >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([[10, 0, 0], [10., 0, 0]], "kpc"),

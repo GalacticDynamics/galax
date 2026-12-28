@@ -22,6 +22,7 @@ from unxt.quantity import AllowValue
 import galax.coordinates as gc
 import galax.potential as gp
 from .variational import _prepare, _solve_augmented, tangent_terms
+from galax.fields.utils import keep_units
 from galax.orbits import AbstractOrbitField, OrbitSolver
 from galax.orbits.utils import parse_to_t_y
 
@@ -139,6 +140,7 @@ def _as_int(value: Any, name: str, /) -> int:
         raise TypeError(msg) from err
 
 
+@keep_units
 @eqx.filter_jit
 def _compute_lyapunov(
     field: AbstractOrbitField | gp.AbstractPotential,

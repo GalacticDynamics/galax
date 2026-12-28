@@ -5,18 +5,66 @@ Semi-public API: import these from `galax.fields.utils`.
 """
 
 __all__ = [
+    "keep_units",
     "parse_saveat",
 ]
 
+import functools as ft
 from dataclasses import replace
 
+from collections.abc import Callable
 from jaxtyping import ArrayLike
+from typing import Any
 
 import diffrax as dfx
+import jax
+import numpy as np
 from plum import dispatch
 
 import quaxed.numpy as jnp
 import unxt as u
+
+#####################################################################
+# Astropy quantities
+
+
+def keep_units[**P, R](func: Callable[P, R], /) -> Callable[P, R]:
+    """Convert astropy quantities in the arguments to `unxt` ones.
+
+    An astropy quantity is a NumPy array, so `jax.jit` traces its values and
+    drops its unit. Put this decorator above the one that jits.
+
+    Examples
+    --------
+    >>> import astropy.units as apyu
+    >>> import jax
+    >>> import unxt as u
+    >>> from galax.fields.utils import keep_units
+
+    >>> def in_myr(t):
+    ...     return u.ustrip(u.quantity.AllowValue, "Myr", t)
+
+    >>> t = 1.0 * apyu.Gyr
+    >>> jax.jit(in_myr)(t)
+    Array(1., dtype=float64)
+
+    >>> keep_units(jax.jit(in_myr))(t)
+    Array(1000., dtype=float64)
+
+    """
+
+    def convert(x: Any) -> Any:
+        # `to_value` tells a quantity from a table column, which has a unit too.
+        is_astropy = isinstance(x, np.ndarray) and hasattr(x, "to_value")
+        return u.Q.from_(x) if is_astropy else x
+
+    @ft.wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        args, kwargs = jax.tree.map(convert, (args, kwargs))
+        return func(*args, **kwargs)
+
+    return wrapper
+
 
 #####################################################################
 # Parse SaveAt
@@ -57,7 +105,7 @@ def parse_saveat(
 
 @dispatch
 def parse_saveat(
-    _: u.AbstractUnitSystem | None,
+    units: u.AbstractUnitSystem | None,
     ts: ArrayLike | list[ArrayLike],
     /,
     *,
@@ -76,6 +124,8 @@ def parse_saveat(
     SaveAt(...ts=i64[4]...dense=True...)
 
     """
+    if hasattr(ts, "to_value"):  # an astropy quantity is `ArrayLike`
+        return parse_saveat(units, u.Q.from_(ts), dense=dense)
     ts = jnp.atleast_1d(jnp.asarray(ts))
     return dfx.SaveAt(ts=ts, dense=False if dense is None else dense)
 

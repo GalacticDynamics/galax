@@ -225,6 +225,17 @@ can signpost them:
   `"galactic"` should add the `K` unit to it. Units that come out of galax or
   gala still equal `u.unitsystem("galactic")`.
 
+- **Times given as astropy quantities now keep their unit in most functions of
+  `galax.fields`, `galax.orbits`, `galax.streams.cluster` and
+  `galax.dynamics`.** These could read an astropy time as a bare number in the
+  potential's time unit, so 1 Gyr was taken as 1 Myr without an error. The same
+  could happen to astropy positions, velocities and masses in some of them.
+  Unless the quantity was already in the potential's units, the result was wrong
+  and should be computed again. A call that worked only because the unit was
+  dropped can now raise an error. A few functions still drop the unit, for
+  example those in `galax.orbits.experimental`, and so does
+  `diffrax.SaveAt(ts=...)`. Give those plain numbers in the potential's units.
+
 ## Version floors
 
 Distributions pin each other with floors only (`galax>0.0.3`), no upper bounds.

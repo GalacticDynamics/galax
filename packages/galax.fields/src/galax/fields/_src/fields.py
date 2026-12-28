@@ -17,6 +17,8 @@ import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 import unxt as u
 
+from .utils import keep_units
+
 
 class AbstractField(eqx.Module):
     """Abstract base class for fields.
@@ -146,7 +148,8 @@ def terms(
 # Compatibility with `diffraxtra.AbstractDiffEqSolver`
 
 
-@dfxtra.AbstractDiffEqSolver.__call__.dispatch(precedence=1)  # type: ignore[misc]
+@dfxtra.AbstractDiffEqSolver.__call__.dispatch(precedence=1)
+@keep_units
 @ft.partial(eqx.filter_jit)
 def call(
     self: dfxtra.AbstractDiffEqSolver,
@@ -170,13 +173,35 @@ def call(
     backward and forward, as `galax.dynamics.evaluate_orbit` does when the
     orbit's start time lies inside the requested times.
 
-    A `unxt.Quantity` ``dt0`` is converted to the field's time unit; a plain
-    number is taken to be in that unit already.
+    Quantities in ``t0``, ``t1`` and ``dt0`` are converted to the field's time
+    unit; plain numbers are taken to be in that unit already.
 
     """
     terms = field.terms(self.solver)
+    # Only quantities: a field without a time unit still takes plain numbers.
+    t0, t1, dt0 = (
+        u.ustrip(field.units["time"], t) if isinstance(t, u.AbstractQuantity) else t
+        for t in (t0, t1, dt0)
+    )
     if dt0 is not None:
-        if isinstance(dt0, u.AbstractQuantity):
-            dt0 = u.ustrip(field.units["time"], dt0)
         dt0 = jnp.where(t1 < t0, -1, 1) * jnp.abs(dt0)
     return self(terms, t0, t1, dt0, y0, args, **kwargs)
+
+
+# Without this, a call with keywords goes to `diffraxtra`'s jitted overload,
+# which drops the unit of an astropy quantity.
+@dfxtra.AbstractDiffEqSolver.__call__.dispatch(precedence=1)
+def call(
+    self: dfxtra.AbstractDiffEqSolver,
+    field: AbstractField,
+    /,
+    *,
+    t0: Any,
+    t1: Any,
+    y0: PyTree[ArrayLike],
+    dt0: Any | None = None,
+    args: PyTree[Any] = None,
+    **kwargs: Any,
+) -> dfx.Solution:
+    """Solve for a `galax.fields.AbstractField`, with keyword arguments."""
+    return self(field, t0, t1, dt0, y0, args, **kwargs)

@@ -1,5 +1,6 @@
 """Tests for Lyapunov exponents from the variational equations."""
 
+import astropy.units as apyu
 import diffrax as dfx
 import equinox as eqx
 import jax.numpy as jnp
@@ -179,3 +180,11 @@ def test_float32_state_runs(t1_dtype):
         POT, w0, u.Q(jnp.asarray([0.0, 100.0], dtype=jnp.float32), "Myr")
     )
     assert M.dtype == jnp.float32
+
+
+def test_astropy_time():
+    """An astropy ``t1`` is converted, not read as a bare number."""
+    got = compute_lyapunov(POT, make_w0(XV0), 0.1 * apyu.Gyr, n_renorm=2)
+    expected = compute_lyapunov(POT, make_w0(XV0), u.Q(0.1, "Gyr"), n_renorm=2)
+    for a, b in zip(got, expected, strict=True):
+        assert jnp.allclose(a, b)

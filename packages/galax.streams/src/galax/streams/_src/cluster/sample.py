@@ -17,6 +17,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 from .dmdt import AbstractMassRateField
+from galax.fields.utils import keep_units
 
 
 class ReleaseTimeSampler(eqx.Module):
@@ -122,6 +123,7 @@ class ReleaseTimeSampler(eqx.Module):
 
     # `filter_jit` so a field holding a Python function (e.g. a
     # `CustomMassRateField`) can be passed. A Python `int` `n_stars` is static.
+    @keep_units
     @eqx.filter_jit
     def _sample(
         self,

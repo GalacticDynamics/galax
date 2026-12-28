@@ -16,6 +16,7 @@ import galax.orbits.custom_types as gt
 import galax.potential as gp
 from .field_base import AbstractOrbitField
 from .utils import parse_to_t_y
+from galax.fields.utils import keep_units
 
 
 @final
@@ -355,6 +356,7 @@ def terms(
 
 
 @AbstractOrbitField.__call__.dispatch
+@keep_units
 @ft.partial(jax.jit)
 def call(self: HamiltonianField, tqp: Any, args: gt.OptArgs = None, /) -> gt.BtPAarr:
     """Call with time, position, velocity quantity arrays."""
@@ -363,6 +365,7 @@ def call(self: HamiltonianField, tqp: Any, args: gt.OptArgs = None, /) -> gt.BtP
 
 
 @AbstractOrbitField.__call__.dispatch
+@keep_units
 @ft.partial(jax.jit)
 def call(
     self: HamiltonianField, tq: Any, qp: Any, args: gt.OptArgs = None, /
@@ -373,6 +376,7 @@ def call(
 
 
 @AbstractOrbitField.__call__.dispatch
+@keep_units
 @ft.partial(jax.jit)
 def call(
     self: HamiltonianField, t: Any, q: Any, p: Any, args: gt.OptArgs = None, /

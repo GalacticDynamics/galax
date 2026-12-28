@@ -26,6 +26,7 @@ from unxt.quantity import AllowValue, Quantity as FastQ
 
 import galax.coordinates as gc
 import galax.orbits.custom_types as gt
+from galax.fields.utils import keep_units
 
 
 @ft.partial(jax.jit)
@@ -50,6 +51,7 @@ class PhaseSpaceInterpolation(eqx.Module):
     #: The unit system for the interpolation.
     units: u.AbstractUnitSystem = eqx.field(static=True, converter=u.unitsystem)
 
+    @keep_units
     @eqx.filter_jit
     def evaluate(self, ts: Any) -> gc.PhaseSpaceCoordinate:
         usys = self.units

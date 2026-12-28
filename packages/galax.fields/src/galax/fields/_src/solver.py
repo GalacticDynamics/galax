@@ -25,6 +25,7 @@ from unxt.quantity import AllowValue
 
 import galax.fields.custom_types as gt
 from .fields import AbstractField
+from .utils import keep_units
 
 USys: TypeAlias = u.AbstractUnitSystem
 DenseInfo: TypeAlias = dict[str, PyTree[Array]]
@@ -104,6 +105,7 @@ class AbstractSolver(dfxtra.AbstractDiffEqSolver):  # type: ignore[misc]
 
     """
 
+    @keep_units
     @eqx.filter_jit
     def _init_impl(
         self,
@@ -158,6 +160,7 @@ class AbstractSolver(dfxtra.AbstractDiffEqSolver):  # type: ignore[misc]
 
     # -----------------------
 
+    @keep_units
     def _step_impl_scalar(
         self,
         field: AbstractField | gt.Terms,
@@ -252,6 +255,7 @@ def _parse_t0_t1(
     return jnp.where(same, start, t0), jnp.where(same, end, t1)
 
 
+@keep_units
 @eqx.filter_jit
 def integrate_field(
     field: AbstractField,

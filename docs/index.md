@@ -222,6 +222,9 @@ your own JAX code. Every potential also gives its mass
 - Mock stellar streams from a progenitor cluster, in `galax.streams`.
 - Direct N-body integration with softening, in `galax.nbody`
   ([How to run an N-body integration](how-to/run-an-n-body-integration.md)).
+- Rigid galaxies such as the Milky Way and the LMC moving under each other's
+  gravity with dynamical friction, in `galax.nbody`
+  ([How to evolve rigid bodies with dynamical friction](how-to/evolve-rigid-bodies-with-dynamical-friction.md)).
 - Radial, line-of-sight and aperture velocity dispersions from the spherical
   Jeans equation, with constant or radially varying anisotropy, in
   [`galax.df`](reference/api/df/index.md)

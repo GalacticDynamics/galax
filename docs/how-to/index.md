@@ -48,9 +48,16 @@ function or class, look in the [reference](../reference/index.md).
 - [How to save and differentiate a fixed-step orbit](fixed-step-orbit-hessians.md):
   `ScanAdjoint`, saving every k-th step with `saveat=`, and Hessians with
   respect to the initial conditions.
+
+## N-body
+
 - [How to run an N-body integration](run-an-n-body-integration.md): massive
   particles and tracers, alone or in a background potential, and how to check
   the time step.
+- [How to evolve rigid bodies with dynamical friction](evolve-rigid-bodies-with-dynamical-friction.md):
+  galaxies such as the Milky Way and the LMC as rigid potentials, with the
+  coupling, the Coulomb logarithm, the velocity dispersion and a mass that
+  changes with time.
 
 ## Distribution functions
 

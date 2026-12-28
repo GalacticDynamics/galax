@@ -121,7 +121,7 @@ def chandrasekhar(
     return -pref * inv_sigma * inv_sigma * jnp.where(small, series, closed)
 
 
-def log_ratio(r: gt.Sz0, b_min: gt.Sz0, /) -> gt.Sz0:
+def log_ratio(r: gt.Sz0, /, b_min: gt.Sz0) -> gt.Sz0:
     r"""Coulomb logarithm $\ln\Lambda = \max(0, \ln(r / b_\mathrm{min}))$.
 
     The separation $r$ between the satellite and the host stands in for the
@@ -157,7 +157,7 @@ def log_ratio(r: gt.Sz0, b_min: gt.Sz0, /) -> gt.Sz0:
     return jnp.log(jnp.maximum(r, b_min)) - jnp.log(b_min)
 
 
-def sqrt_log_ratio(r: gt.Sz0, b_min: gt.Sz0, /) -> gt.Sz0:
+def sqrt_log_ratio(r: gt.Sz0, /, b_min: gt.Sz0) -> gt.Sz0:
     r"""Coulomb factor $\sqrt{\max(0, \ln(r / b_\mathrm{min}))}$.
 
     The factor of Agama's `example_lmc_mw_interaction.py` script, where a

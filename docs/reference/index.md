@@ -26,6 +26,13 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   logarithms and a velocity dispersion. The rest of `galax.orbits` has no page
   yet.
 
+## N-body
+
+- [`galax.nbody`](api/nbody/index.md): the package hub.
+- [Rigid bodies with dynamical friction](api/nbody/rigid-body-field.md):
+  `RigidBodyField` and `ChandrasekharFriction`. The rest of `galax.nbody` has no
+  page yet.
+
 ## Potentials
 
 - [`galax.potential`](api/potential/index.md): the hub, with links to every page
@@ -48,9 +55,10 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 The API reference is generated from the docstrings, one page per public object.
 It is added package by package, as each package's docstrings move from reST to
 Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
-`galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`,
-`galax.streams`, `galax.interop.gala`, `galax.orbits` (all but its summaries and
-dynamical friction), `galax.actionangle`, `galax.dynamics` and
-`galax.interop.expcode`. `galax.potential` objects get their pages as their
-docstrings move to Markdown; each area page of the [hub](api/potential/index.md)
-lists which are still to come.
+`galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`
+(all but `RigidBodyField` and `ChandrasekharFriction`), `galax.streams`,
+`galax.interop.gala`, `galax.orbits` (all but its summaries and dynamical
+friction), `galax.actionangle`, `galax.dynamics` and `galax.interop.expcode`.
+`galax.potential` objects get their pages as their docstrings move to Markdown;
+each area page of the [hub](api/potential/index.md) lists which are still to
+come.

@@ -45,6 +45,7 @@ nav = [
     "how-to/variational-equations.md",
     "how-to/fixed-step-orbit-hessians.md",
     "how-to/run-an-n-body-integration.md",
+    "how-to/evolve-rigid-bodies-with-dynamical-friction.md",
     "how-to/choose-an-anisotropy-model.md",
     "how-to/load-an-exp-expansion.md",
   ] },
@@ -68,6 +69,10 @@ nav = [
     ] },
     "reference/api/orbits/summaries.md",
     "reference/api/orbits/dynamical-friction.md",
+    { "N-body" = [
+      "reference/api/nbody/index.md",
+      "reference/api/nbody/rigid-body-field.md",
+    ] },
     { "galax.potential" = [
       "reference/api/potential/index.md",
       "reference/potential/kernel-contract.md",

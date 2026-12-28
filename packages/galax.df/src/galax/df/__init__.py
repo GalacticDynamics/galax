@@ -1,26 +1,36 @@
 """`galax.df`: equilibrium models and distribution functions.
 
-The functions here take a potential and a distribution function. Each method of
-making a model has its own public module, such as `galax.df.eddington` and
-`galax.df.spherical_jeans`, and the anisotropy models are in
-`galax.df.anisotropy`.
+A `SphericalTracer` describes the stars. The velocity dispersions take a
+potential and the tracer, and use the Jeans equation. `solve` finds the tracer's
+distribution function, which the radial and tangential dispersions also take. The
+anisotropy models are in `galax.df.anisotropy`.
 """
 
 __all__ = [
     "AbstractDF",
     "AbstractSphericalDF",
+    "Eddington",
     "SphericalDF",
+    "SphericalTracer",
+    "aperture_velocity_dispersion",
+    "check_potential",
     "density",
     "distribution_function",
+    "line_of_sight_velocity_dispersion",
     "radial_velocity_dispersion",
+    "solve",
     "tangential_velocity_dispersion",
 ]
 
-from . import anisotropy, eddington, spherical_jeans  # noqa: F401
+from . import anisotropy  # noqa: F401
 from ._src.api import (
+    aperture_velocity_dispersion,
     density,
     distribution_function,
+    line_of_sight_velocity_dispersion,
     radial_velocity_dispersion,
     tangential_velocity_dispersion,
 )
 from ._src.df import AbstractDF, AbstractSphericalDF, SphericalDF
+from ._src.eddington import Eddington, check_potential, solve
+from ._src.tracer import SphericalTracer

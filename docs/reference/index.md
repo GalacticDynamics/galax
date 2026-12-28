@@ -10,11 +10,10 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 ## Distribution functions
 
 - [`galax.df`](api/df/index.md): the package hub.
-- [Spherical Jeans equation](api/df/spherical-jeans.md):
-  `galax.df.spherical_jeans`, velocity moments from the spherical Jeans
-  equation.
-- [Eddington inversion](api/df/eddington.md): `galax.df.eddington`, the
-  distribution function of a tracer with a given density and anisotropy.
+- [`SphericalTracer`](api/df/SphericalTracer.md): a population of stars, which
+  the velocity dispersions take.
+- [`Eddington`](api/df/Eddington.md): the method that finds the distribution
+  function of a tracer.
 - [Anisotropy models](api/df/anisotropy.md): `galax.df.anisotropy`, the velocity
   anisotropy models.
 

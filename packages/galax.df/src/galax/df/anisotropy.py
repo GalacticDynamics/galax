@@ -1,9 +1,9 @@
-r"""Velocity anisotropy models for the Jeans equation.
+r"""Velocity anisotropy models.
 
 The anisotropy $\beta(r) = 1 - (\sigma_\theta^2 + \sigma_\phi^2) / (2 \sigma_r^2)$
 is 0 for isotropic orbits, 1 for purely radial orbits and negative for
-tangentially biased orbits. Pass a model as `beta` to the functions of
-`galax.df.spherical_jeans`.
+tangentially biased orbits. Pass a model as the `beta` of a
+`galax.df.SphericalTracer`.
 
 **Models**
 

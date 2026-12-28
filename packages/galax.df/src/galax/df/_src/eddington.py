@@ -1,26 +1,23 @@
 """Eddington inversion: the distribution function of a given tracer density."""
 
-__all__ = ["check_potential", "invert"]
+__all__ = ["Eddington", "check_potential", "solve"]
 
 import functools as ft
+from dataclasses import KW_ONLY
 
 from typing import Any
 
+import equinox as eqx
 import jax
 from jax.scipy.special import gamma
+from plum import dispatch  # the shared one, so that `solve` is `gp.solve`
 
 import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
 from .abel import abel_integral, abel_nodes, derivative, plain_integral
-from .anisotropy import (
-    AbstractAnisotropy,
-    Constant,
-    Cuddeford,
-    OsipkovMerritt,
-    _check,
-)
+from .anisotropy import Constant, Cuddeford, OsipkovMerritt, _check
 from .df import (
     SphericalDF,
     _check_units,
@@ -29,22 +26,12 @@ from .df import (
     cuddeford_parameters,
 )
 from .spherical_jeans import _prepare, radial_gradient
+from .tracer import SphericalTracer
 from galax.potential.utils import ustrip_float
 
 
-def invert(
-    potential: gp.AbstractPotential,
-    t: Any,
-    /,
-    *,
-    density: gp.AbstractPotential | gp.AbstractDensity | None = None,
-    beta: Any = 0.0,
-    r_min: Any,
-    r_max: Any,
-    n_grid: int = 256,
-    order: int = 192,
-) -> SphericalDF:
-    r"""Return the distribution function of a tracer in a spherical potential.
+class Eddington(eqx.Module):
+    r"""Eddington inversion, a method for `galax.df.solve`.
 
     For a tracer of density $\nu$ in the potential $\Phi$ there is one
     isotropic distribution function, which Eddington (1916) found. With
@@ -80,11 +67,11 @@ def invert(
 
     The integral is done along the radius, with a Gauss-Legendre rule of fixed
     `order` and derivatives from automatic differentiation. The result is
-    differentiable with respect to the parameters of `potential`, `density` and
-    `beta`. Write a density of your own in terms of $r / r_s$, as the spherical
-    density classes in `galax.potential` are. In high powers of a length its
-    derivatives can overflow, in SI units above all, and the result is then NaN,
-    or wrong with no sign of it.
+    differentiable with respect to the parameters of the potential, the density
+    and the anisotropy. Write a density of your own in terms of $r / r_s$, as the
+    spherical density classes in `galax.potential` are. In high powers of a
+    length its derivatives can overflow, in SI units above all, and the result is
+    then NaN, or wrong with no sign of it.
 
     Not every tracer can have every anisotropy. Check `is_physical` on the
     result: it is false if $f_Q$ is negative at a node, and then no distribution
@@ -94,60 +81,9 @@ def invert(
     example, in a potential that is finite at the centre a density cusp
     $\nu \propto r^{-\gamma}$ needs $\gamma \geq 2\beta_0$ (An & Evans 2006).
 
-    Parameters
-    ----------
-    potential
-        The potential $\Phi$.
-    t
-        The time, a scalar Quantity or a number in the units of `potential`.
-    density
-        The tracer density $\nu$: a potential or a density. The default `None`
-        uses `potential`'s own density.
-    beta
-        The velocity anisotropy: a number, or `Constant`, `OsipkovMerritt` or
-        `Cuddeford` from `galax.df.anisotropy`. The central anisotropy must be
-        in $-1/2 \leq \beta_0 < 1$. `BaesVanHese` has no $f_Q(Q)$, so it raises
-        an error.
-    r_min, r_max
-        The first and last radius of the table, Quantities or numbers in the
-        units of `potential`. The tracer is not truncated at `r_max`. Inside
-        `r_min` the results are wrong, so use an `r_min` below the radii you
-        need. The stars at a radius come from orbits that reach much further
-        out, so use an `r_max` at least 100 times the radii you need, and also
-        at least 100 times the scale radii of the potential, the tracer and the
-        anisotropy. A tracer that falls as $r^{-3}$ with a finite $r_a$, such as
-        an NFW halo, needs a much larger `r_max`.
-        With a tracer that falls steeply, such as a `PlummerDensity`, a
-        reverse-mode gradient can be NaN when `r_max` or `order` is large.
-        A smaller `r_max` or `order` avoids this, and `jax.jvp` still works
-        there.
-    n_grid
-        The number of nodes, spaced evenly in $\ln r$. Between nodes the error
-        falls as `n_grid`$^{-4}$.
-    order
-        The order of the Gauss-Legendre rule. At the default, 192, the tests
-        hold $f$ at the nodes of isotropic Hernquist and Plummer models to a
-        relative error below $10^{-10}$ for radii from $10^{-3}$ to $10^3$ scale
-        radii. Over the same range, Hernquist, Jaffe, NFW and Plummer models with
-        $\beta_0$ from $-0.5$ to 0.3 and $r_a$ equal to the scale radius are
-        within $10^{-5}$ of the result at order 400. The error is largest at
-        small radii for $\beta_0 < 0$. For an `r_min` below $10^{-3}$ scale radii
-        raise `order`: at the default $f$ can be far off, negative or NaN there.
-
-    Returns
-    -------
-    df
-        The distribution function, for use with the functions of `galax.df` and
-        this `potential`.
-
-    Raises
-    ------
-    ValueError
-        If the radii are not float64, or a parameter is out of range. In float32
-        $\nu$ and its derivatives leave the range at the outer nodes, so enable
-        `jax_enable_x64`.
-    TypeError
-        If `beta` is another anisotropy model.
+    The anisotropy is `Constant`, `OsipkovMerritt` or `Cuddeford` from
+    `galax.df.anisotropy`, with a central value of $-1/2 \leq \beta_0 < 1$.
+    `BaesVanHese` has no $f_Q(Q)$.
 
     Examples
     --------
@@ -159,50 +95,143 @@ def invert(
 
     >>> pot = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20, "kpc"),
     ...                       units="galactic")
-    >>> stars = gp.HernquistDensity(m_tot=u.Q(5e10, "Msun"), r_s=u.Q(3, "kpc"),
-    ...                             units="galactic")
+    >>> density = gp.HernquistDensity(m_tot=u.Q(5e10, "Msun"), r_s=u.Q(3, "kpc"),
+    ...                               units="galactic")
     >>> t = u.Q(0, "Gyr")
-    >>> df = gdf.eddington.invert(pot, t, density=stars, r_min=u.Q(0.01, "kpc"),
-    ...                           r_max=u.Q(1e4, "kpc"))
-    >>> df.is_physical
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
+    >>> gdf.solve(pot, gdf.SphericalTracer(density), t, method).is_physical
     Array(True, dtype=bool)
 
     The same stars can't have strongly radial orbits at the centre, because
     their cusp $\nu \propto r^{-1}$ is too shallow:
 
-    >>> gdf.eddington.invert(pot, t, density=stars, beta=0.8,
-    ...                      r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc")
-    ... ).is_physical
+    >>> gdf.solve(pot, gdf.SphericalTracer(density, beta=0.8), t, method).is_physical
     Array(False, dtype=bool)
 
     """
-    if not isinstance(beta, AbstractAnisotropy):
-        beta = Constant(beta)
+
+    _: KW_ONLY
+
+    r_min: Any
+    r"""The first radius of the table, $r > 0$.
+
+    A Quantity or a number in the units of the potential, as is `r_max`. Inside
+    it the results are wrong, so use a radius below those you need.
+    """
+
+    r_max: Any
+    r"""The last radius of the table. The tracer is not truncated there.
+
+    The stars at a radius come from orbits that reach much further out, so use at
+    least 100 times the radii you need, and also at least 100 times the scale
+    radii of the potential, the tracer and the anisotropy. A tracer that falls as
+    $r^{-3}$ with a finite $r_a$, such as an NFW halo, needs much more.
+
+    With a tracer that falls steeply, such as a `PlummerDensity`, a reverse-mode
+    gradient can be NaN when `r_max` or `order` is large. A smaller one avoids
+    this, and `jax.jvp` still works there.
+    """
+
+    n_grid: int = eqx.field(default=256, static=True)
+    r"""The number of nodes, spaced evenly in $\ln r$.
+
+    Between nodes the error falls as `n_grid`$^{-4}$.
+    """
+
+    order: int = eqx.field(default=192, static=True)
+    r"""The order of the Gauss-Legendre rule.
+
+    At the default, 192, the tests hold $f$ at the nodes of isotropic Hernquist
+    and Plummer models to a relative error below $10^{-10}$ for radii from
+    $10^{-3}$ to $10^3$ scale radii. Over the same range, Hernquist, Jaffe, NFW
+    and Plummer models with $\beta_0$ from $-0.5$ to 0.3 and $r_a$ equal to the
+    scale radius are within $10^{-5}$ of the result at order 400. The error is
+    largest at small radii for $\beta_0 < 0$. For an `r_min` below $10^{-3}$ scale
+    radii raise `order`: at the default $f$ can be far off, negative or NaN there.
+    """
+
+
+@dispatch
+def solve(
+    potential: gp.AbstractPotential,
+    stars: SphericalTracer,
+    t: Any,
+    method: Eddington,
+    /,
+) -> SphericalDF:
+    r"""Return the distribution function of a spherical tracer in a potential.
+
+    `galax.df.solve` is `galax.potential.solve`, with a method for a potential
+    and a `galax.df.SphericalTracer`.
+
+    Parameters
+    ----------
+    potential
+        The potential $\Phi$ that the tracer moves in.
+    stars
+        The tracer: its density and velocity anisotropy.
+    t
+        The time, a scalar Quantity or a number in the units of `potential`.
+    method
+        How to find it: `galax.df.Eddington`, whose reference has the formula and
+        the conditions.
+
+    Returns
+    -------
+    df
+        The distribution function, for use with the functions of `galax.df` and
+        this `potential`. Check its `is_physical`.
+
+    Raises
+    ------
+    ValueError
+        If the radii are not float64, or a parameter is out of range. In float32
+        $\nu$ and its derivatives leave the range at the outer nodes, so enable
+        `jax_enable_x64`.
+    TypeError
+        If the method has no distribution function with that anisotropy model.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.df as gdf
+    >>> import galax.potential as gp
+
+    >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                             units="galactic")
+    >>> stars = gdf.SphericalTracer(beta=0.3)
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
+    >>> df = gdf.solve(pot, stars, u.Q(0, "Gyr"), method)
+    >>> df.is_physical
+    Array(True, dtype=bool)
+
+    """
+    beta = stars.beta
     if not isinstance(beta, Constant | OsipkovMerritt | Cuddeford):
         msg = f"no f(Q) distribution function has {type(beta).__name__} anisotropy"
         raise TypeError(msg)
     beta_0, _ = cuddeford_parameters(beta)
-    _check((beta_0 >= -0.5) & (beta_0 < 1), "invert needs -1/2 <= beta_0 < 1")
+    _check((beta_0 >= -0.5) & (beta_0 < 1), "Eddington needs -1/2 <= beta_0 < 1")
 
     length = potential.units["length"]
-    lo, hi = ustrip_float(length, r_min), ustrip_float(length, r_max)
-    _check((lo > 0) & (lo < hi), "invert needs 0 < r_min < r_max")
-    lnr = jnp.linspace(jnp.log(lo), jnp.log(hi), n_grid)
+    lo, hi = ustrip_float(length, method.r_min), ustrip_float(length, method.r_max)
+    _check((lo > 0) & (lo < hi), "Eddington needs 0 < r_min < r_max")
+    lnr = jnp.linspace(jnp.log(lo), jnp.log(hi), method.n_grid)
     if lnr.dtype != jnp.float64:
-        msg = "invert needs float64 radii, which need jax_enable_x64"
+        msg = "Eddington needs float64 radii, which need jax_enable_x64"
         raise ValueError(msg)
-    out: SphericalDF = _invert(potential, t, density, beta, lnr, order)
+    out: SphericalDF = _invert(potential, stars, t, lnr, method.order)
     return out
 
 
 @ft.partial(jax.jit, static_argnames=("order",))
 def _invert(
-    potential: Any, t: Any, density: Any, beta: Any, lnr: Any, order: int
+    potential: Any, stars: SphericalTracer, t: Any, lnr: Any, order: int
 ) -> SphericalDF:
-    inp = _prepare(potential, jnp.exp(lnr), t, beta, density)
+    inp = _prepare(potential, stars, jnp.exp(lnr), t)
     beta_0, inv_r_a = cuddeford_parameters(inp.beta)
     usys = potential.units
-    tracer = potential if density is None else density
+    tracer = potential if stars.density is None else stars.density
     k_nu = u.ustrip(usys["mass density"], u.Q(1.0, tracer.units["mass density"]))
     mu = 0.5 + beta_0
 
@@ -271,14 +300,14 @@ def check_potential(
     >>> pot = gp.PlummerPotential(m_tot=u.Q(1e5, "Msun"), r_s=u.Q(5, "pc"),
     ...                           units="galactic")
     >>> t = u.Q(0, "Gyr")
-    >>> df = gdf.eddington.invert(pot, t, r_min=u.Q(0.01, "pc"),
-    ...                           r_max=u.Q(1, "kpc"))
-    >>> gdf.eddington.check_potential(pot, df, t)
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "pc"), r_max=u.Q(1, "kpc"))
+    >>> df = gdf.solve(pot, gdf.SphericalTracer(), t, method)
+    >>> gdf.check_potential(pot, df, t)
 
     >>> other = gp.PlummerPotential(m_tot=u.Q(2e5, "Msun"), r_s=u.Q(5, "pc"),
     ...                             units="galactic")
     >>> try:
-    ...     gdf.eddington.check_potential(other, df, t)
+    ...     gdf.check_potential(other, df, t)
     ... except ValueError as e:
     ...     print(e)
     the DF was made for another potential

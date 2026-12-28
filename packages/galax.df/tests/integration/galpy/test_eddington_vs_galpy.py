@@ -1,4 +1,4 @@
-"""`eddington.invert` against galpy's `eddingtondf` and its relatives.
+"""`galax.df.Eddington` against galpy's `eddingtondf` and its relatives.
 
 The halos, the tracer and galpy's units are those of
 `test_spherical_jeans_vs_galpy.py`, which also says why this file skips without
@@ -46,14 +46,11 @@ def test_distribution_function_matches_galpy(halo, beta):
         model = beta_0 = float(beta)
         f_galpy = galpy_df.constantbetadf(pot=pot, twobeta=int(2 * beta_0), **kw).fE
 
-    df = gdf.eddington.invert(
+    df = gdf.solve(
         GALAX_HALOS[halo],
+        gdf.SphericalTracer(GALAX_TRACERS["hernquist"], beta=model),
         u.Q(0.0, "Gyr"),
-        density=GALAX_TRACERS["hernquist"],
-        beta=model,
-        r_min=u.Q(0.5, "kpc"),
-        r_max=u.Q(30.0, "kpc"),
-        n_grid=3,
+        gdf.Eddington(r_min=u.Q(0.5, "kpc"), r_max=u.Q(30.0, "kpc"), n_grid=3),
     )
     # to galpy's units: speeds in VO, lengths in RO, masses in RO VO^2 / G
     speed = u.Q(1.0, df.units["speed"]).ustrip("km/s") / VO

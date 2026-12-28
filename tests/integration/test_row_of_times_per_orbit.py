@@ -33,8 +33,11 @@ GROWING = gp.HernquistPotential(
     units="galactic",
 )
 HO = gp.HarmonicOscillatorPotential(omega=u.Q(0.05, "1/Myr"), units="galactic")
-DF = gdf.eddington.invert(
-    POT, u.Q(0, "Myr"), r_min=u.Q(0.01, "kpc"), r_max=u.Q(1000, "kpc")
+DF = gdf.solve(
+    POT,
+    gdf.SphericalTracer(),
+    u.Q(0, "Myr"),
+    gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1000, "kpc")),
 )
 MASS = u.Q(1e4, "Msun")
 # One row of unevenly spaced times per orbit; every other orbit runs backward.

@@ -181,17 +181,17 @@ halo, which Jethwa, Erkal & Belokurov (2016) use. Bind its `r_s` and `v_max`
 with `equinox.Partial`.
 
 For the dispersion of a halo in its galaxy's potential, solve the spherical
-Jeans equation once on a grid with
-`galax.df.spherical_jeans.radial_velocity_dispersion` and use a spline. Here the
-tracer is the Milky Way's halo and the potential is the whole Milky Way. The
-spline is in $\ln r$, and binding it with `equinox.Partial` keeps its arrays in
-the field:
+Jeans equation once on a grid with `galax.df.radial_velocity_dispersion` and use
+a spline. Here the tracer is the Milky Way's halo and the potential is the whole
+Milky Way. The spline is in $\ln r$, and binding it with `equinox.Partial` keeps
+its arrays in the field:
 
 ```pycon
 >>> import interpax
 >>> import galax.df as gdf
 >>> r = jnp.geomspace(1.0, 1000.0, 64)
->>> sigma_r = gdf.spherical_jeans.radial_velocity_dispersion(mw, r, 0.0, density=mw["halo"])
+>>> halo = gdf.SphericalTracer(mw["halo"])
+>>> sigma_r = gdf.radial_velocity_dispersion(mw, halo, r, 0.0)
 >>> sigma = interpax.Interpolator1D(jnp.log(r), sigma_r, method="cubic2")
 >>> fric_jeans = gn.ChandrasekharFriction(
 ...     "lmc",
@@ -238,9 +238,8 @@ with jax.enable_x64(True):
     mw = gp.MilkyWayPotential(units="galactic")
     lmc = gp.NFWPotential(m=u.Q(1e11, "Msun"), r_s=u.Q(10, "kpc"), units="galactic")
     r = jnp.geomspace(1.0, 1000.0, 64)
-    sigma_r = gdf.spherical_jeans.radial_velocity_dispersion(
-        mw, r, 0.0, density=mw["halo"]
-    )
+    halo = gdf.SphericalTracer(mw["halo"])
+    sigma_r = gdf.radial_velocity_dispersion(mw, halo, r, 0.0)
     sigma = interpax.Interpolator1D(jnp.log(r), sigma_r, method="cubic2")
     mass = u.Q(1.5e11, "Msun")
     frictions = {

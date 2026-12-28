@@ -67,8 +67,7 @@ class AbstractAnisotropy(eqx.Module):
     Radii are Quantities, or arrays in the units of the potential they are used
     with; other parameters are numbers. The constructors check the parameter
     ranges when the values are concrete. Under `jax.jit` and `jax.vmap` they
-    can't, so a model built there, or a number passed as `beta` to a function of
-    `galax.df.spherical_jeans`, is not checked.
+    can't, so a model built there is not checked.
 
     Examples
     --------

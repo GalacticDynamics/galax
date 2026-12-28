@@ -541,7 +541,8 @@ import galax.potential as gp
 
 pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
                             units="galactic")
-sigma = gdf.spherical_jeans.radial_velocity_dispersion(pot, u.Q(10, "kpc"), u.Q(0, "Gyr"))
+sigma = gdf.radial_velocity_dispersion(pot, gdf.SphericalTracer(), u.Q(10, "kpc"),
+                                       u.Q(0, "Gyr"))
 assert sigma.shape == (), sigma.shape
 
 for absent in ("galax.fields", "galax.orbits", "galax.nbody", "galax.streams",

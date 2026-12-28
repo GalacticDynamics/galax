@@ -20,7 +20,6 @@ import galax.df as gdf
 import galax.potential as gp
 
 an = gdf.anisotropy
-sj = gdf.spherical_jeans
 
 HALO = gp.NFWPotential(m=1e12, r_s=20.0, units="galactic")
 STARS = gp.HernquistDensity(m_tot=5e10, r_s=3.0, units="galactic")
@@ -35,8 +34,8 @@ BETAS = {
 }
 
 
-def tracer(beta: str) -> gp.AbstractDensity:
-    """Return a tracer that can have `beta`: 0.7 needs a cusp above 1.4."""
+def density(beta: str) -> gp.AbstractDensity:
+    """Return a density that can have `beta`: 0.7 needs a cusp above 1.4."""
     return CUSP if beta == "0.7" else STARS
 
 
@@ -45,11 +44,13 @@ def tracer(beta: str) -> gp.AbstractDensity:
 R = jnp.asarray([0.01, 0.1, 1.0, 5.0, 30.0])
 
 
+def tracer(beta: str) -> gdf.SphericalTracer:
+    return gdf.SphericalTracer(density(beta), beta=BETAS[beta])
+
+
 @ft.cache
 def model(beta: str) -> gdf.SphericalDF:
-    df = gdf.eddington.invert(
-        HALO, 0.0, density=tracer(beta), beta=BETAS[beta], r_min=3e-3, r_max=1e4
-    )
+    df = gdf.solve(HALO, tracer(beta), 0.0, gdf.Eddington(r_min=3e-3, r_max=1e4))
     assert df.is_physical
     return df
 
@@ -66,16 +67,18 @@ betas = pytest.mark.parametrize("beta", list(BETAS))
 def test_density_is_the_tracer(beta) -> None:
     got = gdf.density(HALO, model(beta), on_axis(R), 0.0)
     np.testing.assert_allclose(
-        got, gp.density(tracer(beta), on_axis(R), 0.0), rtol=5e-5
+        got, gp.density(density(beta), on_axis(R), 0.0), rtol=5e-5
     )
 
 
 @betas
-def test_dispersions_are_the_jeans_ones(beta) -> None:
-    got = gdf.radial_velocity_dispersion(HALO, model(beta), R, 0.0)
-    want = sj.radial_velocity_dispersion(
-        HALO, R, 0.0, beta=BETAS[beta], density=tracer(beta)
-    )
+@pytest.mark.parametrize(
+    "func",
+    [gdf.radial_velocity_dispersion, gdf.tangential_velocity_dispersion],
+    ids=["radial", "tangential"],
+)
+def test_dispersions_are_the_jeans_ones(func, beta) -> None:
+    got, want = func(HALO, model(beta), R, 0.0), func(HALO, tracer(beta), R, 0.0)
     np.testing.assert_allclose(got, want, rtol=5e-5)
 
 
@@ -116,8 +119,10 @@ def test_between_and_beyond_the_nodes() -> None:
     Far out $f \propto Q^{5/2}$, which the extrapolation continues.
     """
     pot = gp.HernquistPotential(m_tot=1e12, r_s=10.0, units="galactic")
-    df = gdf.eddington.invert(pot, 0.0, r_min=1e-2, r_max=1e4)
-    fine = gdf.eddington.invert(pot, 0.0, r_min=1.3e-2, r_max=1e7, n_grid=1000)
+    own = gdf.SphericalTracer()
+    df = gdf.solve(pot, own, 0.0, gdf.Eddington(r_min=1e-2, r_max=1e4))
+    method = gdf.Eddington(r_min=1.3e-2, r_max=1e7, n_grid=1000)
+    fine = gdf.solve(pot, own, 0.0, method)
     # f_Q(Q) = f(r, v = 0)
     got = gdf.distribution_function(pot, df, on_axis(fine.r), jnp.zeros(3), 0.0)
     inside = np.asarray(fine.r) < 1e4
@@ -127,11 +132,12 @@ def test_between_and_beyond_the_nodes() -> None:
 
 def test_inside_the_first_node() -> None:
     """$f_Q$ continues as a power law in $Q$, with the slope of the first node."""
-    df = gdf.eddington.invert(HALO, 0.0, density=STARS, r_min=5.0, r_max=1e4)
+    stars = gdf.SphericalTracer(STARS)
+    df = gdf.solve(HALO, stars, 0.0, gdf.Eddington(r_min=5.0, r_max=1e4))
     r = 3.0
     got = gdf.distribution_function(HALO, df, on_axis(r), jnp.zeros(3), 0.0)
     # Psi at r, from a table that starts there
-    psi = gdf.eddington.invert(HALO, 0.0, density=STARS, r_min=r, r_max=1e4).psi[0]
+    psi = gdf.solve(HALO, stars, 0.0, gdf.Eddington(r_min=r, r_max=1e4)).psi[0]
     want = df.f[0] * (psi / df.psi[0]) ** df.dlnf_dlnpsi[0]
     np.testing.assert_allclose(got, want, rtol=1e-6)
 
@@ -157,9 +163,9 @@ def test_time_dependence() -> None:
     np.testing.assert_allclose(f(w).ustrip(unit), f(q, p, t), rtol=1e-12)
     want = f(q, p, t, order=4)
     np.testing.assert_allclose(f(w, order=4).ustrip(unit), want, rtol=1e-12)
-    gdf.eddington.check_potential(pot, df, t)
+    gdf.check_potential(pot, df, t)
     with pytest.raises(ValueError, match="another potential"):
-        gdf.eddington.check_potential(pot, df, 0.0)
+        gdf.check_potential(pot, df, 0.0)
 
 
 def test_order() -> None:
@@ -202,7 +208,8 @@ def test_unbound_stars_and_the_center() -> None:
 
     def total(r_s: jax.Array) -> jax.Array:
         pot = gp.HernquistPotential(m_tot=1e12, r_s=r_s, units="galactic")
-        df = gdf.eddington.invert(pot, 0.0, r_min=1e-2, r_max=1e4, n_grid=65)
+        method = gdf.Eddington(r_min=1e-2, r_max=1e4, n_grid=65)
+        df = gdf.solve(pot, gdf.SphericalTracer(), 0.0, method)
         q, p = on_axis(8.0), on_axis(jnp.asarray([0.2, 0.9]))
         return gdf.distribution_function(pot, df, q, p, 0.0).sum()
 

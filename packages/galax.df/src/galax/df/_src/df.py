@@ -71,10 +71,10 @@ class SphericalDF(AbstractSphericalDF):
     $\beta_0 = 0$, `Constant` the case $r_a \to \infty$, and `Constant(0)` the
     isotropic $f(E)$.
 
-    `galax.df.eddington.invert` makes one. Between the nodes $\ln f_Q$ is a
-    cubic in $\ln Q$ with the exact derivative at each node, and beyond the
-    first and last node it is linear in $\ln Q$. That is wrong at the centre, so
-    $f$ and its moments can't be used inside the first node.
+    `galax.df.solve` makes one with `galax.df.Eddington`. Between the nodes
+    $\ln f_Q$ is a cubic in $\ln Q$ with the exact derivative at each node, and
+    beyond the first and last node it is linear in $\ln Q$. That is wrong at the
+    centre, so $f$ and its moments can't be used inside the first node.
 
     If $f_Q$ is negative at a node, no distribution function of this form
     has that tracer density in that potential. `is_physical` is then false, and
@@ -88,8 +88,8 @@ class SphericalDF(AbstractSphericalDF):
 
     >>> pot = gp.PlummerPotential(m_tot=u.Q(1e5, "Msun"), r_s=u.Q(5, "pc"),
     ...                           units="galactic")
-    >>> df = gdf.eddington.invert(pot, u.Q(0, "Gyr"), r_min=u.Q(0.01, "pc"),
-    ...                           r_max=u.Q(1, "kpc"))
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "pc"), r_max=u.Q(1, "kpc"))
+    >>> df = gdf.solve(pot, gdf.SphericalTracer(), u.Q(0, "Gyr"), method)
     >>> df.is_physical
     Array(True, dtype=bool)
 

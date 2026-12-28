@@ -75,7 +75,7 @@ class ChandrasekharFriction(eqx.Module):
         speed unit, for example
         [`zentner_bullock2003_sigma`][galax.orbits.dynamical_friction.zentner_bullock2003_sigma]
         with its `r_s` and `v_max` bound by `equinox.Partial`, or a spline of
-        [`radial_velocity_dispersion`][galax.df.spherical_jeans.radial_velocity_dispersion].
+        [`radial_velocity_dispersion`][galax.df.radial_velocity_dispersion].
 
     Arrays bound into `coulomb_log` or `velocity_dispersion` with
     `equinox.Partial` are leaves of the field, so a function that takes the

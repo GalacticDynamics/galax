@@ -14,17 +14,17 @@ def test_all() -> None:
     assert gdf.__all__ == [
         "AbstractDF",
         "AbstractSphericalDF",
+        "Eddington",
         "SphericalDF",
+        "SphericalTracer",
+        "aperture_velocity_dispersion",
+        "check_potential",
         "density",
         "distribution_function",
-        "radial_velocity_dispersion",
-        "tangential_velocity_dispersion",
-    ]
-    assert gdf.eddington.__all__ == ["check_potential", "invert"]
-    assert gdf.spherical_jeans.__all__ == [
-        "aperture_velocity_dispersion",
         "line_of_sight_velocity_dispersion",
         "radial_velocity_dispersion",
+        "solve",
+        "tangential_velocity_dispersion",
     ]
     assert gdf.anisotropy.__all__ == [
         "AbstractAnisotropy",
@@ -35,7 +35,7 @@ def test_all() -> None:
         "beta",
         "log_jeans_factor",
     ]
-    for mod in (gdf, gdf.spherical_jeans, gdf.eddington, gdf.anisotropy):
+    for mod in (gdf, gdf.anisotropy):
         for name in mod.__all__:
             assert hasattr(mod, name)
 

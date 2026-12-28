@@ -6,12 +6,13 @@ description:
 
 # The spherical Jeans equation
 
-[`galax.df.spherical_jeans.radial_velocity_dispersion`](../reference/api/df/spherical_jeans/radial_velocity_dispersion.md)
-gives the radial velocity dispersion $\sigma_r$ of a tracer population in a
-spherical potential, and
-[`line_of_sight_velocity_dispersion`](../reference/api/df/spherical_jeans/line_of_sight_velocity_dispersion.md)
+For a [`galax.df.SphericalTracer`](../reference/api/df/SphericalTracer.md) in a
+spherical potential,
+[`galax.df.radial_velocity_dispersion`](../reference/api/df/radial_velocity_dispersion.md)
+gives the radial velocity dispersion $\sigma_r$, and
+[`line_of_sight_velocity_dispersion`](../reference/api/df/line_of_sight_velocity_dispersion.md)
 and
-[`aperture_velocity_dispersion`](../reference/api/df/spherical_jeans/aperture_velocity_dispersion.md)
+[`aperture_velocity_dispersion`](../reference/api/df/aperture_velocity_dispersion.md)
 give what an observer measures. This page explains the equation they solve, what
 the answer does and does not tell you, and where the quadrature is accurate.
 
@@ -45,9 +46,9 @@ $g(r) = r^{2\beta}$.
 
 The tracer and the potential are separate. The potential is the total one, from
 all the mass, and the tracer can be any population in it: the potential's own
-density when you pass no `density`, or stars, globular clusters or satellites
-when you do. The normalization of the `density` you pass does not enter, so if
-the tracer's mass matters, include it in the potential.
+density for a `SphericalTracer` without one, or stars, globular clusters or
+satellites. The normalization of the tracer's density does not enter, so if its
+mass matters, include it in the potential.
 
 ## What an observer measures
 
@@ -103,10 +104,10 @@ goes negative.
 [Jeans models and distribution functions](jeans-models-and-distribution-functions.md#when-a-distribution-function-exists)
 shows one.
 
-The Jeans functions do not check this for you. For a constant, Osipkov-Merritt
+The Jeans equation does not check this for you. For a constant, Osipkov-Merritt
 or Cuddeford anisotropy with a central value from $-1/2$ to below 1,
-[`galax.df.eddington.invert`](../reference/api/df/eddington/invert.md) finds the
-distribution function and reports whether it is non-negative.
+[`galax.df.solve`](../reference/api/df/solve.md) finds the distribution
+function, which reports whether it is non-negative.
 
 ## When the integrals converge
 

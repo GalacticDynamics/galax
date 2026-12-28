@@ -1,4 +1,4 @@
-r"""`galax.df.eddington.invert` against closed forms and the Abel integral.
+r"""`galax.df.Eddington` against closed forms and the Abel integral.
 
 In units with $G M = a = 1$, and $\nu$ of unit mass:
 
@@ -14,6 +14,8 @@ In units with $G M = a = 1$, and $\nu$ of unit mass:
 
 import functools as ft
 
+from typing import Any
+
 import jax
 import mpmath as mp
 import numpy as np
@@ -26,7 +28,6 @@ import galax.df as gdf
 import galax.potential as gp
 
 an = gdf.anisotropy
-invert = gdf.eddington.invert
 
 GALACTIC = u.unitsystem("galactic")
 G = float(
@@ -38,6 +39,20 @@ HERNQUIST = gp.HernquistPotential(m_tot=1 / G, r_s=1.0, units=GALACTIC)
 PLUMMER = gp.PlummerPotential(m_tot=1 / G, r_s=1.0, units=GALACTIC)
 ISOCHRONE = gp.IsochronePotential(m_tot=1 / G, r_s=1.0, units=GALACTIC)
 RANGE = {"r_min": 1e-3, "r_max": 1e3}
+
+
+def invert(
+    pot: gp.AbstractPotential,
+    t: Any,
+    /,
+    *,
+    density: Any = None,
+    beta: Any = 0.0,
+    **kw: Any,
+) -> gdf.SphericalDF:
+    """`gdf.solve` for `Eddington(**kw)`."""
+    stars = gdf.SphericalTracer(density, beta=beta)
+    return gdf.solve(pot, stars, t, gdf.Eddington(**kw))
 
 
 def f_unit(df: gdf.SphericalDF) -> np.ndarray:
@@ -320,12 +335,12 @@ def test_check_potential() -> None:
         for m in (1e5, 1.000003e5)
     )
     df = invert(pot, 0.0, r_min=1e-5, r_max=1.0)
-    gdf.eddington.check_potential(pot, df, 0.0)
+    gdf.check_potential(pot, df, 0.0)
     with pytest.raises(ValueError, match="another potential"):
-        gdf.eddington.check_potential(other, df, 0.0)
+        gdf.check_potential(other, df, 0.0)
     si = gp.HernquistPotential(m_tot=1.0, r_s=1.0, units="si")
     with pytest.raises(ValueError, match="units"):
-        gdf.eddington.check_potential(si, df, 0.0)
+        gdf.check_potential(si, df, 0.0)
 
 
 # ===================================================================

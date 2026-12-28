@@ -1,5 +1,5 @@
 ---
-description: The tangential velocity dispersion of a distribution function.
+description: The tangential velocity dispersion of a spherical population.
 ---
 
 # galax.df.tangential_velocity_dispersion

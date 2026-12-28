@@ -131,7 +131,7 @@ def _potential_r2(p: gt.Params, r2: gt.Sz0, /) -> gt.FloatSz0:
 @ft.partial(jax.jit)
 def density(
     p: gt.Params, r: gt.Sz0, /
-) -> Annotated[gt.FloatSz0, Powers(length=5, other=3)]:
+) -> Annotated[gt.FloatSz0, Powers(length=3, other=3)]:
     r"""Density for the logarithmic potential.
 
     $$
@@ -139,9 +139,15 @@ def density(
     $$
 
     """
-    numer = p["v_c"] ** 2 * (3 * p["r_s"] ** 2 + r**2)
-    denom = 4 * jnp.pi * p["G"] * (p["r_s"] ** 2 + r**2) ** 2
-    return numer / denom  # type: ignore[no-any-return]
+    # Divide by s2 twice, not by s2**2: each derivative adds powers of the
+    # denominator, and powers of a length in SI units overflow, which gives a
+    # wrong result. Not in terms of r / r_s, since r_s can be 0. G is divided out
+    # first: it is small in galactic units, and powers of 1 / G overflow float32.
+    # Keep the inner parentheses: XLA turns a / s2 / s2 into a / (s2 * s2).
+    r2, r_s2 = r**2, p["r_s"] ** 2
+    s2 = r_s2 + r2
+    factor = p["v_c"] ** 2 / (4 * jnp.pi * p["G"])
+    return factor * ((3 * r_s2 + r2) / s2) / s2  # type: ignore[no-any-return]
 
 
 @ft.partial(jax.jit)
@@ -155,8 +161,10 @@ def d2potential_dr2(
     $$
 
     """
-    r2 = r**2
-    return p["v_c"] ** 2 * (p["r_s"] ** 2 - r2) / (p["r_s"] ** 2 + r2) ** 2
+    # Divided by s2 twice, for the same reason as in `density`.
+    r2, r_s2 = r**2, p["r_s"] ** 2
+    s2 = r_s2 + r2
+    return p["v_c"] ** 2 * ((r_s2 - r2) / s2) / s2
 
 
 # Derived quantities, built from the kernels above.

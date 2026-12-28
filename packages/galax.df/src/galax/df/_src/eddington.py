@@ -84,8 +84,7 @@ def invert(
     `beta`. Write a density of your own in terms of $r / r_s$, as the spherical
     density classes in `galax.potential` are. In high powers of a length its
     derivatives can overflow, in SI units above all, and the result is then NaN,
-    or wrong with no sign of it. This happens for a `LogarithmicPotential` tracer
-    in SI units, so use galactic units for that one.
+    or wrong with no sign of it.
 
     Not every tracer can have every anisotropy. Check `is_physical` on the
     result: it is false if $f_Q$ is negative at a node, and then no distribution

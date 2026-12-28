@@ -262,13 +262,10 @@ def _lane(
     down = (iom.sigdot < 0) | ((iom.sigdot == 0) & (iom.sigma < 0))
     add_z = jnp.where(crossing & down, jnp.pi, 0.0)
     # L_z = 0: theta_phi is the longitude of the ascending node, phi or phi +
-    # pi by the sense of the motion in the meridional plane (z v_R - R v_z)
-    # (a sign only: no gradient)
-    xs, ys, zs, vxs, vys, vzs = sg(w6)
-    Rs = jnp.sqrt(jnp.where(ax, 1.0, R2))
-    vRs = jnp.where(ax, jnp.sqrt(vxs * vxs + vys * vys), (xs * vxs + ys * vys) / Rs)
-    Rs = jnp.where(ax, 0.0, Rs)
-    node = jnp.where((Lz == 0) & (zs * vRs - Rs * vzs > 0), jnp.pi, 0.0)
+    # pi by the sense of the motion in the meridional plane: the sign of
+    # z v_R - R v_z, times R (on the axis, of z |v_xy|)
+    mer = jnp.where(ax, z * (vx * vx + vy * vy), z * (x * vx + y * vy) - R2 * vz)
+    node = jnp.where((Lz == 0) & (mer > 0), jnp.pi, 0.0)
     th = dSdE * Om + dSdI3 * dI3dJ + jnp.stack([0.0, dSdLz + node, add_z])
     # Undefined angles follow `isochrone_actions_angles_freqs`: theta_R = 0
     # on a shell (zero gradient), theta_z by its psi = pi/2 rule (in-plane
@@ -416,7 +413,7 @@ def staeckel_aaf(
         crossing | bad,
     )
     bad = (bad | ~ok)[:, None]
-    J = jnp.where(bad, J.at[:, 0].set(jnp.nan).at[:, 2].set(jnp.nan), J)
+    J = jnp.where(bad, jnp.nan, J)
     # J_phi = L_z from the input: invalid lanes ran on a safe placeholder
     J = J.at[:, 1].set(w6[:, 0] * w6[:, 4] - w6[:, 1] * w6[:, 3])
     return J, jnp.where(bad, jnp.nan, th), jnp.where(bad, jnp.nan, Om)

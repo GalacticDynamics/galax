@@ -3,7 +3,7 @@
 import ctypes
 import sys
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import jax
 import mpmath as mp
@@ -22,14 +22,24 @@ def _mp_precision(request: pytest.FixtureRequest) -> Iterator[None]:
         yield
 
 
-@pytest.fixture(autouse=True, scope="module")
-def _drop_compiled_programs() -> Iterator[None]:
-    """Drop the jit caches and return freed memory to the OS after each module.
+@pytest.fixture(scope="session")
+def drop_compiled_programs() -> Callable[[], None]:
+    """Return a function that drops the jit caches and trims freed memory.
 
     A worker otherwise keeps every executable it compiled and glibc keeps the
     freed pages, which let two workers use over 14 GB of a CI runner's 16 GB.
     """
+
+    def drop() -> None:
+        jax.clear_caches()
+        if sys.platform == "linux":  # malloc_trim is glibc only; musl lacks it
+            getattr(ctypes.CDLL(None), "malloc_trim", lambda _: 0)(0)
+
+    return drop
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _drop_after_module(drop_compiled_programs: Callable[[], None]) -> Iterator[None]:
+    """Drop the compiled programs after each module."""
     yield
-    jax.clear_caches()
-    if sys.platform == "linux":  # malloc_trim is glibc only; musl lacks it
-        getattr(ctypes.CDLL(None), "malloc_trim", lambda _: 0)(0)
+    drop_compiled_programs()

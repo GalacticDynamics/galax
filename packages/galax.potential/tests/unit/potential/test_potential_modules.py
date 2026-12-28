@@ -582,6 +582,22 @@ def traced(pot, fns, position=F32_DIRECTION):
     return _TRACED[key]
 
 
+@pytest.fixture(autouse=True)
+def _drop_between_potentials(request, drop_compiled_programs):
+    """Drop the compiled programs when a slow test starts another potential.
+
+    The slow tests are all in this module, so a worker would otherwise keep
+    every program until its last test.
+    """
+    if request.node.get_closest_marker("slow") is None:
+        return
+    params = request.node.callspec.params
+    name = params["name"] if "name" in params else module_name(params["pot"])
+    if any(key[0] != name for key in _TRACED):
+        _TRACED.clear()
+        drop_compiled_programs()
+
+
 @pytest.mark.parametrize("mode", ["traced", "closed"])
 def test_float32_galactic(pot, mode):
     """In galactic units every kernel in float32 matches float64."""
@@ -695,9 +711,10 @@ def base_of(pot):
 # 0.01..100 leaves room for more extreme parameters, so each end is checked
 # on its own.
 # 3 is the last radius the exp-cutoff family keeps (`EDGE_F32_LOSSES`), and
-# away from HardCutoffNFW's r_t = 4 r_s.
+# away from HardCutoffNFW's r_t = 4 r_s. Ranges of equal length share a compiled
+# function.
 SPANS = {
-    "inner": (1e-2, 1e-1, 1.0),
+    "inner": (1e-2, 1e-1, 0.3, 1.0),
     "outer": (1.0, 3.0, 1e1, 1e2),
     "dense inner": tuple(np.logspace(-2, 0, 13)),
     "dense outer": tuple(np.logspace(0, 2, 13)),
@@ -1072,12 +1089,11 @@ def assert_notes_hold(
     See `test_float32_at_the_note`. ``names`` limits the kernels, the points
     lie along the unit vector ``position``, and ``corners`` adds the paths of
     `corner_paths`. ``rtols`` maps a kernel's name to a looser tolerance than
-    `F32_RTOL`. Every kernel is compiled into one function, shared with
-    `test_float32_galactic`. The known losses are placed in radii stretched by
-    the axis ratios, since the flattened kernels form ``z / q``: the
-    Gaussians' scale radii are measured in ``(x, y / q1, z / q2)`` along
-    ``position``. With ``unfit_ok`` a note that ``pot`` doesn't fit at its own
-    values is skipped.
+    `F32_RTOL`. ``traced`` compiles every kernel into one function, shared by every
+    step; ``closed`` compiles at every step. The known losses are placed in radii
+    stretched by the axis ratios, since the flattened kernels form ``z / q``: the
+    Gaussians' scale radii are measured in ``(x, y / q1, z / q2)`` along ``position``.
+    With ``unfit_ok`` a note that ``pot`` doesn't fit at its own values is skipped.
     """
     g_value = G_VALUES[g] or float(pot.params(T)["G"])
     log_g = np.log10(g_value)
@@ -1099,17 +1115,23 @@ def assert_notes_hold(
         for powers, group in groups.items():
             if unfit_ok and not fits(own, powers, log_g):
                 continue
+            # `closed` compiles at every step: only the kernels it checks.
+            checks = {n: every[n] for n in group}
+            fns = checks if mode == "closed" else every
             for start, direction in paths:
                 s = corner(pot, powers, direction, log_g, span, start)
                 if s is None:
                     continue
                 if not checked:
-                    fns = {n: every[n] for n in group}
-                    assert_fits_dtype_agrees(pot, fns, direction, s, log_g, span, start)
+                    assert_fits_dtype_agrees(
+                        pot, checks, direction, s, log_g, span, start
+                    )
                     checked = True
                 pot_e, radii, t = rebuilt(pot, direction, s, log_g, span, start)
+                with jax.disable_jit():  # used once, so not worth compiling
+                    p_e = pot_e.params(t)
                 got, want = f32_vs_f64(
-                    pot_e, every, pot_e.params(t), jnp.asarray(radii), t, mode, position
+                    pot_e, fns, p_e, jnp.asarray(radii), t, mode, position
                 )
                 for name in group:
                     msg = (

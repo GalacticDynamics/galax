@@ -1,6 +1,5 @@
 # ruff: noqa: ARG005
 
-
 import diffrax as dfx
 import jax
 import jax.numpy as jnp

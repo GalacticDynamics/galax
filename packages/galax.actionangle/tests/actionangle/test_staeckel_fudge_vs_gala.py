@@ -2,9 +2,8 @@
 
 Both follow the same formulas (Sanders 2012, with agama's near-focus term) at
 the same Delta and differ by their quadratures: gala picks 9 to 32
-Gauss-Legendre points per orbit, galax always uses 32. Measured worst cases
-over 40 disk points (gala 1.13.0): actions 5.2e-5 and frequencies 1.1e-6 of
-each column's largest value, angles 2.0e-6 rad; the bounds round these up.
+Gauss-Legendre points per orbit, galax always uses 32. The bounds round up
+the worst cases over 40 disk points with gala 1.13.0.
 
 The lockfile pins gala 1.10.1, which has no ``find_actions_staeckel_fudge``,
 so this test skips in CI until gala is bumped.
@@ -54,7 +53,6 @@ def test_matches_gala(name, delta):
 
     J, rJ = np.asarray(res.actions), ref["actions"].to_value(au.kpc**2 / au.Myr)
     O, rO = np.asarray(res.freqs), ref["freqs"].to_value(au.rad / au.Myr)
-    assert np.isfinite(J).all()
     assert np.isfinite(rJ).all()
     assert_cols_close(J, rJ, ACTIONS_RTOL)
     assert_cols_close(O, rO, FREQS_RTOL)

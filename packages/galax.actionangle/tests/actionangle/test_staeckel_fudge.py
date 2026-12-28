@@ -211,12 +211,10 @@ def test_nu_min_gradients():
     freezes the potential's parameters, so m takes the same path. J, (cos,
     sin) of the angles and Omega. The five-point differences step 1e-3 of
     |q|, |v| or m and match to 3e-6 of each output's largest entry. Shorter
-    steps are worse: the angles carry round-off of order 1e-10, which a
-    step of 1e-6 turns into errors of order 1e-4 in the differences.
+    steps are worse: they divide the angles' round-off by less.
     """
     w = np.asarray(list(NUMIN_LANES.values()))
-    n = len(w)
-    x0 = jnp.asarray(np.concat([w, np.ones((n, 1))], axis=1))  # (w6, m)
+    x0 = jnp.asarray(np.concat([w, np.ones((len(w), 1))], axis=1))  # (w6, m)
 
     def phi(R, z, m):
         return m * _phi_disk_masses(R, z, 0.0)
@@ -452,8 +450,8 @@ def test_quantities_and_w_overload():
 
 
 def _aaf_rows(pot, w6s, delta):
-    """`_rows` of `staeckel_fudge` on a batch."""
-    return _rows(ga.staeckel_fudge(pot, w6s[:, :3], w6s[:, 3:], 0.0, delta))
+    """`_rows` of `staeckel_fudge` on one point or a batch."""
+    return _rows(ga.staeckel_fudge(pot, w6s[..., :3], w6s[..., 3:], 0.0, delta))
 
 
 GRAD_LANES = ["generic", "inner", "near_planar", "near_circular", "near_axis"]
@@ -466,28 +464,20 @@ def test_gradients_match_finite_differences():
     five-point differences step 1e-5 of each input's scale (|q|, |v|,
     Delta), and match to 3e-5 of each output's largest entry plus 1e-9
     (near-planar z moves within 1e-3 of the plane). On the near-circular
-    lane the bound is 3e-4: there the differences are the inaccurate side.
-    Omega_R carries round-off of order 2e-11, which over the velocity step
-    of 2e-6 is 1e-5 of its largest derivative, and a longer step would
-    cross the near-shell structure in v_R (e v = 2e-5). Its d Omega_R / d v_z
-    and d Omega_R / d v_phi agree with five-point differences of the mpmath
-    fudge, so the gap is in the float64 differences. When the input is
-    jittered by 1e-14, the float64 differences of these two scatter by
-    3e-5 of the largest derivative (one standard deviation) and stay within
-    1e-4 of it, so 3e-4 leaves a margin of 3.
+    lane the bound is 3e-4: the differences divide Omega_R's round-off by a
+    velocity step of 2e-6, and a longer step would cross the near-shell
+    structure in v_R (e v = 2e-5).
     jacfwd = jacrev to 1e-9 of each output's largest entry, and to 1e-6 on
     the near-circular lane (e = 1e-4): there Omega_R's derivatives go
     through the near-shell quartic in F, where jacfwd and jacrev split by
     more.
     """
     w6s = jnp.asarray([KK_LANES[k] for k in GRAD_LANES])
-    n = len(w6s)
-    d = jnp.full(n, KK_DELTA)
 
     def f(x):  # x: (n, 7) = (w6, Delta)
         return _aaf_rows(KK, x[:, :6], x[:, 6])
 
-    x0 = jnp.concat([w6s, d[:, None]], axis=-1)
+    x0 = jnp.concat([w6s, jnp.full((len(w6s), 1), KK_DELTA)], axis=-1)
     Jf, Jr, fd, scale = _lane_jac(f, x0, 1e-5)
     assert np.isfinite(Jf).all()  # a NaN in Jr fails the comparison below
     circ = (np.asarray(GRAD_LANES) == "near_circular")[:, None, None]
@@ -500,9 +490,10 @@ def test_gradients_match_finite_differences():
 
 
 def test_gradient_wrt_potential_parameter():
-    """d/dm_tot of the KK actions: jacfwd = jacrev = central differences.
+    """d/dm_tot of J, cos and sin of theta, and Omega on a generic KK lane.
 
-    The NaN lanes ride in the same batch and leave the gradient finite.
+    jacfwd = jacrev to 1e-9 and central differences to 1e-5 of the largest
+    entry. The NaN lanes ride in the same batch and leave the gradient finite.
     """
     lanes = [EDGE_LANES[k] for k in NAN_LANES]
     w6s = jnp.asarray([KK_LANES["generic"]] + [w for _, w, _ in lanes])
@@ -514,8 +505,7 @@ def test_gradient_wrt_potential_parameter():
     m0 = 1e11
     gf = np.asarray(jax.jit(jax.jacfwd(f))(m0))
     gr = np.asarray(jax.jit(jax.jacrev(f))(m0))
-    assert np.isfinite(gf).all()
-    assert np.isfinite(gr).all()
+    assert np.isfinite(gf).all()  # a NaN in gr fails the comparison below
     h = 1e-6 * m0
     fd = (np.asarray(f(m0 + h)) - np.asarray(f(m0 - h))) / (2 * h)
     s = np.abs(gf).max()
@@ -562,10 +552,7 @@ def test_edge_lanes_finite_gradients(lane):
     w6s = jnp.asarray([KK_LANES["generic"], w])
     d = jnp.asarray([KK_DELTA, delta])
 
-    def f(w6):
-        res = ga.staeckel_fudge(pot, w6[:, :3], w6[:, 3:], 0.0, d)
-        return jnp.concat([res.actions, res.angles, res.freqs], axis=-1)
-
+    f = ft.partial(_aaf_rows, pot, delta=d)
     val = np.asarray(f(w6s))
     assert np.isfinite(val[0]).all()
     if lane in NAN_LANES:
@@ -586,9 +573,9 @@ def test_edge_lanes_finite_gradients(lane):
     file_format="text",
     reference_dir="reference/staeckel_fudge",
     write_kwargs={"fmt": "%.17g"},
-    # near_circular Omega_R moves by up to 3e-9 under 1e-15 relative input
-    # jitter, so CPUs differ by about 1e-9; every other entry moves by under
-    # 2e-9, and entries near 0 are round-off of 1e-15 or less
+    # near_circular Omega_R is the entry most sensitive to input round-off,
+    # so CPUs differ most there; atol covers the entries that are round-off
+    # of 0
     rtol=1e-8,
     atol=1e-13,
 )
@@ -637,35 +624,24 @@ def test_batch_and_jit_independent():
     """Each KK lane alone, and the batch under an outer jit or vmap, equal it.
 
     To 3e-9 of each output's largest value: not bitwise, since XLA fuses
-    differently. near_circular Omega_R moves by up to 8e-10 of its column's
-    largest value under 1e-15 relative input jitter, so 3e-9 leaves a
-    margin of 3.
+    differently, and near_circular Omega_R is the entry most sensitive to
+    that round-off.
     """
     w = jnp.asarray(list(KK_LANES.values()))
     ref = _rows(_kk_res())
-    alone = np.concat(
-        [
-            _rows(
-                ga.staeckel_fudge(KK, w[i : i + 1, :3], w[i : i + 1, 3:], 0.0, KK_DELTA)
-            )
-            for i in range(len(w))
-        ]
-    )
+    f = ft.partial(_aaf_rows, KK, delta=KK_DELTA)
+    alone = np.concat([f(w[i : i + 1]) for i in range(len(w))])
     assert_cols_close(alone, ref, 3e-9)
-    jitted = jax.jit(lambda w: ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA))
-    assert_cols_close(_rows(jitted(w)), ref, 3e-9)
-    vmapped = jax.vmap(lambda x: ga.staeckel_fudge(KK, x[:3], x[3:], 0.0, KK_DELTA))
-    assert_cols_close(_rows(vmapped(w)), ref, 3e-9)
+    assert_cols_close(jax.jit(f)(w), ref, 3e-9)
+    assert_cols_close(jax.vmap(f)(w), ref, 3e-9)
 
 
 @pytest.mark.parametrize("units", ["si", "solarsystem"])
 def test_independent_of_units(units):
     """KK in SI or solar-system units equals kpc-Myr-Msun.
 
-    To 2e-9 of each output's largest value, over twice the near-circular
-    Omega_R round-off (see `test_batch_and_jit_independent`). Angles compare
-    through their cos and sin: three lanes start at an angle of 0, where
-    round-off can give 2 pi.
+    To 2e-9 of each output's largest value. Angles compare through their cos
+    and sin: three lanes start at an angle of 0, where round-off can give 2 pi.
     """
     w = np.asarray(list(KK_LANES.values()))
     ref = _rows(_kk_res())

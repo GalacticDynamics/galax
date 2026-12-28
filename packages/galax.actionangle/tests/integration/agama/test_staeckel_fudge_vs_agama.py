@@ -6,9 +6,7 @@ exact finders, so the comparison uses Miyamoto-Nagai and MilkyWayPotential2022
 (the three Miyamoto-Nagai disks of its MN3 fit, NFW and two Hernquist
 spheres). Both codes follow the same formulas, and agama picks its
 Gauss-Legendre order per orbit (10 to 40), so they differ by its quadrature.
-Measured worst cases over 40 disk points (agama 1.0): actions 3.7e-5 and
-frequencies 4.6e-6 of each column's largest value, angles 1.1e-5 rad; the
-bounds round these up.
+The bounds round up the worst cases over 40 disk points with agama 1.0.
 
 agama orders every triplet ``(r, z, phi)``; galax orders them ``(r, phi, z)``.
 """
@@ -60,7 +58,6 @@ def test_matches_agama(agama: ModuleType, name: str, delta: float) -> None:
     )
     J, O = np.asarray(res.actions), np.asarray(res.freqs)
     aJ, aO = aJ * KMS, aO * KMS
-    assert np.isfinite(J).all()
     assert np.isfinite(aJ).all()
     assert_cols_close(J, aJ, ACTIONS_RTOL)
     assert_cols_close(O, aO, FREQS_RTOL)

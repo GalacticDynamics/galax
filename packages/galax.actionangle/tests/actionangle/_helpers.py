@@ -14,6 +14,7 @@ __all__ = [
     "MYR",
     "ScaledKuzminKutuzovPotential",
     "SeparablePotential",
+    "agama_part",
     "angle_diff",
     "assert_cols_close",
     "bisect",

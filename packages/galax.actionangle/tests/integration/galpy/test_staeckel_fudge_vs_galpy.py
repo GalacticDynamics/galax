@@ -4,10 +4,9 @@ galpy's fudge holds a different coordinate fixed than Sanders's (gala, agama
 and galax), so in a non-Staeckel potential the two methods differ.
 Kuzmin-Kutuzov is a Staeckel potential with Delta = sqrt(a^2 - c^2), where
 every fudge is exact, so there the codes differ only by their quadratures.
-galpy's actions converge slowly in its Gauss-Legendre order (5.6e-4 at the
-default 10, 5.0e-6 at 50), so the test runs at 50. Measured worst cases over
-40 disk points (galpy 1.11): actions 5.0e-6 and frequencies 8.3e-9 of each
-column's largest value, angles 1.7e-7 rad; the bounds round these up.
+galpy's actions converge slowly in its Gauss-Legendre order, and its default
+of 10 is too coarse for these bounds, so the test runs at 50. The bounds
+round up the worst cases over 40 disk points with galpy 1.11.
 
 galpy calls pass ``use_physical=False``, since a local galpyrc can turn on
 astropy output.

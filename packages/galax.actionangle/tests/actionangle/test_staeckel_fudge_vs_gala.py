@@ -58,5 +58,5 @@ def test_matches_gala(name, delta):
     assert np.isfinite(rJ).all()
     assert_cols_close(J, rJ, ACTIONS_RTOL)
     assert_cols_close(O, rO, FREQS_RTOL)
-    dth = angle_diff(np.asarray(res.angles), ref["angles"].to_value(au.rad))
+    dth = angle_diff(res.angles, ref["angles"].to_value(au.rad))
     np.testing.assert_array_less(np.abs(dth), ANGLES_ATOL)

@@ -182,6 +182,21 @@ def disk_points(n: int = 40, seed: int = 5) -> tuple[np.ndarray, np.ndarray]:
     return q, p
 
 
+def agama_part(kind: str, p: dict[str, float]) -> dict:
+    """Return the agama potential parameters of one `mw2022_parts` part."""
+    if kind == "MiyamotoNagai":
+        return {
+            "type": "MiyamotoNagai",
+            "mass": p["m"],
+            "scaleRadius": p["a"],
+            "scaleHeight": p["b"],
+        }
+    if kind == "NFW":
+        return {"type": "NFW", "mass": p["m"], "scaleRadius": p["r_s"]}
+    # Hernquist is Dehnen with gamma = 1.
+    return {"type": "Dehnen", "gamma": 1, "mass": p["m"], "scaleRadius": p["r_s"]}
+
+
 def mw2022_parts() -> list[tuple[str, dict[str, float]]]:
     """Return the parts of `galax.potential.MilkyWayPotential2022`, in Msun and kpc.
 

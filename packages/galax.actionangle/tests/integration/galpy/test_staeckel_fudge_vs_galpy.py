@@ -68,5 +68,5 @@ def test_matches_galpy_on_kuzmin_kutuzov():
     J, O = np.asarray(res.actions), np.asarray(res.freqs)
     assert_cols_close(J, gJ, ACTIONS_RTOL)
     assert_cols_close(O, gO, FREQS_RTOL)
-    dth = angle_diff(np.asarray(res.angles), np.stack([tr, tp, tz], axis=1))
+    dth = angle_diff(res.angles, np.stack([tr, tp, tz], axis=1))
     np.testing.assert_array_less(np.abs(dth), ANGLES_ATOL)

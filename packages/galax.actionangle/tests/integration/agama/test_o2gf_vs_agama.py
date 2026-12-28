@@ -16,7 +16,7 @@ import pytest
 import unxt as u
 
 import galax.potential as gp
-from ...actionangle._helpers import mw2022_parts, o2gf_from_point
+from ...actionangle._helpers import agama_part, mw2022_parts, o2gf_from_point
 from ...actionangle.optional_deps import OptDeps
 
 pytestmark = [
@@ -78,20 +78,6 @@ MN_ORBITS = {
 STAECKEL_RTOL = 5e-3
 
 
-def _agama_part(kind: str, p: dict[str, float]) -> dict:
-    if kind == "MiyamotoNagai":
-        return {
-            "type": "MiyamotoNagai",
-            "mass": p["m"],
-            "scaleRadius": p["a"],
-            "scaleHeight": p["b"],
-        }
-    if kind == "NFW":
-        return {"type": "NFW", "mass": p["m"], "scaleRadius": p["r_s"]}
-    # Hernquist is Dehnen with gamma = 1.
-    return {"type": "Dehnen", "gamma": 1, "mass": p["m"], "scaleRadius": p["r_s"]}
-
-
 def _tmax(om: np.ndarray) -> float:
     """Ten periods of the slowest frequency, in Myr."""
     return float(10 * 2 * np.pi / (np.min(om) * _PER_MYR))
@@ -99,7 +85,7 @@ def _tmax(om: np.ndarray) -> float:
 
 @pytest.fixture(scope="module")
 def mapper(agama: ModuleType):
-    pot = agama.Potential(*[_agama_part(k, p) for k, p in mw2022_parts()])
+    pot = agama.Potential(*[agama_part(k, p) for k, p in mw2022_parts()])
     return agama.ActionMapper(pot, tol=TORUS_TOL)
 
 

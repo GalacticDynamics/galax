@@ -60,14 +60,10 @@ KK_LANES = {
 
 
 @ft.cache
-def _kk_batch():
+def _kk_res():
     """`staeckel_fudge` on all KK lanes in one call (bare arrays)."""
     w = np.asarray(list(KK_LANES.values()))
-    res = ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA)
-    return {
-        k: tuple(np.asarray(x[i]) for x in (res.actions, res.angles, res.freqs))
-        for i, k in enumerate(KK_LANES)
-    }
+    return ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA)
 
 
 @pytest.mark.parametrize("lane", list(KK_LANES))
@@ -79,7 +75,8 @@ def test_kk_matches_mpmath(lane):
     reference evaluates them in mpmath from their definitions, with
     frequencies from central differences of the actions (`_fudge_mp`).
     """
-    J, _, Om = _kk_batch()[lane]
+    i, res = list(KK_LANES).index(lane), _kk_res()
+    J, Om = np.asarray(res.actions[i]), np.asarray(res.freqs[i])
     ref = fudge_mp(_kk_mp_phi(), KK_LANES[lane], KK_DELTA**2)
     got = np.array([J[0], J[2], *Om])
     np.testing.assert_allclose(got, ref, rtol=1e-8, atol=0)
@@ -102,9 +99,9 @@ def test_kk_small_lz(lane, lz, tol):
     """The small-|L_z| limits in the notes: KK against mpmath.
 
     At L_z = 0.01, J_R and Omega_phi lose accuracy where lambda_min nears D2
-    (measured worst 9.2e-6 and 5.5e-4 on these lanes); J_z, Omega_R and
-    Omega_z keep rtol 1e-8. Near the axis at L_z = 1e-3, nu_max nears D2
-    and J_z and Omega_phi lose accuracy instead (measured 4.5e-6 and 1.8e-6).
+    (to 3e-5 and 1e-3 on these lanes); J_z, Omega_R and Omega_z keep rtol
+    1e-8. Near the axis at L_z = 1e-3, nu_max nears D2 and J_z and
+    Omega_phi lose accuracy instead (to 1e-5).
     """
     R, z, vR, vz = SMALL_LZ_LANES[lane]
     w6 = np.array([R, 0.0, z, vR, lz / R, vz])
@@ -213,10 +210,9 @@ def test_nu_min_gradients():
     argument: `staeckel_aaf` freezes t in ``phiz``, as `staeckel_fudge`
     freezes the potential's parameters, so m takes the same path. J, (cos,
     sin) of the angles and Omega. The five-point differences step 1e-3 of
-    |q|, |v| or m and match to 3e-6 of each output's largest entry
-    (measured 1.7e-7 in w6). Shorter steps are worse: the angles carry
-    round-off of order 1e-10, which a step of 1e-6 turns into errors of
-    order 1e-4 in the differences.
+    |q|, |v| or m and match to 3e-6 of each output's largest entry. Shorter
+    steps are worse: the angles carry round-off of order 1e-10, which a
+    step of 1e-6 turns into errors of order 1e-4 in the differences.
     """
     w = np.asarray(list(NUMIN_LANES.values()))
     n = len(w)
@@ -251,11 +247,8 @@ def test_time_reversal():
     (Ja, ta, Oa), (Jb, tb, Ob) = (
         _numin_aaf(x) for x in (w, w * np.array([1, 1, 1, -1, -1, -1]))
     )
-    np.testing.assert_allclose(
-        np.asarray(Jb)[:, ::2], np.asarray(Ja)[:, ::2], rtol=1e-12
-    )
+    np.testing.assert_allclose(Jb[:, ::2], Ja[:, ::2], rtol=1e-12)
     np.testing.assert_allclose(Ob[:, ::2], Oa[:, ::2], rtol=1e-12)
-    ta, tb = np.asarray(ta), np.asarray(tb)
     cross = np.array([k == "crossing" for k in NUMIN_LANES] + [False, False])
     np.testing.assert_allclose(angle_diff(tb[:, 0], -ta[:, 0]), 0, atol=1e-12)
     want_z = np.where(cross, np.pi - ta[:, 2], -ta[:, 2])
@@ -304,7 +297,7 @@ def test_isochrone_fallback(i):
     assert_cols_close(J, Jx, 1e-6)
     Om, Omx = (u.ustrip("rad/Myr", r.freqs[i]) for r in (got, ex))
     assert_cols_close(Om, Omx, 1e-6)
-    dth = angle_diff(*(np.asarray(u.ustrip("rad", r.angles[i])) for r in (got, ex)))
+    dth = angle_diff(*(u.ustrip("rad", r.angles[i]) for r in (got, ex)))
     np.testing.assert_array_less(np.abs(dth), 1e-6)
 
 
@@ -342,8 +335,8 @@ def test_isochrone_circular_theta_r():
 def test_isochrone_planar_theta_z_gradient(lane):
     """theta_z on a planar orbit has the isochrone's gradient in (q, p).
 
-    jacfwd and jacrev to 1e-6: in the plane it follows the orbital phase (as
-    five-point differences of theta_z do), out of the plane it is 0.
+    jacfwd and jacrev to 1e-6: in the plane it follows the orbital phase,
+    out of the plane it is 0.
     """
     w0 = jnp.asarray(ISO_LANES[lane])
 
@@ -484,8 +477,8 @@ def test_gradients_match_finite_differences():
     1e-4 of it, so 3e-4 leaves a margin of 3.
     jacfwd = jacrev to 1e-9 of each output's largest entry, and to 1e-6 on
     the near-circular lane (e = 1e-4): there Omega_R's derivatives go
-    through the near-shell quartic in F, and jacfwd and jacrev split by up
-    to 7e-8 (measured for e from 1e-3 to 1e-5).
+    through the near-shell quartic in F, where jacfwd and jacrev split by
+    more.
     """
     w6s = jnp.asarray([KK_LANES[k] for k in GRAD_LANES])
     n = len(w6s)
@@ -496,8 +489,7 @@ def test_gradients_match_finite_differences():
 
     x0 = jnp.concat([w6s, d[:, None]], axis=-1)
     Jf, Jr, fd, scale = _lane_jac(f, x0, 1e-5)
-    assert np.isfinite(Jf).all()
-    assert np.isfinite(Jr).all()
+    assert np.isfinite(Jf).all()  # a NaN in Jr fails the comparison below
     circ = (np.asarray(GRAD_LANES) == "near_circular")[:, None, None]
     np.testing.assert_array_less(
         np.abs(Jf - Jr), np.where(circ, 1e-6, 1e-9) * scale + 1e-300
@@ -508,16 +500,22 @@ def test_gradients_match_finite_differences():
 
 
 def test_gradient_wrt_potential_parameter():
-    """d/dm_tot of the KK actions: jacfwd = jacrev = central differences."""
-    w = jnp.asarray(KK_LANES["generic"])
+    """d/dm_tot of the KK actions: jacfwd = jacrev = central differences.
+
+    The NaN lanes ride in the same batch and leave the gradient finite.
+    """
+    lanes = [EDGE_LANES[k] for k in NAN_LANES]
+    w6s = jnp.asarray([KK_LANES["generic"]] + [w for _, w, _ in lanes])
+    d = jnp.asarray([KK_DELTA] + [delta for _, _, delta in lanes])
 
     def f(m):
-        pot = _kk(m)
-        return _aaf_rows(pot, w[None], jnp.asarray([KK_DELTA]))[0]
+        return _aaf_rows(_kk(m), w6s, d)[0]
 
     m0 = 1e11
     gf = np.asarray(jax.jit(jax.jacfwd(f))(m0))
     gr = np.asarray(jax.jit(jax.jacrev(f))(m0))
+    assert np.isfinite(gf).all()
+    assert np.isfinite(gr).all()
     h = 1e-6 * m0
     fd = (np.asarray(f(m0 + h)) - np.asarray(f(m0 - h))) / (2 * h)
     s = np.abs(gf).max()
@@ -584,21 +582,6 @@ def test_edge_lanes_finite_gradients(lane):
             assert np.isfinite(J[1, :, 1]).all()
 
 
-def test_nan_lanes_keep_parameter_gradients():
-    """A NaN lane in the batch leaves d/dm_tot of the others finite."""
-    lanes = [EDGE_LANES[k] for k in NAN_LANES]
-    w6s = jnp.asarray([KK_LANES["generic"]] + [w for _, w, _ in lanes])
-    d = jnp.asarray([KK_DELTA] + [delta for _, _, delta in lanes])
-
-    def f(m):
-        pot = _kk(m)
-        res = ga.staeckel_fudge(pot, w6s[:, :3], w6s[:, 3:], 0.0, d)
-        return jnp.concat([res.actions[0], res.angles[0], res.freqs[0]])
-
-    assert np.isfinite(np.asarray(jax.jacfwd(f)(1e11))).all()
-    assert np.isfinite(np.asarray(jax.jacrev(f)(1e11))).all()
-
-
 @pytest.mark.array_compare(
     file_format="text",
     reference_dir="reference/staeckel_fudge",
@@ -617,8 +600,7 @@ def test_drift_reference():
     full precision. Guards galax's own output against drift, not its
     accuracy.
     """
-    w = np.asarray(list(KK_LANES.values()))
-    kk = ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA)
+    kk = _kk_res()
     q, p = disk_points(8, seed=11)
     mw = ga.staeckel_fudge(gp.MilkyWayPotential2022(), q, p, 0.0, 1.5)
     return np.asarray(jnp.concat([_rows(r) for r in (kk, mw)]))
@@ -640,10 +622,10 @@ def _fudge_flops(consume, n=4):
 def test_flops():
     """Value and gradient stay under a flop bound; actions alone cost less.
 
-    Measured on Miyamoto-Nagai: 305k flops per point in all and 242k for
-    the actions alone, where XLA drops the angle quadrature (0.79 of the
-    whole). Stacking the action and angle integrals into one call would
-    stop XLA from dropping it.
+    On Miyamoto-Nagai, under 330k flops per point in all, and the actions
+    alone under 0.85 of that: XLA drops the angle quadrature when only the
+    actions are used. Stacking the action and angle integrals into one call
+    would stop XLA from dropping it.
     """
     full = _fudge_flops(lambda r: r.actions.sum() + r.angles.sum() + r.freqs.sum())
     acts = _fudge_flops(lambda r: r.actions[:, ::2].sum())
@@ -654,13 +636,13 @@ def test_flops():
 def test_batch_and_jit_independent():
     """Each KK lane alone, and the batch under an outer jit or vmap, equal it.
 
-    To 1e-9 of each output's largest value (measured 7.7e-13 alone and
-    3.3e-12 under jit: not bitwise, since XLA fuses differently).
-    near_circular Omega_R moves by 7e-10 of its column's largest value
-    under 1e-15 relative input jitter, so fused round-off can reach that.
+    To 3e-9 of each output's largest value: not bitwise, since XLA fuses
+    differently. near_circular Omega_R moves by up to 8e-10 of its column's
+    largest value under 1e-15 relative input jitter, so 3e-9 leaves a
+    margin of 3.
     """
     w = jnp.asarray(list(KK_LANES.values()))
-    ref = _rows(ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA))
+    ref = _rows(_kk_res())
     alone = np.concat(
         [
             _rows(
@@ -669,23 +651,24 @@ def test_batch_and_jit_independent():
             for i in range(len(w))
         ]
     )
-    assert_cols_close(alone, ref, 1e-9)
+    assert_cols_close(alone, ref, 3e-9)
     jitted = jax.jit(lambda w: ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA))
-    assert_cols_close(_rows(jitted(w)), ref, 1e-9)
+    assert_cols_close(_rows(jitted(w)), ref, 3e-9)
     vmapped = jax.vmap(lambda x: ga.staeckel_fudge(KK, x[:3], x[3:], 0.0, KK_DELTA))
-    assert_cols_close(_rows(vmapped(w)), ref, 1e-9)
+    assert_cols_close(_rows(vmapped(w)), ref, 3e-9)
 
 
 @pytest.mark.parametrize("units", ["si", "solarsystem"])
 def test_independent_of_units(units):
     """KK in SI or solar-system units equals kpc-Myr-Msun.
 
-    To 2e-9 of each output's largest value (measured 4.5e-10 in SI, on
-    Omega_R; 3.3e-11 in solar-system units). Angles compare through their cos
-    and sin: three lanes start at an angle of 0, where round-off can give 2 pi.
+    To 2e-9 of each output's largest value, over twice the near-circular
+    Omega_R round-off (see `test_batch_and_jit_independent`). Angles compare
+    through their cos and sin: three lanes start at an angle of 0, where
+    round-off can give 2 pi.
     """
     w = np.asarray(list(KK_LANES.values()))
-    ref = _rows(ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA))
+    ref = _rows(_kk_res())
     pot = gp.KuzminKutuzovPotential(
         m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"), c=u.Q(1.0, "kpc"), units=units
     )
@@ -716,8 +699,7 @@ def test_actions_conserved_along_orbit(name, w0, jr_tol, jz_tol):
 
     Over 2 Gyr (400 samples), with Delta the median `staeckel_fudge_delta`
     along the orbit, (max - min) / mean of J_R and J_z stays under the
-    bound. Measured: J_R 6.2e-2 (MN) and 1.6e-2 (MW2022), J_z 2.4e-3 and
-    3.7e-3. This checks the method, not the quadrature.
+    bound. This checks the method, not the quadrature.
     """
     pot = _mn() if name == "MN" else gp.MilkyWayPotential2022()
     q, p, t = integrate(pot, np.asarray(w0[:3]), np.asarray(w0[3:]), 2000.0, n=400)

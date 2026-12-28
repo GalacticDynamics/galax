@@ -23,6 +23,7 @@ import galax.potential as gp
 from ...actionangle._helpers import (
     KMS,
     _mn,
+    agama_part,
     angle_diff,
     assert_cols_close,
     disk_points,
@@ -39,25 +40,12 @@ ACTIONS_RTOL, FREQS_RTOL, ANGLES_ATOL = 1e-4, 1e-5, 3e-5
 _GALAX_ORDER = [0, 2, 1]  # agama's (r, z, phi) -> galax's (r, phi, z)
 
 
-def _agama_part(kind: str, prm: dict[str, float]) -> dict:
-    if kind == "MiyamotoNagai":
-        return {
-            "type": kind,
-            "mass": prm["m"],
-            "scaleRadius": prm["a"],
-            "scaleHeight": prm["b"],
-        }
-    if kind == "NFW":
-        return {"type": kind, "mass": prm["m"], "scaleRadius": prm["r_s"]}
-    return {"type": "Dehnen", "gamma": 1, "mass": prm["m"], "scaleRadius": prm["r_s"]}
-
-
 def _pots(agama: ModuleType, name: str) -> tuple:
     if name == "MN":
         return _mn(), agama.Potential(
-            _agama_part("MiyamotoNagai", {"m": 1e11, "a": 3.0, "b": 0.3})
+            agama_part("MiyamotoNagai", {"m": 1e11, "a": 3.0, "b": 0.3})
         )
-    parts = [_agama_part(k, v) for k, v in mw2022_parts()]
+    parts = [agama_part(k, v) for k, v in mw2022_parts()]
     return gp.MilkyWayPotential2022(), agama.Potential(*parts)
 
 
@@ -76,6 +64,4 @@ def test_matches_agama(agama: ModuleType, name: str, delta: float) -> None:
     assert np.isfinite(aJ).all()
     assert_cols_close(J, aJ, ACTIONS_RTOL)
     assert_cols_close(O, aO, FREQS_RTOL)
-    np.testing.assert_array_less(
-        np.abs(angle_diff(np.asarray(res.angles), aT)), ANGLES_ATOL
-    )
+    np.testing.assert_array_less(np.abs(angle_diff(res.angles, aT)), ANGLES_ATOL)

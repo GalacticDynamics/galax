@@ -14,6 +14,7 @@ __all__ = [
     "eccentricity",
     "estimate_period",
     "pericenter",
+    "shared_time_out_axes",
     "specific_angular_momentum",
     "zmax",
 ]
@@ -26,7 +27,7 @@ from ._src.field_base import AbstractOrbitField
 from ._src.field_hamiltonian import HamiltonianField
 from ._src.interp import PhaseSpaceInterpolation
 from ._src.kinematics import angular_speed, specific_angular_momentum
-from ._src.orbit import Orbit
+from ._src.orbit import Orbit, shared_time_out_axes
 from ._src.solver import OrbitSolver
 from ._src.summary import apocenter, eccentricity, estimate_period, pericenter, zmax
 from .setup_package import load_interop_plugins

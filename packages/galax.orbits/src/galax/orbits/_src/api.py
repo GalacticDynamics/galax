@@ -213,9 +213,9 @@ def circulation(*args: Any) -> Any:
 
     An orbit or coordinate stores positions and velocities with shape
     ``(*batch, T)``, where the time axis is the last batch axis, and an
-    orbit's ``t`` has shape ``(T,)``. Its Cartesian components therefore have
-    shape ``(*batch, T, 3)``, and the result has one row of 3 booleans per
-    orbit.
+    orbit's ``t`` has shape ``(*batch, T)`` or ``(T,)``. Its Cartesian
+    components therefore have shape ``(*batch, T, 3)``, and the result has one
+    row of 3 booleans per orbit.
 
     Returns
     -------

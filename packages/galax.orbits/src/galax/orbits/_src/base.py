@@ -8,7 +8,7 @@ from jaxtyping import Array, Bool, Int
 from typing import Any, ClassVar, cast
 
 import equinox as eqx
-from numpy import ndarray
+from numpy import bool_, integer, ndarray
 from plum import dispatch
 
 import coordinax as cx
@@ -18,7 +18,7 @@ import galax.coordinates as gc
 import galax.orbits.custom_types as gt
 from .plot_helper import PlotOrbitDescriptor
 from .summary import apocenter, eccentricity, estimate_period, pericenter, zmax
-from galax.coordinates.utils import batched_shape, getitem, vector_batched_shape
+from galax.coordinates.utils import getitem, vector_batched_shape
 
 
 class AbstractOrbit(gc.AbstractBasicPhaseSpaceCoordinate):
@@ -30,8 +30,9 @@ class AbstractOrbit(gc.AbstractBasicPhaseSpaceCoordinate):
     #: Velocities
     p: eqx.AbstractVar[cx.vecs.AbstractVel3D]
 
-    #: Times
-    t: eqx.AbstractVar[gt.QuSzTime | gt.QuSz1]
+    #: Times: one row per orbit, ``(*batch, T)``, one shared row, ``(T,)``, or a
+    #: scalar for an orbit at a single time
+    t: eqx.AbstractVar[gt.BBtQuSz0]
 
     _: KW_ONLY
 
@@ -126,9 +127,14 @@ class AbstractOrbit(gc.AbstractBasicPhaseSpaceCoordinate):
         """Batch, component shape."""
         qbatch, qshape = vector_batched_shape(self.q)
         pbatch, pshape = vector_batched_shape(self.p)
-        tbatch, _ = batched_shape(self.t, expect_ndim=1)
-        batch_shape = jnp.broadcast_shapes(qbatch, pbatch, tbatch)
-        return batch_shape, gc.ComponentShapeTuple(q=qshape, p=pshape, t=1)
+        qp_shape = jnp.broadcast_shapes(qbatch, pbatch)
+        if self.t.shape not in ((), qp_shape, qp_shape[-1:]):
+            msg = (
+                f"an orbit's t must be a scalar, (T,) or the positions' shape "
+                f"{qp_shape}, not {self.t.shape}."
+            )
+            raise ValueError(msg)
+        return qp_shape, gc.ComponentShapeTuple(q=qshape, p=pshape, t=1)
 
 
 #####################################################################
@@ -137,9 +143,20 @@ class AbstractOrbit(gc.AbstractBasicPhaseSpaceCoordinate):
 # `__getitem__`
 
 
+def _shared_time_indices(orbit: AbstractOrbit, index: Any, /) -> Any:
+    """Positions in a shared ``(T,)`` row of the times ``index`` picks.
+
+    For an index that may reach the time axis in a way that is hard to read off
+    (a `None`, a bool scalar, a list or an array), index ``arange(T)``,
+    broadcast to the orbit's shape, the same way as ``q``. The result's ``t``
+    then has the result's full shape.
+    """
+    return jnp.broadcast_to(jnp.arange(orbit.t.shape[-1]), orbit.shape)[index]
+
+
 @dispatch
 def _psc_getitem_time_index(orbit: AbstractOrbit, index: tuple[Any, ...], /) -> Any:
-    """Return the time index slicer. Default is to return as-is.
+    """Return the index into ``t`` for a tuple index.
 
     Examples
     --------
@@ -165,9 +182,28 @@ def _psc_getitem_time_index(orbit: AbstractOrbit, index: tuple[Any, ...], /) -> 
            frame=SimulationFrame(), interpolant=None )
 
     """
-    # Handle the time index, subselecting the time component of the index
-    # if the time component is a vector.
-    return index[-1] if (orbit.t.ndim == 1 and len(index) == orbit.ndim) else index
+    if orbit.t.ndim == 0:
+        return Ellipsis
+    if orbit.t.shape == orbit.shape:  # a row of times per orbit
+        return index
+    # `None`, bool scalars (which add an axis), lists and arrays.
+    if any(
+        i is None or isinstance(i, bool | bool_ | list | Array | ndarray) for i in index
+    ):
+        return _shared_time_indices(orbit, index)
+    # Ints, slices and `...`: the last entry reaches the time axis only if the
+    # index has one entry per axis or holds `...`. A trailing `...` reaches
+    # nothing, so drop it first.
+    if index and index[-1] is Ellipsis:
+        index = index[:-1]
+    reaches = len(index) == orbit.ndim or any(i is Ellipsis for i in index)
+    return index[-1] if reaches else Ellipsis
+
+
+@dispatch
+def _psc_getitem_time_index(orbit: AbstractOrbit, index: None | bool_, /) -> Any:
+    """Add a leading axis: the same as ``orbit[(index,)]``."""
+    return _psc_getitem_time_index(orbit, (index,))
 
 
 @dispatch
@@ -195,10 +231,8 @@ def _psc_getitem_time_index(orbit: AbstractOrbit, index: slice, /) -> Any:
            frame=SimulationFrame(), interpolant=None )
 
     """
-    # The index only applies to the time component if the slice reaches
-    # the last axis, which is the time axis. Otherwise, the slice applies
-    # to all components.
-    return index if orbit.ndim == 1 else Ellipsis
+    # A slice indexes the first axis, which `t` has only with a row per orbit.
+    return index if orbit.t.shape == orbit.shape else Ellipsis
 
 
 @dispatch
@@ -230,7 +264,7 @@ def _psc_getitem_time_index(
     >>> orbit.ndim
     1
 
-    When index.ndim < orbit.ndim:
+    An orbit at a single time keeps its time:
 
     >>> print(orbit[jnp.array(0)])
     Orbit(
@@ -240,17 +274,19 @@ def _psc_getitem_time_index(
             [4 5 6]>,
         t=Q(0, 'Gyr'), frame=SimulationFrame(), interpolant=None )
 
-    Otherwise:
-
-    TODO: something broken when index.ndim >= orbit.ndim.
-
     """
-    return Ellipsis if index.ndim < orbit.ndim else index
+    if orbit.t.ndim == 0:
+        return Ellipsis
+    if orbit.t.shape == orbit.shape:
+        return index
+    # An int array indexes the first axis; a bool array as many axes as it has.
+    axes = index.ndim if jnp.issubdtype(index.dtype, jnp.bool_) else 1
+    return Ellipsis if axes < orbit.ndim else _shared_time_indices(orbit, index)
 
 
 @getitem.dispatch  # type: ignore[attr-defined,misc]
-def getitem(self: AbstractOrbit, index: int, /) -> gc.PhaseSpaceCoordinate:
-    """Get the orbit at a specific time.
+def getitem(self: AbstractOrbit, index: int | integer, /) -> gc.PhaseSpaceCoordinate:
+    """Return a `PhaseSpaceCoordinate`: one time of an orbit, or one orbit of a batch.
 
     Examples
     --------
@@ -277,4 +313,13 @@ def getitem(self: AbstractOrbit, index: int, /) -> gc.PhaseSpaceCoordinate:
     Q(0., 'Myr')
 
     """
-    return gc.PhaseSpaceCoordinate(q=self.q[index], p=self.p[index], t=self.t[index])
+    # On a batch with one shared row of times, `index` picks an orbit and
+    # keeps all its times.
+    t = self.t[index] if self.t.shape == self.shape else self.t
+    return gc.PhaseSpaceCoordinate(q=self.q[index], p=self.p[index], t=t)
+
+
+@getitem.dispatch  # type: ignore[attr-defined,misc]
+def _getitem_bool(self: AbstractOrbit, index: bool, /) -> Any:  # noqa: FBT001
+    """Add an axis, like `None`: a bool is not an integer index here."""
+    return self[(index,)]

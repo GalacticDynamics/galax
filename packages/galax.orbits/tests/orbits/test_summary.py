@@ -305,6 +305,8 @@ def test_reduce():
     close(ROSETTE.pericenter(reduce=jnp.nanmin), exp, 1e-14)
 
 
-def test_bad_time_shape():
-    with pytest.raises(ValueError, match="shape"):
-        go.estimate_period(jnp.zeros((2, 3)), jnp.zeros((2, 3)), amplitude_threshold=0)
+@pytest.mark.parametrize("t", [jnp.zeros(()), jnp.zeros(4), jnp.zeros((2, 4))])
+def test_bad_time_shape(t):
+    """``t`` needs the T of ``f``: a scalar or another length raises."""
+    with pytest.raises(ValueError, match="with the T"):
+        go.estimate_period(t, jnp.zeros((2, 3)), amplitude_threshold=0)

@@ -36,11 +36,19 @@ def _ratio(param: AbstractParameter, t: Any, /) -> Any:
     return u.ustrip(AllowValue, "", param(t))
 
 
+def _inverse(t: Any, param: AbstractParameter, /) -> Any:
+    return 1 / param(t)
+
+
 def _reciprocal(param: AbstractParameter, /) -> AbstractParameter:
-    """``1 / param``, kept a `Constant` when ``param`` is one."""
+    """``1 / param``, kept a `Constant` when ``param`` is one.
+
+    Otherwise ``param`` is passed to `Custom` as ``args``, so its arrays stay
+    leaves of the result.
+    """
     if isinstance(param, Constant):
         return Constant(1 / param.value)
-    return Custom(lambda t: 1 / param(t))
+    return Custom(_inverse, args=(param,))
 
 
 def _scale(q: u.AbstractQuantity, a: Any, b: Any, /) -> u.AbstractQuantity:

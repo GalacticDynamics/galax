@@ -186,9 +186,8 @@ class AxisymmetricGaussianPotential(
     def source(self) -> TransformedDensity:  # type: ignore[override]
         """Return `galax.potential.GaussianDensity` stretched along z.
 
-        For a positive ``q2`` the stretch multiplies the mass by ``q2``, so the
-        base has mass ``m_tot / q2``, and this potential keeps ``m_tot`` as its
-        total mass.
+        The stretch multiplies the mass by ``|q2|``, so the base has mass
+        ``m_tot / |q2|``, and this potential keeps ``m_tot`` as its total mass.
         """
         m = mass_over_ratios(self.m_tot, self.q2)
         base = GaussianDensity(m_tot=m, r_s=self.r_s, units=self.units)

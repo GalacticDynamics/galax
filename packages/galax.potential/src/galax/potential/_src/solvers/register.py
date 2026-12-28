@@ -7,8 +7,8 @@ from plum import dispatch
 from .base import is_poisson_solution
 from .ellipsoidal import (
     _IDENTITY_POTENTIALS,
-    _SUPPORTS,
     PsiFn,
+    _support,
     ellipsoidal_psi,
 )
 from galax.potential._src.builtin import (
@@ -16,6 +16,7 @@ from galax.potential._src.builtin import (
     hernquist,
     isochrone,
     jaffe,
+    kepler,
     plummer,
     powerlawcutoff,
     stoneostriker15,
@@ -44,22 +45,57 @@ _IDENTITY_POTENTIALS.update(
         zhao.ZhaoDensity: zhao.potential,
     }
 )
-# The hard-cutoff NFW density is zero beyond r_t, where it jumps: the integral
-# stops exactly there, which keeps the jump out of the quadrature. The Gaussian
-# is below exp(-50) of its central value beyond 10 r_s.
 
 
-def _gaussian_support(p: Any, /) -> Any:
-    return 10.0 * p["r_s"]
+@_support.dispatch
+def _support(
+    model: hardcutoffnfw.HardCutoffNFWDensity | hardcutoffnfw.HardCutoffNFWPotential,
+    t: Any,
+    /,
+    *,
+    alone: bool = True,
+) -> Any:
+    """Return ``r_t``, where the density jumps to zero.
+
+    The integral stops exactly there, which keeps the jump out of the
+    quadrature. Inside another potential the jump falls inside the integral.
+    """
+    if not alone:
+        msg = (
+            "The density of a HardCutoffNFWPotential jumps to zero at r_t, which "
+            "the integral ends at only for the potential on its own: inside a "
+            "composite or transformed potential the jump falls inside it."
+        )
+        raise ValueError(msg)
+    return model.params(t)["r_t"]
 
 
-_SUPPORTS.update(
-    {
-        hardcutoffnfw.HardCutoffNFWDensity: lambda p: p["r_t"],
-        hardcutoffnfw.HardCutoffNFWPotential: lambda p: p["r_t"],
-        gaussian_base.GaussianPotential: _gaussian_support,
-    }
-)
+@_support.dispatch
+def _support(
+    model: gaussian_base.GaussianDensity | gaussian_base.GaussianPotential,
+    t: Any,
+    /,
+    *,
+    alone: bool = True,  # noqa: ARG001
+) -> Any:
+    """Return 10 r_s, beyond which the density is below exp(-50) of its centre."""
+    return 10.0 * model.params(t)["r_s"]
+
+
+@_support.dispatch
+def _support(
+    pot: kepler.KeplerPotential,  # noqa: ARG001
+    t: Any,  # noqa: ARG001
+    /,
+    *,
+    alone: bool = True,  # noqa: ARG001
+) -> None:
+    """Raise: a point mass has no Psi from the identity."""
+    msg = (
+        "The identity for Psi needs m Phi(m) -> 0 at the centre, which a "
+        "point mass breaks: no Psi for the density of a KeplerPotential."
+    )
+    raise ValueError(msg)
 
 
 # Psi route (a), the closed forms. They override route (b).
@@ -76,8 +112,7 @@ def ellipsoidal_psi(
     base: gaussian_base.GaussianDensity, t: Any, /
 ) -> tuple[PsiFn, Any, Any]:
     """Return the closed form `galax.potential.gaussian.psi`, cut off at 10 r_s."""
-    p = base.params(t)
-    return gaussian_base.psi, p, _gaussian_support(p)
+    return gaussian_base.psi, base.params(t), _support(base, t)
 
 
 # The potentials checked to be the Newtonian solutions of their own densities,

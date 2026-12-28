@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import equinox as eqx
 import jax
 import numpy as np
 import pytest
@@ -175,7 +176,7 @@ def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
     Gaussians the class stops at an upper bound for where the ellipsoidal
     radius reaches 10 r_s and the general solve exactly there. They differ by
     rounding: the class applies the amplitude after the sum, the general solve
-    inside Psi, and the Gaussians' base mass is m_tot / (q1 q2).
+    inside Psi, and the Gaussians' base mass is m_tot / |q1 q2|.
     """
     general = gp.SolvedPotential(pot.source, pot.solver)
     # 2.5x or more over the largest difference of these points, and for the
@@ -392,3 +393,59 @@ def test_errors() -> None:
     nested = gp.TransformedDensity(rho, cx.ops.Identity())
     with pytest.raises(NotImplementedError, match="No Psi for TransformedDensity"):
         gp.solve(gp.TransformedDensity(nested, gp.ops.Stretch(0.8, 0.6)), SOLVER)
+
+
+def _source_mass_cases() -> list[gp.AbstractPotential]:
+    m = gp.params.Linear(slope=u.Q(1e10, "Msun/Gyr"), point_value=M)
+    return [
+        gp.TriaxialGaussianPotential(m_tot=m, r_s=RS, q1=0.8, q2=0.6, units=G),
+        gp.AxisymmetricGaussianPotential(m_tot=m, r_s=RS, q2=0.6, units=G),
+    ]
+
+
+@pytest.mark.parametrize("pot", _source_mass_cases(), ids=lambda p: type(p).__name__)
+def test_source_keeps_time_dependent_parameters(pot: gp.AbstractPotential) -> None:
+    """A time-dependent mass stays a leaf of ``source``, with its gradient.
+
+    The gradient of the solve built from ``source`` equals the class's own, and
+    rebuilding ``source`` does not recompile.
+    """
+    x, t = u.Q([8.0, 3.0, 2.0], "kpc"), u.Q(1.0, "Gyr")
+    general = gp.SolvedPotential(pot.source, pot.solver)
+    mass = general.source.base_density.m_tot
+    assert len(jax.tree.leaves(mass)) >= len(jax.tree.leaves(pot.m_tot))
+
+    def phi(p: gp.AbstractPotential) -> Any:
+        return p.potential(x, t).value
+
+    own = jax.tree.leaves(eqx.filter_grad(phi)(pot).m_tot)
+    via = jax.tree.leaves(eqx.filter_grad(phi)(general).source.base_density.m_tot)
+    # The same gradient up to rounding: the class applies the amplitude after
+    # the sum, the general solve inside Psi.
+    np.testing.assert_allclose(via[: len(own)], own, rtol=1e-12)
+
+    traces = []
+
+    @jax.jit
+    def f(sp: gp.SolvedPotential) -> Any:
+        traces.append(None)
+        return sp.potential(x, t)
+
+    for _ in range(3):
+        f(gp.SolvedPotential(pot.source, pot.solver))
+    assert len(traces) == 1
+
+
+@pytest.mark.parametrize(
+    "pot",
+    [
+        gp.TriaxialGaussianPotential(m_tot=M, r_s=RS, q1=-0.8, q2=0.6, units=G),
+        gp.AxisymmetricGaussianPotential(m_tot=M, r_s=RS, q2=-0.6, units=G),
+    ],
+    ids=lambda p: type(p).__name__,
+)
+def test_source_mass_is_positive_for_a_negative_ratio(pot: object) -> None:
+    """The base mass is m_tot / |q1 q2|, and the general solve is the potential."""
+    assert pot.source.base_density.m_tot(T0) > u.Q(0, "Msun")
+    general = gp.SolvedPotential(pot.source, pot.solver)
+    assert _rel(general.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-14

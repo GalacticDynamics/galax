@@ -190,16 +190,17 @@ class TriaxialGaussianPotential(
           - 3.5, 3.8, 3.1
 
     It is a solved potential: its ``source`` is
-    `galax.potential.GaussianDensity`, of mass ``m_tot / (q1 q2)``, stretched by
-    `galax.potential.ops.Stretch`, and its ``solver`` is
+    `galax.potential.GaussianDensity`, of mass ``m_tot / |q1 q2|``, stretched
+    by `galax.potential.ops.Stretch`, and its ``solver`` is
     `galax.potential.solvers.EllipsoidalQuadrature`, so
     ``gp.SolvedPotential(pot.source, pot.solver, constants=pot.constants)``
-    gives the same potential for positive axis ratios. The module function
-    computes the same integral with the dimensionless integrand and the
-    amplitude applied after the sum. It stops the integral at an upper bound
-    for where the ellipsoidal radius reaches 10 ``r_s``, the solver exactly
-    there, so the two agree within the quadrature errors given above. For
-    moderate axis ratios at the default order that is rounding.
+    gives the same potential for positive axis ratios, and for negative ones of
+    magnitude at most 1. The module function computes the same integral with
+    the dimensionless integrand and the amplitude applied after the sum. It
+    stops the integral at an upper bound for where the ellipsoidal radius
+    reaches 10 ``r_s``, the solver exactly there, so the two agree within the
+    quadrature errors given above. For moderate axis ratios at the default
+    order that is rounding.
 
     The functions are in `galax.potential.triaxialgaussian`. The gradient and
     Hessian of this class come from automatic differentiation of the potential.
@@ -260,9 +261,9 @@ class TriaxialGaussianPotential(
     def source(self) -> TransformedDensity:  # type: ignore[override]
         """`galax.potential.GaussianDensity` stretched by `galax.potential.ops.Stretch`.
 
-        For positive axis ratios the stretch multiplies the mass by
-        ``q1 * q2``, so the base has mass ``m_tot / (q1 * q2)``, and this
-        potential keeps ``m_tot`` as its total mass.
+        The stretch multiplies the mass by ``|q1 q2|``, so the base has mass
+        ``m_tot / |q1 q2|``, and this potential keeps ``m_tot`` as its total
+        mass.
         """
         m = mass_over_ratios(self.m_tot, self.q1, self.q2)
         base = GaussianDensity(m_tot=m, r_s=self.r_s, units=self.units)
@@ -389,14 +390,23 @@ def potential(
     return (-2.0 * jnp.pi * p["G"] * rho0_of_m(p) * r_s**2 * q1 * q2) * integral  # type: ignore[no-any-return]
 
 
+def _mass_over(t: Any, m: Any, *ratios: Any) -> Any:
+    """Return ``m(t) / prod(|q(t)|)``."""
+    out = m(t)
+    for q in ratios:
+        out = out / jnp.abs(q(t))
+    return out
+
+
 def mass_over_ratios(m: Any, *ratios: Any) -> Any:
-    """Return the parameter ``m / prod(ratios)``, a `Constant` if all of them are."""
+    """Return the parameter ``m / prod(|ratios|)``, a `Constant` if all are.
+
+    The parameters are passed to `Custom` as ``args``, so their arrays stay
+    leaves of the result.
+    """
     if all(isinstance(x, Constant) for x in (m, *ratios)):
-        out = m.value
-        for q in ratios:
-            out = out / q.value
-        return Constant(out)
-    return Custom(lambda t: ft.reduce(lambda a, q: a / q(t), ratios, m(t)))
+        return Constant(_mass_over(None, m, *ratios))
+    return Custom(_mass_over, args=(m, *ratios))
 
 
 # Derived quantities, built from the kernels above.

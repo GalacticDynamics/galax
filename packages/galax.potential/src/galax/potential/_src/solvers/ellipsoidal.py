@@ -31,8 +31,8 @@ from .base import (
 from .laws import AbstractForceLaw, Newtonian
 from galax.potential._src.base import AbstractDensity, default_constants
 from galax.potential._src.base_multi import AbstractCompositePotential
-from galax.potential._src.builtin.kepler import KeplerPotential
 from galax.potential._src.density import DensityOf
+from galax.potential._src.mass_model import AbstractMassModel
 from galax.potential._src.ops.stretch import Stretch, ZStretch, _ratio
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.utils import (
@@ -323,9 +323,42 @@ def identity_psi(potential: PsiFn, /) -> PsiFn:
 
 # The module ``potential`` function of each density class that uses the identity.
 _IDENTITY_POTENTIALS: dict[type, PsiFn] = {}
-# ``support(p)`` by the class of a density that uses the identity, or of the
-# potential in a `DensityOf`: the radius beyond which the density is negligible.
-_SUPPORTS: dict[type, Callable[[Any], Any]] = {}
+
+
+@dispatch
+def _support(model: AbstractMassModel, t: Any, /, *, alone: bool = True) -> Any:  # noqa: ARG001
+    """Return the radius beyond which the density is negligible, or `None`.
+
+    It raises where the identity cannot be used. ``alone`` is false for a part
+    of a composite or the base of a transformed potential. `register.py` adds
+    the rules for single classes.
+    """
+    return None
+
+
+@dispatch
+def _support(
+    pot: AbstractCompositePotential,
+    t: Any,
+    /,
+    *,
+    alone: bool = True,  # noqa: ARG001
+) -> None:
+    """Check each part, and return `None`."""
+    for part in pot.values():
+        _support(part, t, alone=False)
+
+
+@dispatch
+def _support(
+    pot: AbstractTransformedPotential,
+    t: Any,
+    /,
+    *,
+    alone: bool = True,  # noqa: ARG001
+) -> None:
+    """Check the base potential, and return `None`."""
+    _support(pot.base_potential, t, alone=False)
 
 
 @dispatch
@@ -354,9 +387,7 @@ def ellipsoidal_psi(base: AbstractDensity, t: Any, /) -> tuple[PsiFn, Any, Any]:
     except KeyError:
         msg = f"No Psi for {type(base).__name__}; register an `ellipsoidal_psi` rule."
         raise NotImplementedError(msg) from None
-    p = base.params(t)
-    cut = _SUPPORTS.get(type(base))
-    return identity_psi(potential), {**p, "G": 1.0}, None if cut is None else cut(p)
+    return identity_psi(potential), {**base.params(t), "G": 1.0}, _support(base, t)
 
 
 @dispatch
@@ -370,9 +401,7 @@ def ellipsoidal_psi(base: DensityOf, t: Any, /) -> tuple[PsiFn, Any, Any]:
     is the one registered for the potential's class, or `None`.
     """
     pot = base.potential
-    _check_identity(pot)
-    cut = _SUPPORTS.get(type(pot))
-    support = None if cut is None else cut(pot.params(t))
+    support = _support(pot, t)
     t = u.ustrip(AllowValue, pot.units["time"], t)
     leaves, treedef = jax.tree.flatten(eqx.filter(pot, eqx.is_array))
     static = eqx.filter(pot, eqx.is_array, inverse=True)
@@ -392,40 +421,6 @@ def _over_G(pot: Any, xyz: Any, t: Any, /) -> Any:
     # shortcut: a transformed composite divides by one G, the composite's;
     # recurse through the transform if its parts can have their own G.
     return pot._potential(xyz, t) / _G_value(pot.units, pot.constants["G"])  # noqa: SLF001
-
-
-def _parts(pot: Any, /) -> Any:
-    """Yield the potentials inside composites and transformed potentials."""
-    if isinstance(pot, AbstractCompositePotential):
-        for p in pot.values():
-            yield from _parts(p)
-    elif isinstance(pot, AbstractTransformedPotential):
-        yield from _parts(pot.base_potential)
-    else:
-        yield pot
-
-
-def _check_identity(pot: Any, /) -> None:
-    """Raise for the density of a potential that the identity cannot solve."""
-    # Imported here: nfw/triaxial.py imports this module, a cycle at import time.
-    from galax.potential._src.builtin.nfw.truncated import HardCutoffNFWPotential
-
-    parts = list(_parts(pot))
-    if any(isinstance(p, KeplerPotential) for p in parts):
-        msg = (
-            "The identity for Psi needs m Phi(m) -> 0 at the centre, which a "
-            "point mass breaks: no Psi for the density of a KeplerPotential."
-        )
-        raise ValueError(msg)
-    if not isinstance(pot, HardCutoffNFWPotential) and any(
-        isinstance(p, HardCutoffNFWPotential) for p in parts
-    ):
-        msg = (
-            "The density of a HardCutoffNFWPotential jumps to zero at r_t, which "
-            "the integral ends at only for the potential on its own: inside a "
-            "composite or transformed potential the jump falls inside it."
-        )
-        raise ValueError(msg)
 
 
 # ---------------------------------------------------------------------------

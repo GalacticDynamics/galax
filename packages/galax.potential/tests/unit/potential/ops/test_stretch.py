@@ -110,3 +110,10 @@ def test_ratios_are_dimensionless_parameters() -> None:
         gp.ops.Stretch(u.Q(1.0, "kpc"))
     with pytest.raises(ValueError, match="dimensionless"):
         gp.ops.Stretch(gp.params.Constant(u.Q(2.0, "kpc")))
+
+
+def test_inverse_keeps_the_leaves() -> None:
+    """A ratio that changes in time keeps its arrays as leaves of the inverse."""
+    q = gp.params.Linear(slope=u.Q(0.01, "1/Gyr"), point_value=u.Q(0.8, ""))
+    for xop in (gp.ops.Stretch(y_over_x=q, z_over_x=0.6), gp.ops.ZStretch(q)):
+        assert len(jax.tree.leaves(xop.inverse)) == len(jax.tree.leaves(xop))

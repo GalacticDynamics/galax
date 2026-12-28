@@ -4,9 +4,9 @@ permissions:
 
 # `ci.yml` runs `packages`, `docs` and `tests/{unit,integration}` with
 # `-m "not slow"`, so nothing else runs their slow tests. This does:
-#   - every night at 05:00 UTC, if `main` got a commit in the last 26 hours
-#     (wider than a day, so a run up to two hours late still sees the last
-#     night's merges);
+#   - every night at 05:00 UTC, if `main` got a commit in the last 36 hours
+#     (wider than a day, since GitHub often starts these runs 6 to 9 hours
+#     late: up to 12 hours late, one still sees all merges since the last);
 #   - every Sunday at 05:00 UTC, whatever `main` did;
 #   - on every push to an open pull request that carries the `run-slow-tests`
 #     label, and when the label is added;
@@ -41,22 +41,41 @@ jobs:
           # Sundays run whatever main did (`date +%u` is 7); other nights only
           # if main got a commit.
           if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%u)" != 7 ]; then
-            since=$(date -u -d "26 hours ago" +%Y-%m-%dT%H:%M:%SZ)
+            since=$(date -u -d "36 hours ago" +%Y-%m-%dT%H:%M:%SZ)
             n=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&since=$since&per_page=1" --jq length)
             [ "$n" -gt 0 ] || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
   slow:
-    name: Slow tests
+    name: Slow tests (${{ matrix.part }})
     needs: [gate]
     if: needs.gate.outputs.run == 'true'
     # On the job, so a run the gate skips joins no group and cancels nothing.
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ matrix.part }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04 # not ubuntu-latest, see `checks` in ci.yml
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # galax.potential's slow tests take longer than all the others, most of
+        # it compiling the Zhao and gNFW kernels, and on a slow runner would
+        # nearly fill the time limit. So they run in two parts, with opposite
+        # `-k`. 4 workers used under 10 GB of the runner's 16 before the split.
+        # `worksteal` keeps neighbouring cases mostly on one worker, where they
+        # share compiled functions.
+        include:
+          - part: galax.potential, Zhao and gNFW
+            targets: packages/galax.potential/
+            args: -n 4 --dist worksteal -k "zhao or gnfw"
+          - part: galax.potential, others
+            targets: packages/galax.potential/
+            args: -n 4 --dist worksteal -k "not (zhao or gnfw)"
+          - part: everything else
+            targets: >-
+              packages/!(galax.potential)/ docs tests/unit tests/integration
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install uv
@@ -83,19 +102,13 @@ jobs:
         # code 5 (no tests collected) is expected for a target with no slow
         # tests; any other non-zero code fails the run, after the remaining
         # targets have run.
-        #
-        # galax.potential's slow tests, all in one file, run on the runner's 4
-        # cores, in under 30 minutes and with under 10 GB of its 16 GB in use.
-        # `worksteal` keeps neighbouring cases mostly on one worker, where they
-        # share compiled functions.
         run: |
+          shopt -s extglob # for `!(...)` in `targets`
           failed=()
           ran=0
-          for target in packages/*/ docs tests/unit tests/integration; do
+          for target in ${{ matrix.targets }}; do
             echo "::group::$target"
-            args=()
-            [ "$target" != packages/galax.potential/ ] || args=(-n 4 --dist worksteal)
-            uv run --no-sync pytest "$target" -m slow "${args[@]}" && ran=1 ||
+            uv run --no-sync pytest "$target" -m slow ${{ matrix.args }} && ran=1 ||
               [ $? -eq 5 ] || failed+=("$target")
             echo "::endgroup::"
           done

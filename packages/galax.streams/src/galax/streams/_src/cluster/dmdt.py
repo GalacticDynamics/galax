@@ -7,6 +7,7 @@ __all__ = [
     "ZeroMassRate",
     "ConstantMassRate",
     "Baumgardt1998MassLossRate",
+    "TidalPowerLawMassRate",
 ]
 
 from abc import abstractmethod
@@ -32,14 +33,21 @@ from dataclassish.converters import Unless
 from unxt.quantity import AllowValue, Quantity as FastQ
 
 from .api import relaxation_time, tidal_radius
-from .radius import AbstractTidalRadiusMethod, King1962
+from .radius import AbstractTidalRadiusMethod, King1962, tidal_strength
 from .relax_time import AbstractRelaxationTimeMethod, Baumgardt1998
 from galax.fields import AbstractField
 from galax.orbits import Orbit
+from galax.potential.params import AbstractParameter
 
 Time: TypeAlias = Any
 ClusterMass: TypeAlias = Any
 mass_loss_dimensions: Final = u.dimension_of(u.unit("kg/s"))
+time_dimensions: Final = u.dimension_of(u.unit("s"))
+tidal_strength_dimensions: Final = u.dimension_of(u.unit("1/s2"))
+
+#: Floor on ``T / tidal_ref``. It keeps ``floor**alpha`` non-zero in float32 for
+#: ``alpha`` up to about 6, and bounds the gradient for ``0 < alpha < 1``.
+_TIDAL_RATIO_FLOOR: Final = 1e-6
 
 
 class FieldArgs(TypedDict, total=False):
@@ -346,3 +354,156 @@ class Baumgardt1998MassLossRate(AbstractMassRateField):
         )
         _result = u.ustrip(usys["mass"] / usys["time"], dmdt)
         return _result  # type: ignore[no-any-return]
+
+
+######################################################
+
+
+class TidalPowerLawMassRate(AbstractMassRateField):
+    r"""Mass loss as a power law in the tidal strength, times an envelope.
+
+    $$
+        \frac{dM(t)}{dt} = -A \left(\frac{T(t + \tau)}{T_{ref}}\right)^\alpha
+            \prod_i f_i(t)
+    $$
+
+    where $T = \Omega^2 - d^2\Phi/dr^2$ is the tidal strength along the
+    cluster's orbit (see `galax.streams.cluster.tidal_strength`), $\tau$ is how
+    far the release leads the tidal-strength peak, $A$ is the amplitude and
+    $f_i$ are the dimensionless functions of time in ``envelope``, such as
+    `galax.potential.params.LogisticRamp` switches and a
+    `galax.potential.params.PiecewiseConstant` residual. The rate does not
+    depend on the mass. It is negative for mass loss.
+
+    The orbit and potential come from ``args["orbit"]`` and
+    ``args["potential"]``. The time $t + \tau$ is held at the ends of the
+    orbit's time span, so $T$ keeps its end values beyond it. With a dense orbit
+    $T$ is evaluated exactly at $t + \tau$, and the span is the interpolant's. A
+    dense orbit integrated backward in time is not supported, because
+    `galax.orbits.Orbit` rejects every time for it. An orbit saved on a grid
+    without an interpolant works in either direction: $T$ is computed at the
+    saved times and linearly interpolated.
+
+    $T$ is floored at $10^{-6} T_{ref}$: where $T \leq 0$ there is no tidal
+    limit, as for a nearly radial orbit through a cored centre. The factor is
+    then $10^{-6 \alpha}$, which is small for $\alpha$ well above 0, and the
+    gradients stay finite.
+
+    Parameters
+    ----------
+    alpha : float
+        The power-law exponent. A negative value is allowed but has no physical
+        meaning.
+    tau : float | Quantity[float, (), "time"]
+        The time shift of the tidal strength. A bare number is in the field's time
+        unit.
+    amplitude : float | Quantity[float, (), "mass/time"]
+        The rate at $T = T_{ref}$ with the envelope at 1. A bare number is in
+        the field's mass per time unit. The default is 1.
+    tidal_ref : float | Quantity[float, (), "1/time^2"]
+        The reference tidal strength. A bare number is in the field's unit. The
+        default, $10^{-3}\ \mathrm{Myr}^{-2}$, is about $\Omega^2$ at the solar
+        circle.
+    envelope : tuple[AbstractParameter, ...]
+        Dimensionless functions of time that multiply the rate. An empty tuple gives 1.
+
+    Examples
+    --------
+    >>> import quaxed.numpy as jnp
+    >>> import unxt as u
+    >>> import galax.coordinates as gc
+    >>> import galax.orbits as go
+    >>> import galax.potential as gp
+    >>> import galax.streams.cluster as gsc
+
+    >>> pot = gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic")
+    >>> GM = pot.constants["G"] * u.Q(1e11, "Msun")
+    >>> vc = u.ustrip("kpc/Myr", jnp.sqrt(GM / u.Q(8.0, "kpc")))
+    >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([8.0, 0, 0], "kpc"),
+    ...                              p=u.Q([0, vc, 0], "kpc/Myr"),
+    ...                              t=u.Q(0, "Myr"))
+    >>> orbit = go.integrate.evaluate_orbit(
+    ...     pot, w0, u.Q([0, 1], "Gyr"), dense=True)
+
+    On a circular orbit $T = 3GM/r^3$ for all times, so with $\alpha = 1$ the
+    rate is $-A\,T/T_{ref}$ whatever $\tau$ is:
+
+    >>> dmdt_fn = gsc.TidalPowerLawMassRate(1.0, u.Q(50, "Myr"), amplitude=1e-3)
+    >>> dmdt_fn(100.0, 1e4, {"orbit": orbit, "potential": pot})
+    Array(-0.00263584, dtype=float64)
+
+    """
+
+    alpha: Real[Array, ""] = eqx.field(converter=jnp.asarray)
+    tau: Real[Array | u.AbstractQuantity, ""] = eqx.field(
+        converter=Unless(u.AbstractQuantity, jnp.asarray)
+    )
+    _: KW_ONLY
+    amplitude: Real[Array | u.AbstractQuantity, ""] = eqx.field(
+        default=1.0, converter=Unless(u.AbstractQuantity, jnp.asarray)
+    )
+    tidal_ref: Real[Array | u.AbstractQuantity, ""] = eqx.field(
+        default_factory=lambda: u.Q(1e-3, "1/Myr2"),  # built per call, not at import
+        converter=Unless(u.AbstractQuantity, jnp.asarray),
+    )
+    envelope: tuple[AbstractParameter, ...] = ()
+    units: u.AbstractUnitSystem = eqx.field(
+        converter=u.unitsystem, default="galactic", static=True
+    )
+
+    def __check_init__(self) -> None:
+        for name, dims in (
+            ("tau", time_dimensions),
+            ("amplitude", mass_loss_dimensions),
+            ("tidal_ref", tidal_strength_dimensions),
+        ):
+            value = getattr(self, name)
+            if isinstance(value, u.AbstractQuantity) and u.dimension_of(value) != dims:
+                msg = (
+                    f"`{name}` must have dimensions of '{dims}', "
+                    f"but got {u.dimension_of(value)}"
+                )
+                raise ValueError(msg)
+
+    def __call__(
+        self,
+        t: Time,
+        M: ClusterMass,
+        args: Any,
+        /,
+        **kwargs: Any,  # noqa: ARG002
+    ) -> Array:
+        orbit = args["orbit"]
+        orbit = cast("Orbit", eqx.error_if(orbit, orbit is None, "need orbit"))
+        pot = args["potential"]
+        usys = self.units
+        tunit = usys["time"]
+        t2 = tunit**-2
+
+        t_arr = u.ustrip(AllowValue, tunit, t)
+        t_lead = t_arr + u.ustrip(AllowValue, tunit, self.tau)
+        if orbit.interpolant is not None:
+            interp = orbit.interpolant
+            iunit = interp.units["time"]  # clamp in its unit, so no round-off passes
+            t_i = u.ustrip(AllowValue, iunit, FastQ.from_(t_lead, tunit))
+            t_i = jnp.clip(t_i, jnp.max(interp.t0), jnp.min(interp.t1))
+            strength = tidal_strength(pot, orbit(FastQ.from_(t_i, iunit)))
+            strength = u.ustrip(AllowValue, t2, strength)
+        else:
+            t_orb = u.ustrip(AllowValue, tunit, orbit.t)
+            saved = u.ustrip(AllowValue, t2, tidal_strength(pot, orbit))
+            order = jnp.argsort(t_orb)  # `interp` needs increasing times
+            strength = jnp.interp(t_lead, t_orb[order], saved[order])
+
+        ref = u.ustrip(AllowValue, t2, self.tidal_ref)
+        ratio = jnp.maximum(strength / ref, _TIDAL_RATIO_FLOOR)
+        power = ratio**self.alpha
+
+        # The envelope is evaluated at the unshifted time.
+        tq = FastQ.from_(t_arr, tunit)
+        for f in self.envelope:
+            power = power * u.ustrip(AllowValue, "", f(tq))
+
+        amp = u.ustrip(AllowValue, usys["mass"] / tunit, self.amplitude)
+        result = -amp * power * jnp.ones_like(u.ustrip(AllowValue, usys["mass"], M))
+        return result  # type: ignore[no-any-return]

@@ -46,10 +46,12 @@ def test_cluster_surface() -> None:
         "ZeroMassRate",
         "ConstantMassRate",
         "Baumgardt1998MassLossRate",
+        "TidalPowerLawMassRate",
         "MassBelowThreshold",
         "ReleaseTimeSampler",
         "lagrange_points",
         "tidal_radius",
+        "tidal_strength",
         "relaxation_time",
     }
     for name in gs.cluster.__all__:
@@ -68,8 +70,8 @@ def test_cluster_functions_resolve() -> None:
     kw = {"mass": u.Q(1e4, "Msun"), "t": u.Q(0, "Myr")}
 
     king = gs.cluster.tidal_radius(pot, x, v, **kw)
-    assert float(u.ustrip(AllowValue, king.unit, king)) == pytest.approx(
-        1.3684e-4, rel=1e-3
+    assert float(u.ustrip(AllowValue, "kpc", king)) == pytest.approx(
+        0.0134805, rel=1e-5
     )
 
     hoerner = gs.cluster.tidal_radius(gs.cluster.radius.Hoerner1957, pot, x, **kw)

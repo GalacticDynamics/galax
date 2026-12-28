@@ -141,7 +141,7 @@ def test_copies_end_at_progenitor(loop) -> None:
 
 
 def test_zero_batch_size_is_one() -> None:
-    """A direct call with ``batch_size=0`` takes one release per chunk."""
+    """A direct call with ``batch_size=0`` equals ``batch_size=1``."""
     terms, w0, idx, lattice = _copies_setup()
     args = (terms, LEAP, w0, idx, lattice, lstrat.Scan)
     np.testing.assert_array_equal(
@@ -269,7 +269,7 @@ def test_each_band_solves_from_its_first_release(
     ids=["vmap", "scan", "banded"],
 )
 def test_nan_release_blanks_only_itself(solver, row, loop, batch_size, banded) -> None:
-    """A NaN release blanks only its own rows, whatever the solver and bands.
+    """A NaN release blanks only its own rows, for Leapfrog and an implicit solver.
 
     A chunk is one Leapfrog solve; an implicit solver solves each particle alone,
     since one Newton solve over a chunk would couple every particle in it.

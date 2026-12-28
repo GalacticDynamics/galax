@@ -101,6 +101,25 @@ def test_lattice_steps_exact() -> None:
     np.testing.assert_allclose(jnp.concat(out), ws[-1], rtol=0, atol=1e-12)
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("scalars", [True, False], ids=["uniform", "array"])
+def test_start_drops_leading_lattice_points(scalars, reverse) -> None:
+    """`start` solves a lattice as the array of its later points.
+
+    Later is along the solve's direction: from the grid's end with ``reverse``.
+    The lattice is a `Uniform` or its array.
+    """
+    solver = default_solver()
+    ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
+    terms, i = host_terms(POT, solver), 3
+    y = (ws[i, :3], ws[i, 3:])
+    grid = SCHED.lattice()[::-1] if reverse else SCHED.lattice()
+    lattice = SCHED if scalars else SCHED.lattice()
+    out = solve_on(solver, terms, y, lattice, reverse=reverse, start=i)
+    ref = solve_on(solver, terms, y, grid[i:])
+    np.testing.assert_allclose(jnp.concat(out), jnp.concat(ref), rtol=0, atol=1e-12)
+
+
 @pytest.mark.parametrize(
     "adjoint",
     [dfx.RecursiveCheckpointAdjoint(), dfx.ForwardMode(), dfx.DirectAdjoint()],

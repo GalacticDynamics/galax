@@ -74,7 +74,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
 
     .. math::
 
-        \Phi = -2 \pi G \rho_0 r_s^2 q_1 q_2 \int_0^1
+        \Phi = -2 \pi G \rho_0 r_s^2 |q_1 q_2| \int_0^1
             \frac{2 / (1 + \xi(s) / r_s)}
                  {\sqrt{\left[(q_1^2 - 1) s^2 + 1\right]
                         \left[(q_2^2 - 1) s^2 + 1\right]}} \, ds,
@@ -95,7 +95,7 @@ class TriaxialNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
     of a heterogeneous ellipsoid, in the form of Merritt & Fridman (1996)
     [MerrittFridman1996TriNFW]_, after the change of variable :math:`\tau = 1 /
     s^2 - 1`. The potential at the centre is finite, and for :math:`q_1 = q_2 =
-    1` it is :math:`-G m / r_s`. Far from the centre it is :math:`-G m q_1 q_2
+    1` it is :math:`-G m / r_s`. Far from the centre it is :math:`-G m |q_1 q_2|
     \ln(r / r_s) / r` to leading order in the logarithm.
 
     The density diverges at exactly :math:`\xi = 0`, and the gradient and the
@@ -312,7 +312,7 @@ def potential(
 
     .. math::
 
-        \Phi = -2 \pi G \rho_0 r_s^2 q_1 q_2 \int_0^1
+        \Phi = -2 \pi G \rho_0 r_s^2 |q_1 q_2| \int_0^1
             \frac{2 / (1 + \xi(s) / r_s)}
                  {\sqrt{\left[(q_1^2 - 1) s^2 + 1\right]
                         \left[(q_2^2 - 1) s^2 + 1\right]}} \, ds,
@@ -328,7 +328,7 @@ def potential(
     float.
 
     """
-    r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]
+    r_s, q1, q2 = p["r_s"], jnp.abs(p["q1"]), jnp.abs(p["q2"])
     integral = chandrasekhar_integral(
         lambda p, w: 2.0 / (1.0 + jnp.sqrt(w) / p["r_s"]),
         p,

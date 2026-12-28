@@ -64,16 +64,16 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     .. math::
 
         \rho(\mathbf{x}) = \rho_0 \exp\left(-\frac{\xi^2}{2 r_s^2}\right),
-        \qquad \rho_0 = \frac{m_{\mathrm{tot}}}{q_1 q_2 (2 \pi)^{3/2} r_s^3},
+        \qquad \rho_0 = \frac{m_{\mathrm{tot}}}{|q_1 q_2| (2 \pi)^{3/2} r_s^3},
 
     where :math:`\xi^2 = x^2 + y^2 / q_1^2 + z^2 / q_2^2`. The factor
-    :math:`q_1 q_2` in :math:`\rho_0` keeps :math:`m_{\mathrm{tot}}` equal to the
+    :math:`|q_1 q_2|` in :math:`\rho_0` keeps :math:`m_{\mathrm{tot}}` equal to the
     total mass for every axis ratio. The potential has no closed form. With
     :math:`\Phi \to 0` at infinity it is the one-dimensional integral
 
     .. math::
 
-        \Phi = -2 \pi G \rho_0 r_s^2 q_1 q_2 \int_0^1
+        \Phi = -2 \pi G \rho_0 r_s^2 |q_1 q_2| \int_0^1
             \frac{2 \exp\left(-\xi^2(s) / 2 r_s^2\right)}
                  {\sqrt{\left[(q_1^2 - 1) s^2 + 1\right]
                         \left[(q_2^2 - 1) s^2 + 1\right]}} \, ds,
@@ -100,7 +100,7 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     The integral stops where the density is below :math:`e^{-50}` of its central
     value, at :math:`\xi = 10 r_s`, and the order-``integration_order``
     Gauss-Legendre rule is spread over what is left. Inside :math:`10 r_s`
-    (times the largest axis ratio, if above 1) nothing is cut. Against a
+    (times the largest :math:`|q|`, if above 1) nothing is cut. Against a
     30-digit mpmath integration, for axis ratios from 0.3 to 1.5, the relative
     error of the order-50 potential is at most 3e-14 from :math:`10^{-3}` to
     :math:`30 r_s`. From :math:`100` to :math:`10^4 r_s` the potential, gradient
@@ -241,7 +241,7 @@ class TriaxialGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePotenti
     ) -> gt.BtFloatQuSz0 | gt.BtFloatSz0:
         r"""Central density.
 
-        $$ \rho_0 = \frac{m_\mathrm{tot}}{q_1 q_2 (2 \pi)^{3/2} r_s^3} $$
+        $$ \rho_0 = \frac{m_\mathrm{tot}}{|q_1 q_2| (2 \pi)^{3/2} r_s^3} $$
 
         """
         return rho0_of_m(self.params(t, ustrip=ustrip))
@@ -281,10 +281,11 @@ def rho0_of_m(p: dict[str, Any], /) -> Any:
 
     .. math::
 
-        \rho_0 = \frac{m_{\mathrm{tot}}}{q_1 q_2 (2 \pi)^{3/2} r_s^3}.
+        \rho_0 = \frac{m_{\mathrm{tot}}}{|q_1 q_2| (2 \pi)^{3/2} r_s^3}.
 
     """
-    return p["m_tot"] / (p["q1"] * p["q2"] * (2 * jnp.pi) ** 1.5 * p["r_s"] ** 3)
+    q1, q2 = jnp.abs(p["q1"]), jnp.abs(p["q2"])
+    return p["m_tot"] / (q1 * q2 * (2 * jnp.pi) ** 1.5 * p["r_s"] ** 3)
 
 
 @ft.partial(jax.jit)
@@ -318,7 +319,7 @@ def potential(
 
     .. math::
 
-        \Phi = -2 \pi G \rho_0 r_s^2 q_1 q_2 \int_0^1
+        \Phi = -2 \pi G \rho_0 r_s^2 |q_1 q_2| \int_0^1
             \frac{2 \exp\left(-\xi^2(s) / 2 r_s^2\right)}
                  {\sqrt{\left[(q_1^2 - 1) s^2 + 1\right]
                         \left[(q_2^2 - 1) s^2 + 1\right]}} \, ds,
@@ -334,7 +335,7 @@ def potential(
     default float.
 
     """
-    r_s, q1, q2 = p["r_s"], p["q1"], p["q2"]
+    r_s, q1, q2 = p["r_s"], jnp.abs(p["q1"]), jnp.abs(p["q2"])
     integral = chandrasekhar_integral(
         lambda p, w: 2.0 * jnp.exp(-(w / p["r_s"] ** 2) / 2),
         p,

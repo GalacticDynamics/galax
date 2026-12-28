@@ -853,3 +853,49 @@ def test_derivative_rules_match_autodiff_of_the_plain_sum(name, group):
         g, h = jax.grad(f)(xyz), jax.hessian(f)(xyz)
         assert worst(module.gradient(p, xyz), g) <= 1e-14, (r, "gradient")
         assert worst(module.hessian(p, xyz), h) <= 1e-14, (r, "hessian")
+
+
+# Positions out to a few hundred kpc, inside and far outside r_s.
+_SIGN_XYZ = u.Q(
+    np.concat(
+        [np.random.default_rng(0).normal(size=(200, 3)) * s for s in (1, 5, 20, 80)]
+    ),
+    "kpc",
+)
+# Ratios below and above 1: with one above 1 the Gaussians' cut-off follows
+# the longest axis, which must be read from |q|.
+_SIGN_RATIOS = [(0.8, 0.6), (0.8, 1.5), (1.5, 0.6), (1.5, 1.3)]
+_SIGN_CASES = [
+    (name, q1, q2, s1, s2)
+    for name in CASES
+    for q1, q2 in _SIGN_RATIOS
+    for s1, s2 in [(-1, 1), (1, -1), (-1, -1)]
+    if name != "axisymmetricgaussian" or s1 == 1  # it has no q1
+]
+
+
+@pytest.mark.parametrize(("name", "q1", "q2", "s1", "s2"), _SIGN_CASES)
+def test_negative_axis_ratios_are_the_positive_ones(name, q1, q2, s1, s2):
+    """A negative axis ratio gives the same model as its magnitude.
+
+    The kernels see the ratios only as q^2 and |q|, which have the same bits for
+    q and -q, so the potential, gradient, Hessian and density are equal exactly.
+    """
+    pos, neg = with_q(name, q1, q2), with_q(name, s1 * q1, s2 * q2)
+    t = u.Q(0.0, "Gyr")
+    for f in ("potential", "gradient", "hessian", "density"):
+        np.testing.assert_array_equal(
+            getattr(neg, f)(_SIGN_XYZ, t).value, getattr(pos, f)(_SIGN_XYZ, t).value
+        )
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_hessian_trace_is_4_pi_g_rho(name):
+    """The trace of the Hessian is 4 pi G rho, here with a negative q2."""
+    pot = with_q(name, 0.8, -1.5)
+    t = u.Q(0.0, "Gyr")
+    trace = jnp.trace(pot.hessian(_SIGN_XYZ, t), axis1=-2, axis2=-1)
+    rho = 4 * jnp.pi * pot.constants["G"] * pot.density(_SIGN_XYZ, t)
+    trace, rho = u.ustrip("1/Myr2", trace), u.ustrip("1/Myr2", rho)
+    # The bound is 4x or more over the largest difference at these points.
+    assert worst(trace, rho) <= 2e-14

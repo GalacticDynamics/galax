@@ -57,7 +57,7 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     density is a Gaussian in the spheroidal radius :math:`\xi`. The parameter
     ``m_tot`` is the total mass, ``r_s`` the standard deviation of the Gaussian
     along the :math:`x` and :math:`y` axes, and ``q2`` the axis ratio
-    :math:`z / R`: :math:`q_2 < 1` is oblate and :math:`q_2 > 1` is prolate. The
+    :math:`z / R`: :math:`|q_2| < 1` is oblate and :math:`|q_2| > 1` is prolate. The
     density is finite and positive everywhere. It is the :math:`q_1 = 1` case of
     :class:`~galax.potential.TriaxialGaussianPotential`, and for :math:`q_2 = 1`
     it is :class:`~galax.potential.GaussianPotential`.
@@ -67,16 +67,16 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     .. math::
 
         \rho(R, z) = \rho_0 \exp\left(-\frac{\xi^2}{2 r_s^2}\right),
-        \qquad \rho_0 = \frac{m_{\mathrm{tot}}}{q_2 (2 \pi)^{3/2} r_s^3},
+        \qquad \rho_0 = \frac{m_{\mathrm{tot}}}{|q_2| (2 \pi)^{3/2} r_s^3},
 
     where :math:`\xi^2 = R^2 + z^2 / q_2^2` and :math:`R^2 = x^2 + y^2`. The
-    factor :math:`q_2` in :math:`\rho_0` keeps :math:`m_{\mathrm{tot}}` equal to
+    factor :math:`|q_2|` in :math:`\rho_0` keeps :math:`m_{\mathrm{tot}}` equal to
     the total mass for every flattening. The potential has no closed form. With
     :math:`\Phi \to 0` at infinity it is the one-dimensional integral
 
     .. math::
 
-        \Phi(R, z) = -2 \pi G \rho_0 r_s^2 q_2 \int_0^1
+        \Phi(R, z) = -2 \pi G \rho_0 r_s^2 |q_2| \int_0^1
             \frac{2 \exp\left(-\xi^2(s) / 2 r_s^2\right)}
                  {\sqrt{(q_2^2 - 1) s^2 + 1}} \, ds,
 
@@ -91,15 +91,15 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     (1996) [MerrittFridman1996AxiGaussian]_, after the change of variable
     :math:`\tau = 1 / s^2 - 1`. At the centre the potential is finite,
     :math:`\Phi(0) = -\sqrt{2 / \pi}\, (G m_{\mathrm{tot}} / r_s)\, f(q_2)` with
-    :math:`f = \arcsin(e) / e` and :math:`e = \sqrt{1 - q_2^2}` for :math:`q_2 <
+    :math:`f = \arcsin(e) / e` and :math:`e = \sqrt{1 - q_2^2}` for :math:`|q_2| <
     1`, and :math:`f = \operatorname{arcsinh}(e) / e` with :math:`e =
-    \sqrt{q_2^2 - 1}` for :math:`q_2 > 1`. Far from the centre :math:`\Phi \to
+    \sqrt{q_2^2 - 1}` for :math:`|q_2| > 1`. Far from the centre :math:`\Phi \to
     -G m_{\mathrm{tot}} / r`. The density at the centre is :math:`\rho_0`.
 
     The integral stops where the density is below :math:`e^{-50}` of its central
     value, at :math:`\xi = 10 r_s`, and the order-``integration_order``
     Gauss-Legendre rule is spread over what is left. Inside :math:`10 r_s`
-    (times the largest axis ratio, if above 1) nothing is cut. Against a
+    (times the largest :math:`|q|`, if above 1) nothing is cut. Against a
     30-digit mpmath integration, for axis ratios from 0.3 to 1.5, the relative
     error of the order-50 potential is at most 3e-14 from :math:`10^{-3}` to
     :math:`30 r_s`. From :math:`100` to :math:`10^4 r_s` the potential, gradient
@@ -146,7 +146,7 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     q2: AbstractParameter = ParameterField(  # type: ignore[assignment]
         default=u.StaticQuantity(1.0, ""),
         dimensions="dimensionless",
-        doc="Axis ratio z/R. q2 < 1 is oblate, q2 > 1 is prolate.",
+        doc="Axis ratio z/R. |q2| < 1 is oblate, |q2| > 1 is prolate.",
     )
 
     _: KW_ONLY
@@ -175,7 +175,7 @@ class AxisymmetricGaussianPotential(LaplacianFromDensityMixin, AbstractSinglePot
     ) -> gt.BtFloatQuSz0 | gt.BtFloatSz0:
         r"""Central density.
 
-        $$ \rho_0 = \frac{m_\mathrm{tot}}{q_2 (2 \pi)^{3/2} r_s^3} $$
+        $$ \rho_0 = \frac{m_\mathrm{tot}}{|q_2| (2 \pi)^{3/2} r_s^3} $$
 
         """
         return rho0_of_m(self.params(t, ustrip=ustrip))
@@ -223,7 +223,7 @@ def rho0_of_m(p: dict[str, Any], /) -> Any:
 
     .. math::
 
-        \rho_0 = \frac{m_{\mathrm{tot}}}{q_2 (2 \pi)^{3/2} r_s^3}.
+        \rho_0 = \frac{m_{\mathrm{tot}}}{|q_2| (2 \pi)^{3/2} r_s^3}.
 
     """
     return _triaxial_rho0_of_m(_triaxial(p))
@@ -255,7 +255,7 @@ def potential(
 
     .. math::
 
-        \Phi = -2 \pi G \rho_0 r_s^2 q_2 \int_0^1
+        \Phi = -2 \pi G \rho_0 r_s^2 |q_2| \int_0^1
             \frac{2 \exp\left(-\xi^2(s) / 2 r_s^2\right)}
                  {\sqrt{(q_2^2 - 1) s^2 + 1}} \, ds,
         \qquad

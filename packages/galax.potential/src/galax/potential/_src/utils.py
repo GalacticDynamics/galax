@@ -787,8 +787,8 @@ def chandrasekhar_integral(
 
     If ``support`` is given, it is the radius :math:`\xi` beyond which ``f`` is
     negligible in the working precision. The integral then stops at
-    :math:`s_{\max} = \min(1, \mathrm{support} \cdot \max(1, q_1, q_2) / r)`,
-    as :math:`\xi(s) \ge s\, r / \max(1, q_1, q_2)`, and an order-``order``
+    :math:`s_{\max} = \min(1, \mathrm{support} \cdot \max(1, |q_1|, |q_2|) / r)`,
+    as :math:`\xi(s) \ge s\, r / \max(1, |q_1|, |q_2|)`, and an order-``order``
     rule is scaled onto :math:`[0, s_{\max}]`. :math:`s_{\max}` is not
     differentiated: the cut drops only a part that ``f`` makes negligible.
 
@@ -819,7 +819,7 @@ def chandrasekhar_integral(
         # The nodes depend on the position here, so plain autodiff, which
         # builds them once, is faster than the sums below.
         x2, y2, z2 = xyz[..., 0] ** 2, xyz[..., 1] ** 2, xyz[..., 2] ** 2
-        qmax = jnp.maximum(1.0, jnp.maximum(q1, q2))
+        qmax = jnp.maximum(1.0, jnp.maximum(jnp.abs(q1), jnp.abs(q2)))
         smax = jax.lax.stop_gradient(
             jnp.minimum(1.0, support * qmax / jnp.sqrt(x2 + y2 + z2))
         )

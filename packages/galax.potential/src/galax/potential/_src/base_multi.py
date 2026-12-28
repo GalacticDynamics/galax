@@ -4,7 +4,6 @@ __all__ = ["AbstractCompositePotential", "AbstractPreCompositedPotential"]
 
 
 import functools as ft
-import sys
 import uuid
 from dataclasses import MISSING, replace
 
@@ -41,21 +40,17 @@ class AbstractCompositePotential(AbstractPotential):
 
     _data: eqx.AbstractVar[dict[str, AbstractPotential]]
 
-    # `copy.replace` is new in 3.13. On 3.12 a `__replace__` would make
-    # dataclassish's dispatch ambiguous on the pre-composited potentials.
-    if sys.version_info >= (3, 13):
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
 
-        def __init_subclass__(cls, **kwargs: Any) -> None:
-            super().__init_subclass__(**kwargs)
+        # From 3.13, `@dataclass` writes a `__replace__` on each class without
+        # one of its own, which would shadow the inherited method.
+        type(cls).__setattr__(cls, "__replace__", cls.__replace__)
 
-            # `@dataclass` writes a `__replace__` on each class without one of
-            # its own, which would shadow the inherited method.
-            type(cls).__setattr__(cls, "__replace__", cls.__replace__)
-
-        def __replace__(self, /, **changes: Any) -> "AbstractCompositePotential":
-            """Replace components, for `copy.replace`."""
-            # The plum dispatch at module level, not `dataclasses.replace`.
-            return replace(self, **changes)
+    def __replace__(self, /, **changes: Any) -> "AbstractCompositePotential":
+        """Replace components, for `copy.replace`."""
+        # The plum dispatch at module level, not `dataclasses.replace`.
+        return replace(self, **changes)
 
     @property
     def spatial_symmetry(self) -> SpatialSymmetry:
@@ -247,7 +242,7 @@ class AbstractCompositePotential(AbstractPotential):
 def replace(
     obj: AbstractCompositePotential, /, **kwargs: Any
 ) -> AbstractCompositePotential:
-    """Replace the parameters of a composite potential.
+    """Replace components of a composite potential.
 
     Examples
     --------
@@ -265,7 +260,6 @@ def replace(
     Q(1.e+12, 'solMass')
 
     """  # noqa: E501
-    # TODO: directly call the Mapping implementation
     extra_keys = set(kwargs) - set(obj)
     kwargs = eqx.error_if(kwargs, any(extra_keys), f"invalid keys {extra_keys}.")
 
@@ -274,9 +268,9 @@ def replace(
 
 @dispatch(precedence=1)
 def replace(
-    obj: AbstractCompositePotential, replacements: Mapping[str, Mapping[str, Any]], /
+    obj: AbstractCompositePotential, replacements: Mapping[str, Any], /
 ) -> AbstractCompositePotential:
-    """Replace the parameters of a composite potential.
+    """Replace components, or their parameters, in a composite potential.
 
     Examples
     --------
@@ -299,14 +293,18 @@ def replace(
     Q(4.1e+10, 'solMass')
 
     """
-    # A `CompositePotential` takes its units from the components, which this form
-    # can convert. A Milky Way model does not, so it keeps its own.
-    keep_units = isinstance(obj, AbstractPreCompositedPotential)
-    return type(obj)(
-        **dataclassish.replace(dict(obj), replacements),
-        constants=obj.constants,
-        **({"units": obj.units} if keep_units else {}),
-    )
+    new = dataclassish.replace(dict(obj), replacements)
+    # A Milky Way model does not take its units from the components, so it keeps
+    # its own.
+    if isinstance(obj, AbstractPreCompositedPotential):
+        return type(obj)(new, units=obj.units, constants=obj.constants)
+    # A `CompositePotential` does, so this form can convert them. An unknown name
+    # would add a component, and counting a typo twice is silent.
+    if extra := set(new) - set(obj) - {"units", "constants"}:
+        msg = f"invalid keys {extra}."
+        raise ValueError(msg)
+    # The replacements come last, so they may also set `constants`, wrapped in `F`.
+    return type(obj)(**{"constants": obj.constants} | new)
 
 
 ##############################################################################

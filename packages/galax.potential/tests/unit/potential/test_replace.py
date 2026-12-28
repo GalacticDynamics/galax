@@ -1,4 +1,4 @@
-"""`copy.replace` on potentials."""
+"""Replacing parts of potentials."""
 
 import copy
 import sys
@@ -7,7 +7,7 @@ import pytest
 
 import quaxed.numpy as jnp
 import unxt as u
-from dataclassish import replace
+from dataclassish import F, get_field, replace
 
 import galax.potential as gp
 
@@ -59,8 +59,7 @@ def test_copy_replace_unknown_name(pot, changes):
         copy.replace(pot, not_a_name=1)
 
 
-@needs_copy_replace
-def test_copy_replace_subclass_keeps_its_own_method():
+def test_subclass_keeps_its_own_replace_method():
     class Own(gp.CompositePotential):
         def __replace__(self, **changes):
             return "own"
@@ -68,7 +67,7 @@ def test_copy_replace_subclass_keeps_its_own_method():
     class Child(Own):
         pass
 
-    assert copy.replace(Child(halo=nfw), halo=nfw2) == "own"
+    assert Child(halo=nfw).__replace__(halo=nfw2) == "own"
 
 
 @pytest.mark.parametrize("cls", [gp.CompositePotential, gp.MilkyWayPotential])
@@ -81,14 +80,54 @@ def test_replace_keeps_units_and_constants(cls):
     }
     pot = cls(**kw)
 
-    # By keyword, and as a dict of component updates.
-    for got in (replace(pot, halo=halo), replace(pot, {"halo": {"m": halo.m}})):
+    # By keyword, and in both dict forms.
+    for got in (
+        replace(pot, halo=halo),
+        replace(pot, {"halo": {"m": halo.m}}),
+        replace(pot, {"halo": halo}),
+    ):
         assert got.units == pot.units
         assert got.constants["G"] == pot.constants["G"]
 
+    # On a `CompositePotential` the dict form can also set the constants.
+    if cls is gp.CompositePotential:
+        constants = {"G": u.Q(2, "m3/(kg s2)")}
+        got = replace(pot, {"constants": F(constants)})
+        assert got.constants["G"] == constants["G"]
 
-def test_replace_dict_form_on_milkyway():
-    # On Python 3.12, a `__replace__` on this class made the dispatch ambiguous.
-    got = replace(gp.MilkyWayPotential(), {"halo": nfw2})
 
-    assert got["halo"].m == nfw2.m
+@pytest.mark.parametrize(
+    "cls",
+    [
+        gp.CompositePotential,
+        gp.MilkyWayPotential,
+        gp.MilkyWayPotential2022,
+        gp.LM10Potential,
+        gp.BovyMWPotential2014,
+    ],
+)
+def test_replace_spellings_on_composites(cls):
+    # With dataclassish < 0.9.3 some of these were ambiguous below Python 3.13.
+    pot = cls(halo=nfw, disk=disk) if cls is gp.CompositePotential else cls()
+
+    assert get_field(pot, "disk") is pot["disk"]
+
+    # A new disk of the model's own type, which every model's field accepts.
+    m_tot = u.Q(4e10, "Msun")
+    new = replace(pot["disk"], m_tot=m_tot)
+
+    for got in (
+        pot.__replace__(disk=new),
+        replace(pot, disk=new),
+        replace(pot, {"disk": {"m_tot": m_tot}}),
+        replace(pot, {"disk": new}),
+        replace(pot, {"disk": F(new)}),
+    ):
+        assert type(got) is cls
+        assert got["disk"].m_tot(u.Q(0, "Myr")) == m_tot
+
+
+def test_replace_dict_form_rejects_unknown_names():
+    pot = gp.CompositePotential(halo=nfw, disk=disk)
+    with pytest.raises(ValueError, match="invalid keys"):
+        replace(pot, {"hallo": nfw2})

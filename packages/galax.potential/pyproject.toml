@@ -33,7 +33,9 @@ dependencies = [
   "astropy>=7.0.0",
   "boundinstance>=0.1",
   "coordinax>=0.24.3,<0.25",
-  "dataclassish>=0.8.0",
+  # 0.9.3: below Python 3.13, earlier releases cannot dispatch on a dataclass
+  # that has its own `__replace__`, as the composite potentials do.
+  "dataclassish>=0.9.3",
   "equinox>=0.13.8",
   "galax.coordinates",
   "interpax>=0.3.16",

@@ -331,8 +331,7 @@ class TestCompositePotential(AbstractCompositePotential_Test):
 def test_nested_replace_of_nested_composite() -> None:
     """Nested `dataclassish.replace` on a `CompositePotential`.
 
-    Pins four behaviours of the generic `Mapping` implementation, which the
-    pre-composited dispatch must not disturb: recursing into a nested composite,
+    Pins four behaviours of the dict form: recursing into a nested composite,
     unwrapping `F`, a mapping mixing a dict and a potential, and (below) changing
     the unit system of a single slot.
     """

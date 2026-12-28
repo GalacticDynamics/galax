@@ -548,16 +548,16 @@ wheels = [
 
 [[package]]
 name = "dataclassish"
-version = "0.9.2"
+version = "0.9.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "optype" },
     { name = "plum-dispatch" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fe/9d/4fb14c319559b19197d3f489e000f674e7936ee8c9cf4af82e1a3cd4df4b/dataclassish-0.9.2.tar.gz", hash = "sha256:17914e32fade0ae5c5966f7983051e3abf14cc25b45a20027862cb9bc644e71c", size = 74325, upload-time = "2026-10-11T00:20:02.217Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/ba/5b2c36b759ac7dde7f27b5131b8c85234b2efb96817c0746ba857ff1e1ff/dataclassish-0.9.3.tar.gz", hash = "sha256:40a20945dbb60c40780c5e0ad8b1dded7a3b9eff0fe8047f044edfc85ab83025", size = 74466, upload-time = "2026-12-28T01:13:12.385Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3d/a3/4679cc315e170e4ef57a8f1cbc9a48066b6e568a6b11c0c45c0215b63d45/dataclassish-0.9.2-py3-none-any.whl", hash = "sha256:46040c5ed19a11fec76e9c849911d84f9279f96e3ff3d2535e7ca7d635cf5fad", size = 24631, upload-time = "2026-10-11T00:20:00.54Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/b7/128c0175f29451c6213cc5e3d22d773fb326dce6ced01f5dd489c881f63e/dataclassish-0.9.3-py3-none-any.whl", hash = "sha256:3ca6b2c81520ce89c28c6ae5612e38ee4735201717116281ca9c7af328e888ae", size = 24611, upload-time = "2026-12-28T01:13:10.602Z" },
 ]
 
 [[package]]
@@ -1660,7 +1660,7 @@ requires-dist = [
     { name = "astropy", specifier = ">=7.0.0" },
     { name = "boundinstance", specifier = ">=0.1" },
     { name = "coordinax", specifier = ">=0.24.3,<0.25" },
-    { name = "dataclassish", specifier = ">=0.8.0" },
+    { name = "dataclassish", specifier = ">=0.9.3" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "galax-coordinates", editable = "packages/galax.coordinates" },
     { name = "interpax", specifier = ">=0.3.16" },

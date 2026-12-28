@@ -197,9 +197,10 @@ def _while_bodies(hlo: str) -> list[str]:
 def test_uniform_time_map_has_no_grid_array() -> None:
     """A solve's gradient loop carries at most the step controller's index grid.
 
-    `StepTo` keeps its ``(M,)`` index grid in the backward loops, two arrays of
-    that size in all. Read from a ``(M,)`` table, the step's times would add
-    to them, and in a forward-only run to the forward loops.
+    `StepTo` keeps one ``(M,)`` index grid in each backward loop, which the
+    loop's carry line names twice, as input and as output. Read from a ``(M,)``
+    table, the step's times would add arrays of that size, and in a forward-only
+    run to the forward loops.
     """
     sched = Uniform(jnp.asarray(300.0), 4, 20)  # M = 61 lattice points
     m = sched.n_steps() + 1

@@ -124,9 +124,9 @@ def _solve(
     (`_IndexTime`), so equal or NaN times never make diffrax raise. The terms
     still see physical times. ``gate`` (fixed steps only) wraps each
     index-time term, so it sees the step index ``k``. ``reverse`` solves from
-    the grid's last point to its first. ``start`` (static, fixed steps) begins
-    at grid index ``start``: a tail of the grid, with no sliced array and with
-    ``gate`` still seeing the grid's own step indices.
+    the grid's last point to its first. ``start`` (static, fixed steps) drops
+    the first ``start`` points along the solve's direction, with no sliced array
+    and with ``gate`` still seeing the grid's own step indices.
 
     An adaptive solve over zero time takes no steps, so diffrax drops the
     tangents of its times. Each saved state (at ``saveat.ts``, else at the end)
@@ -216,7 +216,8 @@ def solve_on(
     (`_solve`). An adaptive one needs an array and runs from ``step_ts[0]`` to
     ``step_ts[-1]``.
     ``reverse`` runs from the last point to the first. ``start`` (fixed steps,
-    static, below the last index) runs from that grid index. ``args`` go to the
+    static, below the last index) drops the first ``start`` points along the
+    solve's direction. ``args`` go to the
     terms. A failed solve returns NaN, it never raises.
     """
     saveat = dfx.SaveAt(t1=True)

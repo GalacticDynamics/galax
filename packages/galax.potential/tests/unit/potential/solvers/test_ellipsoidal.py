@@ -85,8 +85,9 @@ def _rel(a: u.Q, b: u.Q) -> float:
 def test_unit_ratios_give_the_base(pair: tuple) -> None:
     """At unit axis ratios the solve returns the base's potential and density.
 
-    Also for `DensityOf` the potential, whose Psi comes from the potential
-    object rather than the module function.
+    Also for `DensityOf` the potential: a paired potential is solved as its
+    density class, and `galax.potential.ZhaoPotential` by the identity of the
+    potential object.
     """
     P, D, params, bound = pair
     b_pot, b_grad = bound if isinstance(bound, tuple) else (bound, bound)
@@ -302,15 +303,19 @@ def test_density_of_potential_with_array_parameters() -> None:
 
     A piecewise-constant mass and a multipole profile carry arrays that are not
     a batch; the batch comes from the time and the position only. At unit axis
-    ratios the solve returns the potential. The bounds are 3x or more over the
-    largest error of these points.
+    ratios the solve returns the potential. The Plummer potential sits in a
+    composite, which has no density class, so that its Psi is the identity of
+    the potential object. The bounds are 3x or more over the largest error of
+    these points.
     """
     m = gp.params.PiecewiseConstant(
         edges=u.Q(jnp.asarray([0.0, 1.0, 3.0, 4.0]), "Gyr"),
         values=u.Q(jnp.asarray([1e11, 3e11, 2e11]), "Msun"),
     )
     pot = gp.PlummerPotential(m_tot=m, r_s=RS, units=G)
-    src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(1.0, 1.0))
+    src = gp.TransformedDensity(
+        gp.DensityOf(gp.CompositePotential(p=pot)), gp.ops.Stretch(1.0, 1.0)
+    )
     solved = gp.solve(src, SOLVER)
     ts = u.Q(jnp.asarray([0.5, 2.0, 3.5]), "Gyr")
     assert _rel(solved.potential(XYZ[0], ts), pot.potential(XYZ[0], ts)) < 2e-15
@@ -449,3 +454,83 @@ def test_source_mass_is_positive_for_a_negative_ratio(pot: object) -> None:
     assert pot.source.base_density.m_tot(T0) > u.Q(0, "Msun")
     general = gp.SolvedPotential(pot.source, pot.solver)
     assert _rel(general.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-14
+
+
+@pytest.mark.parametrize(
+    "pot",
+    [
+        gp.NFWPotential(m=M, r_s=RS, units=G),
+        gp.GaussianPotential(m_tot=M, r_s=RS, units=G),
+        gp.HardCutoffNFWPotential(m=M, r_s=RS, r_t=u.Q(20.0, "kpc"), units=G),
+    ],
+    ids=lambda p: type(p).__name__,
+)
+def test_density_of_a_paired_potential_uses_its_class(pot: object) -> None:
+    """A stretched `DensityOf` a paired potential is solved as its density class.
+
+    So NFW and the Gaussian get their closed forms, and the hard-cutoff NFW its
+    cutoff, as for the density class itself.
+    """
+    xop = gp.ops.Stretch(0.8, 0.6)
+    via = gp.solve(gp.TransformedDensity(gp.DensityOf(pot), xop), SOLVER)
+    own = gp.solve(gp.TransformedDensity(gp.density_of(pot), xop), SOLVER)
+    np.testing.assert_array_equal(
+        via.potential(XYZ, T0).value, own.potential(XYZ, T0).value
+    )
+    np.testing.assert_array_equal(
+        via.gradient(XYZ, T0).value, own.gradient(XYZ, T0).value
+    )
+
+
+def test_identity_route_keeps_time_dependent_parameters() -> None:
+    """A density on the identity route keeps a time-dependent parameter's gradient.
+
+    The gradient with respect to the slope of r_s matches a central difference,
+    and rebuilding the density does not recompile.
+    """
+    x, t = u.Q([8.0, 3.0, 2.0], "kpc"), u.Q(1.0, "Gyr")
+    xop = gp.ops.Stretch(0.8, 0.6)
+
+    def rho(slope: Any) -> gp.HernquistDensity:
+        r_s = gp.params.Linear(slope=u.Q(slope, "kpc/Gyr"), point_value=RS)
+        return gp.HernquistDensity(m_tot=M, r_s=r_s, units=G)
+
+    def phi(dens: gp.AbstractDensity) -> Any:
+        return gp.solve(gp.TransformedDensity(dens, xop), SOLVER).potential(x, t).value
+
+    grad = eqx.filter_grad(phi)(rho(0.5)).r_s.slope.value
+    h = 1e-4
+    diff = (phi(rho(0.5 + h)) - phi(rho(0.5 - h))) / (2 * h)
+    # Central-difference truncation and round-off are below 1e-9 relative here.
+    np.testing.assert_allclose(grad, diff, rtol=1e-7)
+
+    traces = []
+
+    @jax.jit
+    def f(dens: gp.AbstractDensity) -> Any:
+        traces.append(None)
+        return phi(dens)
+
+    for slope in (0.5, 0.6, 0.7):
+        f(rho(slope))
+    assert len(traces) == 1
+
+
+def test_identity_route_is_finite_near_the_centre_in_float32() -> None:
+    """A stretched Hernquist density has a finite gradient and Hessian in float32.
+
+    Down to 1e-7 kpc from the centre, along the axes and off them.
+    """
+    with jax.enable_x64(False):  # noqa: FBT003
+        # Built here, so that the parameters are float32.
+        m, r_s = u.Q(1e12, "Msun"), u.Q(5.0, "kpc")
+        rho = gp.HernquistDensity(m_tot=m, r_s=r_s, units=G)
+        pot = gp.solve(gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6)), SOLVER)
+        r = np.logspace(-7, 0, 29, dtype=np.float32)[:, None]
+        t = jnp.asarray(0.0, dtype=jnp.float32)
+        for d in ([1, 0, 0], [0, 1, 0], [0, 0.8, 0.6], [0.6, 0.48, 0.64]):
+            xyz = jnp.asarray(r * np.asarray(d, dtype=np.float32))
+            grad, hess = pot.gradient(xyz, t), pot.hessian(xyz, t)
+            assert grad.dtype == jnp.float32
+            assert np.all(np.isfinite(grad))
+            assert np.all(np.isfinite(hess))

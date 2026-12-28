@@ -2,9 +2,6 @@
 
 from typing import Any
 
-from plum import dispatch
-
-from .base import is_poisson_solution
 from .ellipsoidal import (
     _IDENTITY_POTENTIALS,
     PsiFn,
@@ -28,6 +25,7 @@ from galax.potential._src.builtin.nfw import (
     generalized as gnfw,
     truncated as hardcutoffnfw,
 )
+from galax.potential._src.density import _DENSITY_CLASSES
 
 # Psi route (b), the identity, from each spherical density's own module. NFW and
 # Gaussian have closed forms below.
@@ -115,25 +113,25 @@ def ellipsoidal_psi(
     return gaussian_base.psi, base.params(t), _support(base, t)
 
 
-# The potentials checked to be the Newtonian solutions of their own densities,
-# in tests/unit/potential/solvers/test_shortcut.py. The rule reads only the type,
-# so `ZhaoPotential` is left out: for beta <= 2 it does not go to 0 far away.
-
-
-@dispatch
-def is_poisson_solution(
-    pot: burkert.BurkertPotential  # noqa: ARG001
-    | gaussian_base.GaussianPotential
-    | hernquist.HernquistPotential
-    | isochrone.IsochronePotential
-    | jaffe.JaffePotential
-    | nfw_base.NFWPotential
-    | gnfw.gNFWPotential
-    | hardcutoffnfw.HardCutoffNFWPotential
-    | plummer.PlummerPotential
-    | powerlawcutoff.PowerLawCutoffPotential
-    | stoneostriker15.StoneOstriker15Potential,
-    /,
-) -> bool:
-    """Return True: the test checks each of these."""
-    return True
+# The potentials with a density class of their own. Each is checked to be the
+# Newtonian solution of that density in tests/unit/potential/solvers/
+# test_shortcut.py, which `is_poisson_solution` and `solve` rely on. The rules
+# read only the type, so `ZhaoPotential` is left out: for beta <= 2 it does not
+# go to 0 far away.
+_DENSITY_CLASSES.update(
+    {
+        burkert.BurkertPotential: burkert.BurkertDensity,
+        gaussian_base.GaussianPotential: gaussian_base.GaussianDensity,
+        hernquist.HernquistPotential: hernquist.HernquistDensity,
+        isochrone.IsochronePotential: isochrone.IsochroneDensity,
+        jaffe.JaffePotential: jaffe.JaffeDensity,
+        nfw_base.NFWPotential: nfw_base.NFWDensity,
+        gnfw.gNFWPotential: gnfw.gNFWDensity,
+        hardcutoffnfw.HardCutoffNFWPotential: hardcutoffnfw.HardCutoffNFWDensity,
+        plummer.PlummerPotential: plummer.PlummerDensity,
+        powerlawcutoff.PowerLawCutoffPotential: powerlawcutoff.PowerLawCutoffDensity,
+        stoneostriker15.StoneOstriker15Potential: (
+            stoneostriker15.CoredTruncatedIsothermalDensity
+        ),
+    }
+)

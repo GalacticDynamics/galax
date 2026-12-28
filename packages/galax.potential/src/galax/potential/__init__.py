@@ -72,6 +72,7 @@ __all__ = [
     "AbstractCompositePotential",
     # density
     "DensityOf",
+    "density_of",
     "TransformedDensity",
     # solvers
     "AbstractSolvedPotential",
@@ -293,7 +294,7 @@ from ._src.builtin import (
     gNFWPotential,
 )
 from ._src.composite import CompositePotential
-from ._src.density import AbstractSingleDensity, DensityOf
+from ._src.density import AbstractSingleDensity, DensityOf, density_of
 from ._src.mass_model import AbstractMassModel
 from ._src.solvers import AbstractSolvedPotential, SolvedPotential, solve
 from ._src.symmetry import SpatialSymmetry, TimeSymmetry

@@ -71,6 +71,7 @@ members = [
   "galax.potential.AbstractSinglePotential",
   "galax.potential.AbstractCompositePotential",
   "galax.potential.DensityOf",
+  "galax.potential.density_of",
   "galax.potential.SpatialSymmetry",
   "galax.potential.TimeSymmetry",
 ]

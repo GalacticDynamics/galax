@@ -380,6 +380,29 @@ def test_nonfinite_delta_gives_nan(bad):
     assert np.isnan(np.asarray(res.freqs)).all()
 
 
+def test_nonfinite_t_keeps_parameter_gradients():
+    """A NaN t gives NaN for all but J_phi, and leaves d/dslope of the rest finite.
+
+    In a time-dependent potential, so phi(R, z, t) depends on t.
+    """
+    w = np.asarray(KK_LANES["generic"])
+    q, p = np.stack([w[:3]] * 2), np.stack([w[3:]] * 2)
+    t = jnp.asarray([0.0, np.nan])
+
+    def f(s):
+        m = gp.params.Linear(slope=u.Q(s, "Msun/Myr"), point_value=u.Q(1e11, "Msun"))
+        pot = gp.KuzminKutuzovPotential(
+            m_tot=m, a=u.Q(3.0, "kpc"), c=u.Q(1.0, "kpc"), units="galactic"
+        )
+        return _rows(ga.staeckel_fudge(pot, q, p, t, KK_DELTA))
+
+    val = np.asarray(f(1e6))
+    assert np.isfinite(val[0]).all()
+    assert np.isnan(np.delete(val[1], 1)).all()
+    for jac in (jax.jacfwd, jax.jacrev):
+        assert np.isfinite(np.asarray(jac(f)(1e6))[0]).all()
+
+
 def test_nonpositive_delta_is_the_fallback():
     """Delta <= 0 is exactly Delta = 1e-4 r (gala's near-spherical fallback)."""
     w = np.asarray(KK_LANES["generic"])

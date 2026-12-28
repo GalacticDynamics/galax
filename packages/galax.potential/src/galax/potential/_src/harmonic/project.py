@@ -353,11 +353,11 @@ class _DerivativeChain:
         # A zero coefficient has nothing to repair from unless a parameter it is
         # differentiated in is itself zero: the derivative at A = 0 is not in the
         # value. Any of the k derivative axes can be that parameter.
-        at_zero = jnp.zeros((), dtype=bool)
+        at_zero, z0 = jnp.zeros((), dtype=bool), Z == 0
         for a in range(k):
             shape = [1] * D.ndim
             shape[0], shape[D.ndim - k + a] = Z.shape
-            at_zero = at_zero | (Z == 0).reshape(shape)
+            at_zero = at_zero | z0.reshape(shape)
         need = bad & jnp.isfinite(v) & ((v != 0) | at_zero)
         fd = self.repair(k, Z, aux, need, D.dtype)
         D = jnp.where(bad, jnp.where(need & jnp.isfinite(fd), fd, 0.0), D)

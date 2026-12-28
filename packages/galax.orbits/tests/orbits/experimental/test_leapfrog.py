@@ -143,19 +143,24 @@ def _nfw_leapfrog(t0, t1, w0):
 W0 = jnp.array([15.0, 0.0, 10.0, 0.0, 0.17, -0.05])
 
 
-def test_leapfrog_backward():
-    """t1 < t0 integrates backward: matches a hand-written KDK scan with h = -dt."""
-    pot, w = _nfw_leapfrog(0.0, -1000.0, W0)
+def _kdk_scan(pot, h, n):
+    """Take ``n`` hand-written KDK steps of ``h`` from `W0`; return the final (q, p)."""
 
     def kdk(qp, _):
         q, p = qp
-        h = -1.0
         p = p - 0.5 * h * pot._gradient(q, 0.0)
         q = q + h * p
         p = p - 0.5 * h * pot._gradient(q, 0.0)
         return (q, p), None
 
-    (q, p), _ = jax.lax.scan(kdk, (W0[:3], W0[3:]), length=1000)
+    return jax.lax.scan(kdk, (W0[:3], W0[3:]), length=n)[0]
+
+
+def test_leapfrog_backward():
+    """t1 < t0 integrates backward: matches a hand-written KDK scan with h = -dt."""
+    pot, w = _nfw_leapfrog(0.0, -1000.0, W0)
+
+    q, p = _kdk_scan(pot, -1.0, 1000)
     assert jnp.allclose(w, jnp.concat([q, p]), rtol=1e-12, atol=0)
 
 
@@ -266,15 +271,7 @@ def test_experimental_integrate_orbit_fixed_step_backward():
         solver_kwargs=ImmutableMap({"dt0": 0.5}),
     )
 
-    def kdk(qp, _):
-        q, p = qp
-        h = -0.5
-        p = p - 0.5 * h * pot._gradient(q, 0.0)
-        q = q + h * p
-        p = p - 0.5 * h * pot._gradient(q, 0.0)
-        return (q, p), None
-
-    (q, p), _ = jax.lax.scan(kdk, (W0[:3], W0[3:]), length=100)
+    q, p = _kdk_scan(pot, -0.5, 100)
     assert jnp.allclose(soln.ys[0][-1], q, rtol=1e-12, atol=0)
     assert jnp.allclose(soln.ys[1][-1], p, rtol=1e-12, atol=0)
 
@@ -571,10 +568,8 @@ def test_leapfrog_error_estimate_scales_with_order():
         for e, a, b in zip(err, y_2h, exact, strict=True)
     ]
     est, true = jnp.log(jnp.array(est)), jnp.log(jnp.array(true))
-    for part in (0, 1):
-        slope = jnp.polyfit(jnp.log(hs), est[:, part], 1)[0]
-        assert abs(slope - 3) < 0.2, (part, slope)
-        assert abs(jnp.polyfit(jnp.log(hs), true[:, part], 1)[0] - 3) < 0.2
+    slopes = jnp.polyfit(jnp.log(hs), jnp.concat([est, true], axis=1), 1)[0]
+    assert jnp.all(jnp.abs(slopes - 3) < 0.2), slopes  # est q, p; true q, p
     # At the smallest step the estimate is the true error to 2% (0.7% sampled).
     assert max(rel) < 0.02, rel
 

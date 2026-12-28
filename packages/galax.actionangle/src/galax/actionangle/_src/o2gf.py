@@ -261,7 +261,8 @@ class O2GF(eqx.Module):
 
     >>> toy = res.info.toy[0]  # the loop path's isochrone
     >>> res2 = ga.actions_angles_freqs(pot, orbit, ga.O2GF(n_max=4, toy=toy))
-    >>> bool(jnp.allclose(res2.actions, res.actions, rtol=1e-10))
+    >>> a, a2 = (u.ustrip("kpc2/Myr", r.actions) for r in (res, res2))
+    >>> bool(jnp.allclose(a2, a, rtol=1e-10))
     True
     """
 

@@ -186,7 +186,7 @@ def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
     >>> res = ga.actions_angles_freqs(
     ...     pot, u.Q([1.0, 0, 0], "kpc"), u.Q([0.0, 1, 0], "kpc/Myr"), u.Q(0.0, "Myr"))
     >>> res.freqs
-    Quantity(Array([1., 2., 3.], dtype=float64), unit='rad / Myr')
+    Q([1., 2., 3.], 'rad / Myr')
 
     Any other potential needs a method:
 

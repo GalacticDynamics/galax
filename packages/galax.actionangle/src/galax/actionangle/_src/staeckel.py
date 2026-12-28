@@ -147,6 +147,10 @@ def _flat(
     r = safe_sqrt(jnp.sum(w6[:, :3] ** 2, axis=-1))
     fallback = jnp.isfinite(delta) & (delta <= 0)  # NaN and +-inf stay: NaN out
     delta = jnp.where(fallback, 1e-4 * r, delta)
+    # a non-finite t takes the NaN-Delta path, so phi(R, z, t) cannot put NaN
+    # into the other lanes' parameter gradients
+    ok_t = jnp.isfinite(t)
+    t, delta = jnp.where(ok_t, t, 0.0), jnp.where(ok_t, delta, jnp.nan)
     phiz = phi_rz(jax.tree.map(jax.lax.stop_gradient, pot))
     return staeckel_aaf(phi_rz(pot), phiz, w6, delta * delta, t, phi_inf)
 

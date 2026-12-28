@@ -139,7 +139,8 @@ def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
     q, p : Quantity or Array, shape (..., 3)
         Cartesian positions and velocities. Bare arrays are in ``pot.units``.
     t : Quantity[time] or Array, shape (...)
-        Times, broadcast against the batch shape.
+        Times, broadcast against the batch shape. A non-finite t gives NaN
+        for all but J_φ.
     w : `galax.coordinates.AbstractPhaseSpaceCoordinate`
         A phase-space coordinate or orbit.
     delta : Quantity[length] or Array, shape (...)

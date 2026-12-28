@@ -16,6 +16,7 @@ from ._helpers import (
     ISO,
     _kk,
     _mn,
+    _mn_p,
     _phi,
     _scales,
     _vc,
@@ -361,6 +362,12 @@ def test_kk_angles_along_orbit():
     np.testing.assert_array_less(np.abs(drift), 1e-6)
 
 
+def test_empty_batch():
+    """An empty batch gives empty (0, 3) outputs."""
+    res = ga.staeckel_fudge(KK, np.zeros((0, 3)), np.zeros((0, 3)), 0.0, KK_DELTA)
+    assert all(x.shape == (0, 3) for x in (res.actions, res.angles, res.freqs))
+
+
 @pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
 def test_nonfinite_delta_gives_nan(bad):
     """A non-finite Delta gives NaN for everything but J_phi = L_z."""
@@ -516,12 +523,7 @@ def test_gradient_wrt_potential_parameter():
 def _hole_pot():
     """MN disk plus a 4e6 Msun point mass at the centre."""
     return gp.CompositePotential(
-        disk=gp.MiyamotoNagaiPotential(
-            m_tot=u.Q(6e10, "Msun"),
-            a=u.Q(3.0, "kpc"),
-            b=u.Q(0.3, "kpc"),
-            units="galactic",
-        ),
+        disk=_mn_p([6e10, 3.0, 0.3]),
         bh=gp.KeplerPotential(m_tot=u.Q(4e6, "Msun"), units="galactic"),
     )
 

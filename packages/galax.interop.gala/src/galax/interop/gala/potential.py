@@ -1606,6 +1606,22 @@ def galax_to_gala(
 # -----------------------------------------------------------------------------
 # MW potentials
 
+
+def _gala_mw_param_name(component: str, name: str, /) -> str:
+    """Return gala's name for a parameter of a Milky Way model's component.
+
+    For the BovyMWPotential2014, MilkyWayPotential and MilkyWayPotential2022
+    converters. LM10 maps its parameters differently, in its own converter.
+    """
+    match name:
+        case "m_tot":
+            return "m"
+        case "r_s" if component in ("bulge", "nucleus"):
+            return "c"
+        case _:
+            return name
+
+
 # ---------------------------
 # Bovy MWPotential2014
 
@@ -1668,17 +1684,9 @@ def galax_to_gala(pot: gp.BovyMWPotential2014, /) -> galap.BovyMWPotential2014:
     <CompositePotential disk,bulge,halo>
 
     """  # noqa: E501
-
-    def rename(k: str) -> str:
-        match k:
-            case "m_tot":
-                return "m"
-            case _:
-                return k
-
     return galap.BovyMWPotential2014(
         **{
-            c: {rename(k): getattr(p, k)(0) for k in p.param_objs}
+            c: {_gala_mw_param_name(c, k): getattr(p, k)(0) for k in p.param_objs}
             for c, p in pot.items()
         }
     )
@@ -1805,18 +1813,8 @@ def galax_to_gala(pot: gp.MilkyWayPotential, /) -> galap.MilkyWayPotential:
     <CompositePotential disk,bulge,nucleus,halo>
 
     """  # noqa: E501
-
-    def rename(c: str, k: str) -> str:
-        match k:
-            case "m_tot":
-                return "m"
-            case "r_s" if c in ("bulge", "nucleus"):
-                return "c"
-            case _:
-                return k
-
     kwargs: dict[str, Any] = {
-        c: {rename(c, k): getattr(p, k)(0) for k in p.param_objs}
+        c: {_gala_mw_param_name(c, k): getattr(p, k)(0) for k in p.param_objs}
         for c, p in pot.items()
     }
     # gala>=1.11 merges MilkyWayPotential{,2022} behind a `version` argument. Without
@@ -1879,20 +1877,10 @@ def galax_to_gala(pot: gp.MilkyWayPotential2022, /) -> galap.MilkyWayPotential20
     <CompositePotential disk,bulge,nucleus,halo>
 
     """  # noqa: E501
-
-    def rename(c: str, k: str) -> str:
-        match k:
-            case "m_tot":
-                return "m"
-            case "r_s" if c in ("bulge", "nucleus"):
-                return "c"
-            case _:
-                return k
-
     return galap.MilkyWayPotential2022(
         **{
             c: {
-                rename(c, k): convert(getattr(p, k)(0), APYQuantity)
+                _gala_mw_param_name(c, k): convert(getattr(p, k)(0), APYQuantity)
                 for k in p.param_objs
             }
             for c, p in pot.items()

@@ -403,8 +403,6 @@ def integrate_field(
     saveat = dfx.SaveAt(t0=False, t1=False, ts=ts, dense=dense)  # Make saveat
 
     # Start and end times for the integration
-    # - t0 == t1, t0 and t1 are computed using `ts` array (default)
-    # - t0 != t1, the user-specified values are utilized
     t0 = u.ustrip(AllowValue, u_t, t0)
     t1 = u.ustrip(AllowValue, u_t, t1)
     t0, t1 = _parse_t0_t1(ts, t0, t1)

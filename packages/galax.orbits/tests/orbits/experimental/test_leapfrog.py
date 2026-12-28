@@ -566,10 +566,10 @@ def test_leapfrog_error_estimate_scales_with_order():
         exact = _exact_step(y_h, h, 2 * h)
         est.append([jnp.linalg.norm(e) for e in err])
         true.append([jnp.linalg.norm(a - b) for a, b in zip(y_2h, exact, strict=True)])
-        rel = [
-            jnp.linalg.norm(e - (a - b)) / jnp.linalg.norm(a - b)
-            for e, a, b in zip(err, y_2h, exact, strict=True)
-        ]
+    rel = [  # from the last, smallest step
+        jnp.linalg.norm(e - (a - b)) / jnp.linalg.norm(a - b)
+        for e, a, b in zip(err, y_2h, exact, strict=True)
+    ]
     est, true = jnp.log(jnp.array(est)), jnp.log(jnp.array(true))
     for part in (0, 1):
         slope = jnp.polyfit(jnp.log(hs), est[:, part], 1)[0]
@@ -778,10 +778,7 @@ def _step_errors(ts, ys, vf, rtol, atol):
     """
     n = int(jnp.sum(jnp.isfinite(ts)))
     ts, ys = ts[:n], jax.tree.map(lambda y: y[:n], ys)
-    terms = (
-        dfx.ODETerm(lambda t, p, args: p),
-        dfx.ODETerm(lambda t, q, args: vf(t, q)),
-    )
+    terms = (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(vf))
 
     def exact(t0, t1, y0):
         return _exact_step(y0, t0, t1, terms)
@@ -820,7 +817,7 @@ def test_leapfrog_adaptive_meets_tolerance_kepler(t1, tol):
         saveat=STEPS,
         max_steps=100_000,
     )
-    errs = _step_errors(sol.ts, sol.ys, lambda t, q: _kepler(t, q, None), tol, tol)
+    errs = _step_errors(sol.ts, sol.ys, _kepler, tol, tol)
     assert errs.max() < STEP_ERROR_BOUND, errs.max()
 
 
@@ -839,7 +836,7 @@ def test_leapfrog_adaptive_meets_tolerance_nfw(tol):
     sol = solver.solve(
         field, (W0[:3], W0[3:]), 0.0, 2000.0, dt0=1.0, saveat=STEPS, max_steps=100_000
     )
-    errs = _step_errors(sol.ts, sol.ys, lambda t, q: field.dv_dt(t, q, None), tol, tol)
+    errs = _step_errors(sol.ts, sol.ys, field.dv_dt, tol, tol)
     assert errs.max() < STEP_ERROR_BOUND, errs.max()
 
     w0 = gc.PhaseSpaceCoordinate(
@@ -878,7 +875,7 @@ def test_leapfrog_adaptive_jump_ts_under_vmap():
 
     sols = jax.vmap(solve)(jnp.array([1.0, 0.3]))
     for ts, q, p in zip(sols.ts, *sols.ys, strict=True):
-        errs = _step_errors(ts, (q, p), lambda t, q: _jumpy(t, q, None), tol, tol)
+        errs = _step_errors(ts, (q, p), _jumpy, tol, tol)
         assert errs.max() < STEP_ERROR_BOUND, errs.max()
 
 
@@ -988,7 +985,7 @@ def test_fixed_step_gradient_with_estimate_stores_more():
 
     A checkpointed gradient stores the estimate's extra force at every checkpoint.
     """
-    pot = gp.KeplerPotential(m_tot=1e11, units="galactic")
+    field = go.HamiltonianField(gp.KeplerPotential(m_tot=1e11, units="galactic"))
     q0 = jnp.tile(jnp.array([20.0, 0, 0]), (64, 1))
     p0 = jnp.tile(jnp.array([0, 0.04, 0]), (64, 1))
 
@@ -999,7 +996,6 @@ def test_fixed_step_gradient_with_estimate_stores_more():
             adjoint=dfx.RecursiveCheckpointAdjoint(checkpoints=16),
             max_steps=200,
         )
-        field = go.HamiltonianField(pot)
         return lambda p: jnp.sum(
             solver.solve(field, (q0, p), 0.0, 200.0, dt0=1.0).ys[0]
         )

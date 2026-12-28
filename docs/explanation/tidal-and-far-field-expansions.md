@@ -7,9 +7,10 @@ description:
 # Tidal and far-field expansions
 
 `galax.potential.ops` has two operators that replace a mass by a series:
-[`FarField`][galax.potential.ops.FarField] and `TidalExpansion`. Each series is
-cheaper to evaluate than the mass it replaces, and each is accurate only in part
-of space. This page describes what the two series are, where they converge, and
+[`FarField`][galax.potential.ops.FarField] and
+[`TidalExpansion`][galax.potential.ops.TidalExpansion]. Each series is cheaper
+to evaluate than the mass it replaces, and each is accurate only in part of
+space. This page describes what the two series are, where they converge, and
 what they leave out. For the steps, see
 [How to add a far field](../how-to/add-a-far-field.md) and
 [How to add a tidal field](../how-to/add-a-tidal-field.md).

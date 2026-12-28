@@ -357,7 +357,9 @@ source file that still has reST markup is listed in
 `tests/repo/test_docstring_markup.py` fails on reST in a file that is not on the
 list, and on a listed file that has none left. Write new files in Markdown, and
 when you convert a file, remove its line. A file that moves or is renamed keeps
-its line under its new path.
+its line under its new path. `scripts/docstrings_to_markdown.py <file>...`
+converts the math and cross-reference roles and prints the reST it leaves for
+you to convert by hand.
 
 ## The code graph
 

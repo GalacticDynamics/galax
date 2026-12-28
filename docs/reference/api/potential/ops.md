@@ -23,14 +23,11 @@ spherical density.
 | Name | Summary |
 | --- | --- |
 | [`ops.FarField`][galax.potential.ops.FarField] | The far field of a mass, as an outer multipole expansion. |
-| `galax.potential.ops.TidalExpansion` | |
+| [`ops.TidalExpansion`][galax.potential.ops.TidalExpansion] | The Taylor expansion of a potential about a centre. |
 | [`ops.Stretch`][galax.potential.ops.Stretch] | Stretch space along the $y$ and $z$ axes. |
 | [`ops.ZStretch`][galax.potential.ops.ZStretch] | Stretch space along the $z$ axis. |
 <!-- prettier-ignore-end -->
 <!-- api-table:end -->
-
-`TidalExpansion` gets its page when its docstring moves to Markdown. Until then,
-[How to add a tidal field](../../../how-to/add-a-tidal-field.md) covers it.
 
 The plot shows the relative error of each operator for a flattened mass at the
 origin, a triaxial Gaussian with $r_s = 2$ kpc, along the $x$ axis. Both

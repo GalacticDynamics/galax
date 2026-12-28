@@ -179,8 +179,9 @@ Use `total` only outside `r_max`. Inside it, use the source itself.
 
 In a shell with mass on both sides, add the far field of the mass inside to the
 tidal field of the mass outside. Here a satellite of $10^{11}\,M_\odot$ sits 60
-kpc from the bar. `TidalExpansion.to_multipole` stores its field near the origin
-as an inner multipole expansion:
+kpc from the bar.
+[`TidalExpansion.to_multipole`][galax.potential.ops.TidalExpansion.to_multipole]
+stores its field near the origin as an inner multipole expansion:
 
 ```pycon
 >>> sat = gp.TranslatedPotential(

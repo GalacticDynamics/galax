@@ -43,6 +43,7 @@ def _grid(a: dict[str, Any], /) -> tuple[np.ndarray, np.ndarray]:
     else:
         R = np.linspace(r_min, r_max, n_x)
     cmapz = int(a["cmapz"])
+    z: np.ndarray
     if cmapz == 1:
         z = hcyl * np.sinh(np.linspace(-1, 1, n_y) * np.arcsinh(r_max / hcyl))
     elif cmapz == 2:

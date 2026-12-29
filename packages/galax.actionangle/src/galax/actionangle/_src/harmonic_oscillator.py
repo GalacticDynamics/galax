@@ -57,21 +57,7 @@ def _aaf(
 def actions_angles_freqs(
     pot: HarmonicOscillatorPotential, q: Any, p: Any, t: Any, /
 ) -> ActionsAnglesFrequencies:
-    """Exact actions, angles and frequencies in a harmonic-oscillator potential.
-
-    Each Cartesian axis is an independent oscillator, so the results are in
-    (x, y, z) order with ``J_i = (v_i^2 + omega_i^2 x_i^2) / (2 omega_i)`` and
-    ``Omega_i = omega_i``. The angles follow gala's convention,
-    ``x_i = sqrt(2 J_i / omega_i) cos(theta_i)`` and
-    ``v_i = -sqrt(2 J_i omega_i) sin(theta_i)``, and lie in ``[0, 2 pi)``.
-    A scalar ``omega`` is used for all three axes.
-
-    The batch shapes of ``q``, ``p`` (``shape[:-1]``) and ``t`` broadcast
-    together. The angle of an axis is undefined where ``J_i = 0``, a particle
-    at rest at the origin of that axis, and is set to 0 there, with a
-    gradient of 0. The transform is the toy for box orbits in the Sanders &
-    Binney (2014) formalism.
-    """
+    """Exact actions, angles and frequencies in a harmonic-oscillator potential."""
     q, p, t, as_quantity = parse_qpt(pot, q, p, t)
     return wrap_result(*_aaf(pot, q, p, t), pot, as_quantity)
 

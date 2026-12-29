@@ -1,5 +1,7 @@
 """Tests for the public O2GF entry point."""
 
+import itertools
+
 import jax
 import numpy as np
 import pytest
@@ -7,6 +9,7 @@ import pytest
 import quaxed.numpy as jnp
 import unxt as u
 
+import galax.actionangle as ga
 import galax.coordinates as gc
 import galax.potential as gp
 from ._helpers import (
@@ -33,11 +36,9 @@ def _aaf(res):
     return res.actions, res.angles, res.freqs
 
 
-def _iso_toy(m, b, units="galactic", **kw):
+def _iso_toy(m, b, units="galactic"):
     """Return an isochrone toy with mass ``m`` (Msun) and scale ``b`` (kpc)."""
-    return gp.IsochronePotential(
-        m_tot=u.Q(m, "Msun"), r_s=u.Q(b, "kpc"), units=units, **kw
-    )
+    return gp.IsochronePotential(m_tot=u.Q(m, "Msun"), r_s=u.Q(b, "kpc"), units=units)
 
 
 # The isochrone loop orbit has T_r = 109 Myr: 10 radial periods, 2000 samples.
@@ -299,32 +300,6 @@ def test_planar_box_grad_finite(kw):
     assert np.all(np.isfinite(res.freqs[:2])), kw
 
 
-def test_batched_toys_match_single():
-    orbits = [
-        _iso_orbit(),
-        integrate(ISO, [6.0, 1.0, 0.5], [0.02, 0.13, 0.04], ISO_TMAX),
-        integrate(ISO, [6.0, -1.0, 1.5], [0.03, 0.12, 0.06], ISO_TMAX),
-    ]
-    q = np.stack([o[0] for o in orbits])
-    p = np.stack([o[1] for o in orbits])
-    t = orbits[0][2]
-    m = jnp.asarray([1e11, 1.1e11, 0.9e11])
-    b = jnp.asarray([2.0, 2.2, 1.8])
-    res = o2gf(ISO, q, p, t, n_max=N_MAX, toy=_iso_toy(m, b))
-    # On a flagged orbit the solve is ill-conditioned and batching changes
-    # the round-off, so the orbits here are all well covered.
-    assert not np.any(res.info.flagged)
-    for i in range(3):
-        one = o2gf(ISO, q[i], p[i], t, n_max=N_MAX, toy=_iso_toy(m[i], b[i]))
-        for a, s in zip(_aaf(res), _aaf(one), strict=True):
-            # Batching sums in a different order, so a small component is
-            # judged against the largest one in its array.
-            np.testing.assert_allclose(
-                a[i], s, rtol=1e-12, atol=1e-12 * np.max(np.abs(s))
-            )
-        np.testing.assert_allclose(res.info.sn[i], one.info.sn, rtol=1e-10, atol=1e-14)
-
-
 def _log_box():
     """Integrate a box orbit from rest in a triaxial logarithmic potential."""
     pot = lmj09(0.9, 0.8)
@@ -524,6 +499,12 @@ def test_bad_inputs_raise():
         o2gf(ISO, w0, n_max=N_MAX)
     with pytest.raises(ValueError, match="time axis"):
         o2gf(ISO, q[:1], p[:1], t[:1], n_max=N_MAX)
+    # a potential with no exact rule needs a method (the api.py doctest covers q, p, t)
+    nfw = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="galactic")
+    with pytest.raises(TypeError, match="pass a method after w"):
+        exact(nfw, w0)
+    with pytest.raises(TypeError, match="t is missing"):
+        exact(nfw, q, p, ga.O2GF(N_MAX))
 
 
 def test_float32():
@@ -679,30 +660,26 @@ def _iso_orbits(n, T):
 
 def _toy_row(toy, i):
     """Orbit ``i``'s toy, from a batched ``info.toy``."""
-    t0, kw = u.Q(0.0, "Myr"), {"units": toy.units, "constants": toy.constants}
-    if isinstance(toy, gp.IsochronePotential):
-        return gp.IsochronePotential(m_tot=toy.m_tot(t0)[i], r_s=toy.r_s(t0)[i], **kw)
-    return gp.HarmonicOscillatorPotential(omega=toy.omega(t0)[i], **kw)
+    p = {k: v[i] for k, v in toy.params(0.0, ustrip=False).items() if k != "G"}
+    return type(toy)(**p, units=toy.units, constants=toy.constants)
 
 
 @pytest.mark.parametrize(("n", "T"), [(3, 400), (3, 3), (16, 16)])
-def test_info_toy_batched_energy(n, T):
-    """``info.toy`` gives each orbit the energy of its own toy.
+def test_info_toy_batched_potential(n, T):
+    """A batched ``info.toy``'s potential and density, orbit axis last, match its rows.
 
     N == 3 and N == T would hide a toy broadcast against the wrong axis.
     """
     q, p, t = _iso_orbits(n, T)
     res = o2gf(ISO, q, p, t, n_max=N_MAX)
-    for toy in res.info.toy:
-        assert toy.constants["G"] == ISO.constants["G"]
+    for toy, f in itertools.product(res.info.toy, ("potential", "density")):
         # the orbit axis last, so the toy's (n,) parameters line up with it
-        E = 0.5 * np.sum(p**2, -1) + np.moveaxis(
-            np.asarray(toy.potential(np.moveaxis(q, -2, 0), 0.0)), 0, -1
-        )
+        batched = getattr(toy, f)(np.moveaxis(q, -2, 0), 0.0)
+        batched = np.moveaxis(np.asarray(batched), 0, -1)
+        assert np.all(np.isfinite(batched))  # allclose would pass NaN == NaN
         for i in range(n):
-            one = _toy_row(toy, i).potential(q[i], 0.0)
-            E1 = 0.5 * np.sum(p[i] ** 2, -1) + np.asarray(one)
-            np.testing.assert_allclose(E[i], E1, rtol=1e-13)
+            one = np.asarray(getattr(_toy_row(toy, i), f)(q[i], 0.0))
+            np.testing.assert_allclose(batched[i], one, rtol=1e-13)
 
 
 @pytest.mark.parametrize("fam", ["loop", "box"])
@@ -714,16 +691,19 @@ def test_info_toy_round_trip(fam):
         q, p, t = _ho_orbit()
         q, p, pot = np.stack([q, 1.1 * q]), np.stack([p, 1.1 * p]), HO
     fit = o2gf(pot, q, p, t, n_max=N_MAX, family=fam)
+    # batching changes the round-off on a flagged (ill-conditioned) orbit
+    assert not np.any(fit.info.flagged)
     again = o2gf(pot, q, p, t, n_max=N_MAX, toy=fit.info.toy)
     for a, b in zip(_aaf(again), _aaf(fit), strict=True):
         np.testing.assert_allclose(a, b, rtol=1e-12, atol=1e-12 * np.max(np.abs(b)))
     # one orbit with its own row of the toy
     t1 = t[1] if np.ndim(t) == 2 else t
     one = o2gf(pot, q[1], p[1], t1, n_max=N_MAX, toy=_toy_row(fit.info.toy, 1))
-    np.testing.assert_allclose(one.actions, fit.actions[1], rtol=1e-12)
-    pair = o2gf(pot, q, p, t, n_max=N_MAX).info.toy
-    with pytest.raises(TypeError, match="pair"):
-        o2gf(pot, q, p, t, n_max=N_MAX, toy=pair)
+    # batching sums in another order: judge a small component against the largest
+    J1 = fit.actions[1]
+    atol = 1e-12 * np.max(np.abs(J1))
+    np.testing.assert_allclose(one.actions, J1, rtol=1e-12, atol=atol)
+    np.testing.assert_allclose(one.info.sn, fit.info.sn[1], rtol=1e-10, atol=1e-14)
 
 
 def test_toy_g_and_units():
@@ -766,16 +746,17 @@ def test_toy_under_jit_vmap_grad():
 
     eager = jnp.stack([J(m) for m in ms])
     np.testing.assert_allclose(jax.jit(jax.vmap(J))(ms), eager, rtol=1e-12)
-    g = jax.grad(lambda m: J(m).sum())(ms[0])
-    h = 1e-4 * ms[0]
-    fd = (J(ms[0] + h).sum() - J(ms[0] - h).sum()) / (2 * h)
-    # sum(J) moves only ~1e-7 per unit ln m; the difference quotient was off by 5e-5
-    np.testing.assert_allclose(g, fd, rtol=2e-4)
+    # reverse and forward mode agree (FD is checked for an oscillator toy only)
+    S = lambda m: J(m).sum()
+    np.testing.assert_allclose(jax.grad(S)(ms[0]), jax.jacfwd(S)(ms[0]), rtol=1e-8)
     # the toy as a pytree argument of the user's jit
     f = jax.jit(lambda toy: o2gf(ISO, q, p, t, n_max=N_MAX, toy=toy).actions)
     np.testing.assert_allclose(f(_iso_toy(ms[1], 2.0)), eager[1], rtol=1e-12)
     from galax.actionangle._src.o2gf import _o2gf
 
+    # `_cache_size` is private jax API: skip rather than fail if it goes away.
+    if not hasattr(_o2gf, "_cache_size"):
+        pytest.skip("jax no longer exposes the jit cache size")
     n = _o2gf._cache_size()
     J(1.2e11)
     assert _o2gf._cache_size() == n

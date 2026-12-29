@@ -61,8 +61,8 @@ requires = ["hatch-vcs", "hatchling"]
 # `conftest.py` imports `sybil` and `optional_dependencies` at module level, so
 # every run rooted at the repo loads them whatever it collects.
 test = [
-  # Test-only: no `src/` module imports it. The `_src/api.py` doctest and the
-  # tests integrate orbits with it to feed the estimators.
+  # Test-only: no `src/` module imports it. The `_src/api.py` and `_src/o2gf.py`
+  # doctests and the tests integrate orbits with it to feed the estimators.
   "galax.dynamics",
   "optional-dependencies>=0.4.0",
   "pytest>=8.3",

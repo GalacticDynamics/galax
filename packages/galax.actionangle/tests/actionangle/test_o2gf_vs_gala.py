@@ -22,7 +22,7 @@ DATA = np.load(pathlib.Path(__file__).parent / "data" / "o2gf_gala_refs.npz")
 CASES = tuple(str(c) for c in DATA["cases"])
 
 # The galax potential for each case. With a fixed toy it only supplies the
-# units and G. Without one it seeds the isochrone fit. galax has no NFW with
+# units of the samples. Without one it seeds the isochrone fit. galax has no NFW with
 # gala's flattened potential (a, b, c), so the NFW cases seed from the
 # spherical NFW with the same m and r_s.
 _NFW = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="galactic")

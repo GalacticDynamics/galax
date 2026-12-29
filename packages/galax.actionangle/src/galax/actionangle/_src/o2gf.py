@@ -89,13 +89,14 @@ class O2GF(eqx.Module):
     toy : potential, optional
         A fixed `galax.potential.IsochronePotential` (loop) or
         `galax.potential.HarmonicOscillatorPotential` (box) toy, which skips
-        the fit, e.g. ``result.info.toy`` from an earlier run. Its parameters
-        must be constant in time, and may carry the batch axes of the orbits
-        in front (``omega`` keeps its last axis when it has one per Cartesian
-        axis). Its own units and G are honoured: the toy's ``G M`` is what
-        counts. An isochrone toy always takes the loop path and an
-        oscillator toy the box path; see ``family_mismatch``. A pair of toys
-        raises `TypeError`. Traced, so a new toy does not recompile.
+        the fit, e.g. ``result.info.toy`` from an earlier run with ``family``
+        set (with ``family=None`` it is a pair; pass one of the two). Its
+        parameters must be constant in time, and may carry the batch axes of
+        the orbits in front. A batched ``omega`` keeps the Cartesian axis
+        last, so one rate per orbit has shape ``(..., 1)``. Its own units and
+        G are honoured: the toy's ``G M`` is what counts. An isochrone toy
+        always takes the loop path and an oscillator toy the box path; see
+        ``family_mismatch``. Traced, so a new toy does not recompile.
     family : {None, "loop", "box"}, optional
         ``None`` classifies each orbit and runs both paths. A fixed family
         runs only that path; see ``family_mismatch``. A family that
@@ -106,81 +107,79 @@ class O2GF(eqx.Module):
     The result's actions, angles and frequencies have the batch shape of the
     orbits in front. The angles are those at ``t = 0``, in ``[0, 2 pi)``.
     Loop orbits are in the aligned frame and ordered (R, φ, z); box orbits
-    are ordered (x, y, z). J_phi is signed. Check ``result.info.flagged``
-    before using an orbit's values. ``result.info`` holds, each with the
-    batch shape of the orbits in front except the static ``nvecs``:
+    are ordered (x, y, z). J_phi is signed. ``result.info`` holds, each with
+    the batch shape of the orbits in front except the static ``nvecs``:
 
-        - ``toy``: the toy each orbit used, fitted or given, as a
-          `galax.potential.IsochronePotential` or
-          `galax.potential.HarmonicOscillatorPotential` in ``pot.units``
-          with ``pot``'s G. Its parameters carry the orbits' batch shape in
-          front, so evaluate it on points whose last batch axes are the
-          orbits' (e.g. ``q`` moved to shape (T, ..., 3)), or one point per
-          orbit.
-        - ``is_loop``: whether the orbit took the loop path.
-        - ``aligned_axis``: the axis (0, 1 or 2) that was swapped with z
-          before the loop path, 2 when none was. To go back, swap axis 2
-          with ``aligned_axis``. The swap is a reflection, so after one
-          J_phi is -L_x or -L_y, as in gala.
-        - ``sn``, ``dsn_dj``: the generating function S_n for each n-vector
-          and its derivative dS_n/dJ, flattened from shape (3, N). ``sn``
-          has the unit of the actions when that carries units, and is
-          bare otherwise. ``dsn_dj`` is dimensionless and always a bare array.
-        - ``nvecs``: the n-vectors, shape (N, 3). With ``family=None`` and
-          no ``toy``, ``toy`` is the pair (isochrone, oscillator),
-          ``nvecs`` is the pair ``(loop_nvecs, box_nvecs)``, and the box
-          S_n and each block of the box dS_n/dJ are zero-padded to the loop
-          length.
-        - ``n_bad_cover``: the number of n-vectors whose angle covers less
-          than 2 pi, or whose span divided by the number of kept (unmasked)
-          samples exceeds pi (the mean step, as in gala). All of them count
-          when some toy angle is predicted to step by more than pi / 2
-          between two kept samples, e.g. across a gap in ``t`` or with
-          samples out of time order, since the angles then cannot be
-          unwrapped. The step is predicted from the faster of the toy
-          frequency and the angle's mean rate along the orbit, because a
-          fitted toy's frequency can be several times too slow (2 to 3.4
-          times for Omega_z on the disk loops tested). It leaves out the
-          n-vectors that involve a rest axis and the resonant n-vectors. A
-          mode below the resonance threshold whose angles do not each span
-          2 pi is left out of the fit too, but counted here.
-        - ``n_nan``: the number of samples dropped for non-finite toy
-          values. Samples with a non-finite input are also left out of the
-          classification and the toy fit.
-        - ``n_resonant``: the number of n-vectors whose angle ``n . theta``
-          is constant along the orbit (an exact resonance, e.g.
-          ``(0, 2, -2)`` when ``Omega_phi = Omega_z`` in a spherical
-          potential). Constant means a span below
-          ``max(1e-6, 100 eps max|n . theta|)`` rad while each toy angle it
-          involves spans at least 2 pi. They are left out of the fit, with
-          S_n = 0, and do not flag the orbit.
-        - ``fit_converged``: whether the toy fit's solver converged (True
-          for a given toy). It does not show that the toy is a good one. In
-          float32 the fitted isochrone can be far from the best one on
-          near-circular orbits with ``fit_converged`` True, and the
-          oscillator fit can collapse an axis with it True (see
-          ``toy_degenerate``). Coverage does not catch every bad toy either.
-        - ``toy_degenerate``: whether a box orbit's oscillator toy has
-          collapsed. That is, a fitted omega_i on an axis not at rest is
-          below 0.02 of its seed. On many triaxial box orbits the best
-          variance fit wants a negative omega_i^2, and the fit stops at
-          omega_i = 0 with the solver converged. The actions then come out
-          wrong by orders of magnitude, often with coverage that passes.
-          Always False on the loop path.
-        - ``thin_box``: whether a box orbit is nearly planar or nearly
-          linear, that is, the smallest mean toy action on an axis not at
-          rest is below 3e-4 of the sum. The fit modes that involve the
-          thin axis then absorb the fit error on the other axes. That moves
-          every action, and the thin axis's action can be off by up to the
-          whole of it. The flag also catches thin boxes whose actions are
-          right. A planar orbit, with an axis at rest, is not affected.
-          Always False on the loop path.
-        - ``family_mismatch``: whether the path forced by ``family`` or by
-          the type of ``toy`` disagrees with the orbit's classification, in
-          either direction. Always False with ``family=None`` and no ``toy``.
-        - ``flagged``: ``n_bad_cover > 0``, or ``n_nan > NAN_MAX`` (with
-          ``NAN_MAX = 1``), or the fit did not converge, or
-          ``toy_degenerate``, or ``thin_box``, or ``family_mismatch``.
+    - ``toy``: the toy each orbit used, fitted or given, as a
+      `galax.potential.IsochronePotential` or
+      `galax.potential.HarmonicOscillatorPotential` in ``pot.units``
+      with ``pot``'s G. Only its ``potential`` and ``density`` work
+      batched; they take points whose last batch axes are the orbits'
+      (e.g. ``q`` moved to shape (T, ..., 3)).
+    - ``is_loop``: whether the orbit took the loop path.
+    - ``aligned_axis``: the axis (0, 1 or 2) that was swapped with z
+      before the loop path, 2 when none was. To go back, swap axis 2
+      with ``aligned_axis``. The swap is a reflection, so after one
+      J_phi is -L_x or -L_y, as in gala.
+    - ``sn``, ``dsn_dj``: the generating function S_n for each n-vector
+      and its derivative dS_n/dJ, flattened from shape (3, N). ``sn``
+      has the unit of the actions when that carries units, and is
+      bare otherwise. ``dsn_dj`` is dimensionless and always a bare array.
+    - ``nvecs``: the n-vectors, shape (N, 3). With ``family=None`` and
+      no ``toy``, ``toy`` is the pair (isochrone, oscillator),
+      ``nvecs`` is the pair ``(loop_nvecs, box_nvecs)``, and the box
+      S_n and each block of the box dS_n/dJ are zero-padded to the loop
+      length.
+    - ``n_bad_cover``: the number of n-vectors whose angle covers less
+      than 2 pi, or whose span divided by the number of kept (unmasked)
+      samples exceeds pi (the mean step, as in gala). All of them count
+      when some toy angle is predicted to step by more than pi / 2
+      between two kept samples, e.g. across a gap in ``t`` or with
+      samples out of time order, since the angles then cannot be
+      unwrapped. The step is predicted from the faster of the toy
+      frequency and the angle's mean rate along the orbit, because a
+      fitted toy's frequency can be several times too slow (up to 4
+      times for Omega_z on the disk loops tested). It leaves out the
+      n-vectors that involve a rest axis and the resonant n-vectors. A
+      mode below the resonance threshold whose angles do not each span
+      2 pi is left out of the fit too, but counted here.
+    - ``n_nan``: the number of samples dropped for non-finite toy
+      values. Samples with a non-finite input are also left out of the
+      classification and the toy fit.
+    - ``n_resonant``: the number of n-vectors whose angle ``n . theta``
+      is constant along the orbit (an exact resonance, e.g.
+      ``(0, 2, -2)`` when ``Omega_phi = Omega_z`` in a spherical
+      potential). Constant means a span below
+      ``max(1e-6, 100 eps max|n . theta|)`` rad while each toy angle it
+      involves spans at least 2 pi. They are left out of the fit, with
+      S_n = 0, and do not flag the orbit.
+    - ``fit_converged``: whether the toy fit's solver converged (True
+      for a given toy). It does not show that the toy is a good one. In
+      float32 the fitted isochrone can be far from the best one on
+      near-circular orbits with ``fit_converged`` True, and the
+      oscillator fit can collapse an axis with it True (see
+      ``toy_degenerate``). Coverage does not catch every bad toy either.
+    - ``toy_degenerate``: whether a box orbit's oscillator toy has
+      collapsed. That is, a fitted omega_i on an axis not at rest is
+      below 0.02 of its seed. On many triaxial box orbits the best
+      variance fit wants a negative omega_i^2, and the fit stops at
+      omega_i = 0 with the solver converged. The actions then come out
+      wrong by orders of magnitude, often with coverage that passes.
+      Always False on the loop path.
+    - ``thin_box``: whether a box orbit is nearly planar or nearly
+      linear, that is, the smallest mean toy action on an axis not at
+      rest is below 3e-4 of the sum. The fit modes that involve the
+      thin axis then absorb the fit error on the other axes. That moves
+      every action, and the thin axis's action can be off by up to the
+      whole of it. The flag also catches thin boxes whose actions are
+      right. A planar orbit, with an axis at rest, is not affected.
+      Always False on the loop path.
+    - ``family_mismatch``: whether the path forced by ``family`` or by
+      the type of ``toy`` disagrees with the orbit's classification, in
+      either direction. Always False with ``family=None`` and no ``toy``.
+    - ``flagged``: ``n_bad_cover > 0``, or ``n_nan > NAN_MAX`` (with
+      ``NAN_MAX = 1``), or the fit did not converge, or
+      ``toy_degenerate``, or ``thin_box``, or ``family_mismatch``.
 
     A flagged orbit keeps its values, so check ``flagged``. Enable 64-bit
     floats (``jax_enable_x64``) for precision.
@@ -262,7 +261,7 @@ class O2GF(eqx.Module):
     >>> toy = res.info.toy[0]  # the loop path's isochrone
     >>> res2 = ga.actions_angles_freqs(pot, orbit, ga.O2GF(n_max=4, toy=toy))
     >>> a, a2 = (u.ustrip("kpc2/Myr", r.actions) for r in (res, res2))
-    >>> bool(jnp.allclose(a2, a, rtol=1e-10))
+    >>> bool(jnp.max(jnp.abs(a2 - a)) < 1e-10 * jnp.max(jnp.abs(a)))
     True
     """
 
@@ -469,10 +468,7 @@ def _read_toy(pot: Any, toy: Any) -> IsochroneToy | OscillatorToy:
         if isinstance(toy, tuple):
             msg += "; for a pair, pass result.info.toy[0] (loop) or [1] (box)"
         raise TypeError(msg)
-    params = (
-        (toy.m_tot, toy.r_s) if type(toy) is gp.IsochronePotential else (toy.omega,)
-    )
-    if not all(isinstance(x, gp.params.Constant) for x in params):
+    if toy.time_symmetry is not gp.TimeSymmetry.STATIC:
         msg = f"the parameters of a toy must be constant in time, got {toy}"
         raise TypeError(msg)
     usys, t0 = pot.units, u.Q(0.0, pot.units["time"])
@@ -593,3 +589,29 @@ def actions_angles_freqs(
     """O2GF from an orbit, whose time axis is the last batch axis."""
     q, p, t = parse_w(pot, w)
     return _run(pot, q, p, t, True, method)  # noqa: FBT003
+
+
+def _no_method(pot: Any, after: str) -> TypeError:
+    return TypeError(
+        f"{type(pot).__name__} has no exact rule; pass a method after {after}, "
+        "e.g. ga.O2GF(6)"
+    )
+
+
+@dispatch
+def actions_angles_freqs(
+    pot: gp.AbstractPotential, _q: Any, _p: Any, _t: Any, /
+) -> Any:
+    """Raise: this potential has no exact rule, so it needs a method."""
+    if isinstance(_t, O2GF):
+        msg = "t is missing: call actions_angles_freqs(pot, q, p, t, method)"
+        raise TypeError(msg)
+    raise _no_method(pot, "t")
+
+
+@dispatch
+def actions_angles_freqs(
+    pot: gp.AbstractPotential, _w: gc.AbstractPhaseSpaceCoordinate, /
+) -> Any:
+    """Raise: this potential has no exact rule, so it needs a method."""
+    raise _no_method(pot, "w")

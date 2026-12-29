@@ -10,9 +10,6 @@ from typing import Any
 
 from plum import dispatch
 
-import galax.coordinates as gc
-import galax.potential as gp
-
 
 @dispatch.abstract
 def staeckel_fudge_delta(*args: Any, **kwargs: Any) -> Any:
@@ -155,14 +152,51 @@ def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
         Times, broadcast against the batch shape.
     w : `galax.coordinates.AbstractPhaseSpaceCoordinate`
         A phase-space coordinate or orbit.
-    method : optional
-        How to compute them, e.g. `O2GF`.
+    method : optional, positional-only
+        How to compute them, e.g. `O2GF`, passed last.
 
     Returns
     -------
     `ActionsAnglesFrequencies`
         With Quantities if any input is one (always for ``w``). ``info``
         holds what the method adds, and is ``None`` for the exact rules.
+
+    Notes
+    -----
+    Isochrone rule. Angles are in ``[0, 2 pi)``; unbound points give NaN
+    (except ``J_phi``). Values and gradients of bound points are finite.
+    Enable 64-bit floats (``jax_enable_x64``) for precision; the transform
+    is scale-free, so float32 works in any unit system that can hold the
+    mass: in SI, at most ~1.7e8 Msun (3.4e38 kg). ``J_r`` goes
+    through ``E``: near circular orbits its absolute precision is
+    ``~ eps L`` (relative ``~ eps / delta^2``, ``delta`` the fractional
+    offset from the circular speed). Coordinate singularities:
+
+    - Radial orbits (``L = 0``, numerically ``1 - e^2 <= 1e-30``): ``theta_r``
+      is correct; ``theta_z`` and ``theta_phi`` (undefined) are set to 0.
+      Near-radial orbits get all three angles.
+    - The origin at rest (``E = Phi(0)``): all angles are set to 0.
+    - Circular orbits: ``theta_r`` (undefined) is 0.
+    - Planar orbits (inclination ``< 1e-10``): ``theta_z`` is undefined (it
+      is conjugate to ``J_z = 0``); the value follows gala's convention
+      (``psi = pi/2``) and ``theta_phi`` stays continuous.
+    - On the z axis ``theta_phi`` is defined (through the longitude of the
+      ascending node) whenever the orbit is not planar.
+    - ``L_z = 0``: ``Omega_phi = 0`` and ``theta_phi`` is the node longitude
+      (no ``theta_z`` term, ``sign(0) = 0``), consistent with the orbit.
+
+    Harmonic-oscillator rule. Each Cartesian axis is an independent
+    oscillator, so the results are in (x, y, z) order with
+    ``J_i = (v_i^2 + omega_i^2 x_i^2) / (2 omega_i)`` and
+    ``Omega_i = omega_i``. The angles follow gala's convention,
+    ``x_i = sqrt(2 J_i / omega_i) cos(theta_i)`` and
+    ``v_i = -sqrt(2 J_i omega_i) sin(theta_i)``, and lie in ``[0, 2 pi)``.
+    A scalar ``omega`` is used for all three axes.
+
+    The angle of an axis is undefined where ``J_i = 0``, a particle
+    at rest at the origin of that axis, and is set to 0 there, with a
+    gradient of 0. The transform is the toy for box orbits in the Sanders &
+    Binney (2014) formalism.
 
     Examples
     --------
@@ -176,8 +210,8 @@ def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
     ...                             r_s=u.Q(2.0, "kpc"), units="galactic")
     >>> res = ga.actions_angles_freqs(
     ...     pot, u.Q([8.0, 0, 0], "kpc"), u.Q([0.0, 150, 0], "km/s"), u.Q(0.0, "Myr"))
-    >>> res.actions.shape, str(res.angles.unit), str(res.freqs.unit)
-    ((3,), 'rad', 'rad / Myr')
+    >>> res.actions.shape, str(res.angles.unit), str(res.freqs.unit), res.info
+    ((3,), 'rad', 'rad / Myr', None)
 
     So does a harmonic oscillator, axis by axis:
 
@@ -196,28 +230,6 @@ def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
     ...     pot, u.Q([8.0, 0, 0], "kpc"), u.Q([0.0, 150, 0], "km/s"), u.Q(0.0, "Myr"))
     Traceback (most recent call last):
     ...
-    TypeError: NFWPotential has no exact rule; pass a method, e.g. ga.O2GF
+    TypeError: NFWPotential has no exact rule; pass a method after t, e.g. ga.O2GF(6)
     """
     raise NotImplementedError  # pragma: no cover
-
-
-def _no_method(pot: Any) -> TypeError:
-    return TypeError(
-        f"{type(pot).__name__} has no exact rule; pass a method, e.g. ga.O2GF"
-    )
-
-
-@dispatch
-def actions_angles_freqs(
-    pot: gp.AbstractPotential, _q: Any, _p: Any, _t: Any, /
-) -> Any:
-    """Raise: this potential has no exact rule, so it needs a method."""
-    raise _no_method(pot)
-
-
-@dispatch
-def actions_angles_freqs(
-    pot: gp.AbstractPotential, _w: gc.AbstractPhaseSpaceCoordinate, /
-) -> Any:
-    """Raise: this potential has no exact rule, so it needs a method."""
-    raise _no_method(pot)

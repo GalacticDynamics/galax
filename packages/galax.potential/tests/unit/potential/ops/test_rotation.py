@@ -292,9 +292,9 @@ def test_shapes_and_vmap(n: int) -> None:
 
 @pytest.mark.parametrize("op", [TILT, gp.ops.ZRotation(PHI_B)], ids=["tilt", "turn"])
 def test_unused_times_do_not_change_the_shape(op: cx.ops.AbstractOperator) -> None:
-    """A static base under a fixed rotation treats times as the base alone does.
+    """The ``potential`` of a static base has the base's shape at many times.
 
-    Otherwise it couldn't be added to other static potentials at many times.
+    Otherwise it couldn't be added to that of other static potentials.
     """
     bar = _bar()
     moved = gp.TransformedPotential(bar, op)

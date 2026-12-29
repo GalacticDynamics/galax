@@ -188,5 +188,7 @@ def test_batch_equals_stacked_singles(name, kind, n):
     for g, w in zip(got, want, strict=True):
         assert g.shape == w.shape
         assert np.all(np.isfinite(w)), "NaN would compare equal to NaN"
-        # O2GF's batched least-squares fit differs from the single fits at 1e-9.
-        np.testing.assert_allclose(g, w, rtol=1e-8, atol=1e-12)
+        # O2GF's batched least-squares fit differs from the single fits by up to
+        # ~1e-8 relative (macOS more than Linux), so its rows get rtol=1e-7.
+        rtol = 1e-7 if "o2gf" in name else 1e-8
+        np.testing.assert_allclose(g, w, rtol=rtol, atol=1e-12)

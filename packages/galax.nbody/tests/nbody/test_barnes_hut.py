@@ -880,7 +880,8 @@ def test_one_unsoftened_mass_with_targets_on_it(scale) -> None:
 def test_point_centre_does_not_depend_on_the_masses() -> None:
     """A far row's mass derivative for sources at one point, a few ulp away."""
     p = np.array([0.1, 0.2, 0.3])
-    s = sources(np.tile(p, (3, 1)), m=[1.0, 2.0, 1.5], h=1e-30)
+    # masses whose weighted mean rounds off the point, on x86 and arm64
+    s = sources(np.tile(p, (3, 1)), m=[1.0, 3.0, 1e-3], h=1e-30)
     t = targets(p[None] + np.array([[4 * np.spacing(0.1), 0.0, 0.0]]), h=0.0)
 
     def gradient(b):

@@ -1019,8 +1019,8 @@ def _solve(
     if not jnp.issubdtype(own.dtype, jnp.integer):
         own = own.astype(jnp.int32)
     most = jnp.iinfo(own.dtype).max  # type: ignore[no-untyped-call]
-    last = min(m.shape[0], int(most) + 1) - 1
-    named = (own >= 0) & (own <= max(last, 0)) & (last >= 0)
+    last = min(m.shape[0] - 1, int(most))  # there is a source: the callers check
+    named = (own >= 0) & (own <= last)
     own = jnp.where(named, jnp.where(named, own, 0).astype(jnp.int32), -1)
     # the far rows and their results; the tree's unit of the result
     point: tuple[Array, Array, Array] | None = None
@@ -1184,7 +1184,10 @@ class BarnesHut(AbstractForceBackend):
     a Gaussian cloud of 5e5 particles, half with softening 0.01 of its scale
     and half with 0.1, the 99th-percentile error is the 1e-3 of equal
     softenings; with 0.3 it is 2e-2 and with 1 it is 0.2, on the particles
-    with the small softening.
+    with the small softening. A single source with a softening far beyond a
+    target's distance can remove its whole node's force there, in any
+    precision; `stats` flags it only if the softening is too large for the
+    sums (below).
     Only `PlummerKernel` is supported, and masses and softenings must be
     non-negative. Sources with zero mass exert nothing. Their mass derivative
     is approximate, and without meaning if their softening is far larger than

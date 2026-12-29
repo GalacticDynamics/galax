@@ -1,5 +1,7 @@
 """Tests for `galax.potential.ops.ZRotation` and potentials moved by a rotation."""
 
+from collections.abc import Callable
+
 import jax
 import numpy as np
 import pytest
@@ -299,6 +301,33 @@ def test_one_point_at_many_times(op: cx.ops.AbstractOperator, method: str) -> No
     got = f(xyz, t)
     assert got.shape == (16, *want.shape)
     np.testing.assert_allclose(got, np.broadcast_to(want, got.shape), atol=1e-14)
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda base: gp.TransformedPotential(base, ROTZ),
+        lambda base: gp.TransformedPotential(base, TILT),
+        lambda base: gp.ScaledPotential(base, scale=0.5),
+    ],
+    ids=["ZRotation", "GalileanRotation", "ScaledPotential"],
+)
+@pytest.mark.parametrize("method", METHODS[1:])
+def test_changing_base_at_one_time_per_point(wrap: Callable, method: str) -> None:
+    """The base's own derivatives need not take a time per point; these must."""
+    gamma = gp.params.Linear(slope=u.Q(0.1, "1/Gyr"), point_value=u.Q(1.0, ""))
+    base = gp.ZhaoPotential(
+        m=u.Q(1e11, "Msun"),
+        r_s=u.Q(5.0, "kpc"),
+        alpha=1.0,
+        beta=4.0,
+        gamma=gamma,
+        units=G,
+    )
+    f = getattr(wrap(base), f"_{method}")
+    xyz, t = XYZ.ustrip("kpc"), T.ustrip("Myr")
+    want = np.stack([f(x, ti) for x, ti in zip(xyz, t, strict=True)])
+    np.testing.assert_allclose(f(xyz, t), want, rtol=1e-12)
 
 
 def test_float32_stays_float32() -> None:

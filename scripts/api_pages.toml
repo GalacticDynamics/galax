@@ -218,6 +218,7 @@ members = [
 [package."galax.potential".areas.solvers]
 members = [
   "galax.potential.solve",
+  "galax.potential.PotentialProblem",
   "galax.potential.SolvedPotential",
   "galax.potential.AbstractSolvedPotential",
   "galax.potential.solvers.AbstractPotentialSolver",

@@ -77,6 +77,7 @@ __all__ = [
     "TransformedDensity",
     # solvers
     "AbstractSolvedPotential",
+    "PotentialProblem",
     "SolvedPotential",
     "solve",
     # symmetry
@@ -301,7 +302,12 @@ from ._src.builtin import (
 from ._src.composite import CompositePotential
 from ._src.density import AbstractSingleDensity, DensityOf, density_of
 from ._src.mass_model import AbstractMassModel
-from ._src.solvers import AbstractSolvedPotential, SolvedPotential, solve
+from ._src.solvers import (
+    AbstractSolvedPotential,
+    PotentialProblem,
+    SolvedPotential,
+    solve,
+)
 from ._src.symmetry import SpatialSymmetry, TimeSymmetry
 from ._src.xfm import (
     AbstractTransformed,

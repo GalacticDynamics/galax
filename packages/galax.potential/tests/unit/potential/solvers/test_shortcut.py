@@ -108,14 +108,18 @@ def test_registered_is_the_poisson_solution(pot: gp.AbstractPotential) -> None:
 @pytest.mark.parametrize("pot", REGISTERED, ids=_ids)
 def test_shortcut_returns_the_potential(pot: gp.AbstractPotential) -> None:
     """A Newtonian solve of the density of a registered potential is it."""
-    assert eqx.tree_equal(gp.solve(gp.DensityOf(pot), SOLVER), pot)
+    assert eqx.tree_equal(gp.solve(gp.PotentialProblem(gp.DensityOf(pot)), SOLVER), pot)
 
 
 def test_shortcut_under_jit() -> None:
     """The shortcut reads no values, so it works on a traced potential."""
     pot = REGISTERED[2]
     x = u.Q([8.0, 3.0, 2.0], "kpc")
-    phi = jax.jit(lambda p: gp.solve(gp.DensityOf(p), SOLVER).potential(x, 0.0))
+    phi = jax.jit(
+        lambda p: gp.solve(gp.PotentialProblem(gp.DensityOf(p)), SOLVER).potential(
+            x, 0.0
+        )
+    )
     assert phi(pot) == pot.potential(x, 0.0)
 
 
@@ -125,7 +129,7 @@ def test_shortcut_takes_the_constants() -> None:
     unit = "kpc3 / (Msun Myr2)"
     twice = {"G": u.Q(2 * u.ustrip(unit, default_constants["G"]), unit)}
     x = u.Q([8.0, 3.0, 2.0], "kpc")
-    out = gp.solve(gp.DensityOf(hern), SOLVER, constants=twice)
+    out = gp.solve(gp.PotentialProblem(gp.DensityOf(hern), constants=twice), SOLVER)
     np.testing.assert_allclose(
         u.ustrip("kpc2/Myr2", out.potential(x, 0.0)),
         2 * u.ustrip("kpc2/Myr2", hern.potential(x, 0.0)),
@@ -134,7 +138,7 @@ def test_shortcut_takes_the_constants() -> None:
     # A part with its own G gets the solve's G, as its density does not use G.
     odd = gp.HernquistPotential(m_tot=M, r_s=RS, units=G, constants=twice)
     pot = gp.CompositePotential(a=odd, b=REGISTERED[5])
-    out = gp.solve(gp.DensityOf(pot), SOLVER)
+    out = gp.solve(gp.PotentialProblem(gp.DensityOf(pot)), SOLVER)
     assert eqx.tree_equal(out, gp.CompositePotential(a=hern, b=REGISTERED[5]))
 
 
@@ -171,14 +175,14 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
 def test_shortcut_does_not_fire(pot: object) -> None:
     """Otherwise the solve runs, and with no rule for a bare `DensityOf` it raises."""
     with pytest.raises(NotImplementedError, match="No rule solves a DensityOf"):
-        gp.solve(gp.DensityOf(pot), SOLVER)
+        gp.solve(gp.PotentialProblem(gp.DensityOf(pot)), SOLVER)
 
 
 def test_stretched_density_of_a_potential_is_solved() -> None:
     """The shortcut is for `DensityOf` itself; a stretch of it is solved."""
     pot = REGISTERED[2]
     src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.ZStretch(1.0))
-    out = gp.solve(src, SOLVER)
+    out = gp.solve(gp.PotentialProblem(src), SOLVER)
     assert isinstance(out, gp.SolvedPotential)
     assert out.source is src
 
@@ -192,7 +196,7 @@ def test_density_class_round_trip(pot: gp.AbstractPotential) -> None:
     """
     rho = gp.density_of(pot)
     assert isinstance(rho, gp.AbstractSingleDensity)
-    assert eqx.tree_equal(gp.solve(rho, SOLVER), pot)
+    assert eqx.tree_equal(gp.solve(gp.PotentialProblem(rho), SOLVER), pot)
     xyz, t = (
         u.Q([[0.5, 0.2, 0.1], [3.0, 1.0, 2.0], [40.0, 0.0, 9.0]], "kpc"),
         u.Q(0, "Gyr"),
@@ -217,33 +221,25 @@ class _OtherSolver(gp.solvers.AbstractPotentialSolver):
     pass
 
 
-# What the other solver's own rule returns, whatever the density.
+# What the other solver's own rule returns, whatever the problem.
 _OTHER = gp.KeplerPotential(m_tot=M, units=G)
 
 
 @gp.solve.dispatch
 def _solve_other(
-    source: gp.AbstractDensity,
-    solver: _OtherSolver,
-    law: gp.solvers.Newtonian = gp.solvers.Newtonian(),  # noqa: B008
-    /,
-    **kw: object,
+    problem: gp.PotentialProblem, solver: _OtherSolver, /
 ) -> gp.AbstractPotential:
     return _OTHER
 
 
-def test_shortcut_with_another_solver() -> None:
-    """A solver's own rule for any density is not ambiguous with the shortcut.
-
-    The shortcut still returns a paired potential; other densities reach the
-    solver's rule.
-    """
+def test_another_solver_has_its_own_rule() -> None:
+    """A new method's rule for a `PotentialProblem` gets all its problems."""
     rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
-    assert type(gp.solve(rho, _OtherSolver())) is gp.HernquistPotential
+    assert gp.solve(gp.PotentialProblem(rho), _OtherSolver()) is _OTHER
     zhao = gp.ZhaoDensity(m=M, r_s=RS, alpha=1.0, beta=4.0, gamma=1.0, units=G)
-    assert gp.solve(zhao, _OtherSolver()) is _OTHER
+    assert gp.solve(gp.PotentialProblem(zhao), _OtherSolver()) is _OTHER
     pot = gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G)
-    assert gp.solve(gp.DensityOf(pot), _OtherSolver()) is _OTHER
+    assert gp.solve(gp.PotentialProblem(gp.DensityOf(pot)), _OtherSolver()) is _OTHER
 
 
 def test_density_class_keeps_parameters_and_takes_constants() -> None:
@@ -252,10 +248,10 @@ def test_density_class_keeps_parameters_and_takes_constants() -> None:
     pot = gp.HernquistPotential(m_tot=M, r_s=r_s, units=G)
     rho = gp.density_of(pot)
     assert eqx.tree_equal(rho.r_s, pot.r_s)
-    assert eqx.tree_equal(gp.solve(rho, SOLVER), pot)
+    assert eqx.tree_equal(gp.solve(gp.PotentialProblem(rho), SOLVER), pot)
     unit = "kpc3 / (Msun Myr2)"
     twice = {"G": u.Q(2 * u.ustrip(unit, default_constants["G"]), unit)}
-    out = gp.solve(rho, SOLVER, constants=twice)
+    out = gp.solve(gp.PotentialProblem(rho, constants=twice), SOLVER)
     assert eqx.tree_equal(
         out, gp.HernquistPotential(m_tot=M, r_s=r_s, units=G, constants=twice)
     )
@@ -281,7 +277,7 @@ def test_density_class_solve_does_not_fire() -> None:
     """Not paired, since not every Zhao potential goes to 0 far away: it raises."""
     rho = gp.ZhaoDensity(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G)
     with pytest.raises(NotImplementedError, match="No rule solves a"):
-        gp.solve(rho, SOLVER)
+        gp.solve(gp.PotentialProblem(rho), SOLVER)
 
 
 # One source for each rule of `gp.solve`: the two known-solution rules, the
@@ -298,9 +294,9 @@ _RULE_SOURCES = {
 
 @pytest.mark.parametrize("source", _RULE_SOURCES.values(), ids=_RULE_SOURCES.keys())
 def test_another_law_raises(source: gp.AbstractDensity) -> None:
-    """Every rule takes only `Newtonian`, so another law reaches the main rule."""
+    """Every rule takes only `Newtonian`, so another law raises."""
     with pytest.raises(NotImplementedError, match=r"under _NotNewton\(\)\.$"):
-        gp.solve(source, SOLVER, _NotNewton())
+        gp.solve(gp.PotentialProblem(source, _NotNewton()), SOLVER)
 
 
 @pytest.mark.parametrize(
@@ -309,9 +305,11 @@ def test_another_law_raises(source: gp.AbstractDensity) -> None:
     ids=[k for k in _RULE_SOURCES if k != "main"],
 )
 def test_newtonian_is_the_default_law(source: gp.AbstractDensity) -> None:
-    """The two-argument solve is the solve under `Newtonian`."""
-    out = gp.solve(source, SOLVER)
-    assert eqx.tree_equal(out, gp.solve(source, SOLVER, gp.solvers.Newtonian()))
+    """A problem with no law is the problem under `Newtonian`."""
+    out = gp.solve(gp.PotentialProblem(source), SOLVER)
+    assert eqx.tree_equal(
+        out, gp.solve(gp.PotentialProblem(source, gp.solvers.Newtonian()), SOLVER)
+    )
 
 
 def test_solved_potential_kernel_reads_the_law() -> None:

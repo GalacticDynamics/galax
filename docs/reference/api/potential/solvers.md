@@ -6,26 +6,27 @@ description:
 
 # Solvers
 
-`galax.potential.solve` takes a density, a solver and optionally a force law,
-and returns the potential of that density. The density, the law and the
-constants state the problem, and the solver is the numerical method, which sets
-only the accuracy and the cost. The law defaults to Newtonian gravity, for now
-the only one. The result is a `SolvedPotential`, which keeps the density, the
-solver and the law it came from. A known solution comes back as its potential
-class, with the solve's constants and no numerical solve: a density class paired
-with a potential class, such as `NFWDensity`, gives that class, `NFWPotential`,
-and the density of a potential that
-`galax.potential.solvers.is_poisson_solution` accepts gives that potential.
-`galax.potential.density_of` goes the other way. To solve such a density
-numerically, stretch it, for example by `galax.potential.ops.ZStretch(1.0)`.
-`EllipsoidalQuadrature` solves a spherical density stretched by
-`galax.potential.ops.Stretch` or `galax.potential.ops.ZStretch`.
+`galax.potential.solve` takes a `PotentialProblem` and a solver, and returns the
+potential of the problem's density. The problem holds the density, the force law
+and its constants, and the solver is the numerical method, which sets only the
+accuracy and the cost. The law defaults to Newtonian gravity, for now the only
+one. The result is a `SolvedPotential`, which keeps the density, the solver and
+the law it came from. A known solution comes back as its potential class, with
+the problem's constants and no numerical solve: a density class paired with a
+potential class, such as `NFWDensity`, gives that class, `NFWPotential`, and the
+density of a potential that `galax.potential.solvers.is_poisson_solution`
+accepts gives that potential. `galax.potential.density_of` goes the other way.
+To solve such a density numerically, stretch it, for example by
+`galax.potential.ops.ZStretch(1.0)`. `EllipsoidalQuadrature` solves a spherical
+density stretched by `galax.potential.ops.Stretch` or
+`galax.potential.ops.ZStretch`.
 
 <!-- api-table:start -->
 <!-- prettier-ignore-start -->
 | Name | Summary |
 | --- | --- |
-| [`solve`][galax.potential.solve] | Solve a density for its potential under a force law with a numerical method. |
+| [`solve`][galax.potential.solve] | Solve a `galax.potential.PotentialProblem` with a numerical method. |
+| [`PotentialProblem`][galax.potential.PotentialProblem] | The problem of finding the potential of a density under a force law. |
 | [`SolvedPotential`][galax.potential.SolvedPotential] | The potential of a density, ``source``, by a method, ``solver``, for a ``law``. |
 | [`AbstractSolvedPotential`][galax.potential.AbstractSolvedPotential] | A potential solved from a density, its ``source``, by a ``solver``. |
 | [`solvers.AbstractPotentialSolver`][galax.potential.solvers.AbstractPotentialSolver] | A numerical method that turns a density into a potential. |

@@ -3,6 +3,7 @@
 __all__ = [
     "AbstractPotentialSolver",
     "AbstractSolvedPotential",
+    "PotentialProblem",
     "SolvedPotential",
     "is_poisson_solution",
     "solve",
@@ -40,12 +41,12 @@ from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
 class AbstractPotentialSolver(eqx.Module):
     """A numerical method that turns a density into a potential.
 
-    `galax.potential.solve` takes the force law
-    (`galax.potential.solvers.AbstractForceLaw`) as its third argument and
-    dispatches on its type. A method supports the laws it has a kernel for: its
-    `galax.potential.solve` rule types the law with them, with the default
-    `galax.potential.solvers.Newtonian()` if Newtonian gravity is among them,
-    and `galax.potential.solve` raises for the rest.
+    `galax.potential.solve` takes a `galax.potential.PotentialProblem`, which
+    holds the density and the force law
+    (`galax.potential.solvers.AbstractForceLaw`), and a method. A method solves
+    the problems it has a kernel for, and `galax.potential.solve` raises for
+    the rest. A new method registers a `galax.potential.solve` rule for a
+    `galax.potential.PotentialProblem` and its own type.
     """
 
 
@@ -86,10 +87,11 @@ def _G_value(usys: u.AbstractUnitSystem, G: Any, /) -> Any:
 class SolvedPotential(AbstractSolvedPotential):
     r"""The potential of a density, ``source``, by a method, ``solver``, for a ``law``.
 
-    `galax.potential.solve` builds it after checking that the method supports
-    the source and the law. The units are the source's and $G$ is in
-    ``constants``. The potential runs the method's kernel at every call, and the
-    gradient and Hessian are automatic derivatives of it. Under a `Newtonian`
+    `galax.potential.solve` builds it from a `galax.potential.PotentialProblem`
+    after checking that the method supports the source and the law. The units
+    are the source's and $G$ is in ``constants``. The potential runs the
+    method's kernel at every call, and the gradient and Hessian are automatic
+    derivatives of it. Under a `Newtonian`
     law the density is the source's own, exactly. Under other laws it is
     $\nabla^2 \Phi / 4 \pi G$, the density a Newtonian potential would need,
     which differs from the source. Built directly, without `solve`, it skips
@@ -103,7 +105,7 @@ class SolvedPotential(AbstractSolvedPotential):
     >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                           units="galactic")
     >>> src = gp.TransformedDensity(rho, gp.ops.ZStretch(q_z=0.6))
-    >>> pot = gp.solve(src, gp.solvers.EllipsoidalQuadrature())
+    >>> pot = gp.solve(gp.PotentialProblem(src), gp.solvers.EllipsoidalQuadrature())
     >>> pot
     SolvedPotential(
       source=TransformedDensity( ... ), solver=EllipsoidalQuadrature(...),
@@ -218,51 +220,89 @@ def is_poisson_solution(pot: CompositePotential, /) -> bool:
 # ---------------------------------------------------------------------------
 
 
+class PotentialProblem(eqx.Module):
+    r"""The problem of finding the potential of a density under a force law.
+
+    `galax.potential.solve` solves it. The unknown is the potential $\Phi$, and
+    the data are the density $\rho$, the force law and its constants. Under the
+    law `galax.potential.solvers.Newtonian`, the default, the equation is
+    Poisson's,
+
+    $$
+    \nabla^2 \Phi = 4 \pi G \rho ,
+    $$
+
+    with $\Phi \to 0$ far away, which makes the solution unique. When the mass
+    grows at least as fast as $r$, as for a logarithmic potential, $\Phi$ does
+    not go to 0 and is defined only up to a constant. $G$ is
+    ``constants["G"]``.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
+    ...                           units="galactic")
+    >>> src = gp.TransformedDensity(rho, gp.ops.ZStretch(0.6))
+    >>> problem = gp.PotentialProblem(src)
+    >>> problem.law
+    Newtonian()
+    >>> pot = gp.solve(problem, gp.solvers.EllipsoidalQuadrature())
+    >>> type(pot).__name__
+    'SolvedPotential'
+
+    """
+
+    density: AbstractDensity
+    r"""The density $\rho$."""
+
+    law: AbstractForceLaw = Newtonian()
+    """The force law."""
+
+    _: KW_ONLY
+    constants: ImmutableMap[str, u.AbstractQuantity] = eqx.field(
+        default=default_constants, converter=ImmutableMap
+    )
+    """The constants of the force law, $G$ among them. Default: galax's."""
+
+
 @dispatch
 def solve(
-    source: AbstractDensity,
-    solver: AbstractPotentialSolver,
-    law: AbstractForceLaw = Newtonian(),  # noqa: B008  # frozen, so safe to share
-    /,
-    *,
-    constants: Any = default_constants,
+    problem: PotentialProblem, solver: AbstractPotentialSolver, /
 ) -> AbstractPotential:
-    r"""Solve a density for its potential under a force law with a numerical method.
+    r"""Solve a `galax.potential.PotentialProblem` with a numerical method.
 
-    The source, the law and the constants state the problem, and the solver
-    only sets how accurately and at what cost it is solved.
+    The problem states the question, and the solver sets only how accurately
+    and at what cost it is answered.
 
     Parameters
     ----------
-    source : `galax.potential.AbstractDensity`
-        The density.
+    problem : `galax.potential.PotentialProblem`
+        The density, the force law and its constants.
     solver : `galax.potential.solvers.AbstractPotentialSolver`
         The method.
-    law : `galax.potential.solvers.AbstractForceLaw`, optional
-        The force law. Default: `galax.potential.solvers.Newtonian`.
-    constants : Mapping[str, Quantity], keyword-only
-        The constants of the force law, $G$ among them. Default: galax's.
 
     Returns
     -------
     `galax.potential.AbstractPotential`
-        Usually a `galax.potential.SolvedPotential`. A `Newtonian` solve of a
-        known solution returns the potential with no numerical solve. For a
+        Usually a `galax.potential.SolvedPotential`. A `Newtonian` problem with
+        a known solution returns the potential with no numerical solve. For a
         density class paired with a potential class, such as
         `galax.potential.NFWDensity` and `galax.potential.NFWPotential`, it is
         that potential class, with the same parameter objects and units and
-        with ``constants``. For `galax.potential.DensityOf` a potential that
-        `galax.potential.solvers.is_poisson_solution` accepts, it is that
-        potential with ``constants`` in place of its own and its parts': its
-        density does not depend on $G$. Either result keeps its own type,
-        parameters and derivatives, and has no ``source`` or ``solver``. To
-        solve such a density numerically, stretch it, for example by
-        `galax.potential.ops.ZStretch` with ratio 1.
+        with the problem's constants. For `galax.potential.DensityOf` a
+        potential that `galax.potential.solvers.is_poisson_solution` accepts,
+        it is that potential with the problem's constants in place of its own
+        and its parts': its density does not depend on $G$. Either result keeps
+        its own type, parameters and derivatives, and has no ``source`` or
+        ``solver``. To solve such a density numerically, stretch it, for
+        example by `galax.potential.ops.ZStretch` with ratio 1.
 
     Raises
     ------
     NotImplementedError
-        When no rule solves this source with this method under this law.
+        When no rule solves this density with this method under this law.
 
     Examples
     --------
@@ -272,27 +312,44 @@ def solve(
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                             units="galactic")
     >>> solver = gp.solvers.EllipsoidalQuadrature()
-    >>> type(gp.solve(gp.DensityOf(pot), solver)).__name__
+    >>> type(gp.solve(gp.PotentialProblem(gp.DensityOf(pot)), solver)).__name__
     'HernquistPotential'
 
     >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                           units="galactic")
-    >>> type(gp.solve(rho, solver)).__name__
+    >>> type(gp.solve(gp.PotentialProblem(rho), solver)).__name__
     'HernquistPotential'
 
-    A source with no rule raises. `galax.potential.ZhaoDensity` is not paired
+    A density with no rule raises. `galax.potential.ZhaoDensity` is not paired
     with `galax.potential.ZhaoPotential`, and the quadrature takes only a
     stretched density:
 
     >>> rho = gp.ZhaoDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"), alpha=1,
     ...                      beta=3, gamma=1, units="galactic")
     >>> try:
-    ...     gp.solve(rho, solver)
+    ...     gp.solve(gp.PotentialProblem(rho), solver)
     ... except NotImplementedError as e:
     ...     print(e)
     No rule solves a ZhaoDensity with EllipsoidalQuadrature under Newtonian().
 
     """
+    return _solve_density(  # type: ignore[no-any-return]
+        problem.density, solver, problem.law, constants=problem.constants
+    )
+
+
+# Each method's rules pick on the density's type, which plum does not see
+# inside a `PotentialProblem`, so they dispatch here.
+@dispatch
+def _solve_density(
+    source: AbstractDensity,
+    solver: AbstractPotentialSolver,
+    law: AbstractForceLaw,
+    /,
+    *,
+    constants: Any,
+) -> AbstractPotential:
+    """Raise: no rule solves this density with this method under this law."""
     msg = (
         f"No rule solves a {type(source).__name__} with {type(solver).__name__} "
         f"under {law}."
@@ -300,46 +357,46 @@ def solve(
     raise NotImplementedError(msg)
 
 
-# Precedence over a rule ``solve(AbstractDensity, SomeSolver)``, which would
-# otherwise be ambiguous with these two.
+# Precedence over a rule ``_solve_density(AbstractDensity, SomeSolver, law)``,
+# which would otherwise be ambiguous with these two.
 @dispatch(precedence=1)
-def solve(
+def _solve_density(
     source: AbstractSingleDensity,
     solver: AbstractPotentialSolver,
-    law: Newtonian = Newtonian(),  # noqa: B008
+    law: Newtonian,
     /,
     *,
-    constants: Any = default_constants,
+    constants: Any,
 ) -> AbstractPotential:
-    """Return the paired potential class for a Newtonian solve, else solve.
+    """Return the paired potential class, else solve.
 
-    See the main rule for the conditions.
+    See `galax.potential.solve` for the conditions.
     """
     pot_cls = next((p for p, d in _DENSITY_CLASSES.items() if d is type(source)), None)
     if pot_cls is not None:
         return pot_cls(**source.param_objs, units=source.units, constants=constants)
-    return solve.invoke(AbstractDensity, type(solver), Newtonian)(
+    return _solve_density.invoke(AbstractDensity, type(solver), Newtonian)(
         source, solver, law, constants=constants
     )
 
 
 @dispatch(precedence=1)
-def solve(
+def _solve_density(
     source: DensityOf,
     solver: AbstractPotentialSolver,
-    law: Newtonian = Newtonian(),  # noqa: B008
+    law: Newtonian,
     /,
     *,
-    constants: Any = default_constants,
+    constants: Any,
 ) -> AbstractPotential:
     """Return the potential itself when it is the Newtonian solution, else solve.
 
-    See the main rule for the conditions.
+    See `galax.potential.solve` for the conditions.
     """
     pot = source.potential
     if is_poisson_solution(pot):
         return _with_constants(pot, constants)
-    return solve.invoke(AbstractDensity, type(solver), Newtonian)(
+    return _solve_density.invoke(AbstractDensity, type(solver), Newtonian)(
         source, solver, law, constants=constants
     )
 

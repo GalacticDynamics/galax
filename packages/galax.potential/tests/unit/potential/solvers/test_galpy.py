@@ -39,7 +39,10 @@ def _points() -> np.ndarray:
 
 def _solved(density: type, q1: float, q2: float, **params: float) -> gp.SolvedPotential:
     src = gp.TransformedDensity(density(**params, units=G), gp.ops.Stretch(q1, q2))
-    return gp.solve(src, gp.solvers.EllipsoidalQuadrature(), constants=CONSTANTS)
+    return gp.solve(
+        gp.PotentialProblem(src, constants=CONSTANTS),
+        gp.solvers.EllipsoidalQuadrature(),
+    )
 
 
 def _galpy(name: str, q1: float, q2: float, **kw: float) -> object:

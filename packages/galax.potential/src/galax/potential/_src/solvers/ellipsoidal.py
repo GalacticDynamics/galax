@@ -24,11 +24,11 @@ from .base import (
     AbstractPotentialSolver,
     SolvedPotential,
     _G_value,
-    solve,
+    _solve_density,
     solved_potential,
 )
 from .laws import Newtonian
-from galax.potential._src.base import AbstractDensity, default_constants
+from galax.potential._src.base import AbstractDensity
 from galax.potential._src.base_multi import AbstractCompositePotential
 from galax.potential._src.density import _DENSITY_CLASSES, DensityOf, density_of
 from galax.potential._src.mass_model import AbstractMassModel
@@ -64,8 +64,9 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     $$
 
     with $w(s) = s^2 [x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 / (1 + (q_2^2 - 1)
-    s^2)]$. It holds for Newtonian gravity only, so `galax.potential.solve`
-    takes it only with the law `galax.potential.solvers.Newtonian`.
+    s^2)]$. It holds for Newtonian gravity only, so it solves only a
+    `galax.potential.PotentialProblem` with the law
+    `galax.potential.solvers.Newtonian`.
 
     $\Psi$ comes from `galax.potential.solvers.ellipsoidal_psi`, by the base's
     type. NFW and Gaussian densities have closed forms
@@ -147,7 +148,7 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     >>> rho = gp.NFWDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"),
     ...                     units="galactic")
     >>> src = gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6))
-    >>> pot = gp.solve(src, gp.solvers.EllipsoidalQuadrature())
+    >>> pot = gp.solve(gp.PotentialProblem(src), gp.solvers.EllipsoidalQuadrature())
 
     It is `galax.potential.TriaxialNFWPotential`:
 
@@ -444,13 +445,13 @@ def _axis_ratios(xop: Stretch | ZStretch, t: Any, /) -> tuple[Any, Any]:
 
 
 @dispatch
-def solve(
+def _solve_density(
     source: TransformedDensity,
     solver: EllipsoidalQuadrature,
-    law: Newtonian = Newtonian(),  # noqa: B008
+    law: Newtonian,
     /,
     *,
-    constants: Any = default_constants,
+    constants: Any,
 ) -> SolvedPotential:
     """Solve a stretched spherical density by `EllipsoidalQuadrature`.
 
@@ -460,7 +461,7 @@ def solve(
     `galax.potential.HardCutoffNFWPotential` that is not on its own, and a
     `NotImplementedError` for a base with no
     `galax.potential.solvers.ellipsoidal_psi` rule. It solves Newtonian gravity
-    only: the main rule raises for another law.
+    only: `galax.potential.solve` raises for another law.
     """
     if not isinstance(source.xop, Stretch | ZStretch):
         msg = (

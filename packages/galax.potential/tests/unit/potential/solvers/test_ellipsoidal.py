@@ -96,7 +96,7 @@ def test_unit_ratios_give_the_base(pair: tuple) -> None:
         gp.TransformedDensity(D(**params, units=G), gp.ops.Stretch(1.0, 1.0)),
         gp.TransformedDensity(gp.DensityOf(pot), gp.ops.ZStretch(1.0)),
     ):
-        solved = gp.solve(src, SOLVER)
+        solved = gp.solve(gp.PotentialProblem(src), SOLVER)
         assert _rel(solved.potential(XYZ, T0), pot.potential(XYZ, T0)) < b_pot
         assert _rel(solved.gradient(XYZ, T0), pot.gradient(XYZ, T0)) < b_grad
         assert jnp.array_equal(
@@ -109,7 +109,7 @@ def test_unit_ratios_infinite_mass() -> None:
     """A logarithmic potential, Phi defined up to a constant, is returned as is."""
     pot = gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G)
     src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(1.0, 1.0))
-    solved = gp.solve(src, SOLVER)
+    solved = gp.solve(gp.PotentialProblem(src), SOLVER)
     # 3x over the largest error of the same 400 points.
     assert _rel(solved.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-13
     assert _rel(solved.gradient(XYZ, T0), pot.gradient(XYZ, T0)) < 2e-14
@@ -142,7 +142,7 @@ def test_unit_ratios_parts_with_their_own_g(wrap: Any) -> None:
     )
     want = wrap(want)
     src = gp.TransformedDensity(gp.DensityOf(wrap(odd)), gp.ops.Stretch(1.0, 1.0))
-    solved = gp.solve(src, SOLVER)
+    solved = gp.solve(gp.PotentialProblem(src), SOLVER)
     # About 4x over the largest error of the same 400 points.
     assert _rel(solved.potential(XYZ, T0), want.potential(XYZ, T0)) < 2e-13
     assert _rel(solved.gradient(XYZ, T0), want.gradient(XYZ, T0)) < 1e-12
@@ -159,7 +159,7 @@ def test_hessian_trace_is_poisson(pair: tuple) -> None:
     """
     _, D, params, _ = pair
     src = gp.TransformedDensity(D(**params, units=G), gp.ops.Stretch(0.7, 0.4))
-    solved = gp.solve(src, SOLVER)
+    solved = gp.solve(gp.PotentialProblem(src), SOLVER)
     xyz = XYZ[::10][:30]
     H = np.asarray(solved.hessian(xyz, T0).value)
     rho = np.asarray(solved.density(xyz, T0).value)
@@ -268,8 +268,10 @@ def test_hard_cutoff_converges() -> None:
     """
     rho = gp.HardCutoffNFWDensity(m=M, r_s=RS, r_t=u.Q(20.0, "kpc"), units=G)
     src = gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6))
-    solved = gp.solve(src, SOLVER)
-    ref = gp.solve(src, gp.solvers.EllipsoidalQuadrature(cutoff_order=400))
+    solved = gp.solve(gp.PotentialProblem(src), SOLVER)
+    ref = gp.solve(
+        gp.PotentialProblem(src), gp.solvers.EllipsoidalQuadrature(cutoff_order=400)
+    )
     # 3x or more over the largest error of these points.
     assert _rel(solved.potential(XYZ, T0), ref.potential(XYZ, T0)) < 1e-13
     assert _rel(solved.gradient(XYZ, T0), ref.gradient(XYZ, T0)) < 1e-13
@@ -301,7 +303,7 @@ def test_time_varying_parameters_with_cutoff() -> None:
         ),
         (gp.GaussianDensity(m_tot=M, r_s=r_s, units=G), gp.ops.Stretch(0.8, 0.6)),
     ):
-        pot = gp.solve(gp.TransformedDensity(rho, xop), SOLVER)
+        pot = gp.solve(gp.PotentialProblem(gp.TransformedDensity(rho, xop)), SOLVER)
         for n in (4, SOLVER.cutoff_order):
             ts = u.Q(jnp.linspace(0.0, 1.0, n), "Gyr")
             one = [u.ustrip("kpc2/Myr2", pot.potential(x, t)) for t in ts]
@@ -327,7 +329,7 @@ def test_density_of_potential_with_array_parameters() -> None:
     src = gp.TransformedDensity(
         gp.DensityOf(gp.CompositePotential(p=pot)), gp.ops.Stretch(1.0, 1.0)
     )
-    solved = gp.solve(src, SOLVER)
+    solved = gp.solve(gp.PotentialProblem(src), SOLVER)
     ts = u.Q(jnp.asarray([0.5, 2.0, 3.5]), "Gyr")
     assert _rel(solved.potential(XYZ[0], ts), pot.potential(XYZ[0], ts)) < 2e-15
     assert _rel(solved.potential(XYZ, ts[1]), pot.potential(XYZ, ts[1])) < 2e-12
@@ -343,7 +345,7 @@ def test_density_of_potential_with_array_parameters() -> None:
     )
     src = gp.TransformedDensity(gp.DensityOf(profile), gp.ops.ZStretch(1.0))
     xyz = XYZ[50:350]
-    got = gp.solve(src, SOLVER).potential(xyz, T0)
+    got = gp.solve(gp.PotentialProblem(src), SOLVER).potential(xyz, T0)
     assert _rel(got, profile.potential(xyz, T0)) < 1e-10
 
 
@@ -356,9 +358,12 @@ def test_negative_ratio_mirrors() -> None:
         gp.HernquistDensity(m_tot=M, r_s=RS, units=G),
         gp.GaussianDensity(m_tot=M, r_s=RS, units=G),
     ):
-        want = gp.solve(gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6)), SOLVER)
+        want = gp.solve(
+            gp.PotentialProblem(gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6))),
+            SOLVER,
+        )
         for xop in (gp.ops.Stretch(-0.8, 0.6), gp.ops.Stretch(0.8, -0.6)):
-            got = gp.solve(gp.TransformedDensity(rho, xop), SOLVER)
+            got = gp.solve(gp.PotentialProblem(gp.TransformedDensity(rho, xop)), SOLVER)
             np.testing.assert_array_equal(
                 u.ustrip("kpc2/Myr2", got.potential(XYZ, 0.0)),
                 u.ustrip("kpc2/Myr2", want.potential(XYZ, 0.0)),
@@ -372,12 +377,15 @@ def test_errors() -> None:
         gp.MiyamotoNagaiPotential(m_tot=M, a=RS, b=u.Q(1, "kpc"), units=G)
     )
     with pytest.raises(ValueError, match="spherical base"):
-        gp.solve(gp.TransformedDensity(disk, gp.ops.ZStretch(0.5)), SOLVER)
+        gp.solve(
+            gp.PotentialProblem(gp.TransformedDensity(disk, gp.ops.ZStretch(0.5))),
+            SOLVER,
+        )
     import coordinax as cx
 
     shift = cx.ops.GalileanSpatialTranslation.from_([1, 0, 0], "kpc")
     with pytest.raises(TypeError, match="Stretch or ZStretch"):
-        gp.solve(gp.TransformedDensity(rho, shift), SOLVER)
+        gp.solve(gp.PotentialProblem(gp.TransformedDensity(rho, shift)), SOLVER)
 
     # The identity fails for a point mass, alone, in a composite or transformed.
     kepler = gp.KeplerPotential(m_tot=M, units=G)
@@ -388,7 +396,7 @@ def test_errors() -> None:
     for pot in (kepler, both, moved):
         src = gp.TransformedDensity(gp.DensityOf(pot), gp.ops.Stretch(0.8, 0.6))
         with pytest.raises(ValueError, match="point mass"):
-            gp.solve(src, SOLVER)
+            gp.solve(gp.PotentialProblem(src), SOLVER)
     # A hard cutoff inside a composite puts its jump inside the integral.
     cut = gp.HardCutoffNFWPotential(m=M, r_s=RS, r_t=u.Q(20.0, "kpc"), units=G)
     mixed = gp.CompositePotential(
@@ -396,11 +404,16 @@ def test_errors() -> None:
     )
     src = gp.TransformedDensity(gp.DensityOf(mixed), gp.ops.Stretch(0.8, 0.6))
     with pytest.raises(ValueError, match="jumps to zero"):
-        gp.solve(src, SOLVER)
+        gp.solve(gp.PotentialProblem(src), SOLVER)
     # A spherical base with no Psi rule.
     nested = gp.TransformedDensity(rho, cx.ops.Identity())
     with pytest.raises(NotImplementedError, match="No Psi for TransformedDensity"):
-        gp.solve(gp.TransformedDensity(nested, gp.ops.Stretch(0.8, 0.6)), SOLVER)
+        gp.solve(
+            gp.PotentialProblem(
+                gp.TransformedDensity(nested, gp.ops.Stretch(0.8, 0.6))
+            ),
+            SOLVER,
+        )
 
 
 def _source_mass_cases() -> list[gp.AbstractPotential]:
@@ -475,8 +488,12 @@ def test_density_of_a_paired_potential_uses_its_class(pot: object) -> None:
     cutoff, as for the density class itself.
     """
     xop = gp.ops.Stretch(0.8, 0.6)
-    via = gp.solve(gp.TransformedDensity(gp.DensityOf(pot), xop), SOLVER)
-    own = gp.solve(gp.TransformedDensity(gp.density_of(pot), xop), SOLVER)
+    via = gp.solve(
+        gp.PotentialProblem(gp.TransformedDensity(gp.DensityOf(pot), xop)), SOLVER
+    )
+    own = gp.solve(
+        gp.PotentialProblem(gp.TransformedDensity(gp.density_of(pot), xop)), SOLVER
+    )
     np.testing.assert_array_equal(
         via.potential(XYZ, T0).value, own.potential(XYZ, T0).value
     )
@@ -499,7 +516,11 @@ def test_identity_route_keeps_time_dependent_parameters() -> None:
         return gp.HernquistDensity(m_tot=M, r_s=r_s, units=G)
 
     def phi(dens: gp.AbstractDensity) -> Any:
-        return gp.solve(gp.TransformedDensity(dens, xop), SOLVER).potential(x, t).value
+        return (
+            gp.solve(gp.PotentialProblem(gp.TransformedDensity(dens, xop)), SOLVER)
+            .potential(x, t)
+            .value
+        )
 
     grad = eqx.filter_grad(phi)(rho(0.5)).r_s.slope.value
     h = 1e-4
@@ -528,7 +549,10 @@ def test_identity_route_is_finite_near_the_centre_in_float32() -> None:
         # Built here, so that the parameters are float32.
         m, r_s = u.Q(1e12, "Msun"), u.Q(5.0, "kpc")
         rho = gp.HernquistDensity(m_tot=m, r_s=r_s, units=G)
-        pot = gp.solve(gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6)), SOLVER)
+        pot = gp.solve(
+            gp.PotentialProblem(gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6))),
+            SOLVER,
+        )
         r = np.logspace(-7, 0, 29, dtype=np.float32)[:, None]
         t = jnp.asarray(0.0, dtype=jnp.float32)
         for d in ([1, 0, 0], [0, 1, 0], [0, 0.8, 0.6], [0.6, 0.48, 0.64]):

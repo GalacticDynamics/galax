@@ -1,8 +1,9 @@
 r"""`galax.potential.solvers`: from a density to a potential.
 
 A force law (`Newtonian`) is the physics, and a solver is a numerical method.
-`galax.potential.solve` takes a density, a solver and optionally a law, by
-default `Newtonian`, and returns the potential:
+`galax.potential.solve` takes a `galax.potential.PotentialProblem`, which holds
+a density and a law, by default `Newtonian`, and a solver, and returns the
+potential:
 
 >>> import unxt as u
 >>> import galax.potential as gp
@@ -10,7 +11,7 @@ default `Newtonian`, and returns the potential:
 >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
 ...                           units="galactic")
 >>> src = gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6))
->>> pot = gp.solve(src, gp.solvers.EllipsoidalQuadrature())
+>>> pot = gp.solve(gp.PotentialProblem(src), gp.solvers.EllipsoidalQuadrature())
 >>> type(pot).__name__
 'SolvedPotential'
 

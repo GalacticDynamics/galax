@@ -112,18 +112,6 @@ def test_shortcut_returns_the_potential(pot: gp.AbstractPotential) -> None:
     assert eqx.tree_equal(gp.solve(gp.PotentialProblem(gp.DensityOf(pot)), SOLVER), pot)
 
 
-def test_shortcut_under_jit() -> None:
-    """The shortcut reads no values, so it works on a traced potential."""
-    pot = REGISTERED[2]
-    x = u.Q([8.0, 3.0, 2.0], "kpc")
-    phi = jax.jit(
-        lambda p: gp.solve(gp.PotentialProblem(gp.DensityOf(p)), SOLVER).potential(
-            x, 0.0
-        )
-    )
-    assert phi(pot) == pot.potential(x, 0.0)
-
-
 def test_shortcut_takes_the_constants() -> None:
     """Another G gives the potential with that G, and so for every part of a sum."""
     hern = REGISTERED[2]

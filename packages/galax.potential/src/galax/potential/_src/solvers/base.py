@@ -93,11 +93,10 @@ class SolvedPotential(AbstractSolvedPotential):
     after checking that the method supports the source and the law. The units
     are the source's and $G$ is in ``constants``. The potential runs the
     method's kernel at every call, and the gradient and Hessian are automatic
-    derivatives of it. Under a `Newtonian`
-    law the density is the source's own, exactly. Under other laws it is
-    $\nabla^2 \Phi / 4 \pi G$, the density a Newtonian potential would need,
-    which differs from the source. Built directly, without `solve`, it skips
-    those checks.
+    derivatives of it. Under a `Newtonian` law the density is the source's own,
+    exactly. Under other laws it is $\nabla^2 \Phi / 4 \pi G$, the density a
+    Newtonian potential would need, which differs from the source. Built
+    directly, without `solve`, it skips those checks.
 
     Examples
     --------

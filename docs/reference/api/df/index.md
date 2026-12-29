@@ -35,21 +35,23 @@ function takes.
 
 ## Distribution functions
 
-[`solve`](solve.md) finds the distribution function (DF) of a tracer with a
-method, which is [`Eddington`](Eddington.md). A DF does not store its potential,
-so the functions take both, and [`check_potential`](check_potential.md) checks
-that the two belong together.
+A [`CuddefordProblem`](CuddefordProblem.md) states which distribution function
+(DF) of a tracer you want, and [`solve`](solve.md) finds it with a method, which
+is [`Eddington`](Eddington.md). A DF does not store its potential, so the
+functions take both, and [`check_potential`](check_potential.md) checks that the
+two belong together.
 
-| Name                                                | Description                                                     |
-| --------------------------------------------------- | --------------------------------------------------------------- |
-| [`solve`](solve.md)                                 | The distribution function of a tracer in a spherical potential. |
-| [`Eddington`](Eddington.md)                         | Eddington inversion, a method for `solve`.                      |
-| [`distribution_function`](distribution_function.md) | The distribution function $f$ at points in phase space.         |
-| [`density`](density.md)                             | The density $\nu = \int f \, d^3v$.                             |
-| [`check_potential`](check_potential.md)             | Raise an error if a DF was made for another potential.          |
-| [`SphericalDF`](SphericalDF.md)                     | A tabulated constant, Osipkov-Merritt or Cuddeford DF.          |
-| [`AbstractSphericalDF`](AbstractSphericalDF.md)     | Base class of the DFs $f(E, L)$ of spherical systems.           |
-| [`AbstractDF`](AbstractDF.md)                       | Base class of the DFs.                                          |
+| Name                                                | Description                                                       |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| [`CuddefordProblem`](CuddefordProblem.md)           | The problem of finding an isotropic or other Cuddeford (1991) DF. |
+| [`solve`](solve.md)                                 | The distribution function that solves the problem.                |
+| [`Eddington`](Eddington.md)                         | Eddington inversion, a method for `solve`.                        |
+| [`distribution_function`](distribution_function.md) | The distribution function $f$ at points in phase space.           |
+| [`density`](density.md)                             | The density $\nu = \int f \, d^3v$.                               |
+| [`check_potential`](check_potential.md)             | Raise an error if a DF was made for another potential.            |
+| [`SphericalDF`](SphericalDF.md)                     | A tabulated constant, Osipkov-Merritt or Cuddeford DF.            |
+| [`AbstractSphericalDF`](AbstractSphericalDF.md)     | Base class of the DFs $f(E, L)$ of spherical systems.             |
+| [`AbstractDF`](AbstractDF.md)                       | Base class of the DFs.                                            |
 
 ## Tutorials, guides and background
 

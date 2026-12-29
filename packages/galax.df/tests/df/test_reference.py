@@ -3,8 +3,8 @@
 `CASES` are the halo, tracer and anisotropy combinations that
 `tests/integration/galpy/test_spherical_jeans_vs_galpy.py` compares with galpy.
 The tests here diff galax's own dispersions for them, and the inversion's $f_Q$
-for those that `Eddington` takes, against the files in `reference/`, so a change in
-the output shows up on every PR, galpy or not.
+for those that `CuddefordProblem` takes, against the files in `reference/`, so a
+change in the output shows up on every PR, galpy or not.
 
 To regenerate the reference files, from the repository root (`-o
 filterwarnings=` because generating skips the test, which raises a warning
@@ -87,18 +87,11 @@ def test_sigma_ap_reference():
 @array_compare
 def test_eddington_reference():
     """f_Q at 4 radii from 0.5 to 30 kpc, one row per case but BaesVanHese."""
-    t, method = u.Q(0.0, "Gyr"), gdf.Eddington(r_min=R[0], r_max=R[-1], n_grid=4)
-    return np.stack(
-        [
-            np.asarray(
-                gdf.solve(
-                    HALOS[halo],
-                    gdf.SphericalTracer(TRACERS[tracer], beta=BETAS[beta]),
-                    t,
-                    method,
-                ).f
-            )
-            for halo, tracer, beta in CASES
-            if beta != "BaesVanHese"
-        ]
-    )
+    method = gdf.Eddington(r_min=R[0], r_max=R[-1], n_grid=4)
+
+    def f(halo, tracer, beta):
+        stars = gdf.SphericalTracer(TRACERS[tracer], beta=BETAS[beta])
+        problem = gdf.CuddefordProblem(HALOS[halo], stars, u.Q(0.0, "Gyr"))
+        return np.asarray(gdf.solve(problem, method).f)
+
+    return np.stack([f(*c) for c in CASES if c[2] != "BaesVanHese"])

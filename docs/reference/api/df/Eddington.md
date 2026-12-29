@@ -1,5 +1,5 @@
 ---
-description: Eddington inversion, the method that finds a distribution function.
+description: Eddington inversion, the method that solves a CuddefordProblem.
 ---
 
 # galax.df.Eddington
@@ -47,7 +47,8 @@ with jax.enable_x64(True):
         ),
     ]:
         stars = gdf.SphericalTracer(density, beta=beta)
-        df = gdf.solve(pot, stars, u.Q(0.0, "Gyr"), method)
+        problem = gdf.CuddefordProblem(pot, stars, u.Q(0.0, "Gyr"))
+        df = gdf.solve(problem, method)
         ax.plot(
             u.Q(df.psi, "kpc2 / Myr2").ustrip("km2 / s2"), df.f / df.f[0], label=label
         )

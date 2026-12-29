@@ -50,7 +50,8 @@ def tracer(beta: str) -> gdf.SphericalTracer:
 
 @ft.cache
 def model(beta: str) -> gdf.SphericalDF:
-    df = gdf.solve(HALO, tracer(beta), 0.0, gdf.Eddington(r_min=3e-3, r_max=1e4))
+    problem = gdf.CuddefordProblem(HALO, tracer(beta), 0.0)
+    df = gdf.solve(problem, gdf.Eddington(r_min=3e-3, r_max=1e4))
     assert df.is_physical
     return df
 
@@ -119,10 +120,9 @@ def test_between_and_beyond_the_nodes() -> None:
     Far out $f \propto Q^{5/2}$, which the extrapolation continues.
     """
     pot = gp.HernquistPotential(m_tot=1e12, r_s=10.0, units="galactic")
-    own = gdf.SphericalTracer()
-    df = gdf.solve(pot, own, 0.0, gdf.Eddington(r_min=1e-2, r_max=1e4))
-    method = gdf.Eddington(r_min=1.3e-2, r_max=1e7, n_grid=1000)
-    fine = gdf.solve(pot, own, 0.0, method)
+    problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), 0.0)
+    df = gdf.solve(problem, gdf.Eddington(r_min=1e-2, r_max=1e4))
+    fine = gdf.solve(problem, gdf.Eddington(r_min=1.3e-2, r_max=1e7, n_grid=1000))
     # f_Q(Q) = f(r, v = 0)
     got = gdf.distribution_function(pot, df, on_axis(fine.r), jnp.zeros(3), 0.0)
     inside = np.asarray(fine.r) < 1e4
@@ -132,12 +132,12 @@ def test_between_and_beyond_the_nodes() -> None:
 
 def test_inside_the_first_node() -> None:
     """$f_Q$ continues as a power law in $Q$, with the slope of the first node."""
-    stars = gdf.SphericalTracer(STARS)
-    df = gdf.solve(HALO, stars, 0.0, gdf.Eddington(r_min=5.0, r_max=1e4))
+    problem = gdf.CuddefordProblem(HALO, gdf.SphericalTracer(STARS), 0.0)
+    df = gdf.solve(problem, gdf.Eddington(r_min=5.0, r_max=1e4))
     r = 3.0
     got = gdf.distribution_function(HALO, df, on_axis(r), jnp.zeros(3), 0.0)
     # Psi at r, from a table that starts there
-    psi = gdf.solve(HALO, stars, 0.0, gdf.Eddington(r_min=r, r_max=1e4)).psi[0]
+    psi = gdf.solve(problem, gdf.Eddington(r_min=r, r_max=1e4)).psi[0]
     want = df.f[0] * (psi / df.psi[0]) ** df.dlnf_dlnpsi[0]
     np.testing.assert_allclose(got, want, rtol=1e-6)
 
@@ -209,7 +209,8 @@ def test_unbound_stars_and_the_center() -> None:
     def total(r_s: jax.Array) -> jax.Array:
         pot = gp.HernquistPotential(m_tot=1e12, r_s=r_s, units="galactic")
         method = gdf.Eddington(r_min=1e-2, r_max=1e4, n_grid=65)
-        df = gdf.solve(pot, gdf.SphericalTracer(), 0.0, method)
+        problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), 0.0)
+        df = gdf.solve(problem, method)
         q, p = on_axis(8.0), on_axis(jnp.asarray([0.2, 0.9]))
         return gdf.distribution_function(pot, df, q, p, 0.0).sum()
 

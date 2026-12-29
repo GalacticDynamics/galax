@@ -1,14 +1,16 @@
 """`galax.df`: equilibrium models and distribution functions.
 
 A `SphericalTracer` describes the stars. The velocity dispersions take a
-potential and the tracer, and use the Jeans equation. `solve` finds the tracer's
-distribution function, which the radial and tangential dispersions also take. The
-anisotropy models are in `galax.df.anisotropy`.
+potential and the tracer, and use the Jeans equation. To find a distribution
+function for the tracer, put it in a `CuddefordProblem` and call `solve`. The
+radial and tangential dispersions also take the result. The anisotropy models are
+in `galax.df.anisotropy`.
 """
 
 __all__ = [
     "AbstractDF",
     "AbstractSphericalDF",
+    "CuddefordProblem",
     "Eddington",
     "SphericalDF",
     "SphericalTracer",
@@ -32,5 +34,5 @@ from ._src.api import (
     tangential_velocity_dispersion,
 )
 from ._src.df import AbstractDF, AbstractSphericalDF, SphericalDF
-from ._src.eddington import Eddington, check_potential, solve
+from ._src.eddington import CuddefordProblem, Eddington, check_potential, solve
 from ._src.tracer import SphericalTracer

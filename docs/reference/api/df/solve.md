@@ -1,6 +1,5 @@
 ---
-description:
-  Find the distribution function of a spherical tracer in a potential.
+description: Solve a CuddefordProblem for a distribution function of a tracer.
 ---
 
 # galax.df.solve

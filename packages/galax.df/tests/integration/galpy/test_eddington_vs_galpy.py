@@ -46,10 +46,9 @@ def test_distribution_function_matches_galpy(halo, beta):
         model = beta_0 = float(beta)
         f_galpy = galpy_df.constantbetadf(pot=pot, twobeta=int(2 * beta_0), **kw).fE
 
+    stars = gdf.SphericalTracer(GALAX_TRACERS["hernquist"], beta=model)
     df = gdf.solve(
-        GALAX_HALOS[halo],
-        gdf.SphericalTracer(GALAX_TRACERS["hernquist"], beta=model),
-        u.Q(0.0, "Gyr"),
+        gdf.CuddefordProblem(GALAX_HALOS[halo], stars, u.Q(0.0, "Gyr")),
         gdf.Eddington(r_min=u.Q(0.5, "kpc"), r_max=u.Q(30.0, "kpc"), n_grid=3),
     )
     # to galpy's units: speeds in VO, lengths in RO, masses in RO VO^2 / G

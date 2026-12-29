@@ -198,16 +198,19 @@ explains both limits. For the examples here they mean:
   `OsipkovMerritt` and `Cuddeford`, which are radial at large radii, give an
   infinite $\sigma_r$ for it. Use `BaesVanHese` with a smaller `beta_inf` there.
 
-A constant, Osipkov-Merritt or Cuddeford model with a central anisotropy from
-$-1/2$ to below 1 has a standard distribution function, which
-[`galax.df.solve`](../reference/api/df/solve.md) finds. Read `is_physical` to
-see whether it is non-negative:
+For a constant, Osipkov-Merritt or Cuddeford model you can test the distribution
+function of Cuddeford (1991). A
+[`CuddefordProblem`](../reference/api/df/CuddefordProblem.md) asks for it, and
+[`galax.df.solve`](../reference/api/df/solve.md) finds it for a central
+anisotropy from $-1/2$ to below 1. Read `is_physical` to see whether it is
+non-negative:
 
 ```pycon
 >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e3, "kpc"))
 >>> def is_physical(beta):
 ...     stars = gdf.SphericalTracer(density, beta=beta)
-...     return bool(gdf.solve(pot, stars, t, method).is_physical)
+...     problem = gdf.CuddefordProblem(pot, stars, t)
+...     return bool(gdf.solve(problem, method).is_physical)
 ...
 >>> is_physical(0.5), is_physical(0.8)
 (True, False)

@@ -1,7 +1,7 @@
 ---
 description:
-  Velocity anisotropy models for the spherical Jeans equation and Eddington
-  inversion, in galax.df.anisotropy.
+  Velocity anisotropy models for the spherical Jeans equation and distribution
+  functions, in galax.df.anisotropy.
 ---
 
 # Anisotropy models
@@ -10,11 +10,11 @@ description:
 $\beta(r) = 1 - (\sigma_\theta^2 + \sigma_\phi^2) / (2 \sigma_r^2)$, which is 0
 for isotropic orbits, 1 for radial orbits and negative for tangentially biased
 orbits. Pass a model as the `beta` of a [`SphericalTracer`](SphericalTracer.md).
-The Jeans equation takes any of them, and [`Eddington`](Eddington.md) takes
-`Constant`, `OsipkovMerritt` and `Cuddeford`. Each model gives $\beta(r)$ and
-the logarithm of the Jeans integrating factor in closed form, through two
-functions dispatched on the model class. A model of your own subclasses
-`AbstractAnisotropy` and registers both.
+The Jeans equation takes any of them, and a
+[`CuddefordProblem`](CuddefordProblem.md) takes `Constant`, `OsipkovMerritt` and
+`Cuddeford`. Each model gives $\beta(r)$ and the logarithm of the Jeans
+integrating factor in closed form, through two functions dispatched on the model
+class. A model of your own subclasses `AbstractAnisotropy` and registers both.
 
 | Name                                                     | Description                                                              |
 | -------------------------------------------------------- | ------------------------------------------------------------------------ |

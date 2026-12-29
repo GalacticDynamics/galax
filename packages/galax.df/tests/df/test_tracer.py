@@ -5,11 +5,11 @@ from plum import NotFoundLookupError
 
 import galax.df as gdf
 import galax.potential as gp
-from galax.df._src.eddington import _invert
 
 HALO = gp.NFWPotential(m=1e12, r_s=20.0, units="galactic")
 DENSITY = gp.HernquistDensity(m_tot=5e10, r_s=3.0, units="galactic")
 STARS = gdf.SphericalTracer(DENSITY, beta=0.3)
+PROBLEM = gdf.CuddefordProblem(HALO, STARS, 0.0)
 METHOD = gdf.Eddington(r_min=1e-2, r_max=1e3, n_grid=9)
 
 
@@ -35,21 +35,19 @@ def test_solve_is_shared() -> None:
 @pytest.mark.parametrize(
     "args",
     [
-        (DENSITY, STARS, 0.0, METHOD),
-        (STARS, HALO, 0.0, METHOD),
-        (HALO, DENSITY, 0.0, METHOD),
-        (HALO, STARS, METHOD),
-        (HALO, STARS, 0.0, gdf.Eddington),
+        (STARS, METHOD),
+        (PROBLEM,),
+        (PROBLEM, gdf.Eddington),
     ],
-    ids=["density first", "swapped", "bare density", "no time", "class"],
+    ids=["tracer", "no method", "class"],
 )
 def test_solve_wrong_inputs(args) -> None:
     """The error shows the method of `solve` that was meant.
 
-    `stars` is the name of its second parameter, and of nothing else there. The
+    `problem` is the name of its first parameter, and of nothing else there. The
     text around it depends on the terminal: plum colours and wraps it.
     """
-    with pytest.raises(NotFoundLookupError, match="stars"):
+    with pytest.raises(NotFoundLookupError, match="problem"):
         gdf.solve(*args)
 
 
@@ -60,18 +58,16 @@ def test_solve_wrong_inputs(args) -> None:
         gdf.tangential_velocity_dispersion,
         gdf.projected_velocity_dispersion,
         gdf.aperture_velocity_dispersion,
-        gdf.solve,
     ],
     ids=lambda f: f.__name__,
 )
 def test_new_values_do_not_recompile(func) -> None:
-    last = METHOD if func is gdf.solve else 0.0
-
-    def run(r_s: float, beta: float) -> int:
+    def run(m: float, r_s: float, beta: float, t: float) -> int:
+        halo = gp.NFWPotential(m=m, r_s=20.0, units="galactic")
         density = gp.HernquistDensity(m_tot=5e10, r_s=r_s, units="galactic")
-        args = (HALO, gdf.SphericalTracer(density, beta=beta), 0.5, last)
+        stars = gdf.SphericalTracer(density, beta=beta)
+        args = (halo, stars, 0.5, t)
         func(*args)
-        jitted = _invert if func is gdf.solve else func.resolve_method(args)[0]
-        return jitted._cache_size()
+        return func.resolve_method(args)[0]._cache_size()
 
-    assert run(3.0, 0.1) == run(4.0, 0.2) > 0
+    assert run(1e12, 3.0, 0.1, 0.0) == run(2e12, 4.0, 0.2, 1.0) > 0

@@ -20,8 +20,9 @@ class SphericalTracer(eqx.Module):
     r"""A spherical population of stars: its density and velocity anisotropy.
 
     The velocity dispersions take it after the potential it moves in, and use the
-    Jeans equation. `galax.df.solve` finds its distribution function, which the
-    radial and tangential dispersions also take.
+    Jeans equation. To find a distribution function for it, put it in a
+    `galax.df.CuddefordProblem` and call `galax.df.solve`. The radial and
+    tangential dispersions also take the result.
 
     The density is evaluated along the positive $x$ axis. Its normalization
     does not change a dispersion, and it scales a distribution function.

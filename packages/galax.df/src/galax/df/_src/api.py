@@ -112,7 +112,8 @@ def distribution_function(*args: Any, **kwargs: Any) -> Any:
     ...                             units="galactic")
     >>> t = u.Q(0, "Gyr")
     >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
-    >>> df = gdf.solve(pot, gdf.SphericalTracer(), t, method)
+    >>> problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), t)
+    >>> df = gdf.solve(problem, method)
 
     >>> q = u.Q([8.0, 0, 0], "kpc")
     >>> p = u.Q([[0, 220.0, 0], [0, 900.0, 0]], "km/s")
@@ -139,10 +140,10 @@ def density(*args: Any, **kwargs: Any) -> Any:
     density, a Quantity if `q` has units, and NaN at the centre itself.
 
     The potential must be the one that `df` was made for. The result is then the
-    tracer density that went into `galax.df.solve`, to the accuracy of the table
-    and of the Gauss-Legendre rules of `order` nodes used here. Below $10^{-4}$
-    scale radii raise `order`: at the default the result can be inaccurate or
-    NaN there, even with an accurate table.
+    density of the tracer in its `galax.df.CuddefordProblem`, to the accuracy of
+    the table and of the Gauss-Legendre rules of `order` nodes used here. Below
+    $10^{-4}$ scale radii raise `order`: at the default the result can be
+    inaccurate or NaN there, even with an accurate table.
 
     Examples
     --------
@@ -154,7 +155,8 @@ def density(*args: Any, **kwargs: Any) -> Any:
     ...                             units="galactic")
     >>> t = u.Q(0, "Gyr")
     >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
-    >>> df = gdf.solve(pot, gdf.SphericalTracer(), t, method)
+    >>> problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), t)
+    >>> df = gdf.solve(problem, method)
     >>> q = u.Q([8.0, 0, 0], "kpc")
     >>> gdf.density(pot, df, q, t).round(-1)
     Q(34112430., 'solMass / kpc3')
@@ -283,10 +285,10 @@ def radial_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     >>> gdf.radial_velocity_dispersion(pot, stars, r, t).uconvert("km/s")
     Q([118.94867941, 153.64411022], 'km / s')
 
-    The same from its distribution function:
+    The same from a distribution function:
 
     >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
-    >>> df = gdf.solve(pot, stars, t, method)
+    >>> df = gdf.solve(gdf.CuddefordProblem(pot, stars, t), method)
     >>> gdf.radial_velocity_dispersion(pot, df, r, t).uconvert("km/s").round(3)
     Q([118.949, 153.644], 'km / s')
 

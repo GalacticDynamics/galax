@@ -15,10 +15,11 @@ $\Phi(r)$, and a tracer density $\nu(r)$ and velocity anisotropy $\beta(r)$,
 which a [`SphericalTracer`](../reference/api/df/SphericalTracer.md) holds.
 
 Given the potential and the tracer, the velocity dispersions solve the Jeans
-equation. [`galax.df.solve`](../reference/api/df/solve.md) turns the tracer into
-a distribution function, here with
+equation. For a distribution function you put the two in a
+[`CuddefordProblem`](../reference/api/df/CuddefordProblem.md), and
+[`galax.df.solve`](../reference/api/df/solve.md) solves it with
 [`Eddington`](../reference/api/df/Eddington.md). The radial and tangential
-dispersions also take that in place of the tracer.
+dispersions also take the result in place of the tracer.
 
 ## What each one gives
 
@@ -30,8 +31,8 @@ A distribution function gives the whole velocity distribution at every point.
 Its integrals over velocity are the density and the dispersions, so it contains
 what the Jeans equation gives. In the same potential,
 [`galax.df.radial_velocity_dispersion`](../reference/api/df/radial_velocity_dispersion.md)
-returns the same $\sigma_r$ for a tracer and for its distribution function, up
-to the error of the table that holds the distribution function.
+returns the same $\sigma_r$ for a tracer and for a distribution function of it,
+up to the error of the table that holds the distribution function.
 
 By Jeans' theorem the distribution function of a steady state depends on
 position and velocity only through integrals of motion (Binney & Tremaine 2008).
@@ -48,16 +49,16 @@ if the tracer has no preferred direction.
 | A potential with infinite depth, such as logarithmic | the Jeans equation        |
 | Float32                                              | the Jeans equation        |
 | The value of $f$ for a star's position and velocity  | the distribution function |
-| To test that a model can exist                       | the distribution function |
+| To show that a model can exist                       | the distribution function |
 
 The Jeans equation is cheaper and takes any $\beta(r)$. Its weakness is that it
 gives an answer for models that can't exist.
 
 ## How the inversion works
 
-For isotropic orbits $f$ depends only on $E$, and the density determines it.
-Write $\Psi(r) = \Phi(\infty) - \Phi(r)$ for the depth of the potential. The
-density is an integral of $f(E)$ over velocity, which is an Abel integral in
+If $f$ depends only on $E$, the orbits are isotropic and the density determines
+$f$. Write $\Psi(r) = \Phi(\infty) - \Phi(r)$ for the depth of the potential.
+The density is an integral of $f(E)$ over velocity, which is an Abel integral in
 $\Psi$, and Eddington (1916) inverted it: $f$ is an integral of
 $d^2\nu/d\Psi^2$.
 
@@ -72,11 +73,14 @@ f(E, L) = L^{-2\beta_0} f_Q(Q) , \qquad
 $$
 
 The constant anisotropies are the limit of infinite $r_a$, so `galax` uses this
-one formula for every case. `BaesVanHese` has an outer anisotropy that these
-models can't have, and the inversion rejects it.
+one formula for every case. `BaesVanHese` can have an outer anisotropy that
+these models can't, so a `CuddefordProblem` rejects it.
 
-The inversion assumes the form $L^{-2\beta_0} f_Q(Q)$. Other distribution
-functions can have the same density and the same $\beta(r)$.
+The form $L^{-2\beta_0} f_Q(Q)$ is a choice, and it is part of the problem. A
+density and $\beta(r)$ don't determine $f(E, L)$: in a given potential they fix
+the second moments of the velocity at each radius, and many distribution
+functions share those. With this form, and $f = 0$ at $Q \leq 0$, there is at
+most one.
 
 ## When a distribution function exists
 
@@ -91,9 +95,8 @@ this test.
 The figure shows $f_Q$ for two isotropic tracers with a scale radius of 2 kpc in
 a Hernquist halo with a scale radius of 10 kpc. The Hernquist tracer has a cusp
 and its $f_Q$ is positive everywhere. The Plummer tracer has a core, and its
-$f_Q$ goes negative for the most bound stars, so it can't be in equilibrium in
-that halo with isotropic orbits. The Jeans equation still gives a $\sigma_r$ for
-it.
+$f_Q$ goes negative for the most bound stars, so no $f(E)$ gives that tracer in
+that halo. The Jeans equation still gives a $\sigma_r$ for it.
 
 ```python exec="on" html="on" session="explanation-jeans-and-df"
 import jax
@@ -123,7 +126,9 @@ with jax.enable_x64(True):
         ("Hernquist tracer", gp.HernquistDensity(1e9, r_s, units="galactic")),
         ("Plummer tracer", gp.PlummerDensity(1e9, r_s, units="galactic")),
     ]:
-        df = gdf.solve(pot, gdf.SphericalTracer(density), u.Q(0.0, "Gyr"), method)
+        stars = gdf.SphericalTracer(density)
+        problem = gdf.CuddefordProblem(pot, stars, u.Q(0.0, "Gyr"))
+        df = gdf.solve(problem, method)
         ax.plot(df.psi / df.psi[0], df.f / np.interp(5, df.r, df.f), label=label)
     ax.axhline(0, color="0.7", lw=0.8)
     ax.set_xlim(0.3, 1)
@@ -145,12 +150,11 @@ gives the condition. In an Osipkov-Merritt model the centre is isotropic, and a
 small $r_a$ can make $f_Q$ negative at intermediate radii instead. A positive
 $f_Q$ says nothing about whether the model is stable.
 
-The density and anisotropy fix $f$ only together with the potential, so a
-distribution function made for one potential is wrong in another. A
-`SphericalDF` does not store its potential, and the functions that use it can't
-detect a mismatch while they run under `jax.jit`.
-[`check_potential`](../reference/api/df/check_potential.md) compares the two
-outside `jax.jit`.
+$f$ also depends on the potential, so a distribution function made for one
+potential is wrong in another. A `SphericalDF` does not store its potential, and
+the functions that use it can't detect a mismatch while they run under
+`jax.jit`. [`check_potential`](../reference/api/df/check_potential.md) compares
+the two outside `jax.jit`.
 
 ## Why the integrals use fixed grids
 

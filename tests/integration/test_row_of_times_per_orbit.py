@@ -34,9 +34,7 @@ GROWING = gp.HernquistPotential(
 )
 HO = gp.HarmonicOscillatorPotential(omega=u.Q(0.05, "1/Myr"), units="galactic")
 DF = gdf.solve(
-    POT,
-    gdf.SphericalTracer(),
-    u.Q(0, "Myr"),
+    gdf.CuddefordProblem(POT, gdf.SphericalTracer(), u.Q(0, "Myr")),
     gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1000, "kpc")),
 )
 MASS = u.Q(1e4, "Msun")

@@ -1,4 +1,4 @@
-r"""`galax.df.Eddington` against closed forms and the Abel integral.
+r"""`galax.df.solve` with `Eddington` against closed forms and the Abel integral.
 
 In units with $G M = a = 1$, and $\nu$ of unit mass:
 
@@ -16,6 +16,7 @@ import functools as ft
 
 from typing import Any
 
+import equinox as eqx
 import jax
 import mpmath as mp
 import numpy as np
@@ -26,6 +27,7 @@ import unxt as u
 
 import galax.df as gdf
 import galax.potential as gp
+from galax.df._src.eddington import _invert
 
 an = gdf.anisotropy
 
@@ -52,7 +54,7 @@ def invert(
 ) -> gdf.SphericalDF:
     """`gdf.solve` for `Eddington(**kw)`."""
     stars = gdf.SphericalTracer(density, beta=beta)
-    return gdf.solve(pot, stars, t, gdf.Eddington(**kw))
+    return gdf.solve(gdf.CuddefordProblem(pot, stars, t), gdf.Eddington(**kw))
 
 
 def f_unit(df: gdf.SphericalDF) -> np.ndarray:
@@ -314,13 +316,38 @@ def test_units_and_time() -> None:
     assert got.units == pot.units
 
 
-def test_errors() -> None:
-    f = ft.partial(invert, HERNQUIST, 0.0)
+def test_problem_errors() -> None:
+    """The problem checks its own data, before there is a method."""
+    baes = gdf.SphericalTracer(beta=an.BaesVanHese(0.0, 0.5, 1.0, 1.0))
     with pytest.raises(TypeError, match="BaesVanHese"):
-        f(beta=an.BaesVanHese(0.0, 0.5, 1.0, 1.0), **RANGE)
-    for beta in (-0.51, 1.0, an.Cuddeford(-0.6, 1.0)):
-        with pytest.raises(ValueError, match="beta_0"):
+        gdf.CuddefordProblem(HERNQUIST, baes, 0.0)
+    with pytest.raises(ValueError, match="beta_0 < 1"):
+        gdf.CuddefordProblem(HERNQUIST, gdf.SphericalTracer(beta=1.0), 0.0)
+    stars = gdf.SphericalTracer()
+    with pytest.raises(TypeError, match="must be a potential"):
+        gdf.CuddefordProblem(stars, HERNQUIST, 0.0)
+    with pytest.raises(TypeError, match="must be a SphericalTracer"):
+        gdf.CuddefordProblem(HERNQUIST, HERNQUIST, 0.0)
+
+
+def test_method_errors() -> None:
+    f = ft.partial(invert, HERNQUIST, 0.0)
+    for beta in (-0.51, an.Cuddeford(-0.6, 1.0)):
+        with pytest.raises(ValueError, match="-1/2 <= beta_0"):
             f(beta=beta, **RANGE)
+
+    # A problem from `jax.jit` has not checked its own beta_0
+    @jax.jit
+    def make(beta: jax.Array) -> gdf.CuddefordProblem:
+        return gdf.CuddefordProblem(HERNQUIST, gdf.SphericalTracer(beta=beta), 0.0)
+
+    with pytest.raises(ValueError, match="beta_0 < 1"):
+        gdf.solve(make(1.0), gdf.Eddington(**RANGE))
+    # Nor has one whose anisotropy was replaced
+    baes = an.BaesVanHese(0.0, 0.5, 1.0, 1.0)
+    problem = eqx.tree_at(lambda p: p.tracer.beta, make(0.0), baes)
+    with pytest.raises(TypeError, match="BaesVanHese"):
+        gdf.solve(problem, gdf.Eddington(**RANGE))
     for r_min, r_max in ((0.0, 1.0), (1.0, 1.0), (2.0, 1.0)):
         with pytest.raises(ValueError, match="r_min"):
             f(r_min=r_min, r_max=r_max)
@@ -347,15 +374,41 @@ def test_check_potential() -> None:
 # Transformations
 
 
-def test_jit_and_vmap() -> None:
-    def f(r_s: jax.Array) -> gdf.SphericalDF:
-        pot = gp.HernquistPotential(m_tot=1 / G, r_s=r_s, units=GALACTIC)
-        return invert(pot, 0.0, beta=an.OsipkovMerritt(2.0), **RANGE, n_grid=9)
+def test_transform_a_problem() -> None:
+    """A problem goes through jit, vmap and grad as their argument."""
+    method = gdf.Eddington(**RANGE, n_grid=9)
 
-    r_s = jnp.asarray([1.0, 2.0])
-    want = [f(x).f for x in r_s]
-    np.testing.assert_allclose(jax.jit(f)(r_s[0]).f, want[0], rtol=1e-12)
-    np.testing.assert_allclose(jax.vmap(f)(r_s).f, want, rtol=1e-12)
+    @jax.jit
+    def f(problem: gdf.CuddefordProblem) -> jax.Array:
+        return gdf.solve(problem, method).f[4] * G
+
+    @jax.jit
+    def make(x: jax.Array) -> gdf.CuddefordProblem:
+        pot = gp.HernquistPotential(m_tot=1 / G, r_s=x[0], units=GALACTIC)
+        density = gp.HernquistDensity(m_tot=1 / G, r_s=x[1], units=GALACTIC)
+        beta = an.Cuddeford(beta_0=x[2], r_a=x[3])
+        return gdf.CuddefordProblem(pot, gdf.SphericalTracer(density, beta=beta), x[4])
+
+    x = jnp.asarray([[1.0, 2.0, -0.2, 3.0, 0.0], [1.5, 2.5, -0.1, 2.0, 1.0]])
+    want = [gdf.solve(make(x[0]), method).f[4] * G]
+    compiled = _invert._cache_size()
+    want.append(gdf.solve(make(x[1]), method).f[4] * G)
+    assert _invert._cache_size() == compiled  # new values do not recompile
+    np.testing.assert_allclose([f(make(xi)) for xi in x], want, rtol=1e-12)
+    assert f._cache_size() == 1
+    np.testing.assert_allclose(jax.vmap(f)(jax.vmap(make)(x)), want, rtol=1e-12)
+
+    # The gradient with respect to the problem is a problem too
+    grad = jax.grad(f)(make(x[0]))
+    got = [
+        grad.potential.r_s.value.ustrip("kpc"),
+        grad.tracer.density.r_s.value.ustrip("kpc"),
+        grad.tracer.beta.beta_0,
+        grad.tracer.beta.r_a,
+    ]
+    steps = jnp.diag(1e-5 * jnp.abs(x[0]))
+    fd = [(f(make(x[0] + d)) - f(make(x[0] - d))) / (2 * d.sum()) for d in steps[:4]]
+    np.testing.assert_allclose(got, fd, rtol=1e-6)
 
 
 @pytest.mark.parametrize("name", ["Isochrone", "Jaffe"])

@@ -99,15 +99,18 @@ central point mass, such as a black hole, the bound is different: for
 $\beta(0) \leq 1/2$ it is $\gamma_0 \geq \beta(0) + 1/2$.
 
 The condition is not sufficient, and the potential matters too: a cored tracer
-can meet it with isotropic orbits and still have a distribution function that
-goes negative.
+can meet it with isotropic orbits, and the $f(E)$ with its density can still go
+negative.
 [Jeans models and distribution functions](jeans-models-and-distribution-functions.md#when-a-distribution-function-exists)
 shows one.
 
 The Jeans equation does not check this for you. For a constant, Osipkov-Merritt
-or Cuddeford anisotropy with a central value from $-1/2$ to below 1,
-[`galax.df.solve`](../reference/api/df/solve.md) finds the distribution
-function, which reports whether it is non-negative.
+or Cuddeford anisotropy, a
+[`CuddefordProblem`](../reference/api/df/CuddefordProblem.md) asks for a
+distribution function of the Cuddeford (1991) form. With a central value from
+$-1/2$ to below 1, [`galax.df.solve`](../reference/api/df/solve.md) finds it,
+and the result says whether it is non-negative. If it is negative, a
+distribution function of another form may still exist.
 
 ## When the integrals converge
 
@@ -196,4 +199,5 @@ result.
 - Binney, J., & Mamon, G. A. 1982, MNRAS, 200, 361
 - Binney, J., & Tremaine, S. 2008, Galactic Dynamics, 2nd ed. (Princeton
   University Press)
+- Cuddeford, P. 1991, MNRAS, 253, 414
 - Mamon, G. A., & Łokas, E. L. 2005, MNRAS, 363, 705

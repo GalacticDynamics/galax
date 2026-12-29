@@ -1,6 +1,6 @@
-"""Eddington inversion: the distribution function of a given tracer density."""
+"""The problem of finding a distribution function, and its Eddington inversion."""
 
-__all__ = ["Eddington", "check_potential", "solve"]
+__all__ = ["CuddefordProblem", "Eddington", "check_potential", "solve"]
 
 import functools as ft
 from dataclasses import KW_ONLY
@@ -17,7 +17,7 @@ import unxt as u
 
 import galax.potential as gp
 from .abel import abel_integral, abel_nodes, derivative, plain_integral
-from .anisotropy import Constant, Cuddeford, OsipkovMerritt, _check
+from .anisotropy import _check
 from .df import (
     SphericalDF,
     _check_units,
@@ -30,60 +30,57 @@ from .tracer import SphericalTracer
 from galax.potential.utils import ustrip_float
 
 
-class Eddington(eqx.Module):
-    r"""Eddington inversion, a method for `galax.df.solve`.
+class CuddefordProblem(eqx.Module):
+    r"""The problem of finding a distribution function of the Cuddeford (1991) form.
 
-    For a tracer of density $\nu$ in the potential $\Phi$ there is one
-    isotropic distribution function, which Eddington (1916) found. With
-    $\Psi(r) = \Phi(\infty) - \Phi(r)$ and $\mathcal{E} = -E$,
+    `galax.df.solve` solves it. The unknown is the function $f_Q$ in
 
     $$
-    f(\mathcal{E}) = \frac{1}{\sqrt{8} \, \pi^2} \left[
-        \int_0^{\mathcal{E}} \frac{d^2\nu}{d\Psi^2}
-        \frac{d\Psi}{\sqrt{\mathcal{E} - \Psi}}
-        + \frac{1}{\sqrt{\mathcal{E}}}
-        \left. \frac{d\nu}{d\Psi} \right|_{\Psi = 0} \right] .
+    f(E, L) = L^{-2\beta_0} f_Q(Q) , \qquad
+    Q = -E - \frac{L^2}{2 r_a^2} ,
     $$
 
-    Cuddeford (1991) extends it to $f = L^{-2\beta_0} f_Q(Q)$ with
-    $Q = -E - L^2 / (2 r_a^2)$, whose anisotropy is
-    `galax.df.anisotropy.Cuddeford(beta_0, r_a)`. There $\nu$ becomes
-    $\nu \, r^{2\beta_0} (1 + r^2/r_a^2)^{1 - \beta_0}$, the powers of
-    $\mathcal{E} - \Psi$ and $\mathcal{E}$ become $\beta_0 - 1/2$, and the
-    factor in front becomes
-    $1 / [(2\pi)^{3/2} \, 2^{-\beta_0} \, \Gamma(1 - \beta_0) \,
-    \Gamma(1/2 + \beta_0)]$. At $\beta_0 = -1/2$ the result is the limit of this.
+    with $f = 0$ at $Q \leq 0$. $E$ and $L$ are the energy and angular momentum
+    per unit mass, and $E$ is zero for a star at rest at infinity. The equation
+    is that $f$ has the density of the tracer in the potential $\Phi$,
 
-    This assumes spherical symmetry: $\nu$ and $d\Phi/dr$ are evaluated along
-    the positive $x$ axis. $\nu$ must have two continuous derivatives and must
-    fall off fast enough far out: faster than $r^{-2}$ for a finite $r_a$, and
-    than $r^{-2\beta_0}$ for a constant anisotropy. $\Phi(\infty)$ must be
-    finite, so a potential such as `LogarithmicPotential` has no such $f$, and
-    the result for one has no meaning even if it is finite.
-    For $\beta_0 < 1/2$ a positive $f_Q$ outside all the mass needs more: for
-    $\nu \propto r^{-n}$, $n > 5/2 - \beta_0$ for a finite $r_a$ and
-    $n > 1/2 + \beta_0$ for a constant anisotropy. The default `order` is not
-    accurate close to these limits.
+    $$
+    \int f(E, L) \, d^3v = \nu(r) .
+    $$
 
-    The integral is done along the radius, with a Gauss-Legendre rule of fixed
-    `order` and derivatives from automatic differentiation. The result is
-    differentiable with respect to the parameters of the potential, the density
-    and the anisotropy. Write a density of your own in terms of $r / r_s$, as the
-    spherical density classes in `galax.potential` are. In high powers of a
-    length its derivatives can overflow, in SI units above all, and the result is
-    then NaN, or wrong with no sign of it.
+    $\Phi$, $\nu$, $\beta_0$ and $r_a$ are given. The last two are the tracer's
+    anisotropy, which is `Cuddeford(beta_0, r_a)` from `galax.df.anisotropy`, or
+    one of its special cases: `OsipkovMerritt` has $\beta_0 = 0$, and `Constant`
+    has $r_a \to \infty$. `Constant(0)` is the isotropic $f(E)$.
 
-    Not every tracer can have every anisotropy. Check `is_physical` on the
-    result: it is false if $f_Q$ is negative at a node, and then no distribution
-    function of this form has that density. A quadrature that fails can also
-    make $f_Q$ negative or NaN, so check that a higher `order` agrees. The
-    test covers only the radii of the table, so use a small `r_min` for it. For
-    example, in a potential that is finite at the centre a density cusp
+    The form is part of the problem, because a density and $\beta(r)$ don't
+    determine $f(E, L)$, even for $\beta = 0$.
+
+    In this form there is at most one solution, but it can be negative. Then no
+    distribution function of this form has that density, and `is_physical` on
+    the result is false if $f_Q$ is negative at one of the radii of its table.
+    For example, in a potential that is finite at the centre a density cusp
     $\nu \propto r^{-\gamma}$ needs $\gamma \geq 2\beta_0$ (An & Evans 2006).
 
-    The anisotropy is `Constant`, `OsipkovMerritt` or `Cuddeford` from
-    `galax.df.anisotropy`, with a central value of $-1/2 \leq \beta_0 < 1$.
-    `BaesVanHese` has no $f_Q(Q)$.
+    The problem also needs:
+
+    - Spherical symmetry. $d\Phi/dr$ is evaluated along the positive $x$ axis,
+      as $\nu$ is.
+    - A finite $\Phi(\infty)$. A potential such as `LogarithmicPotential` has no
+      such $f$, and the result for one has no meaning even if it is finite.
+    - A tracer that falls off fast enough far out. If $\nu \propto r^{-n}$
+      outside all the mass, a positive $f_Q$ needs $n > 5/2 - \beta_0$ for a
+      finite $r_a$ and $n > 1/2 + \beta_0$ for a constant anisotropy.
+    - $\beta_0 < 1$. Otherwise the integral over velocity diverges at $L = 0$.
+
+    Raises
+    ------
+    TypeError
+        If `potential` is not a potential, `tracer` is not a `SphericalTracer`, or
+        the anisotropy is another model, such as `BaesVanHese`.
+    ValueError
+        If $\beta_0 \geq 1$. Under `jax.jit` and `jax.vmap` the value is not
+        known, so this is not checked.
 
     Examples
     --------
@@ -98,15 +95,94 @@ class Eddington(eqx.Module):
     >>> density = gp.HernquistDensity(m_tot=u.Q(5e10, "Msun"), r_s=u.Q(3, "kpc"),
     ...                               units="galactic")
     >>> t = u.Q(0, "Gyr")
+    >>> problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(density), t)
     >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
-    >>> gdf.solve(pot, gdf.SphericalTracer(density), t, method).is_physical
+    >>> gdf.solve(problem, method).is_physical
     Array(True, dtype=bool)
 
     The same stars can't have strongly radial orbits at the centre, because
     their cusp $\nu \propto r^{-1}$ is too shallow:
 
-    >>> gdf.solve(pot, gdf.SphericalTracer(density, beta=0.8), t, method).is_physical
+    >>> radial = gdf.SphericalTracer(density, beta=0.8)
+    >>> gdf.solve(gdf.CuddefordProblem(pot, radial, t), method).is_physical
     Array(False, dtype=bool)
+
+    """
+
+    potential: gp.AbstractPotential
+    r"""The potential $\Phi$ that the tracer moves in."""
+
+    tracer: SphericalTracer
+    r"""The tracer: its density $\nu$ and its anisotropy."""
+
+    t: Any
+    """The time, a scalar Quantity or a number in the units of `potential`."""
+
+    def __check_init__(self) -> None:
+        for name, cls, kind in (
+            ("potential", gp.AbstractPotential, "a potential"),
+            ("tracer", SphericalTracer, "a SphericalTracer"),
+        ):
+            got = getattr(self, name)
+            if not isinstance(got, cls):
+                msg = f"{name} must be {kind}, got {type(got).__name__}"
+                raise TypeError(msg)
+        beta_0, _ = cuddeford_parameters(self.tracer.beta)
+        _check(beta_0 < 1, "CuddefordProblem needs a central anisotropy beta_0 < 1")
+
+
+class Eddington(eqx.Module):
+    r"""Eddington inversion, a method for `galax.df.solve`.
+
+    It solves a `galax.df.CuddefordProblem`, whose reference defines the symbols.
+    With $\Psi(r) = \Phi(\infty) - \Phi(r)$, $\mu = \beta_0 + 1/2$ and
+    $\tilde\nu = \nu \, r^{2\beta_0} (1 + r^2/r_a^2)^{1 - \beta_0}$,
+
+    $$
+    f_Q(Q) = \frac{2^{\beta_0}}{(2\pi)^{3/2} \, \Gamma(1 - \beta_0) \,
+        \Gamma(\mu)} \left[
+        \int_0^Q \frac{d^2\tilde\nu}{d\Psi^2} (Q - \Psi)^{\mu - 1} \, d\Psi
+        + Q^{\mu - 1} \left. \frac{d\tilde\nu}{d\Psi} \right|_{\Psi = 0}
+    \right] .
+    $$
+
+    Eddington (1916) found it for isotropic orbits, and Cuddeford (1991) extended
+    it to this form. At $\beta_0 = -1/2$ the result is the limit of this. A lower
+    $\beta_0$ needs a third derivative of $\tilde\nu$, which this method does not
+    have, so `galax.df.solve` raises an error for one. The method needs float64.
+    In float32 $\nu$ and its derivatives leave the range at the outer nodes.
+
+    $\nu$ must have two continuous derivatives, and $\tilde\nu$ must vanish far
+    out: $\nu$ must fall faster than $r^{-2}$ for a finite $r_a$, and than
+    $r^{-2\beta_0}$ for a constant anisotropy. For $\beta_0 > 1/2$ this can be
+    more than the problem itself needs. The default `order` is not accurate close
+    to this limit or to the ones in `CuddefordProblem`.
+
+    The integral is done along the radius, with a Gauss-Legendre rule of fixed
+    `order` and derivatives from automatic differentiation. The result is
+    differentiable with respect to the parameters of the potential, the density
+    and the anisotropy. Write a density of your own in terms of $r / r_s$, as the
+    spherical density classes in `galax.potential` are. In high powers of a
+    length its derivatives can overflow, in SI units above all, and the result is
+    then NaN, or wrong with no sign of it.
+
+    A quadrature that fails can make $f_Q$ negative or NaN, so if `is_physical`
+    is false, check that a higher `order` agrees. `is_physical` covers only the
+    radii of the table, so use a small `r_min` for it.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.df as gdf
+    >>> import galax.potential as gp
+
+    >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                             units="galactic")
+    >>> problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), u.Q(0, "Gyr"))
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
+    >>> df = gdf.solve(problem, method)
+    >>> df.r.shape
+    (256,)
 
     """
 
@@ -152,44 +228,31 @@ class Eddington(eqx.Module):
 
 
 @dispatch
-def solve(
-    potential: gp.AbstractPotential,
-    stars: SphericalTracer,
-    t: Any,
-    method: Eddington,
-    /,
-) -> SphericalDF:
-    r"""Return the distribution function of a spherical tracer in a potential.
+def solve(problem: CuddefordProblem, method: Eddington, /) -> SphericalDF:
+    r"""Return the distribution function that solves a `CuddefordProblem`.
 
-    `galax.df.solve` is `galax.potential.solve`, with a method for a potential
-    and a `galax.df.SphericalTracer`.
+    `galax.df.solve` is `galax.potential.solve`, which also takes a
+    `galax.df.CuddefordProblem`.
 
     Parameters
     ----------
-    potential
-        The potential $\Phi$ that the tracer moves in.
-    stars
-        The tracer: its density and velocity anisotropy.
-    t
-        The time, a scalar Quantity or a number in the units of `potential`.
+    problem
+        The potential, the tracer and the time.
     method
-        How to find it: `galax.df.Eddington`, whose reference has the formula and
-        the conditions.
+        How to solve it: `galax.df.Eddington`.
 
     Returns
     -------
     df
         The distribution function, for use with the functions of `galax.df` and
-        this `potential`. Check its `is_physical`.
+        the potential of `problem`. Check its `is_physical`.
 
     Raises
     ------
     ValueError
-        If the radii are not float64, or a parameter is out of range. In float32
-        $\nu$ and its derivatives leave the range at the outer nodes, so enable
-        `jax_enable_x64`.
-    TypeError
-        If the method has no distribution function with that anisotropy model.
+        If a parameter is out of the range of the method, or the radii are not
+        float64, which needs `jax_enable_x64`. Under `jax.jit` and `jax.vmap` the
+        parameters have no known values, so they are not checked.
 
     Examples
     --------
@@ -200,39 +263,36 @@ def solve(
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
     ...                             units="galactic")
     >>> stars = gdf.SphericalTracer(beta=0.3)
+    >>> problem = gdf.CuddefordProblem(pot, stars, u.Q(0, "Gyr"))
     >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
-    >>> df = gdf.solve(pot, stars, u.Q(0, "Gyr"), method)
+    >>> df = gdf.solve(problem, method)
     >>> df.is_physical
     Array(True, dtype=bool)
 
     """
-    beta = stars.beta
-    if not isinstance(beta, Constant | OsipkovMerritt | Cuddeford):
-        msg = f"no f(Q) distribution function has {type(beta).__name__} anisotropy"
-        raise TypeError(msg)
-    beta_0, _ = cuddeford_parameters(beta)
+    beta_0, _ = cuddeford_parameters(problem.tracer.beta)
+    # The problem has not checked its beta_0 if it was made by a transformation
     _check((beta_0 >= -0.5) & (beta_0 < 1), "Eddington needs -1/2 <= beta_0 < 1")
 
-    length = potential.units["length"]
+    length = problem.potential.units["length"]
     lo, hi = ustrip_float(length, method.r_min), ustrip_float(length, method.r_max)
     _check((lo > 0) & (lo < hi), "Eddington needs 0 < r_min < r_max")
     lnr = jnp.linspace(jnp.log(lo), jnp.log(hi), method.n_grid)
     if lnr.dtype != jnp.float64:
         msg = "Eddington needs float64 radii, which need jax_enable_x64"
         raise ValueError(msg)
-    out: SphericalDF = _invert(potential, stars, t, lnr, method.order)
+    out: SphericalDF = _invert(problem, lnr, method.order)
     return out
 
 
 @ft.partial(jax.jit, static_argnames=("order",))
-def _invert(
-    potential: Any, stars: SphericalTracer, t: Any, lnr: Any, order: int
-) -> SphericalDF:
-    inp = _prepare(potential, stars, jnp.exp(lnr), t)
+def _invert(problem: CuddefordProblem, lnr: Any, order: int) -> SphericalDF:
+    potential, stars = problem.potential, problem.tracer
+    inp = _prepare(potential, stars, jnp.exp(lnr), problem.t)
     beta_0, inv_r_a = cuddeford_parameters(inp.beta)
     usys = potential.units
-    tracer = potential if stars.density is None else stars.density
-    k_nu = u.ustrip(usys["mass density"], u.Q(1.0, tracer.units["mass density"]))
+    nu_model = potential if stars.density is None else stars.density
+    k_nu = u.ustrip(usys["mass density"], u.Q(1.0, nu_model.units["mass density"]))
     mu = 0.5 + beta_0
 
     def nu_tilde(lnr: Any) -> Any:
@@ -301,7 +361,8 @@ def check_potential(
     ...                           units="galactic")
     >>> t = u.Q(0, "Gyr")
     >>> method = gdf.Eddington(r_min=u.Q(0.01, "pc"), r_max=u.Q(1, "kpc"))
-    >>> df = gdf.solve(pot, gdf.SphericalTracer(), t, method)
+    >>> problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), t)
+    >>> df = gdf.solve(problem, method)
     >>> gdf.check_potential(pot, df, t)
 
     >>> other = gp.PlummerPotential(m_tot=u.Q(2e5, "Msun"), r_s=u.Q(5, "pc"),

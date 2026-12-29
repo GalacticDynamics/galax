@@ -40,13 +40,11 @@ from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
 class AbstractPotentialSolver(eqx.Module):
     """A numerical method that turns a density into a potential.
 
-    It holds the force law (`galax.potential.solvers.AbstractForceLaw`) it
-    solves. A method supports the laws it has a kernel for, and
-    `galax.potential.solve` raises for the rest.
+    The force law (`galax.potential.solvers.AbstractForceLaw`) is not part of
+    the method: `galax.potential.solve` takes it as its third argument. A method
+    supports the laws it has a kernel for, and `galax.potential.solve` raises
+    for the rest.
     """
-
-    law: eqx.AbstractVar[AbstractForceLaw]
-    """The force law to solve."""
 
 
 class AbstractSolvedPotential(AbstractPotential):
@@ -60,7 +58,10 @@ class AbstractSolvedPotential(AbstractPotential):
     """The density that was solved."""
 
     solver: eqx.AbstractVar[AbstractPotentialSolver]
-    """The method, with its force law, that solved it."""
+    """The method that solved it."""
+
+    law: eqx.AbstractVar[AbstractForceLaw]
+    """The force law it was solved for."""
 
     @property
     def spatial_symmetry(self) -> SpatialSymmetry:
@@ -81,7 +82,7 @@ def _G_value(usys: u.AbstractUnitSystem, G: Any, /) -> Any:
 
 @final
 class SolvedPotential(AbstractSolvedPotential):
-    r"""The potential of a density, ``source``, from a method, ``solver``.
+    r"""The potential of a density, ``source``, by a method, ``solver``, for a ``law``.
 
     `galax.potential.solve` builds it after checking that the method supports
     the source and the law. The units are the source's and $G$ is in
@@ -103,7 +104,8 @@ class SolvedPotential(AbstractSolvedPotential):
     >>> pot = gp.solve(src, gp.solvers.EllipsoidalQuadrature())
     >>> pot
     SolvedPotential(
-      source=TransformedDensity( ... ), solver=EllipsoidalQuadrature(...), ...
+      source=TransformedDensity( ... ), solver=EllipsoidalQuadrature(...),
+      law=Newtonian(), ...
     )
 
     The stretch multiplies the mass by ``q_z``, so the flattened halo holds
@@ -118,7 +120,10 @@ class SolvedPotential(AbstractSolvedPotential):
     """The density that was solved."""
 
     solver: AbstractPotentialSolver
-    """The method, with its force law, that solved it."""
+    """The method that solved it."""
+
+    law: AbstractForceLaw = Newtonian()
+    """The force law it was solved for."""
 
     _: KW_ONLY
     constants: ImmutableMap[str, u.AbstractQuantity] = eqx.field(
@@ -139,23 +144,29 @@ class SolvedPotential(AbstractSolvedPotential):
         xyz = u.ustrip(AllowValue, usys["length"], xyz)
         t = u.Q.from_(t, usys["time"])
         G = _G_value(usys, self.constants["G"])
-        return solved_potential(self.solver, self.source, xyz, t, G)  # type: ignore[no-any-return]
+        return solved_potential(self.solver, self.law, self.source, xyz, t, G)  # type: ignore[no-any-return]
 
     def _density(self, xyz: gt.BBtQuSz3, t: gt.BBtQuSz0, /) -> gt.BBtFloatSz0:  # type: ignore[override]
-        if isinstance(self.solver.law, Newtonian):
+        if isinstance(self.law, Newtonian):
             return self.source._density(xyz, t)  # noqa: SLF001
         return super()._density(xyz, t)  # type: ignore[no-any-return]
 
 
 @dispatch.abstract
 def solved_potential(
-    solver: AbstractPotentialSolver, source: AbstractDensity, xyz: Any, t: Any, G: Any
+    solver: AbstractPotentialSolver,
+    law: AbstractForceLaw,
+    source: AbstractDensity,
+    xyz: Any,
+    t: Any,
+    G: Any,
 ) -> Any:
-    """Return the potential of ``source`` by ``solver``'s kernel, as a bare array.
+    """Return the potential of ``source`` by ``solver``'s kernel for ``law``.
 
-    ``xyz`` is a bare array of shape ``(*batch, 3)`` in the source's length
-    unit, ``t`` the time, and ``G`` a bare number in the source's unit system.
-    Each method registers its own rule.
+    The result is a bare array. ``xyz`` is a bare array of shape ``(*batch,
+    3)`` in the source's length unit, ``t`` the time, and ``G`` a bare number in
+    the source's unit system. Each method registers its own rule for the laws it
+    supports.
     """
 
 
@@ -209,18 +220,26 @@ def is_poisson_solution(pot: CompositePotential, /) -> bool:
 def solve(
     source: AbstractDensity,
     solver: AbstractPotentialSolver,
+    law: AbstractForceLaw = Newtonian(),  # noqa: B008  # frozen, so safe to share
     /,
     *,
     constants: Any = default_constants,
 ) -> AbstractPotential:
-    r"""Solve a density for its potential with a numerical method.
+    r"""Solve a density for its potential under a force law with a numerical method.
+
+    The source, the law and the constants state the problem, and the solver
+    only sets how accurately and at what cost it is solved.
 
     Parameters
     ----------
     source : `galax.potential.AbstractDensity`
         The density.
     solver : `galax.potential.solvers.AbstractPotentialSolver`
-        The method, which holds the force law.
+        The method.
+    law : `galax.potential.solvers.AbstractForceLaw`, optional
+        The force law. Default: `galax.potential.solvers.Newtonian`. Rules
+        dispatch on its type, so a rule for a new method takes the law as its
+        third positional argument too, typed with the laws it supports.
     constants : Mapping[str, Quantity], keyword-only
         The constants of the force law, $G$ among them. Default: galax's.
 
@@ -243,7 +262,7 @@ def solve(
     Raises
     ------
     NotImplementedError
-        When no rule solves this source with this method.
+        When no rule solves this source with this method under this law.
 
     Examples
     --------
@@ -271,10 +290,13 @@ def solve(
     ...     gp.solve(rho, solver)
     ... except NotImplementedError as e:
     ...     print(e)
-    No rule solves a ZhaoDensity with EllipsoidalQuadrature.
+    No rule solves a ZhaoDensity with EllipsoidalQuadrature under Newtonian().
 
     """
-    msg = f"No rule solves a {type(source).__name__} with {type(solver).__name__}."
+    msg = (
+        f"No rule solves a {type(source).__name__} with {type(solver).__name__} "
+        f"under {law}."
+    )
     raise NotImplementedError(msg)
 
 
@@ -284,6 +306,7 @@ def solve(
 def solve(
     source: AbstractSingleDensity,
     solver: AbstractPotentialSolver,
+    law: Newtonian = Newtonian(),  # noqa: B008
     /,
     *,
     constants: Any = default_constants,
@@ -293,10 +316,10 @@ def solve(
     See the main rule for the conditions.
     """
     pot_cls = next((p for p, d in _DENSITY_CLASSES.items() if d is type(source)), None)
-    if pot_cls is not None and isinstance(solver.law, Newtonian):
+    if pot_cls is not None:
         return pot_cls(**source.param_objs, units=source.units, constants=constants)
-    return solve.invoke(AbstractDensity, type(solver))(
-        source, solver, constants=constants
+    return solve.invoke(AbstractDensity, type(solver), Newtonian)(
+        source, solver, law, constants=constants
     )
 
 
@@ -304,6 +327,7 @@ def solve(
 def solve(
     source: DensityOf,
     solver: AbstractPotentialSolver,
+    law: Newtonian = Newtonian(),  # noqa: B008
     /,
     *,
     constants: Any = default_constants,
@@ -313,10 +337,10 @@ def solve(
     See the main rule for the conditions.
     """
     pot = source.potential
-    if isinstance(solver.law, Newtonian) and is_poisson_solution(pot):
+    if is_poisson_solution(pot):
         return _with_constants(pot, constants)
-    return solve.invoke(AbstractDensity, type(solver))(
-        source, solver, constants=constants
+    return solve.invoke(AbstractDensity, type(solver), Newtonian)(
+        source, solver, law, constants=constants
     )
 
 

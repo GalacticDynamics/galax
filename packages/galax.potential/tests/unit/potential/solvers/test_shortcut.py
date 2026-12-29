@@ -15,6 +15,7 @@ integrated independently of the potential's closed form.
 import equinox as eqx
 import jax
 import numpy as np
+import plum
 import pytest
 
 import unxt as u
@@ -144,8 +145,6 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
 @pytest.mark.parametrize(
     ("pot", "solver"),
     [
-        # A law other than Newton's gives a different potential.
-        (REGISTERED[2], gp.solvers.EllipsoidalQuadrature(law=_NotNewton())),
         # Not registered.
         (
             gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G),
@@ -181,7 +180,7 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
             SOLVER,
         ),
     ],
-    ids=["law", "logarithmic", "kepler", "mixed", "zhao", "multipole"],
+    ids=["logarithmic", "kepler", "mixed", "zhao", "multipole"],
 )
 def test_shortcut_does_not_fire(pot: object, solver: object) -> None:
     """Otherwise the solve runs, and with no rule for a bare `DensityOf` it raises."""
@@ -229,7 +228,7 @@ def test_a_subclass_is_not_paired() -> None:
 
 
 class _OtherSolver(gp.solvers.AbstractPotentialSolver):
-    law: gp.solvers.Newtonian = gp.solvers.Newtonian()
+    pass
 
 
 # What the other solver's own rule returns, whatever the density.
@@ -238,7 +237,11 @@ _OTHER = gp.KeplerPotential(m_tot=M, units=G)
 
 @gp.solve.dispatch
 def _solve_other(
-    source: gp.AbstractDensity, solver: _OtherSolver, /, **kw: object
+    source: gp.AbstractDensity,
+    solver: _OtherSolver,
+    law: gp.solvers.Newtonian = gp.solvers.Newtonian(),  # noqa: B008
+    /,
+    **kw: object,
 ) -> gp.AbstractPotential:
     return _OTHER
 
@@ -291,20 +294,54 @@ def test_density_of_falls_back_to_density_of_class(pot: object) -> None:
 @pytest.mark.parametrize(
     ("rho", "solver"),
     [
-        # A law other than Newton's gives a different potential.
-        (
-            gp.HernquistDensity(m_tot=M, r_s=RS, units=G),
-            gp.solvers.EllipsoidalQuadrature(law=_NotNewton()),
-        ),
         # Not paired: not every Zhao potential goes to 0 far away.
         (
             gp.ZhaoDensity(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
             SOLVER,
         ),
     ],
-    ids=["law", "zhao"],
+    ids=["zhao"],
 )
 def test_density_class_solve_does_not_fire(rho: object, solver: object) -> None:
     """Otherwise the solve runs, and with no rule for a bare density it raises."""
     with pytest.raises(NotImplementedError, match="No rule solves a"):
         gp.solve(rho, solver)
+
+
+# One source for each rule of `gp.solve`: the two known-solution rules, the
+# quadrature and the main rule.
+_RULE_SOURCES = {
+    "density-of": gp.DensityOf(REGISTERED[2]),
+    "density-class": gp.HernquistDensity(m_tot=M, r_s=RS, units=G),
+    "quadrature": gp.TransformedDensity(
+        gp.HernquistDensity(m_tot=M, r_s=RS, units=G), gp.ops.ZStretch(0.5)
+    ),
+    "main": gp.ZhaoDensity(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
+}
+
+
+@pytest.mark.parametrize("source", _RULE_SOURCES.values(), ids=_RULE_SOURCES.keys())
+def test_another_law_raises(source: gp.AbstractDensity) -> None:
+    """Every rule takes only `Newtonian`, so another law reaches the main rule."""
+    with pytest.raises(NotImplementedError, match=r"under _NotNewton\(\)\.$"):
+        gp.solve(source, SOLVER, _NotNewton())
+
+
+@pytest.mark.parametrize(
+    "source",
+    [v for k, v in _RULE_SOURCES.items() if k != "main"],
+    ids=[k for k in _RULE_SOURCES if k != "main"],
+)
+def test_newtonian_is_the_default_law(source: gp.AbstractDensity) -> None:
+    """The two-argument solve is the solve under `Newtonian`."""
+    out = gp.solve(source, SOLVER)
+    assert eqx.tree_equal(out, gp.solve(source, SOLVER, gp.solvers.Newtonian()))
+    if isinstance(out, gp.SolvedPotential):
+        assert isinstance(out.law, gp.solvers.Newtonian)
+
+
+def test_solved_potential_kernel_reads_the_law() -> None:
+    """Built directly with another law, the quadrature's kernel does not run."""
+    pot = gp.SolvedPotential(_RULE_SOURCES["quadrature"], SOLVER, _NotNewton())
+    with pytest.raises(plum.NotFoundLookupError):
+        pot.potential(u.Q([8.0, 0, 0], "kpc"), 0.0)

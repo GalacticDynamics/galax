@@ -182,7 +182,7 @@ SPECIFIC = [
 
 @pytest.mark.parametrize("pot", SPECIFIC, ids=lambda p: type(p).__name__)
 def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
-    """Each quadrature class equals `SolvedPotential(pot.source, pot.solver)`.
+    """Each quadrature class equals `SolvedPotential` of its source, solver and law.
 
     Both compute the same integral with the same nodes, except that for the
     Gaussians the class stops at an upper bound for where the ellipsoidal
@@ -190,7 +190,7 @@ def test_specific_is_the_general_solve(pot: gp.AbstractPotential) -> None:
     rounding: the class applies the amplitude after the sum, the general solve
     inside Psi, and the Gaussians' base mass is m_tot / |q1 q2|.
     """
-    general = gp.SolvedPotential(pot.source, pot.solver)
+    general = gp.SolvedPotential(pot.source, pot.solver, pot.law)
     # 2.5x or more over the largest difference of these points, and for the
     # density also of points in the Gaussian's tail up to the keep cutoff.
     assert _rel(general.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-14
@@ -382,11 +382,8 @@ def test_errors() -> None:
     class NotNewton(gp.solvers.AbstractLinearForceLaw):
         pass
 
-    with pytest.raises(NotImplementedError, match="Newtonian gravity only"):
-        gp.solve(
-            gp.TransformedDensity(rho, gp.ops.ZStretch(0.5)),
-            gp.solvers.EllipsoidalQuadrature(law=NotNewton()),
-        )
+    with pytest.raises(NotImplementedError, match=r"under .*NotNewton\(\)"):
+        gp.solve(gp.TransformedDensity(rho, gp.ops.ZStretch(0.5)), SOLVER, NotNewton())
     # The identity fails for a point mass, alone, in a composite or transformed.
     kepler = gp.KeplerPotential(m_tot=M, units=G)
     both = gp.CompositePotential(
@@ -427,7 +424,7 @@ def test_source_keeps_time_dependent_parameters(pot: gp.AbstractPotential) -> No
     rebuilding ``source`` does not recompile.
     """
     x, t = u.Q([8.0, 3.0, 2.0], "kpc"), u.Q(1.0, "Gyr")
-    general = gp.SolvedPotential(pot.source, pot.solver)
+    general = gp.SolvedPotential(pot.source, pot.solver, pot.law)
     mass = general.source.base_density.m_tot
     assert len(jax.tree.leaves(mass)) >= len(jax.tree.leaves(pot.m_tot))
 
@@ -448,7 +445,7 @@ def test_source_keeps_time_dependent_parameters(pot: gp.AbstractPotential) -> No
         return sp.potential(x, t)
 
     for _ in range(3):
-        f(gp.SolvedPotential(pot.source, pot.solver))
+        f(gp.SolvedPotential(pot.source, pot.solver, pot.law))
     assert len(traces) == 1
 
 
@@ -463,7 +460,7 @@ def test_source_keeps_time_dependent_parameters(pot: gp.AbstractPotential) -> No
 def test_source_mass_is_positive_for_a_negative_ratio(pot: object) -> None:
     """The base mass is m_tot / |q1 q2|, and the general solve is the potential."""
     assert pot.source.base_density.m_tot(T0) > u.Q(0, "Msun")
-    general = gp.SolvedPotential(pot.source, pot.solver)
+    general = gp.SolvedPotential(pot.source, pot.solver, pot.law)
     assert _rel(general.potential(XYZ, T0), pot.potential(XYZ, T0)) < 1e-14
 
 

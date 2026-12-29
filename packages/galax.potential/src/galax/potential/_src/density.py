@@ -158,7 +158,7 @@ def density_of(pot: AbstractPotential, /) -> AbstractDensity:
     and the same units. For any other potential, composites included, it
     returns `galax.potential.DensityOf`, which wraps the potential. Both have
     the potential's density. A `galax.potential.solve` of the density class
-    with a solver whose law is `galax.potential.solvers.Newtonian` returns the
+    under the law `galax.potential.solvers.Newtonian`, the default, returns the
     potential's class. `galax.potential.ZhaoPotential` is not paired: for
     $\beta \le 2$ it does not go to 0 far away, so a solve of
     `galax.potential.ZhaoDensity` cannot return it.

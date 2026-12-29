@@ -51,6 +51,7 @@ from galax.potential._src.params.field import ParameterField
 from galax.potential._src.powers import Powers
 from galax.potential._src.solvers.base import AbstractSolvedPotential
 from galax.potential._src.solvers.ellipsoidal import EllipsoidalQuadrature
+from galax.potential._src.solvers.laws import Newtonian
 from galax.potential._src.symmetry import SpatialSymmetry
 from galax.potential._src.xfm.xop import TransformedDensity
 
@@ -200,6 +201,11 @@ class AxisymmetricGaussianPotential(
         Its plain rule with a cutoff is the one this class uses.
         """
         return EllipsoidalQuadrature(cutoff_order=self.integration_order)
+
+    @property
+    def law(self) -> Newtonian:  # type: ignore[override]
+        """`galax.potential.solvers.Newtonian`, the law the quadrature solves."""
+        return Newtonian()
 
     @ft.partial(jax.jit, static_argnames=("ustrip",))
     def rho0(

@@ -6,10 +6,11 @@ description:
 
 # How to add a tidal field
 
-`galax.potential.ops.TidalExpansion` replaces a potential, near a point, by its
-Taylor polynomial about that point. Use it to run a satellite or star cluster in
-its own frame under its host's tide, to switch individual degrees of an external
-field on and off, or to tabulate an expensive host along an orbit.
+[`galax.potential.ops.TidalExpansion`][galax.potential.ops.TidalExpansion]
+replaces a potential, near a point, by its Taylor polynomial about that point.
+Use it to run a satellite or star cluster in its own frame under its host's
+tide, to switch individual degrees of an external field on and off, or to
+tabulate an expensive host along an orbit.
 [A star cluster in its host's tide](../tutorials/star-cluster-in-a-tide.md)
 walks through a full example.
 

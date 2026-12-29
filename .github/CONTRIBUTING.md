@@ -355,9 +355,10 @@ still have reST docstrings; they move to Markdown package by package. Every
 source file that still has reST markup is listed in
 `tests/repo/rest_docstring_files.txt`, and the list only shrinks:
 `tests/repo/test_docstring_markup.py` fails on reST in a file that is not on the
-list, and on a listed file that has none left. Write new files in Markdown, and
-when you convert a file, remove its line. A file that moves or is renamed keeps
-its line under its new path.
+list, and on a listed file that has none left. Write new files in Markdown. To
+convert a file, rewrite its reST by hand and remove its line; the test then
+names the file until no reST is left in it. A file that moves or is renamed
+keeps its line under its new path.
 
 ## The code graph
 

@@ -13,9 +13,10 @@ changes a star's motion relative to the cluster is the small difference between
 the pull on the star and the pull on the cluster's centre: the tide.
 
 In this tutorial we will build that tide with
-`galax.potential.ops.TidalExpansion`, run a star in the cluster's own frame, and
-check the result against the full calculation in the galaxy's frame. Then we
-will make the tide more accurate, and tabulate it.
+[`galax.potential.ops.TidalExpansion`][galax.potential.ops.TidalExpansion], run
+a star in the cluster's own frame, and check the result against the full
+calculation in the galaxy's frame. Then we will make the tide more accurate, and
+tabulate it.
 
 We start with the imports:
 

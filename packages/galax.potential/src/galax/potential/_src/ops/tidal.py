@@ -34,11 +34,11 @@ from galax.potential._src.xfm import TranslatedPotential
 def taylor_terms(
     f: Callable[[Array], Array], c: Array, d: Array, l_max: int, /
 ) -> list[Array]:
-    r"""Give :math:`[D^0_d f(c), \dots, D^{l_\max}_d f(c)]`.
+    r"""Give $[D^0_d f(c), \dots, D^{l_\max}_d f(c)]$.
 
-    :math:`D^k_d` is the :math:`k`-th directional derivative along ``d``. One
+    $D^k_d$ is the $k$-th directional derivative along ``d``. One
     chain of ``l_max`` nested `jax.jvp` gives every degree on the way, at a
-    cost of about :math:`2^{l_\max}` evaluations of ``f``. ``c`` is broadcast
+    cost of about $2^{l_\max}$ evaluations of ``f``. ``c`` is broadcast
     to ``d``'s shape, so a batch of ``d`` is one call when ``f`` broadcasts
     over leading axes.
     """
@@ -66,14 +66,14 @@ def inner_coefficients(
 
     They are for ``m_tot = r_s = 1``:
 
-    .. math::
+    $$
+    S_{lm}, T_{lm} = \frac{\epsilon_m}{l!\,G}
+        \int D^l_{\hat u} f(c)\, \{\Re, \Im\} Y_l^m(\hat u)\, d\Omega,
+    \qquad \epsilon_0 = 1,\ \epsilon_{m>0} = 2,
+    $$
 
-        S_{lm}, T_{lm} = \frac{\epsilon_m}{l!\,G}
-            \int D^l_{\hat u} f(c)\, \{\Re, \Im\} Y_l^m(\hat u)\, d\Omega,
-        \qquad \epsilon_0 = 1,\ \epsilon_{m>0} = 2,
-
-    zero for ``l < l_min``. :math:`D^l_{\hat u} f(c)` is a degree-:math:`l`
-    polynomial in :math:`\hat u`, so the ``(l_max + 1, 2 l_max + 1)`` grid is
+    zero for ``l < l_min``. $D^l_{\hat u} f(c)$ is a degree-$l$
+    polynomial in $\hat u$, so the ``(l_max + 1, 2 l_max + 1)`` grid is
     exact.
     """
     uvec, w = angular_grid(l_max + 1, 2 * l_max + 1)
@@ -94,52 +94,52 @@ def inner_coefficients(
 class TidalExpansion(AbstractPotential):
     r"""The Taylor expansion of a potential about a centre.
 
-    .. math::
+    $$
+    \Phi(x, t) = \sum_{k=l_\min}^{l_\max} \frac{1}{k!}
+        D^k_d \Phi_\mathrm{source}(c(t), t), \qquad d = x - c(t),
+    $$
 
-        \Phi(x, t) = \sum_{k=l_\min}^{l_\max} \frac{1}{k!}
-            D^k_d \Phi_\mathrm{source}(c(t), t), \qquad d = x - c(t),
-
-    where :math:`D^k_d` is the :math:`k`-th directional derivative along
-    :math:`d`. It is evaluated in the source's frame, at :math:`x`. Add it to
+    where $D^k_d$ is the $k$-th directional derivative along
+    $d$. It is evaluated in the source's frame, at $x$. Add it to
     a host potential, for example ``host + TidalExpansion(perturber, ...)``.
 
     This is the exact Taylor polynomial whether or not the source has mass
-    near :math:`c`: at degree 2 its Hessian is the source's full Hessian at
-    :math:`c`, trace included. Where the source has no mass near :math:`c`
+    near $c$: at degree 2 its Hessian is the source's full Hessian at
+    $c$, trace included. Where the source has no mass near $c$
     the polynomial is harmonic and equals the source's interior multipole
     expansion term by term. It converges to the source only inside the
     Taylor series' radius of convergence, which the nearest singularity of
     the source sets: a point mass, a cusp such as the NFW centre, or a
     complex one for a cored profile. A Plummer sphere of scale radius
-    :math:`b` has one at imaginary distance :math:`b` from its centre, so
-    about a point at distance :math:`R` from that centre the radius of
-    convergence is :math:`\sqrt{R^2 + b^2}`.
+    $b$ has one at imaginary distance $b$ from its centre, so
+    about a point at distance $R$ from that centre the radius of
+    convergence is $\sqrt{R^2 + b^2}$.
 
-    Sources whose kernel is written in :math:`r^2` (Plummer, isochrone,
-    logarithmic, Gaussian, Stone--Ostriker) give exact terms at and near their
-    origin. For a kernel in :math:`r = |x|` (Hernquist, NFW, Burkert, Jaffe,
+    Sources whose kernel is written in $r^2$ (Plummer, isochrone,
+    logarithmic, Gaussian, Stone-Ostriker) give exact terms at and near their
+    origin. For a kernel in $r = |x|$ (Hernquist, NFW, Burkert, Jaffe,
     Kepler, ...) a centre exactly at the source's origin gives a wrong
     degree-2 term with no warning (NaN for Jaffe and Kepler, which diverge
     there), and NaN from degree 3. Most of these have a cusp, a kink or a
     point mass there, which is a real singularity, so about a centre
-    :math:`c` near it the series converges only within :math:`|c|`.
+    $c$ near it the series converges only within $|c|$.
     ``to_multipole`` inherits both.
 
     ``l_min`` sets the lowest degree kept, and has no default because the
     right value depends on the frame:
 
     - ``l_min=2`` in a frame that falls freely with the centre, where the
-      uniform force :math:`\nabla\Phi_\mathrm{source}(c)` cancels the frame's
+      uniform force $\nabla\Phi_\mathrm{source}(c)$ cancels the frame's
       acceleration;
     - ``l_min=1`` in the source's (inertial) frame, where bodies near
-      :math:`c` need that uniform force to move with the centre;
+      $c$ need that uniform force to move with the centre;
     - ``l_min=0`` also keeps the constant, so the expansion tends to the
       source as ``l_max`` grows.
 
     For a fixed centre, the centre's own frame, where positions are
-    :math:`d`, is ``TranslatedPotential(TidalExpansion(...), translation=-center)``.
+    $d$, is ``TranslatedPotential(TidalExpansion(...), translation=-center)``.
 
-    It is computed lazily on every call, at about :math:`2^{l_\max}`
+    It is computed lazily on every call, at about $2^{l_\max}$
     evaluations of the source per position.
 
     Parameters
@@ -165,7 +165,7 @@ class TidalExpansion(AbstractPotential):
     >>> tide = gp.ops.TidalExpansion(mass, center=u.Q([0, 0, 0], "kpc"),
     ...                              l_max=2, l_min=2)
 
-    At 1 kpc along the axis this is :math:`-G M r^2 / D^3`:
+    At 1 kpc along the axis this is $-G M r^2 / D^3$:
 
     >>> tide.potential(u.Q([0, 0, 1], "kpc"), u.Q(0, "Myr")).round(10)
     Q(-3.5988e-06, 'kpc2 / Myr2')
@@ -223,18 +223,18 @@ class TidalExpansion(AbstractPotential):
 
         Returns ``TranslatedPotential(MultipoleInnerPotential(...),
         translation=center)``, with ``m_tot`` and ``r_s`` equal to 1 in the unit
-        system. For a scalar ``t`` the coefficients are constants at :math:`c(t)`,
+        system. For a scalar ``t`` the coefficients are constants at $c(t)$,
         while the translation still follows the centre at other times.
         For a 1D array of times they are computed at each time and interpolated
         between them with a cubic. Outside the table the coefficients are held
-        at its end values, while the translation still follows :math:`c(t)`, so
+        at its end values, while the translation still follows $c(t)$, so
         ``t`` must stay inside the table's times.
 
         It is exact only where the source has no mass near the centre. Where it
-        has, each degree keeps only its harmonic part: at :math:`l = 2` the
+        has, each degree keeps only its harmonic part: at $l = 2$ the
         traceless tidal tensor, `galax.potential.tidal_tensor`, without the
-        :math:`4\pi G\rho(c)` trace. For an NFW halo with the centre at
-        :math:`r_s` that leaves the radial tidal term off by about 60%. Add
+        $4\pi G\rho(c)$ trace. For an NFW halo with the centre at
+        $r_s$ that leaves the radial tidal term off by about 60%. Add
         that mass back as its own potential, or use the operator itself, which
         keeps it.
         """

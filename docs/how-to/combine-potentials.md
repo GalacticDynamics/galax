@@ -282,8 +282,9 @@ logarithmic potential, such as `LogarithmicPotential` or the halo of
 `LM10Potential`, shifts by a constant when the length unit changes.
 
 `replace` with `units` raises an error on a composite, a transformed potential,
-a `TidalExpansion` or a `FarField`. Convert the potentials they are made from
-instead.
+a [`TidalExpansion`][galax.potential.ops.TidalExpansion] or a
+[`FarField`][galax.potential.ops.FarField]. Convert the potentials they are made
+from instead.
 
 The Milky Way classes do not check the unit systems, and give wrong values if
 they differ. Their default components are in the `"galactic"` system, so leave

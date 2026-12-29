@@ -86,7 +86,7 @@ packages/galax.potential/src/galax/potential/_src/harmonic/spline.py
 packages/galax.potential/src/galax/potential/_src/harmonic/ylm.py
 packages/galax.potential/src/galax/potential/_src/io.py
 packages/galax.potential/src/galax/potential/_src/jax.py
-packages/galax.potential/src/galax/potential/_src/ops/tidal.py
+packages/galax.potential/src/galax/potential/_src/kernels.py
 packages/galax.potential/src/galax/potential/_src/params/attr.py
 packages/galax.potential/src/galax/potential/_src/params/constant.py
 packages/galax.potential/src/galax/potential/_src/params/core.py

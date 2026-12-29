@@ -35,6 +35,18 @@ def test_counts_roles_directives_links_and_citations() -> None:
     assert rest_markers.count_markers(src) == 4
 
 
+def test_counts_any_role_directive_reference_escape_and_table() -> None:
+    src = (
+        'def f():\n    r"""x :sup:`2` and `a\n    link <http://e.org>`__.\n\n'
+        "    .. versionchanged:: 1\n\n    .. invisible-code-block: python\n\n"
+        "    See `this`__ and ``x``\\ s.\n\n    __ http://e.org\n\n"
+        '    ===== =====\n    a     b\n    ===== =====\n    """\n'
+    )
+    # :sup:, the wrapped link, two directives, `this`__ with its __ line, the
+    # escaped space and two table borders
+    assert rest_markers.count_markers(src) == 9
+
+
 def test_ignores_markdown_comments_and_code_spans() -> None:
     src = (
         "# :class:`A` in a comment\nx = 1\n"

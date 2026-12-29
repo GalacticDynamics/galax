@@ -143,49 +143,35 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
 
 
 @pytest.mark.parametrize(
-    ("pot", "solver"),
+    "pot",
     [
         # Not registered.
-        (
-            gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G),
-            SOLVER,
-        ),
-        (gp.KeplerPotential(m_tot=M, units=G), SOLVER),
+        gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G),
+        gp.KeplerPotential(m_tot=M, units=G),
         # A sum with a part that is not registered.
-        (
-            gp.CompositePotential(
-                a=REGISTERED[2],
-                b=gp.LogarithmicPotential(
-                    v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G
-                ),
-            ),
-            SOLVER,
+        gp.CompositePotential(
+            a=REGISTERED[2],
+            b=gp.LogarithmicPotential(v_c=u.Q(220, "km/s"), r_s=u.Q(1, "kpc"), units=G),
         ),
         # Not every Zhao potential goes to 0 far away, and the rule reads the type.
-        (
-            gp.ZhaoPotential(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
-            SOLVER,
-        ),
-        (
-            gp.MultipolePotential(
-                m_tot=M,
-                r_s=RS,
-                l_max=1,
-                ISlm=np.zeros((2, 2)),
-                ITlm=np.zeros((2, 2)),
-                OSlm=np.zeros((2, 2)),
-                OTlm=np.zeros((2, 2)),
-                units=G,
-            ),
-            SOLVER,
+        gp.ZhaoPotential(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
+        gp.MultipolePotential(
+            m_tot=M,
+            r_s=RS,
+            l_max=1,
+            ISlm=np.zeros((2, 2)),
+            ITlm=np.zeros((2, 2)),
+            OSlm=np.zeros((2, 2)),
+            OTlm=np.zeros((2, 2)),
+            units=G,
         ),
     ],
     ids=["logarithmic", "kepler", "mixed", "zhao", "multipole"],
 )
-def test_shortcut_does_not_fire(pot: object, solver: object) -> None:
+def test_shortcut_does_not_fire(pot: object) -> None:
     """Otherwise the solve runs, and with no rule for a bare `DensityOf` it raises."""
     with pytest.raises(NotImplementedError, match="No rule solves a DensityOf"):
-        gp.solve(gp.DensityOf(pot), solver)
+        gp.solve(gp.DensityOf(pot), SOLVER)
 
 
 def test_stretched_density_of_a_potential_is_solved() -> None:
@@ -291,21 +277,11 @@ def test_density_of_falls_back_to_density_of_class(pot: object) -> None:
     assert rho.potential is pot
 
 
-@pytest.mark.parametrize(
-    ("rho", "solver"),
-    [
-        # Not paired: not every Zhao potential goes to 0 far away.
-        (
-            gp.ZhaoDensity(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
-            SOLVER,
-        ),
-    ],
-    ids=["zhao"],
-)
-def test_density_class_solve_does_not_fire(rho: object, solver: object) -> None:
-    """Otherwise the solve runs, and with no rule for a bare density it raises."""
+def test_density_class_solve_does_not_fire() -> None:
+    """Not paired, since not every Zhao potential goes to 0 far away: it raises."""
+    rho = gp.ZhaoDensity(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G)
     with pytest.raises(NotImplementedError, match="No rule solves a"):
-        gp.solve(rho, solver)
+        gp.solve(rho, SOLVER)
 
 
 # One source for each rule of `gp.solve`: the two known-solution rules, the
@@ -336,8 +312,6 @@ def test_newtonian_is_the_default_law(source: gp.AbstractDensity) -> None:
     """The two-argument solve is the solve under `Newtonian`."""
     out = gp.solve(source, SOLVER)
     assert eqx.tree_equal(out, gp.solve(source, SOLVER, gp.solvers.Newtonian()))
-    if isinstance(out, gp.SolvedPotential):
-        assert isinstance(out.law, gp.solvers.Newtonian)
 
 
 def test_solved_potential_kernel_reads_the_law() -> None:

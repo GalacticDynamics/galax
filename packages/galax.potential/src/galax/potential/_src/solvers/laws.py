@@ -12,8 +12,7 @@ class AbstractForceLaw(eqx.Module):
 
     A force law is the physics, the Green's function. A solver
     (`galax.potential.solvers.AbstractPotentialSolver`) is a numerical method
-    and supports the laws it has a kernel for. `galax.potential.solve` takes
-    the law as its third argument and dispatches on its type.
+    and supports the laws it has a kernel for.
     """
 
 

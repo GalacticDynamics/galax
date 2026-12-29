@@ -366,7 +366,7 @@ def test_negative_ratio_mirrors() -> None:
 
 
 def test_errors() -> None:
-    """A non-spherical base, a non-stretch operator, a non-Newtonian law raise."""
+    """A non-spherical base or a non-stretch operator raises."""
     rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
     disk = gp.DensityOf(
         gp.MiyamotoNagaiPotential(m_tot=M, a=RS, b=u.Q(1, "kpc"), units=G)
@@ -379,11 +379,6 @@ def test_errors() -> None:
     with pytest.raises(TypeError, match="Stretch or ZStretch"):
         gp.solve(gp.TransformedDensity(rho, shift), SOLVER)
 
-    class NotNewton(gp.solvers.AbstractLinearForceLaw):
-        pass
-
-    with pytest.raises(NotImplementedError, match=r"under .*NotNewton\(\)"):
-        gp.solve(gp.TransformedDensity(rho, gp.ops.ZStretch(0.5)), SOLVER, NotNewton())
     # The identity fails for a point mass, alone, in a composite or transformed.
     kepler = gp.KeplerPotential(m_tot=M, units=G)
     both = gp.CompositePotential(

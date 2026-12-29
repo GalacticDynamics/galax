@@ -41,9 +41,11 @@ class AbstractPotentialSolver(eqx.Module):
     """A numerical method that turns a density into a potential.
 
     The force law (`galax.potential.solvers.AbstractForceLaw`) is not part of
-    the method: `galax.potential.solve` takes it as its third argument. A method
-    supports the laws it has a kernel for, and `galax.potential.solve` raises
-    for the rest.
+    the method: `galax.potential.solve` takes it as its third argument and
+    dispatches on its type. A method supports the laws it has a kernel for, so a
+    rule of `galax.potential.solve` for a new method takes the law as its third
+    positional argument too, typed with those laws. `galax.potential.solve`
+    raises for the rest.
     """
 
 
@@ -237,9 +239,7 @@ def solve(
     solver : `galax.potential.solvers.AbstractPotentialSolver`
         The method.
     law : `galax.potential.solvers.AbstractForceLaw`, optional
-        The force law. Default: `galax.potential.solvers.Newtonian`. Rules
-        dispatch on its type, so a rule for a new method takes the law as its
-        third positional argument too, typed with the laws it supports.
+        The force law. Default: `galax.potential.solvers.Newtonian`.
     constants : Mapping[str, Quantity], keyword-only
         The constants of the force law, $G$ among them. Default: galax's.
 

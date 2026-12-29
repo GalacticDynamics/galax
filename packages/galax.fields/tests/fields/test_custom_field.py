@@ -5,6 +5,7 @@
 from typing import Any
 
 import diffrax as dfx
+import pytest
 
 import diffraxtra as dfxtra
 import quaxed.numpy as jnp
@@ -99,3 +100,21 @@ def test_diffeqsolver_dt0_quantity_or_number() -> None:
     field = gf.CustomField(decay, units="dimensionless")
     got = solver(field, t0=0.0, t1=1.0, dt0=0.1, y0=y0).ys
     assert jnp.array_equal(got, want)
+
+
+@pytest.mark.parametrize(("t0", "t1"), [(0.0, 1.0), (1.0, 0.0)])
+def test_solver_takes_quantity_times(t0, t1):
+    """Times as quantities give the result of numbers in the field's time unit."""
+    field = gf.CustomField(lambda t, y, _args: -t * y, units="galactic")
+    solver = dfxtra.DiffEqSolver(
+        dfx.Dopri5(), stepsize_controller=dfx.ConstantStepSize()
+    )
+    y0 = jnp.array([1.0])
+    want = solver(field, t0, t1, 0.1, y0).ys
+    q0, q1, dt0 = u.Q(1e3 * t0, "kyr"), u.Q(1e3 * t1, "kyr"), u.Q(100, "kyr")
+    for soln in (
+        solver(field, q0, q1, dt0, y0),
+        solver(field, t0=q0, t1=q1, dt0=dt0, y0=y0),
+        solver(field, t0=q0, t1=t1, dt0=0.1, y0=y0),
+    ):
+        assert jnp.allclose(soln.ys, want, rtol=1e-12)

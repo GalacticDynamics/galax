@@ -346,8 +346,7 @@ def parse_to_t_y(
     *,
     ustrip: UnitSystem,
 ) -> tuple[gt.BBtSz0, gt.BBtQParr]:
-    t, x = tx[..., 0], tx[..., 1:]
-    return parse_to_t_y(to_frame, t, (x, v), ustrip=ustrip)
+    return parse_to_t_y(to_frame, None, (tx, v), ustrip=ustrip)
 
 
 @coord_dispatcher

@@ -121,7 +121,6 @@ LONG_MODES = [
 ]
 
 
-@pytest.mark.filterwarnings("ignore:Chen2024DF without a progenitor:RuntimeWarning")
 @pytest.mark.parametrize(("df_cls", "mode", "prog"), LONG_MODES)
 def test_gradient_many_releases(df_cls, mode, prog) -> None:
     """Reverse mode matches central differences with many releases.

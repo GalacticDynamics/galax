@@ -269,7 +269,6 @@ _SCHEDULES = {
 }
 
 
-@pytest.mark.filterwarnings("ignore:Chen2024DF without a progenitor:RuntimeWarning")
 @pytest.mark.array_compare(
     file_format="text",
     reference_dir="reference/time_map",

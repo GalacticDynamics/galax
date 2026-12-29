@@ -13,6 +13,7 @@ from jaxtyping import Array
 from typing import Any
 
 import diffrax as dfx
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 
@@ -57,21 +58,44 @@ def host_terms(pot: gp.AbstractPotential, solver: dfxtra.DiffEqSolver) -> Any:
     )
 
 
+def _size(grid: Array | Uniform) -> int:
+    """Return the number of points of ``grid``, an array or a `Uniform` lattice."""
+    return grid.n_steps() + 1 if isinstance(grid, Uniform) else grid.shape[0]
+
+
 class _IndexTime(dfx.AbstractTerm):  # type: ignore[misc]
     """``term`` in index time: the step ``s -> s + 1`` is ``grid[s] -> grid[s + 1]``.
 
     A step between equal grid points has zero control, so it leaves the state as
-    it is; diffrax's `StepTo` rejects such a step in physical time.
+    it is; diffrax's `StepTo` rejects such a step in physical time. A `Uniform`
+    ``grid`` computes its points from its scalars, so there is no lattice-sized
+    table of physical times and no lattice-sized cotangent in a gradient; the
+    step controller keeps its index grid.
+    ``reverse`` (a `Uniform` ``grid``) reads the points last to first, so a
+    solve from the last point to the first runs forward in index time, as on
+    the reversed table.
     """
 
     term: dfx.AbstractTerm
-    grid: Array
+    grid: Array | Uniform
+    reverse: bool = eqx.field(default=False, static=True)
+
+    def _point(self, k: Array) -> Array:
+        if isinstance(self.grid, Uniform):
+            n = self.grid.n_steps()
+            return self.grid._time_at(n - k if self.reverse else k)  # noqa: SLF001
+        return self.grid[k]
 
     def _time(self, s: Array) -> Array:
-        """Physical time at index time ``s``: linear in ``grid``, exact at integers."""
-        i = jnp.clip(jnp.floor(s), 0, self.grid.shape[0] - 1).astype(int)
-        j = jnp.minimum(i + 1, self.grid.shape[0] - 1)
-        return self.grid[i] + (s - i) * (self.grid[j] - self.grid[i])
+        """Physical time at index time ``s``.
+
+        Linear in ``grid``, and exact at integers on a finite grid.
+        """
+        last = _size(self.grid) - 1
+        i = jnp.clip(jnp.floor(s), 0, last).astype(int)
+        j = jnp.minimum(i + 1, last)
+        a = self._point(i)
+        return a + (s - i) * (self._point(j) - a)
 
     def vf(self, t: Array, y: Any, args: Any) -> Any:
         return self.term.vf(self._time(t), y, args)
@@ -87,38 +111,58 @@ def _solve(
     solver: dfxtra.DiffEqSolver,
     terms: Any,
     y0: Any,
-    step_ts: Array,
+    step_ts: Array | Uniform,
     saveat: dfx.SaveAt,
     args: Any = None,
     gate: Callable[[dfx.AbstractTerm], Any] | None = None,
+    *,
+    reverse: bool = False,
+    start: int = 0,
 ) -> Any:
     """Solve and return ``ys``; NaN for a failed solve instead of raising.
 
-    A fixed-step solve steps from ``step_ts[k]`` to ``step_ts[k + 1]`` in index
-    time (`_IndexTime`), so equal or NaN times never make diffrax raise. The
-    terms still see physical times. ``gate`` (fixed steps only) wraps each
-    index-time term, so it sees the step index ``k``.
+    ``step_ts`` is the grid: for a fixed-step solve an array or a `Uniform`
+    lattice, for an adaptive one an array. A fixed-step solve steps from
+    ``step_ts[k]`` to ``step_ts[k + 1]`` in index time
+    (`_IndexTime`), so equal or NaN times never make diffrax raise. The terms
+    still see physical times. ``gate`` (fixed steps only) wraps each
+    index-time term, so it sees the step index ``k``. ``reverse`` solves from
+    the grid's last point to its first, reading the grid from that end, so ``k``
+    counts from there. ``start`` (static, fixed steps) drops
+    the first ``start`` points along the solve's direction, with no sliced array.
 
     An adaptive solve over zero time takes no steps, so diffrax drops the
     tangents of its times. Each saved state (at ``saveat.ts``, else at the end)
     gets the first-order one, ``f(y0) (dt_save - dt0)``, which is exact at zero
-    span; the values are unchanged. ``f`` is the solver's vector field, so a
-    solver with two terms (`galax.fields.Leapfrog`) works too.
+    span for finite times, ``y0`` and ``f(y0)``. ``f`` is the solver's vector
+    field, so a solver with two terms (`galax.fields.Leapfrog`) works too.
     """
+    t0: Any
+    t1: Any
     if is_lattice(solver):
+        if reverse and not isinstance(step_ts, Uniform):
+            step_ts, reverse = step_ts[::-1], False
+        m = _size(step_ts)
         gate = (lambda x: x) if gate is None else gate
         terms = jax.tree.map(
-            lambda x: gate(_IndexTime(x, step_ts)),
+            lambda x: gate(_IndexTime(x, step_ts, reverse)),
             terms,
             is_leaf=lambda x: isinstance(x, dfx.AbstractTerm),
         )
-        step_ts = jnp.arange(step_ts.shape[0], dtype=float)
+        # Integer index times are exact, so these are the grid's steps. Index
+        # time always runs forward; `_IndexTime` reads a reversed grid back to
+        # front. The steps are a `StepTo` over the index grid: a
+        # `ConstantStepSize` has step times an ulp off an integer in the
+        # checkpointed backward pass (diffrax#788), which the release gates read.
+        t0, t1 = float(start), float(m - 1)
         kw: dict[str, Any] = {
             "dt0": None,
-            "stepsize_controller": dfx.StepTo(ts=step_ts),
-            "max_steps": step_ts.shape[0] - 1,
+            "stepsize_controller": dfx.StepTo(ts=jnp.arange(start, m, dtype=float)),
+            "max_steps": m - 1 - start,
         }
     else:
+        ts: Array = step_ts  # type: ignore[assignment]  # adaptive: an array
+        t0, t1 = (ts[-1], ts[0]) if reverse else (ts[0], ts[-1])
         max_steps = solver.max_steps
         if max_steps == "auto":  # as `DiffEqSolver.__call__` resolves it
             ctrl = solver.stepsize_controller
@@ -137,8 +181,8 @@ def _solve(
     sol = dfx.diffeqsolve(
         terms,
         solver.solver,
-        step_ts[0],
-        step_ts[-1],
+        t0,
+        t1,
         y0=y0,
         args=args,
         saveat=saveat,
@@ -149,8 +193,7 @@ def _solve(
     ok = sol.result == dfx.RESULTS.successful
     ys = jax.tree.map(lambda y: jnp.where(ok, y, jnp.nan), sol.ys)
     if not is_lattice(solver):
-        t0, t1 = step_ts[0], step_ts[-1]
-        save = step_ts[-1:] if saveat.subs.ts is None else saveat.subs.ts
+        save = t1[None] if saveat.subs.ts is None else saveat.subs.ts
         dt = (save - sg(save)) - (t0 - sg(t0))  # zeros, with the tangents
         vf = solver.solver.func(terms, t0, y0, args)
         dy = jax.vmap(lambda d: jax.tree.map(lambda v: v * d, vf))(dt)
@@ -162,19 +205,28 @@ def solve_on(
     solver: dfxtra.DiffEqSolver,
     terms: Any,
     y0: Any,
-    step_ts: Array,
+    step_ts: Array | Uniform,
     *,
     args: Any = None,
     gate: Callable[[dfx.AbstractTerm], Any] | None = None,
+    reverse: bool = False,
+    start: int = 0,
 ) -> Any:
     """Return the final state after solving along ``step_ts``.
 
-    A fixed-step solver takes exactly the steps ``step_ts``; ``gate`` wraps
-    each of its terms in index time (`_solve`). An adaptive one runs from
-    ``step_ts[0]`` to ``step_ts[-1]``. ``args`` go to the terms. A failed solve
-    returns NaN, it never raises.
+    A fixed-step solver takes exactly the steps of ``step_ts`` (an array or a
+    `Uniform` lattice); ``gate`` wraps each of its terms in index time
+    (`_solve`). An adaptive one needs an array and runs from ``step_ts[0]`` to
+    ``step_ts[-1]``.
+    ``reverse`` runs from the last point to the first. ``start`` (fixed steps,
+    static, below the last index) drops the first ``start`` points along the
+    solve's direction. ``args`` go to the
+    terms. A failed solve returns NaN, it never raises.
     """
-    ys = _solve(solver, terms, y0, step_ts, dfx.SaveAt(t1=True), args, gate)
+    saveat = dfx.SaveAt(t1=True)
+    ys = _solve(
+        solver, terms, y0, step_ts, saveat, args, gate, reverse=reverse, start=start
+    )
     return jax.tree.map(lambda y: y[0], ys)
 
 
@@ -183,15 +235,16 @@ def progenitor_states(
     w_today: Array,
     schedule: Uniform | Times,
     solver: dfxtra.DiffEqSolver,
-) -> Array:
-    """Return the progenitor's states ``(M, 6)`` on ``schedule.grid()``.
+) -> tuple[Array, Array, Array]:
+    """Return the progenitor's ``(q, p, ok)`` on ``schedule.grid()``.
 
-    It integrates ``w_today`` back from ``t1`` to the first grid point, then
+    ``q`` and ``p`` are ``(M, 3)``; read states with `_states_at`. It
+    integrates ``w_today`` back from ``t1`` to the first grid point, then
     forward saving every grid point. A fixed-step solver steps back and forth
     on the grid, so the states at the release times are the integrator's own;
     a grid over zero time gives ``w_today`` at every point. An adaptive one
     saves at the grid points. A non-finite time or `w_today`, a release after
-    `t1` or a non-finite host force at `w_today` gives NaN.
+    `t1` or a non-finite host force at `w_today` makes ``ok`` false.
     """
     grid = schedule.grid()
     terms = host_terms(pot, solver)
@@ -208,14 +261,25 @@ def progenitor_states(
         & jnp.all(jnp.isfinite(w_today))
         & jnp.all(jnp.isfinite(gp.gradient(pot, w_today[:3], schedule.t1)))
     )
+    steps: Array | Uniform
     if is_lattice(solver):
         # Back and forth on the same grid: Leapfrog retraces its steps, so the
         # orbit passes through `w_today` at t1.
+        steps = schedule if isinstance(schedule, Uniform) else grid
         saveat = dfx.SaveAt(t0=True, steps=True)
     else:
-        grid = jnp.where(ok, grid, 0.0)
-        saveat = dfx.SaveAt(ts=grid)
-    y_start = solve_on(solver, terms, y0, grid[::-1])
-    ys = _solve(solver, terms, y_start, grid, saveat)
-    w = jnp.concat(ys, axis=-1) if split else ys
-    return jnp.where(ok, w, jnp.nan)
+        steps = jnp.where(ok, grid, 0.0)
+        saveat = dfx.SaveAt(ts=steps)
+    y_start = solve_on(solver, terms, y0, steps, reverse=True)
+    ys = _solve(solver, terms, y_start, steps, saveat)
+    q, p = ys if split else (ys[:, :3], ys[:, 3:])
+    return q, p, ok
+
+
+def _states_at(q: Array, p: Array, ok: Array, idx: Any) -> Array:
+    """Return the progenitor's states ``(..., 6)`` at grid indices ``idx``.
+
+    ``(q, p, ok)`` is from `progenitor_states`; the states are NaN unless
+    ``ok``.
+    """
+    return jnp.where(ok, jnp.concat([q[idx], p[idx]], axis=-1), jnp.nan)

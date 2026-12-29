@@ -44,14 +44,13 @@ class _PlainTrack(eqx.Module):
         return _hermite(self.t0, self.dt, self.w[:, :3], self.w[:, 3:], t)
 
 
-def _plain_make_track(pot, w_today, schedule, solver, ws, wrt):
+def _plain_make_track(pot, w_today, schedule, solver, prog, wrt):
     """`make_track`'s knots, with the plain table's autodiff."""
-    if is_lattice(solver):
-        w = ws
-    else:
+    if not is_lattice(solver):
         n = max(KNOTS_PER_RELEASE * schedule.n_release, MIN_KNOTS)
         schedule = gsp.Uniform(schedule.t_age, n, 1, schedule.t1)
-        w = progenitor_states(pot, w_today, schedule, solver)
+        prog = progenitor_states(pot, w_today, schedule, solver)
+    w = jnp.concat(prog[:2], axis=-1)
     h = jnp.asarray(schedule.t_age, dtype=float) / schedule.n_steps()
     return _PlainTrack(schedule.lattice()[0], h, w)
 
@@ -230,10 +229,10 @@ def test_track_wrt(psolver, shapes) -> None:
 
     sched = gsp.Uniform(jnp.asarray(300.0), *shapes[0])
     solver = LEAP if psolver is None else psolver
-    ws = progenitor_states(_mw(1.0), W_TODAY, sched, solver)
+    prog = progenitor_states(_mw(1.0), W_TODAY, sched, solver)
 
     def n_theta(wrt):
-        track = eqx.filter_jit(make_track)(_mw(1.0), W_TODAY, sched, solver, ws, wrt)
+        track = eqx.filter_jit(make_track)(_mw(1.0), W_TODAY, sched, solver, prog, wrt)
         return track.Sx.shape[-1]
 
     assert n_theta(_wrt) == 9  # w_today, the halo mass, t_age, t1 (always)
@@ -271,9 +270,9 @@ def test_track_wrt_keeps_schedule() -> None:
 
 def test_track_wrt_must_select_inputs() -> None:
     sched = gsp.Uniform(jnp.asarray(300.0), 4, 20)
-    ws = progenitor_states(HOST, W_TODAY, sched, LEAP)
+    prog = progenitor_states(HOST, W_TODAY, sched, LEAP)
     with pytest.raises(ValueError, match="wrt must return"):
-        make_track(HOST, W_TODAY, sched, LEAP, ws, lambda w, *_: w[:3])
+        make_track(HOST, W_TODAY, sched, LEAP, prog, lambda w, *_: w[:3])
 
 
 @pytest.mark.slow

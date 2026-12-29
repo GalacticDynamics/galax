@@ -1,12 +1,14 @@
 """Tests for the experimental spray solver settings and progenitor orbit."""
 
 import dataclasses
+import re
 
 from jaxtyping import Array
 
 import diffrax as dfx
 import jax
 import jax.numpy as jnp
+import jaxmore.loop_strategies as lstrat
 import numpy as np
 import pytest
 
@@ -14,10 +16,18 @@ import diffraxtra as dfxtra
 import unxt as u
 
 import galax.coordinates as gc
+import galax.fields as gf
 import galax.orbits as go
 import galax.potential as gp
-from galax.streams._src.spray.schedule import Uniform
+import galax.streams as gs
+from .test_spray_times import TD_HOST, TD_T1
+from galax.streams._src.spray.schedule import Times, Uniform
+from galax.streams._src.spray.simulator import (
+    evolve_per_particle,
+    evolve_whole_stream,
+)
 from galax.streams._src.spray.solve import (
+    _states_at,
     default_solver,
     host_terms,
     is_lattice,
@@ -43,13 +53,13 @@ def test_default_solver_is_lattice() -> None:
 
 def test_progenitor_returns_today_leapfrog() -> None:
     """The backward then forward solve is reversible, ending at ``w_today``."""
-    ws = progenitor_states(POT, W0, SCHED, default_solver())
+    ws = _states_at(*progenitor_states(POT, W0, SCHED, default_solver()), ...)
     assert ws.shape == (SCHED.n_steps() + 1, 6)
     np.testing.assert_allclose(ws[-1], W0, rtol=0, atol=1e-12)
 
 
 def test_progenitor_adaptive_matches_evaluate_orbit() -> None:
-    ws = progenitor_states(POT, W0, SCHED, ADAPTIVE)
+    ws = _states_at(*progenitor_states(POT, W0, SCHED, ADAPTIVE), ...)
     lattice = SCHED.lattice()
     w_start = ws[0]
     w0 = gc.PhaseSpaceCoordinate(
@@ -77,9 +87,9 @@ def test_progenitor_adaptive_matches_evaluate_orbit() -> None:
 
 
 def test_lattice_steps_exact() -> None:
-    """A StepTo solve over a lattice slice reproduces the saved states."""
+    """A fixed-step solve over a lattice slice ends at the last saved state."""
     solver = default_solver()
-    ws = progenitor_states(POT, W0, SCHED, solver)
+    ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
     lattice = SCHED.lattice()
     i = 7
     out = solve_on(
@@ -89,6 +99,25 @@ def test_lattice_steps_exact() -> None:
         lattice[i:],
     )
     np.testing.assert_allclose(jnp.concat(out), ws[-1], rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("scalars", [True, False], ids=["uniform", "array"])
+def test_start_drops_leading_lattice_points(scalars, reverse) -> None:
+    """`start` solves a lattice as the array of its later points.
+
+    Later is along the solve's direction: from the grid's end with ``reverse``.
+    The lattice is a `Uniform` or its array.
+    """
+    solver = default_solver()
+    ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
+    terms, i = host_terms(POT, solver), 3
+    y = (ws[i, :3], ws[i, 3:])
+    grid = SCHED.lattice()[::-1] if reverse else SCHED.lattice()
+    lattice = SCHED if scalars else SCHED.lattice()
+    out = solve_on(solver, terms, y, lattice, reverse=reverse, start=i)
+    ref = solve_on(solver, terms, y, grid[i:])
+    np.testing.assert_allclose(jnp.concat(out), jnp.concat(ref), rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -115,8 +144,9 @@ def test_adaptive_auto_max_steps() -> None:
         adjoint=dfx.RecursiveCheckpointAdjoint(),
     )
     assert solver.max_steps == "auto"
-    ws = progenitor_states(POT, W0, SCHED, solver)
-    ref = progenitor_states(POT, W0, SCHED, dataclasses.replace(solver, max_steps=4096))
+    ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
+    other = dataclasses.replace(solver, max_steps=4096)
+    ref = _states_at(*progenitor_states(POT, W0, SCHED, other), ...)
     np.testing.assert_array_equal(ws, ref)
 
 
@@ -141,3 +171,176 @@ def test_failed_solve_gives_nan() -> None:
     good, bad = jax.jit(jax.vmap(run))(spans)
     np.testing.assert_allclose(good, [np.cos(0.01), -np.sin(0.01)], atol=1e-8)
     assert np.all(np.isnan(bad))
+
+
+# --- Index time on a `Uniform` lattice, and the forward's memory ---------
+
+NFW = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
+W_NFW = jnp.asarray([30.0, 10.0, 20.0, 0.01, -0.15, -0.02])
+KEY = jax.random.key(0)
+MSAT = jnp.asarray(1e5)
+LEAP = default_solver()
+TSIT = dfxtra.DiffEqSolver(
+    dfx.Tsit5(),
+    stepsize_controller=dfx.ConstantStepSize(),
+    adjoint=dfx.RecursiveCheckpointAdjoint(),
+)
+
+
+def _plummer(m: Array) -> gp.AbstractPotential:
+    return gp.PlummerPotential(m_tot=m, r_s=4e-3, units="galactic")
+
+
+def _run(mode, prog, solver, schedule, w=W_NFW) -> Array:
+    """``(lead, trail, progenitor)`` stacked, ``(2 n + 1, 6)``."""
+    sim = gs.spray.SpraySimulator(
+        gs.spray.Fardal2015DF(), mode, progenitor_potential=prog, solver=solver
+    )
+    r = sim(KEY, NFW, w, MSAT, schedule)
+    return jnp.concat([r.lead, r.trail, r.progenitor[None]])
+
+
+def _while_bodies(hlo: str) -> list[str]:
+    """Return the text of every while loop's body computation in ``hlo``."""
+    comps = {
+        m[1]: m[0]
+        for m in re.findall(
+            r"^((?:ENTRY )?%?([\w.\-]+) [^\n]*\{\n.*?\n\})$",
+            hlo,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+    }
+    return [comps[b] for b in re.findall(r"body=%?([\w.\-]+)", hlo)]
+
+
+def test_uniform_time_map_has_no_grid_array() -> None:
+    """A solve's gradient loop carries at most the step controller's index grid.
+
+    `StepTo` keeps one ``(M,)`` index grid in each loop of a solve, which the
+    loop's carry line names twice, as input and as output. Read from a ``(M,)``
+    table, the step's times would add arrays of that size to those loops.
+    """
+    sched = Uniform(jnp.asarray(300.0), 4, 20)  # M = 61 lattice points
+    m = sched.n_steps() + 1
+    mode = gs.spray.PerParticle(gs.spray.Copies())
+
+    def loss(w: Array, t_age: Array) -> Array:
+        return jnp.sum(_run(mode, _plummer, LEAP, Uniform(t_age, 4, 20), w))
+
+    hlo = jax.jit(jax.grad(loss, argnums=(0, 1))).lower(W_NFW, sched.t_age)
+    bodies = _while_bodies(hlo.compile().as_text())
+    assert sum(f"f64[{m}]" in b.split("\n")[0] for b in bodies) >= 6  # fwd, bwd of 3
+    for body in bodies:
+        carry = body.split("\n")[0]
+        assert len(re.findall(rf"f64\[{m}\]", carry)) <= 2, carry
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [gs.spray.WholeStream(), gs.spray.PerParticle(gs.spray.Copies())],
+    ids=["whole", "copies"],
+)
+def test_forward_has_no_full_trajectory_copy(mode) -> None:
+    """The forward gathers the release states from the saved ``(q, p)``."""
+    sched = Uniform(jnp.asarray(300.0), 4, 20)
+    m = sched.n_steps() + 1
+    run = jax.jit(lambda w: _run(mode, _plummer, LEAP, sched, w))
+    assert f"f64[{m},6]" not in run.lower(W_NFW).compile().as_text()
+
+
+_MODES = {
+    "whole": (gs.spray.WholeStream(), _plummer),
+    "copies-vmap": (gs.spray.PerParticle(gs.spray.Copies()), _plummer),
+    "copies-scan1": (gs.spray.PerParticle(gs.spray.Copies(), lstrat.Scan), _plummer),
+    "copies-scan4": (
+        gs.spray.PerParticle(gs.spray.Copies(), lstrat.Scan, 4),
+        _plummer,
+    ),
+    "track-vmap": (gs.spray.PerParticle(gs.spray.SharedTrack()), _plummer),
+    "track-scan4": (
+        gs.spray.PerParticle(gs.spray.SharedTrack(), lstrat.Scan, 4),
+        _plummer,
+    ),
+    "none-vmap": (gs.spray.PerParticle(gs.spray.Copies()), None),
+}
+_SCHEDULES = {
+    "uniform": Uniform(jnp.asarray(300.0), 6, 5),
+    "times": Times(jnp.asarray([-120.0, -300.0, -30.0, -225.0, -165.0, -270.0]), 12),
+}
+
+
+@pytest.mark.array_compare(
+    file_format="text",
+    reference_dir="reference/time_map",
+    write_kwargs={"fmt": "%.17e"},  # every bit of a float64
+    rtol=1e-9,  # see reference/README.md
+    atol=1e-15,
+)
+@pytest.mark.parametrize("solver", [LEAP, TSIT], ids=["leapfrog", "tsit5"])
+@pytest.mark.parametrize("schedule", list(_SCHEDULES))
+@pytest.mark.parametrize("mode", list(_MODES))
+def test_time_map_matches_base(mode, schedule, solver) -> np.ndarray:
+    """The fixed-step forward as before a `Uniform` lattice's times came from scalars.
+
+    The references are #1195's values. The index-time map reads each lattice
+    point with the lattice's own expression, linear between points as on the
+    table it replaces, so `Tsit5`'s stage times are unchanged too.
+    """
+    return np.asarray(_run(*_MODES[mode], solver, _SCHEDULES[schedule]))
+
+
+# --- The `Uniform` map against its own lattice array ---------------------
+
+
+def _grid(grid, sched):
+    """``sched`` itself, or the array ``sched.lattice()``."""
+    return sched if grid == "scalars" else sched.lattice()
+
+
+def _seam(name, solver, w, grid):
+    """Run one solve over ``grid`` from the rows ``w`` in the time-dependent host."""
+    terms = host_terms(TD_HOST, solver)
+    split = isinstance(solver.solver, gf.Leapfrog)
+    w0 = w + 1e-3 * jnp.arange(10.0).reshape(5, 2, 1)  # 5 releases of 2 rows
+    if name == "per_particle":
+        idx = jnp.asarray([0, 3, 6, 9, 12])
+        return evolve_per_particle(terms, solver, w0, idx, grid, lstrat.VMap)
+    if name == "whole_stream":
+        grids = jax.tree.map(lambda x: jnp.asarray(x)[None], grid)
+        active = jnp.ones((1, 9), bool)  # row 0 is the progenitor: 9 tracers
+        return evolve_whole_stream(terms, solver, w0.reshape(10, 6), grids, active)
+    y0 = (w0[..., :3], w0[..., 3:]) if split else w0
+    y = solve_on(solver, terms, y0, grid, reverse=True)
+    return jnp.concat(y, axis=-1) if split else y
+
+
+@pytest.mark.parametrize("seam", ["per_particle", "whole_stream", "reverse"])
+@pytest.mark.parametrize("solver", [LEAP, TSIT], ids=["leapfrog", "tsit5"])
+def test_uniform_map_matches_its_lattice(seam, solver) -> None:
+    """Reading a `Uniform`'s points from its scalars equals reading its array.
+
+    Forward values and the gradients in ``w_today`` and ``t_age`` agree to
+    round-off, in a time-dependent host with ``t1 != 0``.
+    """
+
+    def run(grid, w, t_age):
+        return _seam(seam, solver, w, _grid(grid, Uniform(t_age, 4, 5, TD_T1)))
+
+    def both(w, t_age):
+        return run("scalars", w, t_age), run("array", w, t_age)
+
+    t_age = jnp.asarray(300.0)
+    a, b = jax.jit(both)(W_NFW, t_age)
+    assert jnp.all(jnp.isfinite(a))
+    np.testing.assert_allclose(a, b, rtol=1e-13, atol=0)
+    g = [
+        jax.jit(jax.grad(lambda *x, k=k: jnp.sum(run(k, *x)), argnums=(0, 1)))(
+            W_NFW, t_age
+        )
+        for k in ("scalars", "array")
+    ]
+    for x, y in zip(g[0], g[1], strict=True):
+        assert jnp.all(jnp.isfinite(x))
+        np.testing.assert_allclose(
+            x, y, rtol=1e-12, atol=1e-12 * float(jnp.max(jnp.abs(y)))
+        )

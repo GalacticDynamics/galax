@@ -44,6 +44,14 @@ T1 = jnp.asarray(0.0)
 # Off the 30-step lattice over [-290.3, 0] (h ~ 9.68 Myr), except the first.
 TS = jnp.asarray([-290.3, -201.7, -150.2, -42.9, -12.5])
 SOLVERS = {"leapfrog": LEAP, "adaptive": adaptive(1e-10, 10_000)}
+# `_solve`'s zero-span tangent for a solver with two terms.
+ADAPTIVE_LEAP = dfxtra.DiffEqSolver(
+    gf.Leapfrog(error_estimate=True),
+    stepsize_controller=dfx.PIDController(rtol=1e-9, atol=1e-9),
+    adjoint=dfx.RecursiveCheckpointAdjoint(),
+    max_steps=100_000,
+)
+ZERO_SPAN = {**SOLVERS, "adaptive-leapfrog": ADAPTIVE_LEAP}
 LEAP_FWD = dfxtra.DiffEqSolver(
     gf.Leapfrog(),
     stepsize_controller=dfx.ConstantStepSize(),
@@ -302,7 +310,7 @@ def test_zero_span(mode, solver) -> None:
             np.testing.assert_allclose(got[-1], W_TODAY, rtol=0, atol=1e-13)
 
 
-@pytest.mark.parametrize("solver", list(SOLVERS))
+@pytest.mark.parametrize("solver", list(ZERO_SPAN))
 @pytest.mark.parametrize("mode", ["whole", "copies-vmap"])
 def test_zero_span_grad(mode, solver) -> None:
     """Gradients over zero time are the one-sided derivatives into the domain.
@@ -312,7 +320,7 @@ def test_zero_span_grad(mode, solver) -> None:
     solve takes no steps there, so its tangents come from `_solve`'s
     first-order term; without it they were far outside the tolerance.
     """
-    sim = make_sim(mode, SOLVERS[solver])
+    sim = make_sim(mode, ZERO_SPAN[solver])
     e = 1e-4
     loss = wloss(sim, lambda a: gsp.Uniform(a, 4, 5, T1))
     a = jnp.asarray(0.0)

@@ -134,8 +134,8 @@ def _solve(
     An adaptive solve over zero time takes no steps, so diffrax drops the
     tangents of its times. Each saved state (at ``saveat.ts``, else at the end)
     gets the first-order one, ``f(y0) (dt_save - dt0)``, which is exact at zero
-    span; the values are unchanged. ``f`` is the solver's vector field, so a
-    solver with two terms (`galax.fields.Leapfrog`) works too.
+    span for finite times, ``y0`` and ``f(y0)``. ``f`` is the solver's vector
+    field, so a solver with two terms (`galax.fields.Leapfrog`) works too.
     """
     t0: Any
     t1: Any
@@ -238,14 +238,13 @@ def progenitor_states(
 ) -> tuple[Array, Array, Array]:
     """Return the progenitor's ``(q, p, ok)`` on ``schedule.grid()``.
 
-    ``q`` and ``p`` are ``(M, 3)``; read states with `_states_at`, which
-    gives NaN unless ``ok``. It integrates ``w_today`` back from ``t1`` to the
-    first grid point, then forward saving every grid point. A fixed-step
-    solver steps back and forth on the grid, so the states at the release
-    times are the integrator's own; a grid over zero time gives ``w_today`` at
-    every point. An adaptive one saves at the grid points. A non-finite time
-    or `w_today`, a release after `t1` or a non-finite host force at `w_today`
-    makes ``ok`` false.
+    ``q`` and ``p`` are ``(M, 3)``; read states with `_states_at`. It
+    integrates ``w_today`` back from ``t1`` to the first grid point, then
+    forward saving every grid point. A fixed-step solver steps back and forth
+    on the grid, so the states at the release times are the integrator's own;
+    a grid over zero time gives ``w_today`` at every point. An adaptive one
+    saves at the grid points. A non-finite time or `w_today`, a release after
+    `t1` or a non-finite host force at `w_today` makes ``ok`` false.
     """
     grid = schedule.grid()
     terms = host_terms(pot, solver)

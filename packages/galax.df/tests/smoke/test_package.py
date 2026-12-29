@@ -21,7 +21,7 @@ def test_all() -> None:
         "check_potential",
         "density",
         "distribution_function",
-        "line_of_sight_velocity_dispersion",
+        "projected_velocity_dispersion",
         "radial_velocity_dispersion",
         "solve",
         "tangential_velocity_dispersion",

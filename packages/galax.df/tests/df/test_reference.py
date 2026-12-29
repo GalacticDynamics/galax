@@ -74,7 +74,7 @@ def test_sigma_r_reference():
 @array_compare
 def test_sigma_los_reference():
     """sigma_los (km/s) at `R`, one row per case in `CASES`."""
-    func = "line_of_sight_velocity_dispersion"
+    func = "projected_velocity_dispersion"
     return np.stack([dispersion(func, *c) for c in CASES])
 
 

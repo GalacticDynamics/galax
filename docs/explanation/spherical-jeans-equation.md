@@ -10,7 +10,7 @@ For a [`galax.df.SphericalTracer`](../reference/api/df/SphericalTracer.md) in a
 spherical potential,
 [`galax.df.radial_velocity_dispersion`](../reference/api/df/radial_velocity_dispersion.md)
 gives the radial velocity dispersion $\sigma_r$, and
-[`line_of_sight_velocity_dispersion`](../reference/api/df/line_of_sight_velocity_dispersion.md)
+[`projected_velocity_dispersion`](../reference/api/df/projected_velocity_dispersion.md)
 and
 [`aperture_velocity_dispersion`](../reference/api/df/aperture_velocity_dispersion.md)
 give what an observer measures. This page explains the equation they solve, what

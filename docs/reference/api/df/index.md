@@ -26,12 +26,12 @@ argument picks the method: a tracer uses the Jeans equation, and a distribution
 function its own integrals over velocity. The table shows which types each
 function takes.
 
-| Name                                                                        | Description                                    | Tracer | DF  |
-| --------------------------------------------------------------------------- | ---------------------------------------------- | ------ | --- |
-| [`radial_velocity_dispersion`](radial_velocity_dispersion.md)               | $\sigma_r$ at a radius.                        | yes    | yes |
-| [`tangential_velocity_dispersion`](tangential_velocity_dispersion.md)       | $\sigma_\theta = \sigma_\phi$ at a radius.     | yes    | yes |
-| [`line_of_sight_velocity_dispersion`](line_of_sight_velocity_dispersion.md) | $\sigma_{\rm los}$ at a projected radius.      | yes    | no  |
-| [`aperture_velocity_dispersion`](aperture_velocity_dispersion.md)           | $\sigma_{\rm los}$ inside a circular aperture. | yes    | no  |
+| Name                                                                  | Description                                    | Tracer | DF  |
+| --------------------------------------------------------------------- | ---------------------------------------------- | ------ | --- |
+| [`radial_velocity_dispersion`](radial_velocity_dispersion.md)         | $\sigma_r$ at a radius.                        | yes    | yes |
+| [`tangential_velocity_dispersion`](tangential_velocity_dispersion.md) | $\sigma_\theta = \sigma_\phi$ at a radius.     | yes    | yes |
+| [`projected_velocity_dispersion`](projected_velocity_dispersion.md)   | $\sigma_{\rm los}$ at a projected radius.      | yes    | no  |
+| [`aperture_velocity_dispersion`](aperture_velocity_dispersion.md)     | $\sigma_{\rm los}$ inside a circular aperture. | yes    | no  |
 
 ## Distribution functions
 

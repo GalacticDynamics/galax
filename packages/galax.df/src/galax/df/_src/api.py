@@ -9,8 +9,8 @@ __all__ = [
     "beta",
     "density",
     "distribution_function",
-    "line_of_sight_velocity_dispersion",
     "log_jeans_factor",
+    "projected_velocity_dispersion",
     "radial_velocity_dispersion",
     "tangential_velocity_dispersion",
 ]
@@ -337,10 +337,14 @@ def tangential_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
 
 
 @df_dispatch.abstract
-def line_of_sight_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
-    r"""Return the line-of-sight velocity dispersion of a spherical tracer.
+def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
+    r"""Return the velocity dispersion along the line of sight at a projected radius.
 
-    `line_of_sight_velocity_dispersion(potential, stars, R, t, /, *, order=96)`
+    `projected_velocity_dispersion(potential, stars, R, t, /, *, order=96)`
+
+    The observer is far away, so the lines of sight are parallel, and $R$ is the
+    distance from the centre to one of them. The system is assumed to be
+    spherical, so $\sigma_{\rm los}(R)$ is the same from every direction.
 
     For a tracer of density $\nu$ with anisotropy $\beta(r)$ and radial
     dispersion $\sigma_r$, seen at projected radius $R$ (Binney & Mamon 1982),
@@ -413,7 +417,7 @@ def line_of_sight_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     ...                               units="galactic")
     >>> om = gdf.anisotropy.OsipkovMerritt(u.Q(2, "kpc"))
     >>> stars = gdf.SphericalTracer(density, beta=om)
-    >>> gdf.line_of_sight_velocity_dispersion(
+    >>> gdf.projected_velocity_dispersion(
     ...     pot, stars, u.Q([1, 5], "kpc"), u.Q(0, "Gyr")
     ... ).uconvert("km/s")
     Q([197.82531435, 149.44989652], 'km / s')
@@ -438,18 +442,18 @@ def aperture_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     $$
 
     with $\Sigma$ and $\sigma_{\rm los}$ as in
-    `galax.df.line_of_sight_velocity_dispersion`. For a tracer whose density
+    `galax.df.projected_velocity_dispersion`. For a tracer whose density
     falls off faster than $r^{-3}$, in a potential whose rotation curve is flat or
     falling far out, it tends in a very large aperture to the virial value, which
     does not depend on $\beta$.
 
     The integral over $R$ is done in closed form. The rest is computed as in
-    `galax.df.line_of_sight_velocity_dispersion`, with separate rules inside and
+    `galax.df.projected_velocity_dispersion`, with separate rules inside and
     outside the sphere of radius $R_{\rm ap}$: the density and the potential's
     gradient are evaluated `2 * order` times for each `R_ap`, and the anisotropy
     model about `order`$^2$ times.
 
-    The conditions and limits of `galax.df.line_of_sight_velocity_dispersion`
+    The conditions and limits of `galax.df.projected_velocity_dispersion`
     apply. An aperture also contains the centre, where $\nu$ must be shallower than
     $r^{-3}$ and $\nu \, d\Phi/dr$ shallower than $r^{-4}$. Around a point mass
     the second condition needs $\nu$ shallower than $r^{-2}$. Near these limits

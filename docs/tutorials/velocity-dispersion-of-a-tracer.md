@@ -232,12 +232,12 @@ The two sides agree to better than one part in $10^{10}$.
 For a distant galaxy we can't measure $\sigma_r$. A spectrum gives the
 velocities along our line of sight, for all the stars at one projected distance
 $R$ from the centre.
-[`line_of_sight_velocity_dispersion`](../reference/api/df/line_of_sight_velocity_dispersion.md)
+[`projected_velocity_dispersion`](../reference/api/df/projected_velocity_dispersion.md)
 takes the same arguments as `radial_velocity_dispersion`, with $R$ in place of
 $r$:
 
 ```pycon
->>> sigma_los = gdf.line_of_sight_velocity_dispersion
+>>> sigma_los = gdf.projected_velocity_dispersion
 >>> R = u.Q([1.0, 8.0, 50.0], "kpc")
 >>> sigma_los(halo, stars, R, t).uconvert("km/s")
 Q([ 70.48240803, 101.16684206, 105.22972467], 'km / s')
@@ -278,7 +278,7 @@ import jax
 with jax.enable_x64(True):
     fig, axes = plt.subplots(1, 2, figsize=(8, 3.5), layout="constrained", sharey=True)
     for ax, func, xlabel in [
-        (axes[0], gdf.line_of_sight_velocity_dispersion, "R [kpc]"),
+        (axes[0], gdf.projected_velocity_dispersion, "R [kpc]"),
         (axes[1], gdf.aperture_velocity_dispersion, r"$R_{ap}$ [kpc]"),
     ]:
         for label, beta in [

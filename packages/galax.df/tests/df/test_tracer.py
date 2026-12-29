@@ -58,7 +58,7 @@ def test_solve_wrong_inputs(args) -> None:
     [
         gdf.radial_velocity_dispersion,
         gdf.tangential_velocity_dispersion,
-        gdf.line_of_sight_velocity_dispersion,
+        gdf.projected_velocity_dispersion,
         gdf.aperture_velocity_dispersion,
         gdf.solve,
     ],

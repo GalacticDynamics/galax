@@ -16,7 +16,7 @@ __all__ = [
     "check_potential",
     "density",
     "distribution_function",
-    "line_of_sight_velocity_dispersion",
+    "projected_velocity_dispersion",
     "radial_velocity_dispersion",
     "solve",
     "tangential_velocity_dispersion",
@@ -27,7 +27,7 @@ from ._src.api import (
     aperture_velocity_dispersion,
     density,
     distribution_function,
-    line_of_sight_velocity_dispersion,
+    projected_velocity_dispersion,
     radial_velocity_dispersion,
     tangential_velocity_dispersion,
 )

@@ -108,5 +108,5 @@ def test_sigma_los_matches_galpy(halo, tracer, beta):
             for r in np.asarray(R.ustrip("kpc"))[idx]
         ]
     )
-    got = dispersion("line_of_sight_velocity_dispersion", halo, tracer, beta)[idx]
+    got = dispersion("projected_velocity_dispersion", halo, tracer, beta)[idx]
     np.testing.assert_allclose(got, expected, rtol=RTOL)

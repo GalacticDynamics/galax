@@ -31,7 +31,7 @@ from .test_spherical_jeans import ANISOTROPIC, A, M, X, unit_speed
 RTOL = 1e-10
 an = gdf.anisotropy
 PLUMMER = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
-FUNCS = [gdf.line_of_sight_velocity_dispersion, gdf.aperture_velocity_dispersion]
+FUNCS = [gdf.projected_velocity_dispersion, gdf.aperture_velocity_dispersion]
 # A Gauss-Legendre rule on [0, 1], for the defining integrals.
 NODES, WEIGHTS = np.polynomial.legendre.leggauss(200)
 NODES, WEIGHTS = (NODES + 1) / 2, WEIGHTS / 2
@@ -95,7 +95,7 @@ def test_line_of_sight_mamon_lokas(beta: float | str) -> None:
         model = beta
         kernel = lambda z, _: kernel_constant(z, beta)
     x = np.array([1e-2, 1.0, 30.0])
-    got = gdf.line_of_sight_velocity_dispersion(
+    got = gdf.projected_velocity_dispersion(
         PLUMMER, gdf.SphericalTracer(beta=model), jnp.asarray(x * A), 0.0
     )
     want = unit_speed(PLUMMER) * np.array([mamon_lokas_ref(y, kernel) for y in x])
@@ -141,7 +141,7 @@ def test_line_of_sight_definition(beta: object, order: int) -> None:
     projected = 1 - an.beta(model, jnp.asarray(r)) / np.cosh(w) ** 2
     integrand = 4 * wt / (1 - s) * r * nu * projected * sigma_r**2
     want = np.sqrt(integrand.sum(-1) / surface_density(R))
-    got = gdf.line_of_sight_velocity_dispersion(
+    got = gdf.projected_velocity_dispersion(
         HALO, gdf.SphericalTracer(TRACER, beta=beta), jnp.asarray(R), 0.0, order=order
     )
     np.testing.assert_allclose(got, want, rtol=RTOL)
@@ -154,7 +154,7 @@ def test_aperture_definition(beta: object, order: int) -> None:
     s, wt = NODES, WEIGHTS
     R = R_ap[:, None] * s**4
     light = wt * s**3 * R * surface_density(R)
-    los = gdf.line_of_sight_velocity_dispersion(
+    los = gdf.projected_velocity_dispersion(
         HALO, gdf.SphericalTracer(TRACER, beta=beta), jnp.asarray(R), 0.0, order=order
     )
     want = np.sqrt((light * los**2).sum(-1) / light.sum(-1))

@@ -141,7 +141,7 @@ def _sqrt_velocity(potential: Any, r: Any, sigma2: Any) -> Any:
 
 @dispatch
 @ft.partial(jax.jit, static_argnames=("order",))
-def line_of_sight_velocity_dispersion(
+def projected_velocity_dispersion(
     potential: gp.AbstractPotential,
     stars: SphericalTracer,
     R: Any,

@@ -472,7 +472,7 @@ field = gn.NBodyField(
 q = u.Q([[-0.5, 0, 0], [0.5, 0, 0]], "AU")
 p = u.Q([[0, -25, 0], [0, 25, 0]], "km/s")
 soln = go.OrbitSolver().solve(field, (q, p), u.Q(0, "yr"), u.Q(1, "yr"))
-assert soln.ys[0].shape[-2:] == (2, 3), soln.ys[0].shape
+assert soln.ys[0].shape == (2, 1, 3), soln.ys[0].shape  # (particle, time, 3)
 
 for absent in ("galax.df", "galax.simulation", "galax.dynamics", "galax.actionangle",
                "galax.interop", "gala", "galpy", "matplotlib"):

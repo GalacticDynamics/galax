@@ -33,8 +33,8 @@ def moving_potential(
     r"""Return the potential of the bodies of a field along tabulated paths.
 
     The paths are normally the output of `galax.orbits.OrbitSolver` on
-    `field`: times of shape `(T,)`, and positions and velocities of shape
-    `(T, N, 3)` with row $i$ for the $i$-th body of `field.names`. Each body
+    `field`: times of shape `(N, T)`, and positions and velocities of shape
+    `(N, T, 3)` with row $i$ for the $i$-th body of `field.names`. Each body
     becomes its potential translated along a cubic spline of its positions, so
     a tracer in the returned potential feels the bodies as they move.
 
@@ -57,15 +57,16 @@ def moving_potential(
     field
         The field whose bodies moved along the paths.
     t
-        Times of shape `(T,)`, increasing or decreasing, in the field's time
-        unit or as a Quantity.
+        Times of shape `(T,)`, or `(N, T)` with the same row for every body as
+        the solver gives, increasing or decreasing, in the field's time unit or
+        as a Quantity.
     q, p
-        Positions and velocities of shape `(T, N, 3)`, in the field's units or
+        Positions and velocities of shape `(N, T, 3)`, in the field's units or
         as Quantities. The velocities are used only for the frame's
         acceleration, which can depend on them, for example through dynamical
         friction on the frame body. Raises `ValueError` unless `t` has shape
-        `(T,)` with $T \ge 2$ and `q` and `p` have shape `(T, N, 3)` for the
-        field's `N` bodies.
+        `(T,)` or `(N, T)` with $T \ge 2$ and `q` and `p` have shape
+        `(N, T, 3)` for the field's `N` bodies.
     frame
         `None` (default) for the frame of the paths, or the name of the body
         to centre on. Raises `ValueError` for an unknown name, or, when
@@ -109,13 +110,18 @@ def moving_potential(
     t = ustrip_float(units["time"], t)
     q = ustrip_float(units["length"], q)
     p = ustrip_float(units["speed"], p)
+    n, t_shape = len(field.names), t.shape
+    if t.ndim == 2 and t.shape[0] == n:
+        t = t[0]  # the bodies are solved together, so every row is the same
     if t.ndim != 1 or t.shape[0] < 2:
-        msg = f"t must have shape (T,) with T >= 2, got {t.shape}"
+        msg = f"t must have shape (T,) or ({n}, T) with T >= 2, got {t_shape}"
         raise ValueError(msg)
-    shape = (t.shape[0], len(field.names), 3)
+    shape = (n, t.shape[0], 3)
     if q.shape != shape or p.shape != shape:
         msg = f"q and p must have shape {shape}, got {q.shape} and {p.shape}"
         raise ValueError(msg)
+    # Time first from here on, the axis the splines run along.
+    q, p = jnp.moveaxis(q, 0, 1), jnp.moveaxis(p, 0, 1)
 
     # interpax needs increasing times, and its checks cannot run under jit, so
     # sort here and build the splines with check=False.

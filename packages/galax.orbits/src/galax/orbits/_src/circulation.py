@@ -130,11 +130,12 @@ def _cartesian_qp(w: Any) -> tuple[u.AbstractQuantity, u.AbstractQuantity]:
         # Convert each component before joining them: the composite's own
         # ``q`` joins the raw vectors, which fails when their representations
         # differ.
+        # Circulation does not depend on the order of the samples, so the
+        # parts need no sorting by time.
         qs, ps = zip(*(_cartesian_qp(v) for v in w.values()), strict=True)
-        order = w._time_sorter  # noqa: SLF001
         return (
-            jnp.concat([jnp.atleast_2d(x) for x in qs], axis=-2)[..., order, :],
-            jnp.concat([jnp.atleast_2d(x) for x in ps], axis=-2)[..., order, :],
+            jnp.concat([jnp.atleast_2d(x) for x in qs], axis=-2),
+            jnp.concat([jnp.atleast_2d(x) for x in ps], axis=-2),
         )
     # coordinax's velocity vconvert fails to broadcast with 2 or more batch
     # axes, so flatten them around the conversion.

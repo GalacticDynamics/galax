@@ -189,8 +189,9 @@ Q([2.01, 4.24, 7.23], 'kpc')
 (3, 3)
 ```
 
-All the orbits share one array of times of shape `(T,)`. The pericenters compare
-with the closed form for each speed to within $2 \times 10^{-4}$ kpc:
+Each orbit has its own row of times, so `orbits.t` has shape `(3, T)`. The
+pericenters compare with the closed form for each speed to within
+$2 \times 10^{-4}$ kpc:
 
 ```pycon
 >>> speeds = u.Q([120.0, 160.0, 190.0], "km/s")

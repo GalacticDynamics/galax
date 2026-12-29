@@ -51,7 +51,7 @@ def mw_lmc_orbit(q0, p0, pot):
     soln = gd.OrbitSolver(**TIGHT).solve(
         gd.fields.HamiltonianField(pot), (q0, p0), 0.0, T1, dt0=-1.0
     )
-    return soln.ys[0][0]
+    return soln.ys[0][..., -1, :]
 
 
 def make_pot():

@@ -93,7 +93,6 @@ def compute_orbit(
             saveat=save,
             dense=dense,
             unbatch_time=True,
-            vectorize_interpolation=True,
             dt0=dt0,
         )
 
@@ -133,7 +132,6 @@ def compute_orbit(
         saveat=save,
         dense=dense,
         unbatch_time=True,
-        vectorize_interpolation=True,
         dt0=dt0,
     )
 

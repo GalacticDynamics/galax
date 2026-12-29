@@ -215,9 +215,10 @@ def test_zero_samples_raise():
 
 @pytest.fixture(scope="module")
 def composite(orbit):
-    """Two halves of the orbits, joined along time."""
-    a = gc.PhaseSpaceCoordinate(q=orbit.q[:, :50], p=orbit.p[:, :50], t=orbit.t[:50])
-    b = gc.PhaseSpaceCoordinate(q=orbit.q[:, 50:], p=orbit.p[:, 50:], t=orbit.t[50:])
+    """Two halves of the orbits, joined along time, sharing one row of times."""
+    t = orbit.t[0]
+    a = gc.PhaseSpaceCoordinate(q=orbit.q[:, :50], p=orbit.p[:, :50], t=t[:50])
+    b = gc.PhaseSpaceCoordinate(q=orbit.q[:, 50:], p=orbit.p[:, 50:], t=t[50:])
     return gc.CompositePhaseSpaceCoordinate(a=a, b=b)
 
 
@@ -227,7 +228,7 @@ def test_composite(composite):
 
 def test_composite_mixed_representations(orbit):
     """Components in different representations are joined as Cartesian."""
-    q, p, t = orbit.q[0], orbit.p[0], orbit.t
+    q, p, t = orbit.q[0], orbit.p[0], orbit.t[0]
     a = gc.PhaseSpaceCoordinate(q=q[:50], p=p[:50], t=t[:50])
     b = gc.PhaseSpaceCoordinate(
         q=cx.vconvert(cx.vecs.SphericalPos, q[50:]),

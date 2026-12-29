@@ -72,9 +72,11 @@ class PhaseSpaceInterpolation(eqx.Module):
 
         # Evaluate the interpolation
         ys = self.interp.evaluate(tval)
-        # Reshape (*interp_batch, T, *y_batch) to (*interp_batch, *y_batch, T)
-        if jnp.ndim(ts) != 0:
-            ys = jax.tree.map(lambda x: jnp.moveaxis(x, self.batch_ndim, -2), ys)
+        # A plain diffrax interpolation keeps its batch after the times.
+        nb, nt = self.batch_ndim + self.interp.y_batch_ndim, jnp.ndim(tval)
+        ys = jax.tree.map(
+            lambda x: jnp.moveaxis(x, range(nb, nb + nt), range(-1 - nt, -1)), ys
+        )
 
         q = FastQ(ys[0], usys["length"])
         p = FastQ(ys[1], usys["speed"])

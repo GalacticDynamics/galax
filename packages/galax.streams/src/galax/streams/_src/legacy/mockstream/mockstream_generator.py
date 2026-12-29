@@ -7,7 +7,7 @@ import warnings
 from dataclasses import KW_ONLY
 
 from jaxtyping import PRNGKeyArray
-from typing import Any, TypeAlias, cast, final
+from typing import Any, ClassVar, TypeAlias, cast, final
 
 import diffrax as dfx
 import equinox as eqx
@@ -45,6 +45,9 @@ class _ProgenitorField(AbstractOrbitField):
 
     host: AbstractPotential
     progenitor: AbstractPotential
+
+    #: The particle feels the progenitor's row, so the two are one system.
+    couples_batch: ClassVar[bool] = True
 
     def __check_init__(self) -> None:
         # The progenitor's forces are added to the host's as raw arrays. Checked
@@ -207,7 +210,7 @@ class MockStreamGenerator(eqx.Module):
                     saveat=saveat,
                     dt0=self.dt0,
                 )
-                # (T=1, 3), or (T=1, 2, 3) with the progenitor as row 1.
+                # (T=1, 3), or (2, T=1, 3) with the progenitor as row 1.
                 q, p = soln.ys
                 w1: gt.Sz6 = jnp.concat([q.reshape(-1, 3)[0], p.reshape(-1, 3)[0]])
                 return w1

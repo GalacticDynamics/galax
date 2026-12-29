@@ -56,6 +56,7 @@ nav = [
     "explanation/precision.md",
     "explanation/tidal-and-far-field-expansions.md",
     "explanation/what-an-orbit-holds.md",
+    "explanation/batches-of-orbits.md",
     "explanation/spherical-jeans-equation.md",
     "explanation/jeans-models-and-distribution-functions.md",
     "explanation/how-the-milky-way-models-were-fit.md",

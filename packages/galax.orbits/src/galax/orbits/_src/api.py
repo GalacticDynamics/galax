@@ -69,8 +69,19 @@ def compute_orbit(
     ...                              t=u.Q([-100, -150], "Myr"))
     >>> orbit = go.compute_orbit(potential, w0, ts)
     >>> orbit
-    Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q( [...], 'Myr' ),
+    Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q([[...]], 'Myr'),
            frame=SimulationFrame(), interpolant=None )
+
+    By default the batch from ``ts[0]`` on is solved as one system with one
+    step-size controller, so an orbit's result depends on the rest of its batch.
+    To give each orbit its own controller, pass a solver with a per-orbit
+    ``loop_strategy``:
+
+    >>> import jaxmore.loop_strategies as lstrat
+    >>> solver = go.OrbitSolver(loop_strategy=lstrat.VMap)
+    >>> orbit = go.compute_orbit(potential, w0, ts, solver=solver)
+    >>> orbit.shape
+    (2, 10)
 
     `w0` can also be given without `galax.coordinates` objects. A `(q, p)`
     tuple of quantities is read like a

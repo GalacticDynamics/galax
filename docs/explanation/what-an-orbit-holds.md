@@ -50,8 +50,8 @@ summaries accept any other representation of them.
 
 The batch axes of an orbit come first and the time axis is last. A single orbit
 with 2001 samples has positions of shape `(2001,)`. Three orbits integrated
-together have positions of shape `(3, 2001)`, and they share one array of times
-of shape `(2001,)`:
+together have positions of shape `(3, 2001)`, and each orbit carries its own row
+of times, so `t` has the same shape:
 
 ```pycon
 >>> orbit.q.shape, orbit.t.shape
@@ -63,15 +63,14 @@ of shape `(2001,)`:
 ... )
 >>> orbits = go.compute_orbit(pot, w0s, u.Q(jnp.linspace(0, 2, 2001), "Gyr"))
 >>> orbits.q.shape, orbits.t.shape
-((3, 2001), (2001,))
+((3, 2001), (3, 2001))
 ```
 
 In gala the time axis comes first and the orbits last, so an `Orbit` of the same
 three orbits has shape `(2001, 3)` there.
 
-An orbit's `t` can also hold one row of times per orbit, with shape
-`(*batch, T)`. This is what `jax.vmap` gives when you map a function that
-computes one orbit, because it stacks every array the function returns:
+`jax.vmap` gives the same shapes when you map a function that computes one
+orbit, because it stacks every array the function returns:
 
 ```pycon
 >>> import jax
@@ -90,9 +89,10 @@ computes one orbit, because it stacks every array the function returns:
 ((3, 2001), (3, 2001))
 ```
 
-To keep one shared row of times instead, pass the `out_axes` from
-`go.shared_time_out_axes`. It needs an orbit with the structure the function
-returns, which `jax.eval_shape` gives without computing one:
+An orbit's `t` can also be one shared row of shape `(T,)`. To get one from
+`jax.vmap`, pass the `out_axes` from `go.shared_time_out_axes`. It needs an
+orbit with the structure the function returns, which `jax.eval_shape` gives
+without computing one:
 
 ```pycon
 >>> axes = go.shared_time_out_axes(jax.eval_shape(orbit_of, speeds[0]))

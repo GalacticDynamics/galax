@@ -7,7 +7,7 @@ This is private API.
 __all__ = ["AbstractOrbitField"]
 
 from jaxtyping import Array, PyTree
-from typing import Any, override
+from typing import Any, ClassVar, override
 
 from plum import dispatch
 
@@ -24,6 +24,10 @@ class AbstractOrbitField(AbstractField):
     equation types.
 
     """
+
+    #: Whether the field couples the elements of a batch, as an N-body field
+    #: does. `galax.orbits.OrbitSolver` then solves the batch as one system.
+    couples_batch: ClassVar[bool] = False
 
     @override  # specify the signature of the `__call__` method.
     @dispatch.abstract

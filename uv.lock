@@ -643,18 +643,21 @@ wheels = [
 
 [[package]]
 name = "diffraxtra"
-version = "1.8.1"
+version = "1.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "diffrax" },
     { name = "equinox" },
+    { name = "jax" },
+    { name = "jaxmore" },
     { name = "jaxtyping" },
+    { name = "packaging" },
     { name = "plum-dispatch" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/81/b3d37cce56ee6cba2996618a336bb039f4d78dc0eb864ef2b857867f3bb0/diffraxtra-1.8.1.tar.gz", hash = "sha256:4452a6eb39d901b5c9540e7f6fe74c6159f130480f8ebb9992863ed5122c36a0", size = 506985, upload-time = "2026-12-25T06:43:40.921Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b6/73/1c275dcd6be4abfb7a340240a0649a892951630d6c872e7e056626749909/diffraxtra-1.9.1.tar.gz", hash = "sha256:4b9b29dbfe7be0f0902242be3551cac3204d7a543270bb12e4940f37e895e169", size = 603700, upload-time = "2026-12-28T01:04:05.662Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/90/2e208dbb67ffd39d05c9d32707d5e0970e2bcc44add10cd658612085755a/diffraxtra-1.8.1-py3-none-any.whl", hash = "sha256:7e67d0f652be59a59f45f3ba9b81192924aef5050bd780afe7aaedaa44906726", size = 31599, upload-time = "2026-12-25T06:43:39.786Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/03/f47a1da37e85f0702bb6fcc98e3e429bbb212d762896cadbeebdc2b535ee/diffraxtra-1.9.1-py3-none-any.whl", hash = "sha256:314bc3e65721b4bf2ad2b68a8f390660ed563cc77768711718a9b66b8357d765", size = 32359, upload-time = "2026-12-28T01:04:04.378Z" },
 ]
 
 [[package]]
@@ -1240,7 +1243,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "diffrax", specifier = ">=0.7.1" },
-    { name = "diffraxtra", specifier = ">=1.8.1" },
+    { name = "diffraxtra", specifier = ">=1.9.1" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "jax", specifier = ">=0.7.2" },
     { name = "jaxtyping", specifier = ">=0.3.3" },
@@ -1592,7 +1595,7 @@ requires-dist = [
     { name = "coordinax", specifier = ">=0.24.3,<0.25" },
     { name = "dataclassish", specifier = ">=0.8.0" },
     { name = "diffrax", specifier = ">=0.7.1" },
-    { name = "diffraxtra", specifier = ">=1.8.1" },
+    { name = "diffraxtra", specifier = ">=1.9.1" },
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "galax-coordinates", editable = "packages/galax.coordinates" },
     { name = "galax-fields", editable = "packages/galax.fields" },

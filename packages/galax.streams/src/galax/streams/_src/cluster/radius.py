@@ -329,7 +329,7 @@ def tidal_strength(
     pot: gp.AbstractPotential, w: gc.AbstractPhaseSpaceCoordinate, /
 ) -> gt.BBtQuSz0:
     """Compute from a phase-space coordinate, taking the time from it."""
-    return tidal_strength(pot, w.q, w.p, t=w.t.squeeze())
+    return tidal_strength(pot, w.q, w.p, t=w.t)
 
 
 # ---------------------------
@@ -403,4 +403,4 @@ def tidal_radius_king1962(
     mass: gt.BBtQuSz0,
 ) -> gt.BBtQuSz0:
     """Compute the tidal radius of a cluster in the potential."""
-    return tidal_radius_king1962(pot, w.q, w.p, mass=mass, t=w.t.squeeze())
+    return tidal_radius_king1962(pot, w.q, w.p, mass=mass, t=w.t)

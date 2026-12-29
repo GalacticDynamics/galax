@@ -6,6 +6,7 @@ import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import jaxmore.loop_strategies as lstrat
 import numpy as np
 import pytest
 
@@ -607,3 +608,29 @@ def test_mixed_precision_state_derivative_matches_state() -> None:
     p = u.Q(jnp.asarray([[0, -1, 0], [0, 1, 0]], dtype=jnp.float32), "km/s")
     dq, dp = field(0.0, (q, p), None)
     assert dq.dtype == dp.dtype == jnp.float64
+
+
+def _binary():
+    field = gn.NBodyField(
+        masses=u.Q([1, 1], "Msun"),
+        eps=u.Q(1e-4, "AU"),
+        external_potential=gp.NullPotential(units="solarsystem"),
+    )
+    q = u.Q([[-0.5, 0, 0], [0.5, 0, 0]], "AU")
+    p = u.Q([[0, -25, 0], [0, 25, 0]], "km/s")
+    return field, (q, p)
+
+
+def test_orbit_solver_per_particle_strategy_raises() -> None:
+    """A per-particle loop strategy would split the coupled system."""
+    field, w0 = _binary()
+    solver = go.OrbitSolver(loop_strategy=lstrat.VMap)
+    with pytest.raises(ValueError, match="couples the elements"):
+        solver.solve(field, w0, u.Q(0, "yr"), u.Q(2, "yr"))
+
+
+def test_orbit_solver_batched_times_raise_for_coupled_particles() -> None:
+    """One coupled system has one start and end time."""
+    field, w0 = _binary()
+    with pytest.raises(ValueError, match="scalar t0, t1 and dt0"):
+        go.OrbitSolver().solve(field, w0, u.Q(0, "yr"), u.Q([1, 2], "yr"))

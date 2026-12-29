@@ -367,8 +367,12 @@ def test_native_diffrax_spellings_match() -> None:
     s3 = go.OrbitSolver(lf, stepsize_controller=ctrl, max_steps=n).solve(
         field, (q0, p0), t0, grid[-1], **kw
     )
-    for s in (s1, s2, s3):
-        np.testing.assert_allclose(s.ys[0], ref.ys[0], rtol=1e-14, atol=1e-14)
+    # `OrbitSolver` puts the particles first: (N, T, 3).
+    for ys in (s1.ys[0], s2.ys[0], jnp.swapaxes(s3.ys[0], 0, 1)):
+        np.testing.assert_allclose(ys, ref.ys[0], rtol=1e-14, atol=1e-14)
+    # `total_energy` reads either layout.
+    want = gn.total_energy(field, ref)
+    np.testing.assert_allclose(gn.total_energy(field, s3), want, rtol=1e-13)
 
 
 def test_other_solvers_on_the_grid_and_adaptive() -> None:

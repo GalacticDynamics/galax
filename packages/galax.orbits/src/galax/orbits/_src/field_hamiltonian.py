@@ -83,8 +83,8 @@ class HamiltonianField(AbstractOrbitField):
     >>> t1 = u.Q(1, "Gyr")
     >>> soln = solver.solve(field, w0, t1)
     >>> soln
-    Solution( t0=f64[], t1=f64[], ts=f64[1],
-              ys=(f64[1,2,3], f64[1,2,3]),
+    Solution( t0=f64[2], t1=f64[2], ts=f64[2,1],
+              ys=(f64[2,1,3], f64[2,1,3]),
               ... )
 
     >>> w = gc.PhaseSpaceCoordinate.from_(soln, frame=w0.frame, units=pot.units)
@@ -96,7 +96,7 @@ class HamiltonianField(AbstractOrbitField):
         p=<CartesianVel3D: (x, y, z) [kpc / Myr]
             [[ 0.225 -0.068  0.253]
              [-0.439 -0.002 -0.146]]>,
-        t=Q(1000., 'Myr'), frame=SimulationFrame() )
+        t=Q([1000., 1000.], 'Myr'), frame=SimulationFrame() )
     (2,)
 
     The next examples integrate the field.

@@ -68,7 +68,7 @@ def test_evaluate_orbit(pot: gp.AbstractPotential, xv: gt.Sz6, ts: gt.QuSzTime) 
     """A single initial condition gives one orbit over the requested times.
 
     `t` is the save-times array handed back, not a recomputed one, so it
-    compares exactly -- for a batch too, where it stays shared and 1-D.
+    compares exactly -- for a batch too, where each orbit has its own row.
     """
     orbit = go.integrate.evaluate_orbit(pot, xv, ts)
     assert isinstance(orbit, go.Orbit)
@@ -83,12 +83,12 @@ def test_evaluate_orbit_batch(
     orbits = go.integrate.evaluate_orbit(pot, xv[None, :], ts)
     assert isinstance(orbits, go.Orbit)
     assert orbits.shape == (1, len(ts))
-    assert jnp.array_equal(orbits.t, ts)
+    assert jnp.array_equal(orbits.t, ts[None])
 
     orbits = go.integrate.evaluate_orbit(pot, jnp.stack([xv, xv], axis=0), ts)
     assert isinstance(orbits, go.Orbit)
     assert orbits.shape == (2, len(ts))
-    assert jnp.array_equal(orbits.t, ts)
+    assert jnp.array_equal(orbits.t, jnp.stack([ts, ts]))
 
 
 def test_dense_fixed_step_solver() -> None:

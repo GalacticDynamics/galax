@@ -6,7 +6,7 @@ from dataclasses import KW_ONLY
 
 from collections.abc import Mapping, Sequence
 from jaxtyping import Array, Float
-from typing import Any, final
+from typing import Any, ClassVar, final
 
 import equinox as eqx
 import jax.numpy as jnp
@@ -256,10 +256,15 @@ class RigidBodyField(AbstractOrbitField):
     ...       "lmc": (u.Q([-0.6, -41.3, -27.1], "kpc"),
     ...               u.Q([-63.9, -213.8, 206.6], "km/s"))}
     >>> soln = go.OrbitSolver().solve(field, w0, u.Q(0, "Gyr"), u.Q(-1, "Gyr"))
+
+    The solution is laid out body first, ``(body, time, 3)``:
+
     >>> soln.ys[0].shape
-    (1, 2, 3)
+    (2, 1, 3)
 
     """
+
+    couples_batch: ClassVar[bool] = True
 
     bodies: dict[str, gp.AbstractPotential]
     names: tuple[str, ...] = eqx.field(static=True)
@@ -406,7 +411,8 @@ def parse_inputs(
     return u.ustrip(AllowValue, self.units["time"], t0), (jnp.stack(qs), jnp.stack(ps))
 
 
-@OrbitSolver.solve.dispatch  # type: ignore[attr-defined,misc]
+# Precedence over the generic `(field, qp0, t0, t1)` method, which also matches.
+@OrbitSolver.solve.dispatch(precedence=1)  # type: ignore[attr-defined,misc]
 def solve(
     self: OrbitSolver,
     field: RigidBodyField,

@@ -58,7 +58,7 @@ def test_orbit_in_mw_lmc_potential(n):
     soln = gd.OrbitSolver().solve(
         field, (q, p), u.Q(0.0, "Myr"), u.Q(-50.0, "Myr"), dt0=-1.0
     )
-    assert soln.ys[0].shape == (1, n, 3)
+    assert soln.ys[0].shape == (n, 1, 3)
     assert jnp.all(jnp.isfinite(soln.ys[0]))
 
 

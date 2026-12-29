@@ -11,6 +11,8 @@ right-hand side is the Jacobian of the field applied to each column.
 
 __all__ = ["compute_variational", "tangent_terms"]
 
+import dataclasses
+
 from jaxtyping import Array, Float
 from typing import Any
 
@@ -18,6 +20,7 @@ import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.tree as jtu
+import jaxmore.loop_strategies as lstrat
 from plum import dispatch
 
 import quaxed.numpy as jnp
@@ -138,6 +141,8 @@ def _solve_augmented(
     """
     if dt0 is not None:
         dt0 = jnp.where(t1 >= t0, 1, -1) * jnp.abs(dt0)
+    # One orbit per call (`jax.vmap` maps the batch), so one solve.
+    solver = dataclasses.replace(solver, loop_strategy=lstrat.NoLoop)
     soln = solver(terms, t0=t0, t1=t1, dt0=dt0, y0=y0, saveat=saveat)
     return soln.ys
 
@@ -203,8 +208,10 @@ def compute_variational(
     solver
         The solver. Defaults to `galax.dynamics.OrbitSolver`. Its error control
         includes the deviations, so the returned orbit can differ slightly from
-        `galax.dynamics.orbit.compute_orbit` at the same tolerances. A solver
-        ``event`` sees the augmented state ``((x, dX), (v, dV))``.
+        `galax.dynamics.orbit.compute_orbit` at the same tolerances. Each orbit
+        of a batch gets its own step control, whatever the solver's
+        ``loop_strategy``. A solver ``event`` sees the augmented state
+        ``((x, dX), (v, dV))``.
     dt0
         Initial step size, needed for constant-step solvers. A plain number is
         in the field's time unit, and a `unxt.Quantity` is converted. Only its
@@ -272,7 +279,8 @@ def compute_variational(
     orbit = Orbit(
         q=u.Q(x, units["length"]),
         p=u.Q(v, units["speed"]),
-        t=u.Q(ts, units["time"]),
+        # One row of times per orbit, as `compute_orbit` gives.
+        t=u.Q(jnp.broadcast_to(ts, (*batch, len(ts))), units["time"]),
         frame=w0.frame,
     )
     return orbit, D

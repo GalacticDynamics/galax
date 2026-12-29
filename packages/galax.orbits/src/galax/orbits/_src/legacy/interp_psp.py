@@ -13,7 +13,6 @@ import equinox as eqx
 import coordinax as cx
 import quaxed.numpy as jnp
 import unxt as u
-from unxt.quantity import Quantity as FastQ
 
 import galax.coordinates as gc
 import galax.orbits.custom_types as gt
@@ -101,23 +100,7 @@ def from_(
         DeprecationWarning,
         stacklevel=2,
     )
-    # Reshape (*tbatch, T, *ybatch) to (*tbatch, *ybatch, T)
-    t = soln.ts  # already in the shape (*tbatch, T)
-    n_tbatch = soln.t0.ndim
-    q = jnp.moveaxis(soln.ys[0], n_tbatch, -2)
-    p = jnp.moveaxis(soln.ys[1], n_tbatch, -2)
-
-    # Reshape (*tbatch, *ybatch, T) to (*tbatch, *ybatch) if T == 1
-    if unbatch_time and t.shape[-1] == 1:
-        t = t[..., -1]
-        q = q[..., -1, :]
-        p = p[..., -1, :]
-
-    # Convert the solution to a phase-space position
-    return cls(
-        q=cx.CartesianPos3D.from_(q, units["length"]),
-        p=cx.CartesianVel3D.from_(p, units["speed"]),
-        t=FastQ(t, units["time"]),
-        frame=frame,
-        interpolant=interpolant,
+    w = gc.PhaseSpaceCoordinate.from_(
+        soln, frame=frame, units=units, unbatch_time=unbatch_time
     )
+    return cls(q=w.q, p=w.p, t=w.t, frame=w.frame, interpolant=interpolant)

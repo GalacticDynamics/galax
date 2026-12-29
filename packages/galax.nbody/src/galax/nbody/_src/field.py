@@ -6,7 +6,7 @@ import functools as ft
 import operator
 
 from jaxtyping import Array, Bool, Float, Real
-from typing import Any, Final, final
+from typing import Any, ClassVar, Final, final
 
 import diffrax as dfx
 import equinox as eqx
@@ -106,11 +106,17 @@ class NBodyField(AbstractOrbitField):
     >>> t0, t1 = u.Q(0, "yr"), u.Q(2, "yr")
     >>> soln = solver.solve(field, (q, p), t0, t1)
 
-    >>> soln.ys[0][-1, :, :].round(4)
+    `galax.orbits.OrbitSolver` solves the particles as one system, and a
+    per-orbit ``loop_strategy`` raises. The solution is laid out
+    ``(N, time, 3)``:
+
+    >>> soln.ys[0][:, -1, :].round(4)
     Array([[ 0.799 , -0.6521,  0.    ],
            [-0.799 ,  0.6521,  0.    ]], dtype=float64)
 
     """
+
+    couples_batch: ClassVar[bool] = True
 
     masses: Float[Array, " N"]
     softening: Float[Array, " N"]

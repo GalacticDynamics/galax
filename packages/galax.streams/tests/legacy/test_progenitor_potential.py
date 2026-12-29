@@ -17,6 +17,7 @@ import diffrax as dfx
 import equinox as eqx
 import jax
 import jaxlib
+import jaxmore.loop_strategies as lstrat
 import numpy as np
 import pytest
 
@@ -480,3 +481,17 @@ def test_chen_warning() -> None:
             key, ts, PROG_W0, m
         )
         assert not rec
+
+
+def test_per_particle_stream_solver_raises_with_a_progenitor() -> None:
+    """A particle and its progenitor copy are one system, so they solve together."""
+    solver = go.OrbitSolver(loop_strategy=lstrat.VMap)
+    gen = gs.legacy.MockStreamGenerator(
+        DFS["fardal"](),
+        HOST,
+        progenitor_potential=gp.PlummerPotential(m_tot=1e4, r_s=0.01, units=USYS),
+        stream_integrator=solver,
+    )
+    ts = u.Q(jnp.linspace(0.0, 100.0, 3), "Myr")
+    with pytest.raises(ValueError, match="couples the elements"):
+        gen.run(jax.random.key(0), ts, PROG_W0, u.Q(1e4, "Msun"))

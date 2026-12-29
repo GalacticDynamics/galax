@@ -73,7 +73,7 @@ def evaluate_orbit(
     >>> orbit = gd.evaluate_orbit(potential, w0, ts)
     >>> orbit
     Orbit(
-      q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q( [...], 'Myr' ),
+      q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q([[...]], 'Myr'),
       frame=SimulationFrame(), interpolant=None )
 
     :class:`~galax.dynamics.PhaseSpaceCoordinate` has a ``t`` argument for the

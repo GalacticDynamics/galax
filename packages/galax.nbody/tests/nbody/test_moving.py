@@ -25,12 +25,13 @@ W0 = {
     "mw": (jnp.zeros(3), jnp.zeros(3)),
     "lmc": (jnp.array([-0.6, -41.3, -27.1]), jnp.array([-0.065, -0.219, 0.211])),
 }
-# A fine table, and a coarse one made of its even rows: the odd rows are exact
-# states between the coarse nodes.
+# A fine table, and a coarse one made of its even times: the odd times are
+# exact states between the coarse nodes. The solution is body first,
+# (body, time, 3); Q and P are time first, for the expected values.
 TS = jnp.linspace(0.0, -2000.0, 401)
 _SOLN = go.OrbitSolver().solve(FIELD, W0, TS[0], TS[-1], saveat=TS)
-Q, P = _SOLN.ys
-T2, Q2, P2 = TS[::2], Q[::2], P[::2]
+Q, P = (jnp.moveaxis(y, 0, 1) for y in _SOLN.ys)
+T2, Q2, P2 = TS[::2], _SOLN.ys[0][:, ::2], _SOLN.ys[1][:, ::2]
 X = jnp.array([-8.1, 3.0, 1.5])  # a tracer near the Sun
 
 
@@ -84,9 +85,28 @@ def test_between_the_nodes(frame):
         )
 
 
+def test_the_solution_can_be_passed_as_it_is():
+    """``soln.ts`` of shape (body, time) and body-first paths are accepted."""
+    a = gn.moving_potential(FIELD, TS, *_SOLN.ys, frame="lmc")
+    b = gn.moving_potential(FIELD, _SOLN.ts, *_SOLN.ys, frame="lmc")
+    np.testing.assert_array_equal(acc(a, X, -555.0), acc(b, X, -555.0))
+
+
+# The LMC feels friction, so its frame also checks the velocities' axes.
+@pytest.mark.parametrize("frame", [None, "lmc"])
+def test_as_many_times_as_bodies(frame):
+    """With T == N the shapes cannot tell the axes apart; the values can."""
+    k = jnp.array([0, 400])
+    q, p = _SOLN.ys[0][:, k], _SOLN.ys[1][:, k]
+    pot = gn.moving_potential(FIELD, _SOLN.ts[:, k], q, p, frame=frame)
+    for kk in (0, 400):
+        x, want = expected(frame, kk)
+        np.testing.assert_allclose(acc(pot, x, TS[kk]), want, rtol=1e-12)
+
+
 def test_increasing_times_give_the_same_potential():
     a = gn.moving_potential(FIELD, T2, Q2, P2, frame="lmc")
-    b = gn.moving_potential(FIELD, T2[::-1], Q2[::-1], P2[::-1], frame="lmc")
+    b = gn.moving_potential(FIELD, T2[::-1], Q2[:, ::-1], P2[:, ::-1], frame="lmc")
     for t in (-3.0, -777.0, -1995.0):
         np.testing.assert_allclose(acc(a, X, t), acc(b, X, t), rtol=1e-12)
 
@@ -133,11 +153,17 @@ def test_bad_frame_raises(bodies, frame, match):
 
 def test_wrong_shape_raises():
     with pytest.raises(ValueError, match="must have shape"):
-        gn.moving_potential(FIELD, T2, Q2[:, :1], P2[:, :1])
+        gn.moving_potential(FIELD, T2, Q2[:1], P2[:1])
+    with pytest.raises(ValueError, match="must have shape"):  # time first
+        gn.moving_potential(FIELD, T2, jnp.moveaxis(Q2, 0, 1), jnp.moveaxis(P2, 0, 1))
     with pytest.raises(ValueError, match="t must have shape"):
         gn.moving_potential(FIELD, T2[0], Q2, P2)
+    with pytest.raises(ValueError, match="t must have shape"):
+        gn.moving_potential(FIELD, jnp.stack([T2] * 3), Q2, P2)
     with pytest.raises(ValueError, match="T >= 2"):
-        gn.moving_potential(FIELD, T2[:1], Q2[:1], P2[:1])
+        gn.moving_potential(FIELD, T2[:1], Q2[:, :1], P2[:, :1])
+    with pytest.raises(ValueError, match=r"got \(2, 1\)"):
+        gn.moving_potential(FIELD, _SOLN.ts[:, :1], Q2[:, :1], P2[:, :1])
 
 
 def test_frame_accepts_a_bare_time():

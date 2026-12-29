@@ -7,6 +7,7 @@ This is private API.
 __all__ = ["OrbitSolver"]
 
 
+import dataclasses
 import functools as ft
 from dataclasses import KW_ONLY
 
@@ -15,8 +16,6 @@ from typing import Any, Literal, TypeAlias, final, override
 
 import diffrax as dfx
 import equinox as eqx
-import jax
-import jax.extend as jex
 import jax.tree as jtu
 import jaxmore.loop_strategies as lstrat
 from plum import dispatch
@@ -79,8 +78,8 @@ class OrbitSolver(AbstractSolver):
     >>> t1 = u.Q(1, "Gyr")
     >>> soln = solver.solve(field, w0, t1)
     >>> soln
-    Solution( t0=f64[], t1=f64[], ts=f64[1],
-              ys=(f64[1,2,3], f64[1,2,3]), ... )
+    Solution( t0=f64[2], t1=f64[2], ts=f64[2,1],
+              ys=(f64[2,1,3], f64[2,1,3]), ... )
 
     >>> w = gc.PhaseSpaceCoordinate.from_(soln, units=pot.units, frame=w0.frame)
     >>> print(w)
@@ -91,7 +90,7 @@ class OrbitSolver(AbstractSolver):
         p=<CartesianVel3D: (x, y, z) [kpc / Myr]
             [[ 0.225 -0.068  0.253]
              [-0.439 -0.002 -0.146]]>,
-        t=Q(1000., 'Myr'), frame=SimulationFrame() )
+        t=Q([1000., 1000.], 'Myr'), frame=SimulationFrame() )
 
     The solver can be customized. Here are a few examples:
 
@@ -135,7 +134,43 @@ class OrbitSolver(AbstractSolver):
     ...     max_steps=dfxtra.MaxSteps.AUTO)
     >>> soln = solver.solve(field, w0, t1, dt0=None)
     >>> soln.stats["max_steps"]
-    100
+    Array([100, 100], dtype=int64, weak_type=True)
+
+    ## Batches of orbits
+
+    ``loop_strategy`` sets how a batch is solved. With
+    `jaxmore.loop_strategies.NoLoop` the batch is one system with one step-size
+    controller, so every orbit takes the same steps and an orbit's result
+    depends on the rest of its batch. With ``VMap``, ``Vectorize`` or ``Scan``
+    each orbit has its own controller. The default, ``Determine``, solves a
+    batch on a shared time grid as one system, and a batch with batched ``t0``,
+    ``t1`` or ``dt0`` orbit by orbit. The explanation page "Batches of orbits"
+    compares the two.
+
+    The solution is batch first: ``ys`` is ``(*batch, time, 3)``, ``ts`` is
+    ``(*batch, time)``, and ``t0``, ``t1``, ``result`` and ``stats`` have one
+    entry per orbit.
+
+    >>> import dataclasses
+    >>> import jaxmore.loop_strategies as lstrat
+
+    >>> w0s = gc.PhaseSpaceCoordinate(
+    ...     q=u.Q([[8, 0, 0], [1, 0, 0]], "kpc"),
+    ...     p=u.Q([[0, 220, 0], [0, 300, 0]], "km/s"),
+    ...     t=u.Q(0, "Gyr"))
+    >>> solver = go.OrbitSolver()
+    >>> shared = solver.solve(field, w0s, t1)
+    >>> shared.ys[0].shape
+    (2, 1, 3)
+    >>> shared.stats["num_steps"]
+    Array([952, 952], dtype=int64, weak_type=True)
+
+    >>> per_orbit = dataclasses.replace(solver, loop_strategy=lstrat.VMap)
+    >>> soln = per_orbit.solve(field, w0s, t1)
+    >>> soln.ys[0].shape
+    (2, 1, 3)
+    >>> soln.stats["num_steps"]
+    Array([496, 988], dtype=int64, weak_type=True)
 
     """
 
@@ -165,6 +200,11 @@ class OrbitSolver(AbstractSolver):
     #: with a `diffrax.StepTo` controller and diffrax's default otherwise.
     max_steps: int | dfxtra.MaxSteps | Literal["auto"] | None = eqx.field(
         default=2**16, static=True
+    )
+
+    #: How a batch of orbits is solved; see "Batches of orbits" above.
+    loop_strategy: type[lstrat.AbstractLoopStrategy] = eqx.field(
+        default=lstrat.Determine, static=True
     )
 
     # -------------------------------------------
@@ -313,6 +353,10 @@ class OrbitSolver(AbstractSolver):
         Note that this will NOT create a `diffrax.Solution` object and nor any
         dense output. Use ``.solve`` to get a (dense) `diffrax.Solution` object.
 
+        A batch with one time takes one step for the whole batch, and
+        ``loop_strategy`` doesn't apply. A state with one time per orbit can't
+        be stepped.
+
         Examples
         --------
         >>> import unxt as u
@@ -438,13 +482,13 @@ class OrbitSolver(AbstractSolver):
           is not specified it is assumed to be `None`.
         - "dense" (bool): If `True`, `saveat` is modified to have
           ``dense=True``.
-        - "vectorize_interpolation" (bool): If `True`, the interpolation is
-          vectorized using
+        - "vectorize_interpolation" (bool): accepted, but has no effect: the
+          ``interpolation`` of a dense solve is always a
           `diffraxtra.VectorizedDenseInterpolation`.
 
-        The output shape aligns with `diffrax.diffeqsolve`: (*batch, [time],
-        *shape), where [time] is >= 1. The `unbatch_time` keyword argument can
-        be used to squeeze scalar times.
+        The solution is laid out batch first: ``ys`` is ``(*batch, [time],
+        3)``. The ``unbatch_time`` keyword argument squeezes a [time] of
+        length 1.
 
         Examples
         --------
@@ -630,20 +674,20 @@ class OrbitSolver(AbstractSolver):
         ## Batched solutions
 
         A set of initial conditions can be solved at once. The resulting
-        `diffrax.Solution` has a `ys` shape of ([time], *shape, 3),
+        `diffrax.Solution` has a `ys` shape of (*batch, [time], 3),
 
         >>> w0s = (u.Q([[8, 0, 0], [9, 0, 0]], "kpc"),
         ...        u.Q([[0, 220, 0], [0, 230, 0]], "km/s"))
 
         >>> soln = solver.solve(field, w0s, t0, t1)
         >>> soln
-        Solution( t0=f64[], t1=f64[], ts=f64[1],
-                  ys=(f64[1,2,3], f64[1,2,3]), ... )
+        Solution( t0=f64[2], t1=f64[2], ts=f64[2,1],
+                  ys=(f64[2,1,3], f64[2,1,3]), ... )
         >>> soln.ys
-        (Array([[[-6.91453717,  1.64014587,  0.        ],
-                 [-0.09424643, -8.71835893,  0.        ]]], dtype=float64),
-         Array([[[-0.24701013, -0.20172583,  0.        ],
-                 [ 0.24385017,  0.09506092,  0.        ]]], dtype=float64))
+        (Array([[[-6.91453717,  1.64014587,  0.        ]],
+                [[-0.09424643, -8.71835893,  0.        ]]], dtype=float64),
+         Array([[[-0.24701013, -0.20172583,  0.        ]],
+                [[ 0.24385017,  0.09506092,  0.        ]]], dtype=float64))
 
         This can be batched with a set of times that can be broadcasted to the
         shape of ``w0s``.
@@ -659,16 +703,13 @@ class OrbitSolver(AbstractSolver):
          Array([[[-0.24701038, -0.20172576,  0.        ]],
            [[ 0.31968144, -0.10665539,  0.        ]]], dtype=float64))
 
-        All these examples can be interpolated as dense solutions. If the time
-        or position are batched, then the `diffrax.DenseInterpolation` needs to
-        be vectorized into a
-        `diffraxtra.VectorizedDenseInterpolation`. This can be
-        done by passing ``vectorize_interpolation=True``. To emphasize the
-        differences, let's do this on a batched solve.
+        All these examples can be interpolated as dense solutions. The
+        ``interpolation`` of a dense solve is a
+        `diffraxtra.VectorizedDenseInterpolation`, which puts the batch first
+        when evaluated. Here it is on a batched solve.
 
         >>> t0 = u.Q([-1, -0.5], "Gyr")
-        >>> soln = solver.solve(field, w0s, t0, t1, dense=True,
-        ...                     vectorize_interpolation=True)
+        >>> soln = solver.solve(field, w0s, t0, t1, dense=True)
         >>> newq, newp = soln.evaluate(0.5)  # Myr
         >>> print((newq.round(3), newp.round(3)))
         (Array([[-7.034,  1.538,  0.   ],
@@ -688,6 +729,25 @@ DEFAULT_SOLVER = OrbitSolver(
     stepsize_controller=dfx.PIDController(rtol=1e-7, atol=1e-7),
     max_steps=2**16,
 )
+
+# ===============================================
+# Constructors
+
+
+@OrbitSolver.from_.dispatch  # type: ignore[misc]
+def from_(cls: type[OrbitSolver], solver: dfxtra.DiffEqSolver, /) -> OrbitSolver:
+    """Create an `OrbitSolver` from a `diffraxtra.DiffEqSolver`.
+
+    A solver with ``loop_strategy=NoLoop``, diffraxtra's default, gets the
+    `OrbitSolver` default, ``Determine``. Set ``NoLoop`` again on the result to
+    keep it.
+
+    """
+    kw = {f.name: getattr(solver, f.name) for f in dataclasses.fields(cls)}
+    if kw["loop_strategy"] is lstrat.NoLoop:
+        del kw["loop_strategy"]
+    return cls(**kw)
+
 
 # ===============================================
 # Init Dispatches
@@ -740,6 +800,47 @@ def init(
 
 
 # ===============================================
+# Loop strategy
+
+
+def _check_coupled(
+    self: OrbitSolver, field: AbstractOrbitField, /, *times: Any
+) -> None:
+    """Raise if ``field`` couples its batch and the solve would split it."""
+    if not field.couples_batch:
+        return
+    if any(jnp.ndim(t) > 0 for t in times if t is not None):
+        msg = (
+            f"{type(field).__name__} couples the elements of a batch, so it is "
+            "solved as one system, which needs scalar t0, t1 and dt0."
+        )
+        raise ValueError(msg)
+    # With scalar times, diffraxtra's `Determine` already solves one system.
+    if self.loop_strategy not in (lstrat.NoLoop, lstrat.Determine):
+        msg = (
+            f"{type(field).__name__} couples the elements of a batch, so they "
+            "can't be solved one at a time with "
+            f"loop_strategy={self.loop_strategy.__name__}. Use NoLoop or Determine."
+        )
+        raise ValueError(msg)
+
+
+def _one_solve(solver: OrbitSolver, *times: Any) -> bool:
+    """Whether ``solver`` solves the batch as one system, sharing its times."""
+    return solver.loop_strategy in (lstrat.NoLoop, lstrat.Determine) and all(
+        jnp.ndim(t) == 0 for t in times if t is not None
+    )
+
+
+def _solver_state(state: SolveState, /, *times: Any) -> Any:
+    """``state.solver_state``, or `None` when ``t1`` or ``dt0`` widen the batch."""
+    batch = jnp.shape(state.y[0])[:-1]
+    shapes = [jnp.shape(t) for t in (state.t, *times) if t is not None]
+    widened = jnp.broadcast_shapes(batch, *shapes)
+    return state.solver_state if widened == batch else None
+
+
+# ===============================================
 # Run Dispatches
 
 
@@ -760,39 +861,26 @@ def run(
     )
     solver_kw.setdefault("dt0", None)
 
-    # Run the solver
-    # Broadcast state.t, t1, and the PyTree state.y to have the same batch
-    # dimensions, where t, t1 are scalars and state.y can have additional
-    # shape dimensions.
-    t0_bbt, t1_bbt = jnp.broadcast_arrays(state.t, t1)
-    ndim0, batch = state.t.ndim, t0_bbt.shape
-    y0 = jtu.map(lambda x: jnp.broadcast_to(x, batch + x.shape[ndim0:]), state.y)
-    t0_f, t1_f = t0_bbt.reshape(-1), t1_bbt.reshape(-1)
-    y0_f = jtu.map(lambda x: x.reshape(-1, *x.shape[ndim0:]), y0)
+    _check_coupled(self, field, state.t, t1, solver_kw["dt0"])
+    solver_kw["solver_state"] = _solver_state(state, t1, solver_kw["dt0"])
+    soln = self(
+        field,
+        t0=state.t,
+        t1=t1,
+        y0=state.y,
+        args=args,
+        y0_core_ndim=1,
+        **solver_kw,
+    )
 
-    # vmap over the solver
-    @ft.partial(jax.vmap, in_axes=(0, 0, jtu.map(lambda _: 0, y0)))
-    def runner(t0: gt.Sz0, t1: gt.Sz0, y0: PyTree, /) -> dfx.Solution:
-        return self(field, t0=t0, t1=t1, y0=y0, args=args, **solver_kw)
-
-    soln = runner(t0_f, t1_f, y0_f)
-
-    # Unbatch the time batch shape
-    if soln.ts.shape[soln.t0.ndim] == 1:
-        slc = (slice(None),) * soln.t0.ndim + (0,)
-        soln = eqx.tree_at(lambda tree: tree.ts, soln, soln.ts[slc])
-        soln = eqx.tree_at(
-            lambda tree: tree.ys, soln, jtu.map(lambda y: y[slc], soln.ys)
-        )
-        # TODO: unbatch the solver_state
-
-    # Reshape the solution (possibly unbatching)
-    soln = jtu.map(lambda x: x.reshape(batch + x.shape[1:]), soln)
-
-    # Unpack into Solution into a SolveState
+    # One solve keeps a scalar time, so the next `run` is one solve too.
+    t = soln.ts[..., -1]
+    if _one_solve(self, state.t, t1, solver_kw["dt0"]):
+        # Every element has the same time; an empty batch has none, so use `t1`.
+        t = jnp.asarray(t1, dtype=t.dtype) if 0 in t.shape else t[(0,) * t.ndim]
     return SolveState(
-        t=soln.ts,
-        y=soln.ys,
+        t=t,
+        y=jtu.map(lambda y: y[..., -1, :], soln.ys),
         solver_state=soln.solver_state,
         success=soln.result,
         units=state.units,
@@ -815,18 +903,17 @@ def run(
 # Solve Dispatches
 
 # -------------------------------------
-# Scalar solve - JAX arrays
-# TODO: check if this is any faster than the `init-run` pattern.
+# JAX arrays
 
 
-@OrbitSolver.solve.dispatch(precedence=1)  # type: ignore[attr-defined,misc]
+@OrbitSolver.solve.dispatch(precedence=1)
 @ft.partial(eqx.filter_jit)
 def solve(
     self: OrbitSolver,
     field: AbstractOrbitField,
     qp0: tuple[gt.BBtQarr, gt.BBtParr],
-    t0: gt.LikeSz0,
-    t1: gt.LikeSz0,
+    t0: gt.BBtLikeSz0,
+    t1: gt.BBtLikeSz0,
     /,
     *,
     args: Any = None,
@@ -834,269 +921,22 @@ def solve(
     unbatch_time: bool = False,
     **solver_kw: Any,
 ) -> dfx.Solution:
-    """Solve for batch position tuple, scalar start, end time."""
-    # Parse inputs
-    usys = field.units
-
-    # Run the solver
-    solver_kw["saveat"] = parse_saveat(usys, saveat, dense=solver_kw.pop("dense", None))
-    solver_kw.setdefault("dt0", None)
-    soln = self(field, t0=t0, t1=t1, y0=qp0, args=args, **solver_kw)
-
-    # Possibly unbatch in the time dimension.
-    if unbatch_time and soln.ts.shape[soln.t0.ndim] == 1:
-        soln = eqx.tree_at(lambda tree: tree.ts, soln, soln.ts[0])
-        soln = eqx.tree_at(lambda tree: tree.ys, soln, jtu.map(lambda y: y[0], soln.ys))
-
-    return soln
-
-
-scalar_solver = OrbitSolver.solve.invoke(  # type: ignore[attr-defined]
-    OrbitSolver,
-    AbstractOrbitField,
-    tuple[gt.BBtQarr, gt.BBtParr],
-    gt.LikeSz0,
-    gt.LikeSz0,
-)
-
-# ---------------------------
-
-
-# NOTE: The scalar solve doesn't depend on the loop strategy.
-@OrbitSolver.solve.dispatch(precedence=1)
-def solve(
-    self: OrbitSolver,
-    loop_strategy: type[lstrat.AbstractLoopStrategy],  # noqa: ARG001
-    field: AbstractOrbitField,
-    qp0: tuple[gt.BBtQarr, gt.BBtParr],
-    t0: gt.LikeSz0,
-    t1: gt.LikeSz0,
-    /,
-    **kw: Any,
-) -> dfx.Solution:
-    """Solve for batch position tuple, scalar start, end time."""
-    return scalar_solver(self, field, qp0, t0, t1, **kw)
-
-
-# -------------------------------------
-# Batched solve - JAX arrays
-
-
-@OrbitSolver.solve.dispatch
-def solve(
-    self: OrbitSolver,
-    field: AbstractOrbitField,
-    qp: tuple[gt.BBtQarr, gt.BBtParr],
-    t0: gt.BBtLikeSz0,
-    t1: gt.BBtLikeSz0,
-    /,
-    **kw: Any,
-) -> dfx.Solution:
-    """Solve for batch position tuple, batched start, end time."""
-    return self.solve(lstrat.Determine, field, qp, t0, t1, **kw)
-
-
-# ---------------------------
-
-
-@OrbitSolver.solve.dispatch
-def solve(
-    self: OrbitSolver,
-    loop_strategy: type[lstrat.Determine],  # noqa: ARG001
-    field: AbstractOrbitField,
-    qp: tuple[gt.BBtQarr, gt.BBtParr],
-    t0: gt.BBtLikeSz0,
-    t1: gt.BBtLikeSz0,
-    /,
-    **kw: Any,
-) -> dfx.Solution:
-    """Solve for batch position tuple, batched start, end time."""
-    # Determine the loop strategy
-    platform = jex.backend.get_backend().platform
-    loop_strat = lstrat.Scan if platform == "cpu" else lstrat.Vectorize
-
-    # Call solver with appropriate loop strategy
-    return self.solve(loop_strat, field, qp, t0, t1, **kw)
-
-
-# ---------------------------
-
-
-def _is_saveat_arr(saveat: Any, /) -> bool:
-    dfx_check = (
-        isinstance(saveat, dfx.SaveAt)
-        and isinstance(saveat.subs, dfx.SubSaveAt)
-        and (saveat.subs.ts is not None and saveat.subs.ts.ndim in (0, 1))
+    """Solve for batch position tuple, start and end times."""
+    solver_kw["saveat"] = parse_saveat(
+        field.units, saveat, dense=solver_kw.pop("dense", None)
     )
-    arr_check = hasattr(saveat, "ndim") and saveat.ndim in (0, 1)
-    return dfx_check or arr_check
+    solver_kw.setdefault("dt0", None)
+    _check_coupled(self, field, t0, t1, solver_kw["dt0"])
+    soln = self(field, t0=t0, t1=t1, y0=qp0, args=args, y0_core_ndim=1, **solver_kw)
 
-
-@OrbitSolver.solve.dispatch
-@ft.partial(eqx.filter_jit)
-def solve(
-    self: OrbitSolver,
-    loop_strategy: type[lstrat.Vectorize],  # noqa: ARG001
-    field: AbstractOrbitField,
-    qp: tuple[gt.BBtQarr, gt.BBtParr],
-    t0: gt.BBtLikeSz0,
-    t1: gt.BBtLikeSz0,
-    /,
-    saveat: Any = default_saveat,
-    **kw: Any,
-) -> dfx.Solution:
-    # Parse kwargs
-    # Because of how JAX does its tree building over vmaps, vectorizing the
-    # interpolation within the loop does not work, it needs to be done after.
-    vectorize_interpolation = kw.pop("vectorize_interpolation", False)
-    kw.setdefault("dt0", None)
-
-    # Build the vectorized solver. To get the right broadcasting the Q, P need
-    # to be split up, then recombined.
-    @ft.partial(jnp.vectorize, signature="(3),(3),(),()->()")
-    def batched_call(q: gt.Qarr, p: gt.Parr, t0: gt.Sz0, t1: gt.Sz0) -> dfx.Solution:
-        return scalar_solver(self, field, (q, p), t0, t1, saveat=saveat, **kw)
-
-    # Solve the batched problem
-    soln = batched_call(qp[0], qp[1], t0, t1)
-
-    # NOTE: this is a heuristic that can be improved!
-    # The saveat was not vmapped over, so it got erroneously broadcasted.
-    # Let's try to unbatch it if it looks like it was broadcasted.
-    if _is_saveat_arr(saveat):
-        slc = (0,) * soln.t0.ndim
-        soln = eqx.tree_at(lambda tree: tree.ts, soln, soln.ts[slc])
-
-    # Now possibly vectorize the interpolation
-    if vectorize_interpolation:
-        soln = dfxtra.VectorizedDenseInterpolation.apply_to_solution(soln)
+    # Possibly squeeze a save-time axis of length 1.
+    if unbatch_time and soln.ts.shape[-1] == 1:
+        soln = eqx.tree_at(lambda tree: tree.ts, soln, soln.ts[..., 0])
+        soln = eqx.tree_at(
+            lambda tree: tree.ys, soln, jtu.map(lambda y: y[..., 0, :], soln.ys)
+        )
 
     return soln
-
-
-# ---------------------------
-
-
-@OrbitSolver.solve.dispatch
-@ft.partial(eqx.filter_jit)
-def solve(
-    self: OrbitSolver,
-    loop_strategy: type[lstrat.VMap],  # noqa: ARG001
-    field: AbstractOrbitField,
-    qp0: tuple[gt.BBtQarr, gt.BBtParr],
-    t0: gt.BBtLikeSz0,
-    t1: gt.BBtLikeSz0,
-    /,
-    saveat: Any = default_saveat,
-    **kw: Any,
-) -> dfx.Solution:
-    # Parse kwargs
-    # Because of how JAX does its tree building over vmaps, vectorizing the
-    # interpolation within the loop does not work, it needs to be done after.
-    vectorize_interpolation = kw.pop("vectorize_interpolation", False)
-    kw.setdefault("dt0", None)
-
-    # Broadcast t0, t1, qp
-    q0, p0 = qp0
-    batch = jnp.broadcast_shapes(t0.shape, t1.shape, q0.shape[:-1], p0.shape[:-1])
-    t0_b, t1_b = jnp.broadcast_to(t0, batch), jnp.broadcast_to(t1, batch)
-    q0_b, p0_b = (jnp.broadcast_to(q0, (*batch, 3)), jnp.broadcast_to(p0, (*batch, 3)))
-
-    # flatten the batch dimensions
-    t0_f, t1_f = t0_b.reshape(-1), t1_b.reshape(-1)
-    q0_f, p0_f = q0_b.reshape(-1, 3), p0_b.reshape(-1, 3)
-
-    # Build the vectorized solver.
-    @ft.partial(jax.vmap, in_axes=(0, 0, 0, 0))
-    def batched_call(q: gt.Qarr, p: gt.Parr, t0: gt.Sz0, t1: gt.Sz0) -> dfx.Solution:
-        return scalar_solver(self, field, (q, p), t0, t1, saveat=saveat, **kw)
-
-    # Solve the batched problem
-    soln = batched_call(q0_f, p0_f, t0_f, t1_f)
-
-    # Unflatten the batch dimensions
-    soln = jtu.map(lambda x: x.reshape(batch + x.shape[1:]), soln)
-
-    # Possibly unbatch the time dimension
-    if _is_saveat_arr(saveat):
-        slc = (0,) * soln.t0.ndim
-        soln = eqx.tree_at(lambda tree: tree.ts, soln, soln.ts[slc])
-
-    # Now possibly vectorize the interpolation
-    if vectorize_interpolation:
-        soln = dfxtra.VectorizedDenseInterpolation.apply_to_solution(soln)
-
-    return soln
-
-
-# ---------------------------
-
-
-@OrbitSolver.solve.dispatch
-@ft.partial(eqx.filter_jit)
-def solve(
-    self: OrbitSolver,
-    loop_strategy: type[lstrat.Scan],  # noqa: ARG001
-    field: AbstractOrbitField,
-    qp0: tuple[gt.BBtQarr, gt.BBtParr],
-    t0: gt.BBtLikeSz0,
-    t1: gt.BBtLikeSz0,
-    /,
-    saveat: Any = default_saveat,
-    **kw: Any,
-) -> dfx.Solution:
-    # Parse kwargs
-    # Because of how JAX does its tree building over vmaps, vectorizing the
-    # interpolation within the loop does not work, it needs to be done after.
-    vectorize_interpolation = kw.pop("vectorize_interpolation", False)
-    kw.setdefault("dt0", None)
-
-    # Broadcast t0, t1, qp
-    q0, p0 = qp0
-    batch = jnp.broadcast_shapes(t0.shape, t1.shape, q0.shape[:-1], p0.shape[:-1])
-    t0_b, t1_b = jnp.broadcast_to(t0, batch), jnp.broadcast_to(t1, batch)
-    q0_b, p0_b = (jnp.broadcast_to(q0, (*batch, 3)), jnp.broadcast_to(p0, (*batch, 3)))
-
-    # flatten the batch dimensions
-    t0_f, t1_f = t0_b.reshape(-1), t1_b.reshape(-1)
-    q0_f, p0_f = q0_b.reshape(-1, 3), p0_b.reshape(-1, 3)
-
-    # Build the body.
-    @jax.jit
-    def body(carry: tuple[int], _: int) -> tuple[tuple[int], dfx.Solution]:
-        i = carry[0]
-        w0_i = (q0_f[i], p0_f[i])
-        soln = scalar_solver(self, field, w0_i, t0_f[i], t1_f[i], saveat=saveat, **kw)
-        return [i + 1], soln
-
-    # Solve the batched problem
-    _, soln = jax.lax.scan(body, [0], jnp.arange(len(t0_f)))
-
-    # Unflatten the batch dimensions
-    soln = jtu.map(lambda x: x.reshape(batch + x.shape[1:]), soln)
-
-    # Possibly unbatch the time dimension
-    if _is_saveat_arr(saveat):
-        slc = (0,) * soln.t0.ndim
-        soln = eqx.tree_at(lambda tree: tree.ts, soln, soln.ts[slc])
-
-    # Now possibly vectorize the interpolation
-    if vectorize_interpolation:
-        soln = dfxtra.VectorizedDenseInterpolation.apply_to_solution(soln)
-
-    return soln
-
-
-# -------------------------------------
-# Generic pass through on missing loop strategy
-
-
-@OrbitSolver.solve.dispatch(precedence=-1)
-def solve(
-    self: OrbitSolver, field: AbstractOrbitField | Terms, *args: Any, **kw: Any
-) -> Any:
-    """Solve generically, determining loop strategy."""
-    return self.solve(lstrat.Determine, field, *args, **kw)
 
 
 # -------------------------------------
@@ -1106,7 +946,6 @@ def solve(
 @OrbitSolver.solve.dispatch
 def solve(
     self: OrbitSolver,
-    loop_strategy: type[lstrat.AbstractLoopStrategy],
     field: AbstractOrbitField | Terms,
     state: SolveState,
     t1: gt.BBtQuSz0,
@@ -1114,12 +953,8 @@ def solve(
     **kw: Any,
 ) -> dfx.Solution:
     """Solve for state, end time."""
-    # The loop strategies split a batched solve per element but would hand
-    # each element the whole batched solver state, so only an unbatched solve
-    # reuses it; a batched one re-initializes the solver per element.
-    if jnp.ndim(state.t) == 0 and jnp.ndim(t1) == 0:
-        kw["solver_state"] = state.solver_state
-    return self.solve(loop_strategy, field, state.y, state.t, t1, **kw)
+    kw["solver_state"] = _solver_state(state, t1, kw.get("dt0"))
+    return self.solve(field, state.y, state.t, t1, **kw)
 
 
 # -------------------------------------
@@ -1128,7 +963,6 @@ def solve(
 @OrbitSolver.solve.dispatch
 def solve(
     self: OrbitSolver,
-    loop_strategy: type[lstrat.AbstractLoopStrategy],
     field: AbstractOrbitField | Terms,
     tqp0: Any,
     t1: gt.BBtQuSz0 | gt.BBtLikeSz0,
@@ -1137,13 +971,12 @@ def solve(
     # Parse the inputs
     t0, qp0 = parse_to_t_y(None, tqp0, ustrip=field.units)  # TODO: frame
     t1 = u.ustrip(AllowValue, field.units["time"], t1)
-    return self.solve(loop_strategy, field, qp0, t0, t1, **kw)
+    return self.solve(field, qp0, t0, t1, **kw)
 
 
 @OrbitSolver.solve.dispatch
 def solve(
     self: OrbitSolver,
-    loop_strategy: type[lstrat.AbstractLoopStrategy],
     field: AbstractOrbitField | Terms,
     qp0: Any,
     t0: gt.BBtQuSz0 | gt.BBtLikeSz0,
@@ -1154,7 +987,7 @@ def solve(
     usys = getattr(field, "units", None)
     t0, qp0 = parse_to_t_y(None, t0, qp0, ustrip=usys)  # TODO: frame
     t1 = u.ustrip(AllowValue, usys["time"], jnp.asarray(t1))
-    return self.solve(loop_strategy, field, qp0, t0, t1, **kw)
+    return self.solve(field, qp0, t0, t1, **kw)
 
 
 # -------------------------------------
@@ -1163,7 +996,6 @@ def solve(
 @OrbitSolver.solve.dispatch
 def solve(
     self: OrbitSolver,
-    loop_strategy: type[lstrat.AbstractLoopStrategy],
     field: AbstractOrbitField | Terms,
     w0s: gc.AbstractCompositePhaseSpaceCoordinate,
     t1: gt.BBtQuSz0,
@@ -1173,6 +1005,5 @@ def solve(
 ) -> dict[str, dfx.Solution]:
     """Solve for AbstractCompositePhaseSpaceCoordinate, start, end time."""
     return {
-        k: self.solve(loop_strategy, field, w0, t1, args=args, **solver_kw)
-        for k, w0 in w0s.items()
+        k: self.solve(field, w0, t1, args=args, **solver_kw) for k, w0 in w0s.items()
     }

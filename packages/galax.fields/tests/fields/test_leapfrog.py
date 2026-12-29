@@ -1,4 +1,4 @@
-"""Test `galax.fields.Leapfrog` on a harmonic oscillator, with no orbit code."""
+"""Test `galax.fields.Leapfrog` on small ODEs with known solutions, without orbits."""
 
 import diffrax as dfx
 import jax.numpy as jnp
@@ -24,6 +24,24 @@ def test_second_order() -> None:
     for dt in (0.1, 0.05, 0.025):
         q, p = _solve(1.0, dt)
         errs.append(jnp.hypot(q - jnp.cos(1.0), p + jnp.sin(1.0)))
+    ratios = [float(errs[i] / errs[i + 1]) for i in range(2)]
+    assert ratios == pytest.approx([4.0, 4.0], rel=0.05)
+
+
+@pytest.mark.parametrize(("t0", "t1"), [(0.0, 4.0), (4.0, 0.0)])
+def test_second_order_time_dependent_drift(t0: float, t1: float) -> None:
+    """A ``dq/dt`` that depends on time stays second order: here ``q = sin t``."""
+    terms = (
+        dfx.ODETerm(lambda t, _p, _args: jnp.cos(t)),
+        dfx.ODETerm(lambda _t, q, _args: jnp.zeros_like(q)),
+    )
+    y0 = (jnp.sin(t0), jnp.array(0.0))
+    errs = []
+    for dt in (0.2, 0.1, 0.05):
+        sol = dfx.diffeqsolve(
+            terms, gf.Leapfrog(), t0=t0, t1=t1, dt0=dt * jnp.sign(t1 - t0), y0=y0
+        )
+        errs.append(abs(sol.ys[0][-1] - jnp.sin(t1)))
     ratios = [float(errs[i] / errs[i + 1]) for i in range(2)]
     assert ratios == pytest.approx([4.0, 4.0], rel=0.05)
 

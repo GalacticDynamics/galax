@@ -307,3 +307,11 @@ the maximum norm, `optimistix.max_norm`:
 
 The same applies to `galax.streams.spray.WholeStream`, whose adaptive solves
 hold the progenitor and every star in one state.
+
+## Take gradients through adaptive steps
+
+With adaptive steps, diffrax does not differentiate how the step-size controller
+chooses the steps, so a gradient can be much less accurate than the result
+itself, for example with respect to a stream's age, a mass or the initial
+conditions. For such gradients, prefer a high-order adaptive solver such as
+`diffrax.Dopri8`, where this error is much smaller.

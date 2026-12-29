@@ -290,7 +290,7 @@ class _TwoEvalLeapfrog(gf.Leapfrog):
         q0, p0 = y0
         cf, cg = f.contr(t0, t1), g.contr(t0, t1)
         p_half = p0 + g.vf_prod(t0, q0, args, 0.5 * cg)
-        q1 = q0 + f.vf_prod(t0, p_half, args, cf)
+        q1 = q0 + f.vf_prod(0.5 * (t0 + t1), p_half, args, cf)
         p1 = p_half + g.vf_prod(t1, q1, args, 0.5 * cg)
         y1 = (q1, p1)
         return y1, None, {"y0": y0, "y1": y1}, None, dfx.RESULTS.successful

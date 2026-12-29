@@ -1,8 +1,8 @@
 """Leapfrog (velocity Verlet) solver for diffrax.
 
 diffrax has no second-order symplectic solver (`diffrax.LeapfrogMidpoint` is a
-second-order multistep method, not a symplectic one). patrick-kidger/diffrax#303 adds
-one (Störmer-Verlet) but has stalled, so galax implements it here.
+second-order multistep method, not a symplectic one), so galax implements one
+here. patrick-kidger/diffrax#804 proposes one (Störmer-Verlet) upstream.
 """
 
 __all__ = ["Leapfrog"]
@@ -70,8 +70,10 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
     This method computes the next step as:
 
         p_half = p0 + h/2 * g(t0, q0)
-        q1 = q0 + h * f(t0, p_half)
+        q1 = q0 + h * f(t_half, p_half)
         p1 = p_half + h/2 * g(t1, q1)
+
+    with ``t_half = (t0 + t1) / 2``.
 
     Each step reuses the previous step's end force ``g(t1, q1)``, so it costs one
     evaluation of ``g``. After a jump in ``jump_ts`` the force is evaluated
@@ -90,9 +92,11 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         q1 - q(t1) = -h**3/6 f'(p) da/dt
         p1 - p(t1) = h**3/12 d2a/dt2
 
-    with ``f'(p)`` the derivative of ``f`` (1 when ``dq/dt = p``). For a
-    nonlinear ``f`` the ``q`` error has a further term in its second
-    derivative, which the estimate leaves out.
+    with ``f'(p)`` the derivative of ``f`` (1 when ``dq/dt = p``). For an
+    ``f`` that is nonlinear in ``(t, p)``, the ``q`` error has further terms in
+    second derivatives of ``f``, which the estimate leaves out. Where those
+    terms dominate, the estimate is much smaller than the true error and the
+    controller can take steps that are too long.
 
     The estimate takes ``da/dt`` from ``(a1 - a0) / h`` and ``d2a/dt2`` from a
     second difference with the force at the previous accepted step's start, so
@@ -218,10 +222,11 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         # flips time and wraps the terms, and only ``contr`` carries the sign
         # back (GalacticDynamics/galax#963).
         cf, cg = f.contr(t0, t1), g.contr(t0, t1)
+        t_half = 0.5 * (t0 + t1)
         half_cg = (0.5 * cg**ω).ω
 
         p_half = (p0**ω + g.prod(a0, half_cg) ** ω).ω
-        q1 = (q0**ω + f.vf_prod(t0, p_half, args, cf) ** ω).ω
+        q1 = (q0**ω + f.vf_prod(t_half, p_half, args, cf) ** ω).ω
         a1 = g.vf(t1, q1, args)
         p1 = (p_half**ω + g.prod(a1, half_cg) ** ω).ω
 
@@ -236,7 +241,9 @@ class Leapfrog(AbstractAdaptiveSolver):  # type: ignore[misc]
         h = cg
         da = (a1**ω - a0**ω).ω
         # The q error goes through f's derivative, for dq/dt = f(p) other than p.
-        _, df = jax.jvp(lambda p: f.vf(t0, p, args), (p_half,), (g.prod(da, -h / 6),))
+        _, df = jax.jvp(
+            lambda p: f.vf(t_half, p, args), (p_half,), (g.prod(da, -h / 6),)
+        )
         q_err = f.prod(df, cf)
         has_prev = h * k > 0  # a previous step of the same direction
         # Safe denominator where there's no previous step, so gradients stay finite.

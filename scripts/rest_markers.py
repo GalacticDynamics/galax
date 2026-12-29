@@ -2,9 +2,10 @@
 
 Docstrings in galax are Markdown. This module is the one definition of what
 counts as leftover reST: roles (`:class:`, `:math:`, ...), directives
-(`.. math::`, `.. note::`, ...), citations (`[label]_` and `.. [label]`) and reST
-links (`` `text <url>`_ ``). A double-backtick span is valid Markdown, so it is
-not counted.
+(`.. math::`, `.. note::`, ...), citations (`[label]_` and `.. [label]`), reST
+links (`` `text <url>`_ ``), anonymous references (`` `text`__ `` with its
+`__ url` line), an escaped space after a code span and simple-table borders. A
+double-backtick span is valid Markdown, so it is not counted.
 
 Run as a script, it prints the repository-relative paths of the source files
 whose docstrings hold reST markup, one per line.
@@ -16,19 +17,19 @@ import sys
 import textwrap
 from pathlib import Path
 
-_ROLE = r":(?:math|class|func|mod|meth|obj|attr|doc|data|exc|ref):`"
-_DIRECTIVE = (
-    r"^[ \t]*\.\. (?:"
-    r"(?:math|rubric|list-table|note|warning|code-block|seealso|versionadded"
-    r"|deprecated)::"
-    r"|skip:"
-    r"|\[[\w-]+\]"
-    r")"
-)
+_ROLE = r":[a-z]+:`"
+# Directives, and the `__ url` line an anonymous reference points to.
+_DIRECTIVE = r"^[ \t]*(?:__ |\.\. (?:[a-z-]+::?|\[[\w-]+\]))"
 _CITATION = r"\[[\w-]+\]_"
-_LINK = r"`[^`\n]+ <[^>\n]+>`_"
+_LINK = r"`[^`]+?\s+<[^>\n]+>`__?"
+_REFERENCE = r"(?<!`)`[^`<>\n]+`__(?![\w`])"
+_ESCAPE = r"`\\ "  # reST's escaped space after a code span; Markdown has none
+_TABLE = r"^[ \t]*=+(?:[ \t]+=+)+[ \t]*$"  # a simple table's border
 
-MARKER_RE = re.compile(f"{_ROLE}|{_DIRECTIVE}|{_CITATION}|{_LINK}", re.MULTILINE)
+MARKER_RE = re.compile(
+    f"{_ROLE}|{_DIRECTIVE}|{_CITATION}|{_LINK}|{_REFERENCE}|{_ESCAPE}|{_TABLE}",
+    re.MULTILINE,
+)
 
 
 def count_markers(source: str, /) -> int:

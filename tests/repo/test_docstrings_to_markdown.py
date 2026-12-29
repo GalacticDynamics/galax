@@ -72,15 +72,22 @@ def test_unconvertible_marker_reported_and_left() -> None:
     assert unconverted == ["4: .. note::", "6: [X1]_"]
 
 
-def test_role_escapes_and_brackets() -> None:
+def test_type_fields_get_bare_targets_prose_gets_autorefs() -> None:
+    # griffe parses a type field as an annotation: it needs a bare dotted name.
     src = (
-        'def f():\n    r"""m : :class:`~unxt.Quantity`\\ [mass]\n'
-        '    or :class:`~unxt.Quantity`[mass], :math:`k`\\ -th."""\n'
+        'def f():\n    r"""Head, :class:`~unxt.Quantity`[mass].\n\n'
+        "    Parameters\n    ----------\n"
+        "    m : :class:`~unxt.Quantity`\\ [mass]\n        The mass.\n\n"
+        "    Returns\n    -------\n    :class:`~galax.potential.NFW`\n"
+        '        See :class:`~galax.potential.NFW`.\n    """\n'
     )
     out, _ = d2m.convert(src)
     assert out == (
-        'def f():\n    r"""m : [`Quantity`][unxt.Quantity] [mass]\n'
-        '    or [`Quantity`][unxt.Quantity] [mass], $k$-th."""\n'
+        'def f():\n    r"""Head, [`Quantity`][unxt.Quantity] [mass].\n\n'
+        "    Parameters\n    ----------\n"
+        "    m : unxt.Quantity[mass]\n        The mass.\n\n"
+        "    Returns\n    -------\n    galax.potential.NFW\n"
+        '        See [`NFW`][galax.potential.NFW].\n    """\n'
     )
 
 
@@ -95,3 +102,109 @@ def test_rest_links_become_markdown_links() -> None:
 def test_reported_lines_count_source_lines() -> None:
     src = 'def f():\n    """A\\nB\n\n    .. note:: x"""\n'
     assert d2m.convert(src)[1] == ["4: .. note::"]
+
+
+def test_anonymous_and_wrapped_links() -> None:
+    src = 'def f():\n    """See `ADS <https://a.b>`__ and `a long\n    title <https://c.d>`_."""\n'
+    assert d2m.convert(src) == (
+        'def f():\n    """See [ADS](https://a.b) and [a long\n    title](https://c.d)."""\n',
+        [],
+    )
+
+
+def test_targets_without_docs_are_reported() -> None:
+    src = (
+        'def f():\n    """:class:`~gala.potential.NFWPotential` and\n'
+        '    :attr:`AbstractPotential.units`."""\n'
+    )
+    out, unconverted = d2m.convert(src)
+    assert out == src
+    assert unconverted == ["2: :class:`", "3: :attr:`"]
+
+
+def test_non_ascii_before_a_docstring_on_its_line() -> None:
+    src = 'x = "é"; """See :math:`a`."""\n'
+    assert d2m.convert(src) == ('x = "é"; """See $a$."""\n', [])
+
+
+def test_reported_lines_follow_earlier_shrunk_docstrings() -> None:
+    src = (
+        'def f():\n    """A.\n\n    .. math::\n\n\n        a\n    """\n\n\n'
+        'def g():\n    """See [X1]_."""\n'
+    )
+    out, unconverted = d2m.convert(src)
+    assert out.split("\n")[10] == '    """See [X1]_."""'
+    assert unconverted == ["11: [X1]_"]
+
+
+def test_equations_with_line_breaks_are_aligned() -> None:
+    # Sphinx wrapped these in split; bare `&` in `$$` is a MathJax error.
+    src = r'''def f():
+    r"""Head.
+
+    .. math::
+
+        a &= b, \\
+        c &= d
+
+
+        e = f
+    """
+'''
+    out, _ = d2m.convert(src)
+    assert (
+        out
+        == r'''def f():
+    r"""Head.
+
+    $$
+    \begin{aligned}
+    a &= b, \\
+    c &= d
+    \end{aligned}
+    $$
+
+    $$
+    e = f
+    $$
+    """
+'''
+    )
+
+
+def test_any_role_or_directive_is_reported() -> None:
+    src = (
+        'def f():\n    r"""Length\\ :sup:`2`.\n\n'
+        '    .. versionchanged:: 0.1\n        Text.\n    """\n'
+    )
+    out, unconverted = d2m.convert(src)
+    assert out == src
+    assert unconverted == ["2: :sup:`", "4: .. versionchanged::"]
+
+
+def test_sybil_comments_are_reported() -> None:
+    src = (
+        'def f():\n    """A.\n\n    .. invisible-code-block: python\n\n'
+        '        x = 1\n    """\n'
+    )
+    assert d2m.convert(src)[1] == ["4: .. invisible-code-block:"]
+
+
+def test_anonymous_references_are_reported() -> None:
+    src = 'def f():\n    """The `contract`__ page.\n\n    __ https://c.d/\n    """\n'
+    out, unconverted = d2m.convert(src)
+    assert out == src
+    assert unconverted == ["2: `contract`__", "4: __"]
+
+
+def test_escaped_space_after_code_span_is_reported() -> None:
+    src = 'def f():\n    r"""Two `Field`\\ s."""\n'
+    assert d2m.convert(src) == (src, ["2: `\\"])
+
+
+def test_simple_tables_are_reported() -> None:
+    src = (
+        'def f():\n    """A.\n\n    ===== =====\n    a     b\n'
+        '    ===== =====\n    """\n'
+    )
+    assert d2m.convert(src) == (src, ["4: ===== =====", "6: ===== ====="])

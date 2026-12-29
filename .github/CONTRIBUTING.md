@@ -358,9 +358,9 @@ source file that still has reST markup is listed in
 list, and on a listed file that has none left. Write new files in Markdown, and
 when you convert a file, remove its line. A file that moves or is renamed keeps
 its line under its new path. To convert a file, run
-`uv run python scripts/docstrings_to_markdown.py <file>`. It rewrites the file
-in place: math blocks, math roles, reST links, and cross-references to full
-dotted names. It prints the reST it leaves for you to convert by hand.
+`uv run python scripts/docstrings_to_markdown.py <file>`. It converts math, reST
+links and dotted cross-references into packages the docs link to, and prints
+every other reST marker it finds for you to convert by hand.
 
 ## The code graph
 

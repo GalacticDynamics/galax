@@ -59,6 +59,7 @@ members = [
   "galax.potential.triaxialgaussian",
   "galax.potential.triaxialhernquist",
   "galax.potential.triaxialnfw",
+  "galax.potential.uniformacceleration",
   "galax.potential.zhao",
 ]
 
@@ -199,6 +200,7 @@ members = [
   "galax.potential.TransformedPotential",
   "galax.potential.TransformedDensity",
   "galax.potential.TranslatedPotential",
+  "galax.potential.UniformAccelerationPotential",
   "galax.potential.FlattenedInThePotential",
   "galax.potential.TriaxialInThePotential",
 ]

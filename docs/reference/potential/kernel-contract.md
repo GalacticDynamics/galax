@@ -67,10 +67,11 @@ the origin. It equals the module `potential` to round-off. The class `gradient`,
 density (the `laplacian` as $4 \pi G$ times the density for the classes that use
 `LaplacianFromDensityMixin`, and otherwise as the trace of the Hessian). Two
 classes override them and call the module function: `ZhaoPotential` for all
-three and `gNFWPotential` for the `gradient`. For `HarmonicOscillatorPotential`
-and `HenonHeilesPotential` the module `laplacian` is a hand-written closed form
-and the class `laplacian` is the base-class trace of the Hessian. A test checks
-that every class method agrees with the module function under `jax.vmap`.
+three and `gNFWPotential` for the `gradient`. For `HarmonicOscillatorPotential`,
+`HenonHeilesPotential` and `UniformAccelerationPotential` the module `laplacian`
+is a hand-written closed form and the class `laplacian` is the base-class trace
+of the Hessian. A test checks that every class method agrees with the module
+function under `jax.vmap`.
 
 At the origin the spherical functions follow one rule. The `gradient` is
 exactly 0. The `hessian` is `laplacian(p, 0) / 3` times the identity, which is
@@ -335,7 +336,7 @@ The table of [kernel modules](../api/potential/index.md#kernel-modules) on the
 `axisymmetricgaussian`, `harmonicoscillator`, `henonheiles`, `kuzmin`,
 `kuzminkutuzov`, `leesutotriaxialnfw`, `lmj09logarithmic`, `longmuralibar`,
 `miyamotonagai`, `mn3exponential`, `mn3sech2`, `monarietal2016bar`, `satoh`,
-`triaxialgaussian`, `triaxialhernquist`, `triaxialnfw`.
+`triaxialgaussian`, `triaxialhernquist`, `triaxialnfw`, `uniformacceleration`.
 
 ### Classes without a module
 

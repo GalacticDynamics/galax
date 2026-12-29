@@ -47,6 +47,7 @@ nav = [
     "how-to/adaptive-leapfrog.md",
     "how-to/run-an-n-body-integration.md",
     "how-to/evolve-rigid-bodies-with-dynamical-friction.md",
+    "how-to/follow-the-lmc-in-a-moving-milky-way.md",
     "how-to/choose-an-anisotropy-model.md",
     "how-to/load-an-exp-expansion.md",
   ] },

@@ -67,4 +67,7 @@ from .stoneostriker15 import *
 from .triaxialhernquist import (
     TriaxialHernquistPotential as TriaxialHernquistPotential,
 )
+from .uniformacceleration import (
+    UniformAccelerationPotential as UniformAccelerationPotential,
+)
 from .zhao import *

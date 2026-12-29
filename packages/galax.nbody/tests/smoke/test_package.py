@@ -15,6 +15,7 @@ def test_all() -> None:
         "NBodyField",
         "RigidBodyField",
         "ChandrasekharFriction",
+        "moving_potential",
         "Component",
         "System",
         "Particles",

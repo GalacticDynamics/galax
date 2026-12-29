@@ -161,6 +161,7 @@ BUILTINS = [
     gp.TriaxialHernquistPotential(m_tot=M, r_s=RS, q1=0.8, q2=0.6, units=G),
     gp.TriaxialInThePotential(base_potential=_HERNQUIST, y_over_x=0.8, z_over_x=0.6),
     gp.TriaxialNFWPotential(m=M, r_s=RS, q1=0.8, q2=0.6, units=G),
+    gp.UniformAccelerationPotential(a=u.Q([1e-3, -2e-3, 5e-4], "kpc/Myr2"), units=G),
     gp.ZhaoPotential(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
     gp.gNFWPotential(m=M, r_s=RS, gamma=0.5, units=G),
 ]

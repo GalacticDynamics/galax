@@ -10,21 +10,23 @@ description:
 point masses and massless tracers, with direct-summation and Barnes–Hut tree
 force backends. A `RigidBodyField` moves the centres of a few rigid potentials,
 such as the Milky Way and the LMC, under each other's gravity, with
-Chandrasekhar dynamical friction. Among the galax packages it depends on
-`galax.fields`, `galax.orbits` and `galax.potential`. `galax.dynamics.nbody`
-re-exports its names.
+Chandrasekhar dynamical friction, and `moving_potential` moves their potentials
+along the solved paths. Among the galax packages it depends on `galax.fields`,
+`galax.orbits` and `galax.potential`. `galax.dynamics.nbody` re-exports its
+names.
 
 ## Reference
 
-- [Rigid bodies with dynamical friction](rigid-body-field.md): `RigidBodyField`
-  and `ChandrasekharFriction`.
+- [Rigid bodies with dynamical friction](rigid-body-field.md): `RigidBodyField`,
+  `ChandrasekharFriction` and `moving_potential`.
 
 ## Tutorials, guides and background
 
 - How-to:
-  [how to run an N-body integration](../../../how-to/run-an-n-body-integration.md)
+  [how to run an N-body integration](../../../how-to/run-an-n-body-integration.md),
+  [how to evolve rigid bodies with dynamical friction](../../../how-to/evolve-rigid-bodies-with-dynamical-friction.md)
   and
-  [how to evolve rigid bodies with dynamical friction](../../../how-to/evolve-rigid-bodies-with-dynamical-friction.md).
+  [how to follow the LMC in a moving Milky Way](../../../how-to/follow-the-lmc-in-a-moving-milky-way.md).
 
 ## Not yet written
 

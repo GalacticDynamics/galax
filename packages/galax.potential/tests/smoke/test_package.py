@@ -45,6 +45,7 @@ expected_all = [
     "triaxialgaussian",
     "triaxialhernquist",
     "triaxialnfw",
+    "uniformacceleration",
     "zhao",
     # density
     "DensityOf",
@@ -96,6 +97,7 @@ expected_all = [
     "NFWDensity",
     "TriaxialNFWPotential",
     "NullPotential",
+    "UniformAccelerationPotential",
     "BovyMWPotential2014",
     "LM10Potential",
     "MilkyWayPotential",

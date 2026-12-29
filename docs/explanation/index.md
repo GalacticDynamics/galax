@@ -16,6 +16,8 @@ the [reference](../reference/index.md).
 - [What an orbit holds](what-an-orbit-holds.md): what an `Orbit` stores, how its
   arrays are shaped, and how the pericenter, apocenter, eccentricity, maximum
   height and period are estimated from its samples.
+- [Batches of orbits](batches-of-orbits.md): how `OrbitSolver` integrates a
+  batch of orbits, as one system or orbit by orbit, and when to choose each.
 - [The spherical Jeans equation](spherical-jeans-equation.md): how `galax.df`
   solves it and projects the solution on the sky, which anisotropies a tracer
   can have, when the solution converges, and how accurate it is.

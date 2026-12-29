@@ -96,7 +96,8 @@ def evaluate_orbit(
         ``rtol=atol=1e-7`` and ``max_steps=2**16`` (lift the limit with
         ``OrbitSolver(max_steps=...)``). It is used twice when `w0`
         has a time: once to integrate from ``w0.t`` to ``t[0]`` and then from
-        ``t[0]`` to ``t[-1]``.
+        ``t[0]`` to ``t[-1]``. Its ``loop_strategy`` sets how a batch is
+        solved.
         See also :func:`~galax.orbits.compute_orbit`, which this calls.
 
     dt0 : Quantity[number, (), 'time'] | float | None, keyword-only

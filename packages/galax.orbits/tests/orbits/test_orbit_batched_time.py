@@ -31,12 +31,13 @@ def orbit_of(v, span=1.0):
 
 @pytest.fixture(scope="module")
 def shared():
-    """Three orbits in one call: one shared row of times."""
+    """Three orbits in one call, rebuilt to share one row of times."""
     p = u.Q(SPEEDS[:, None] * jnp.array([0, 1.0, 0.3]), "km/s")
     w0s = gc.PhaseSpaceCoordinate(
         q=u.Q([[10.0, 0, 0]] * 3, "kpc"), p=p, t=u.Q([0.0, 0.0, 0.0], "Gyr")
     )
-    return go.compute_orbit(POT, w0s, TS)
+    orbits = go.compute_orbit(POT, w0s, TS)
+    return go.Orbit(q=orbits.q, p=orbits.p, t=orbits.t[0], frame=orbits.frame)
 
 
 @pytest.fixture(scope="module")

@@ -225,6 +225,30 @@ can signpost them:
   `"galactic"` should add the `K` unit to it. Units that come out of galax or
   gala still equal `u.unitsystem("galactic")`.
 
+- **`OrbitSolver.solve` returns a batch of orbits batch first.** On a shared
+  time grid, `ys` used to be `(time, *batch, 3)`. It is now `(*batch, time, 3)`,
+  and `t0`, `t1`, `result` and `stats` have one entry per orbit. `ts` is now
+  `(*batch, time)` too, one row per orbit, and so is the `t` of an `Orbit` from
+  `compute_orbit`, `evaluate_orbit` with a solver, or `compute_variational`;
+  read the times of orbit `i` with `orbits.t[i]`. The deprecated
+  `evaluate_orbit(..., integrator=...)` still gives one shared row, but calling
+  a deprecated `Integrator` directly on a batch now gives `t` of shape
+  `(*batch, time)` with `saveat`, and `(*batch,)` without, where it gave one
+  shared row or a scalar. Code that indexes `soln.ys[0][-1]` for the last save
+  of every orbit should use `soln.ys[0][..., -1, :]`. For
+  `galax.nbody.RigidBodyField`, `ys` is now `(body, time, 3)`, so every body at
+  the last time is `soln.ys[0][:, -1]`, and `ts` is `(body, time)` with the same
+  row for every body, so `soln.ts[0]` is the times. `NBodyField` solutions have
+  the same `ts`. `solve` no longer takes a loop strategy as its first argument:
+  set the solver's `loop_strategy` field, with
+  `dataclasses.replace(solver, loop_strategy=...)` for one call. With scalar
+  times, a strategy passed to `solve` used to be ignored, and every batch was
+  one solve. Now `VMap`, `Vectorize` and `Scan` solve each orbit on its own,
+  which changes the numbers. `OrbitSolver.run` on a batch returns one `success`
+  per orbit, and the `interpolation` of `solve(..., dense=True)` is always a
+  `diffraxtra.VectorizedDenseInterpolation`, whose `evaluate` puts the batch
+  first.
+
 ## Version floors
 
 Distributions pin each other with floors only (`galax>0.0.3`), no upper bounds.

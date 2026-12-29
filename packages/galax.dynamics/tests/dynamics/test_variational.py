@@ -4,6 +4,7 @@ import diffrax as dfx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
+import jaxmore.loop_strategies as lstrat
 import pytest
 
 import unxt as u
@@ -81,6 +82,15 @@ def test_stm_is_identity_at_start():
     _, D = compute_variational(POT, _w0(XV0), u.Q(TS, "Myr"))
     assert D.shape == (5, 6, 6)
     assert jnp.allclose(D[0], jnp.eye(6), atol=1e-14)
+
+
+def test_per_orbit_solver_solves_each_orbit():
+    """A solver with a per-orbit ``loop_strategy`` works: each orbit is one solve."""
+    w0 = _w0(jnp.stack([XV0, XV0]))
+    want = compute_variational(POT, w0, u.Q(TS, "Myr"))[1]
+    solver = gd.OrbitSolver(loop_strategy=lstrat.VMap)
+    got = compute_variational(POT, w0, u.Q(TS, "Myr"), solver=solver)[1]
+    assert jnp.array_equal(got, want)
 
 
 def test_stm_harmonic_oscillator_analytic():
@@ -218,6 +228,8 @@ def test_batched_and_jitted():
 
     D = stm(xv)
     assert D.shape == (2, 5, 6, 6)
+    orbit = compute_variational(POT, _w0(xv), u.Q(TS, "Myr"))[0]
+    assert orbit.t.shape == (2, 5)  # one row of times per orbit, as compute_orbit
     assert jnp.allclose(D[0], stm(xv[0]), rtol=1e-12)
     assert jnp.allclose(D[1], stm(xv[1]), rtol=1e-12)
 

@@ -60,8 +60,8 @@ Save the paths on a grid of times, here every 10 Myr for 3 Gyr back:
 ... }
 >>> ts = jnp.linspace(0.0, -3000.0, 301)
 >>> paths = go.OrbitSolver().solve(field, w0, ts[0], ts[-1], saveat=ts)
->>> paths.ys[0].shape
-(301, 2, 3)
+>>> paths.ys[0].shape  # (body, time, 3)
+(2, 301, 3)
 ```
 
 ## Build the moving potential
@@ -126,7 +126,7 @@ too. Subtract its path to get the distance from the centre:
 
 ```pycon
 >>> xyz = convert(orbit.q, u.Q).ustrip("kpc")
->>> jnp.linalg.vector_norm(xyz[-1] - paths.ys[0][-1, 0]).round(1)
+>>> jnp.linalg.vector_norm(xyz[-1] - paths.ys[0][0, -1]).round(1)
 Array(42.7, dtype=float64)
 ```
 
@@ -150,7 +150,7 @@ splines and the solver:
 ```pycon
 >>> orbit_mw = go.compute_orbit(pot_mw, w, u.Q(jnp.linspace(0, -3, 301), "Gyr"))
 >>> xyz_mw = convert(orbit_mw.q, u.Q).ustrip("kpc")
->>> bool(jnp.abs(xyz - paths.ys[0][:, 0] - xyz_mw).max() < 1e-4)
+>>> bool(jnp.abs(xyz - paths.ys[0][0] - xyz_mw).max() < 1e-4)
 True
 ```
 
@@ -199,7 +199,7 @@ with jax.enable_x64(True):
     }
     ts = jnp.linspace(0.0, -3000.0, 301)
     paths = go.OrbitSolver().solve(field, w0, ts[0], ts[-1], saveat=ts)
-    mw_path = paths.ys[0][:, 0]
+    mw_path = paths.ys[0][0]
 
     w = gc.PhaseSpacePosition(q=u.Q([30.0, 0, 40], "kpc"), p=u.Q([0.0, 100, 0], "km/s"))
     tq = u.Q(ts, "Myr")
@@ -210,7 +210,7 @@ with jax.enable_x64(True):
     inertial = xyz(gn.moving_potential(field, paths.ts, *paths.ys)) - mw_path
     centred = xyz(gn.moving_potential(field, paths.ts, *paths.ys, frame="mw"))
     alone = xyz(mw)
-    lmc_r = jnp.linalg.vector_norm(paths.ys[0][:, 1] - mw_path, axis=-1)
+    lmc_r = jnp.linalg.vector_norm(paths.ys[0][1] - mw_path, axis=-1)
 
     fig, ax = plt.subplots(figsize=(6.4, 3.6), layout="constrained")
     t_gyr = ts / 1e3

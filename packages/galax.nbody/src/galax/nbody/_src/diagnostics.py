@@ -28,8 +28,9 @@ def total_energy(*args: Any, **kwargs: Any) -> Any:
     ``total_energy(field, t, q, p)`` returns the energy at time ``t`` of the
     (N, 3) positions ``q`` and velocities ``p``, plain arrays in the field's
     units. ``total_energy(field, solution)`` returns the (S,) energy at each
-    save of a `diffrax.Solution`, such as the one `evolve` returns. The
-    arguments are positional.
+    save of a `diffrax.Solution`: one from `evolve`, whose ``ys`` are (S, N,
+    3), or one from `galax.orbits.OrbitSolver`, which puts the particles first,
+    (N, S, 3). The arguments are positional.
 
     The energy is the kinetic energy ``1/2 sum m |p|^2``, plus the self
     potential energy ``1/2 sum_i m_i Phi_self,i``, plus the external energy
@@ -78,9 +79,16 @@ def total_energy(field: NBodyField, t: Any, q: Any, p: Any, /) -> Float[Array, "
 def total_energy(field: NBodyField, sol: dfx.Solution, /) -> Float[Array, " S"]:
     """Return the (S,) total energy at each save of ``sol``.
 
-    ``sol.ys`` must be the ``(q, p)`` pair of (S, N, 3) arrays.
+    ``sol.ys`` is the ``(q, p)`` pair of (S, N, 3) arrays, or of (N, S, 3)
+    arrays with (N, S) ``sol.ts`` when ``sol.t0`` has one entry per particle,
+    as from `OrbitSolver`.
     """
-    return _energies(field, sol.ts, *sol.ys)
+    q, p = sol.ys
+    ts = sol.ts
+    if jnp.ndim(sol.t0) > 0:
+        q, p = jnp.moveaxis(q, 0, -2), jnp.moveaxis(p, 0, -2)
+        ts = ts[0]  # the particles are solved together, so every row is the same
+    return _energies(field, ts, q, p)
 
 
 @eqx.filter_jit

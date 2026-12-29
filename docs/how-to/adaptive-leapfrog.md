@@ -305,5 +305,8 @@ the maximum norm, `optimistix.max_norm`:
 (2, 401)
 ```
 
+[Batches of orbits](../explanation/batches-of-orbits.md) compares this with
+giving each orbit its own controller.
+
 The same applies to `galax.streams.spray.WholeStream`, whose adaptive solves
 hold the progenitor and every star in one state.

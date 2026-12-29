@@ -225,6 +225,17 @@ W0 = {
 }
 
 
+def test_solution_is_body_first():
+    """``ys`` is ``(body, time, 3)``, also when there are as many times as bodies."""
+    field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(friction(),))
+    solver = go.OrbitSolver()
+    soln = solver.solve(field, (Q[:2], P[:2]), 0.0, -1000.0, saveat=[0.0, -1000.0])
+    assert soln.ys[0].shape == (2, 2, 3)
+    np.testing.assert_allclose(soln.ys[0][:, 0], Q[:2], rtol=1e-12, atol=1e-12)
+    last = solver.solve(field, (Q[:2], P[:2]), 0.0, -1000.0).ys[0][:, -1]
+    np.testing.assert_allclose(soln.ys[0][:, -1], last, rtol=1e-10)
+
+
 def test_mapping_inputs_match_stacked():
     field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(friction(),))
     solver = go.OrbitSolver()
@@ -250,7 +261,7 @@ def _final_lmc(mass, b_min, v0, *, adjoint):
     field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(fric,))
     p = P[:2].at[1].set(v0)
     solver = go.OrbitSolver(adjoint=adjoint)
-    return solver.solve(field, (Q[:2], p), 0.0, -2000.0).ys[0][-1, 1]
+    return solver.solve(field, (Q[:2], p), 0.0, -2000.0).ys[0][1, -1]  # LMC, last
 
 
 @pytest.mark.parametrize(

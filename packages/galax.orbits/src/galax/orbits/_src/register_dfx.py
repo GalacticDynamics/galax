@@ -31,10 +31,13 @@ def from_(
 ) -> gc.PhaseSpaceCoordinate:
     r"""Convert a solution to a phase-space position.
 
-    This assumes that the solution is shaped as:
-    - t0, t1: (*tbatch,)
-    - ts: (*tbatch, [T])
-    - *ys: (*tbatch, [T], *ybatch, 3)
+    This assumes that the solution is shaped as `OrbitSolver.solve` returns it:
+    - t0, t1: (*batch,)
+    - ts: (*batch, [T])
+    - *ys: (*batch, [T], 3)
+
+    Other solutions, laid out (*tbatch, [T], *ybatch, 3) as a plain
+    `diffrax.diffeqsolve` returns them, are accepted too.
 
     Examples
     --------
@@ -53,7 +56,7 @@ def from_(
     >>> t1 = u.Q(1, "Gyr")
     >>> soln = solver.solve(field, w0, t1)
     >>> soln.ts.shape, soln.ys[0].shape
-    ((1,), (1, 2, 3))
+    ((2, 1), (2, 1, 3))
 
     >>> w = gc.PhaseSpaceCoordinate.from_(soln, units=pot.units, frame=w0.frame)
     >>> print(w, w.shape, sep='\n')
@@ -64,7 +67,7 @@ def from_(
         p=<CartesianVel3D: (x, y, z) [kpc / Myr]
             [[ 0.225 -0.068  0.253]
              [-0.439 -0.002 -0.146]]>,
-        t=Q(1000., 'Myr'), frame=SimulationFrame() )
+        t=Q([1000., 1000.], 'Myr'), frame=SimulationFrame() )
     (2,)
 
     >>> w = gc.PhaseSpaceCoordinate.from_(soln, units=pot.units, frame=w0.frame,
@@ -73,16 +76,20 @@ def from_(
     (2, 1)
 
     """
-    # Reshape (*tbatch, T, *ybatch, *shape) to (*tbatch, *ybatch, T, *shape)
-    t = soln.ts  # already in the shape (*tbatch, T)
+    # A plain diffrax solve keeps its batch after the times; move it first.
+    t = soln.ts
     n_tbatch = soln.t0.ndim
     q, p = soln.ys
     if n_tbatch < q.ndim - 1:
         q = jnp.moveaxis(q, n_tbatch, -2)
         p = jnp.moveaxis(p, n_tbatch, -2)
+        # Give t the inner batch axes too: (*tbatch, *ybatch, T).
+        inner = tuple(range(n_tbatch, q.ndim - 2))
+        t = jnp.broadcast_to(jnp.expand_dims(t, inner), q.shape[:-1])
 
-    # Reshape (*tbatch, *ybatch, T) to (*tbatch, *ybatch) if T == 1
-    if unbatch_time and t.ndim > 0 and t.shape[-1] == 1:
+    # Drop the time axis of (*batch, T, 3) if T == 1; a solve that already
+    # dropped it has as many axes in t as in t0.
+    if unbatch_time and t.ndim > n_tbatch and t.shape[-1] == 1:
         t = t[..., -1]
         q = q[..., -1, :]
         p = p[..., -1, :]
@@ -154,7 +161,7 @@ def from_(
 
     >>> soln = solver.solve(field, w0, t1, dense=True, saveat=saveat)
     >>> (soln.ts.shape, jax.tree.map(lambda x: x.shape, soln.ys))
-    ((71,), ((71, 2, 3), (71, 2, 3)))
+    ((2, 71), ((2, 71, 3), (2, 71, 3)))
 
     >>> orbit = go.Orbit.from_(soln, frame=w0.frame, units=pot.units)
     >>> print(orbit[..., :3])
@@ -173,7 +180,8 @@ def from_(
              [[-0.376 -0.026 -0.125]
               [-0.496 -0.48  -0.165]
               [ 0.043 -0.549  0.014]]]>,
-        t=Q([200. , 211.42857143, 222.85714286], 'Myr'),
+        t=Q([[200.        , 211.42857143, 222.85714286],
+             [200.        , 211.42857143, 222.85714286]], 'Myr'),
         frame=SimulationFrame(),
         interpolant=PhaseSpaceInterpolation( ... ) )
 
@@ -184,7 +192,7 @@ def from_(
 
     >>> soln = solver.solve(field, w0, t1, dense=True, saveat=saveat)
     >>> (soln.ts.shape, jax.tree.map(lambda x: x.shape, soln.ys))
-    ((71,), ((2, 71, 3), (2, 71, 3)))
+    ((2, 71), ((2, 71, 3), (2, 71, 3)))
 
     >>> orbit = go.Orbit.from_(soln, frame=w0.frame, units=pot.units)
     >>> print(orbit[..., :3])
@@ -203,7 +211,8 @@ def from_(
              [[-0.39   0.377 -0.13 ]
               [-0.295  0.033 -0.098]
               [-0.143 -0.167 -0.048]]]>,
-        t=Q([200. , 211.42857143, 222.85714286], 'Myr'),
+        t=Q([[200.        , 211.42857143, 222.85714286],
+             [200.        , 211.42857143, 222.85714286]], 'Myr'),
         frame=SimulationFrame(),
         interpolant=PhaseSpaceInterpolation( ... ) )
 

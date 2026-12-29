@@ -19,11 +19,17 @@ from .base_single import AbstractBasicPhaseSpaceCoordinate
 from galax.coordinates._src.frames import SimulationFrame
 
 
+def _sort(x: Any, time_sorter: Int[Array, "..."]) -> Any:
+    """Sort the last axis of ``x``, one row of times per batch element."""
+    x, time_sorter = jnp.broadcast_arrays(x, time_sorter)
+    return jnp.take_along_axis(x, time_sorter, axis=-1)
+
+
 def _concat(values: Iterable[PyTree], time_sorter: Int[Array, "..."]) -> PyTree:
     return jtu.map(
-        lambda *xs: jnp.concat(tuple(jnp.atleast_1d(x) for x in xs), axis=-1)[
-            ..., time_sorter
-        ],
+        lambda *xs: _sort(
+            jnp.concat(tuple(jnp.atleast_1d(x) for x in xs), axis=-1), time_sorter
+        ),
         *values,
     )
 
@@ -126,7 +132,7 @@ class CompositePhaseSpaceCoordinate(AbstractCompositePhaseSpaceCoordinate):
     (2,)
     """
 
-    _time_sorter: Shaped[Array, "alltimes"]
+    _time_sorter: Shaped[Array, "*batch alltimes"]
     _frame: SimulationFrame  # TODO: support frames
 
     def __init__(
@@ -162,9 +168,9 @@ class CompositePhaseSpaceCoordinate(AbstractCompositePhaseSpaceCoordinate):
         # Construct time sorter TODO: fix unxt primitive for jnp.concat to do
         # type coercion after ustrip, which can change types.
         ts = jnp.concat(
-            [jnp.atleast_1d(w.t).astype(float) for w in self.values()], axis=0
+            [jnp.atleast_1d(w.t).astype(float) for w in self.values()], axis=-1
         )
-        self._time_sorter = jnp.argsort(ts)
+        self._time_sorter = jnp.argsort(ts, axis=-1)
 
     @property
     def q(self) -> cx.vecs.AbstractPos3D:
@@ -182,9 +188,8 @@ class CompositePhaseSpaceCoordinate(AbstractCompositePhaseSpaceCoordinate):
     def t(self) -> Shaped[u.Q["time"], "..."]:
         """Times."""
         # TODO: sort during, not after
-        return jnp.concat([jnp.atleast_1d(wt.t) for wt in self.values()], axis=0)[
-            self._time_sorter
-        ]
+        t = jnp.concat([jnp.atleast_1d(wt.t) for wt in self.values()], axis=-1)
+        return _sort(t, self._time_sorter)
 
     @property
     def frame(self) -> cxf.AbstractReferenceFrame:  # type: ignore[override]

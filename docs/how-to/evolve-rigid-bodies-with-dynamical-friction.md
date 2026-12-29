@@ -68,7 +68,9 @@ one your model uses.
 
 Give each body's present position and velocity, and integrate back in time. The
 positions are those of the LMC in Vasiliev, Belokurov & Erkal (2021), with the
-Milky Way at rest at the origin.
+Milky Way at rest at the origin. The solution is laid out body first, with
+positions of shape `(N, time, 3)`, so `soln.ys[0][:, -1]` is every body at the
+last time.
 
 === "Arrays"
 
@@ -79,7 +81,7 @@ Milky Way at rest at the origin.
     >>> q0 = jnp.array([[0.0, 0, 0], [-0.6, -41.3, -27.1]])
     >>> p0 = jnp.array([[0.0, 0, 0], [-0.065351, -0.218656, 0.211292]])
     >>> soln = go.OrbitSolver().solve(field, (q0, p0), 0.0, -3000.0)
-    >>> soln.ys[0][-1].round(1)
+    >>> soln.ys[0][:, -1].round(1)
     Array([[  35.6,   73.3, -148.1],
            [  63. ,  436.1,  -34.5]], dtype=float64)
     ```
@@ -94,7 +96,7 @@ Milky Way at rest at the origin.
     ...     "lmc": (u.Q([-0.6, -41.3, -27.1], "kpc"), u.Q([-63.9, -213.8, 206.6], "km/s")),
     ... }
     >>> soln = go.OrbitSolver().solve(field, w0, u.Q(0, "Gyr"), u.Q(-3, "Gyr"))
-    >>> soln.ys[0][-1].round(1)
+    >>> soln.ys[0][:, -1].round(1)
     Array([[  35.6,   73.3, -148.1],
            [  63. ,  436.1,  -34.5]], dtype=float64)
     ```
@@ -111,7 +113,7 @@ Milky Way at rest at the origin.
     ...     ),
     ... }
     >>> soln = go.OrbitSolver().solve(field, w0, u.Q(0, "Gyr"), u.Q(-3, "Gyr"))
-    >>> soln.ys[0][-1].round(1)
+    >>> soln.ys[0][:, -1].round(1)
     Array([[  35.6,   73.3, -148.1],
            [  63. ,  436.1,  -34.5]], dtype=float64)
     ```
@@ -274,7 +276,7 @@ with jax.enable_x64(True):
         q = soln.ys[0]
         ax.plot(
             ts.ustrip("Gyr"),
-            jnp.linalg.vector_norm(q[:, 1] - q[:, 0], axis=-1),
+            jnp.linalg.vector_norm(q[1] - q[0], axis=-1),
             label=label,
         )
     ax.set_xlabel("time [Gyr]")
@@ -344,7 +346,7 @@ into the Coulomb logarithm and the dispersion, and the initial conditions.
 ...         "lmc", "mw", mass=m_lmc, coulomb_log=3.0, velocity_dispersion=u.Q(120, "km/s")
 ...     )
 ...     field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(f,))
-...     q = go.OrbitSolver().solve(field, (q0, p0), 0.0, -3000.0).ys[0][-1]
+...     q = go.OrbitSolver().solve(field, (q0, p0), 0.0, -3000.0).ys[0][:, -1]
 ...     return jnp.linalg.vector_norm(q[1] - q[0])
 ...
 >>> (jax.jacfwd(lmc_distance)(1.5e11) * 1e11).round(0)

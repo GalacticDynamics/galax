@@ -18,7 +18,7 @@ from ..legacy.test_progenitor_potential import gala_stream
 from ..optional_deps import OptDeps
 from galax.streams._src.spray.df import sample_releases
 from galax.streams._src.spray.fields import _CopiesField, _WholeStreamField
-from galax.streams._src.spray.simulator import evolve_whole_stream
+from galax.streams._src.spray.simulator import _evolve_segments
 from galax.streams._src.spray.solve import _states_at, progenitor_states, solve_on
 
 gsp = gs.spray
@@ -106,8 +106,7 @@ def test_whole_stream_matches_lone_solves(df_cls) -> None:
     for i in range(sched.n_release - 1):
         j = int(idx[i])
         for got, w0 in ((res.lead[i], lead0[i]), (res.trail[i], trail0[i])):
-            y0 = (jnp.stack([w0[:3], ws[j, :3]]), jnp.stack([w0[3:], ws[j, 3:]]))
-            want = jnp.concat(solve_on(LEAP, terms, y0, lattice[j:]), axis=-1)[0]
+            want = solve_on(LEAP, terms, jnp.stack([w0, ws[j]]), lattice[j:])[0]
             np.testing.assert_allclose(got[:3], want[:3], rtol=0, atol=1e-11)
     # The release at t1 is its release state.
     np.testing.assert_allclose(res.lead[-1], lead0[-1], rtol=0, atol=1e-12)
@@ -385,7 +384,7 @@ def test_failed_segment_is_nan_and_cheap() -> None:
         return jnp.stack([ends[:-1], ends[1:]], axis=1)
 
     counted = _Counted(field).terms(solver)
-    run = jax.jit(lambda g: evolve_whole_stream(counted, solver, w0, g, active))
+    run = jax.jit(lambda g: _evolve_segments(counted, solver, w0, g, active))
     COUNT.clear()
     good = run(grids(1.0))
     jax.effects_barrier()
@@ -400,9 +399,9 @@ def test_failed_segment_is_nan_and_cheap() -> None:
     assert len(COUNT) < 30 * 16 + 2 * n_good, (len(COUNT), n_good)
 
     # Under vmap, a failing lane leaves the good one as it was.
-    both = jax.jit(
-        jax.vmap(lambda g: evolve_whole_stream(terms, solver, w0, g, active))
-    )(jnp.stack([grids(1.0), grids(1000.0)]))
+    both = jax.jit(jax.vmap(lambda g: _evolve_segments(terms, solver, w0, g, active)))(
+        jnp.stack([grids(1.0), grids(1000.0)])
+    )
     np.testing.assert_allclose(both[0], good, rtol=1e-13, atol=1e-13)
     assert jnp.all(jnp.isnan(both[1]))
 
@@ -419,7 +418,7 @@ def test_nan_start_is_nan_and_cheap() -> None:
     ends = jnp.arange(0.0, 7.0)
     grids = jnp.stack([ends[:-1], ends[1:]], axis=1)
     active = jnp.ones((6, 1), bool)
-    run = jax.jit(lambda w: evolve_whole_stream(terms, solver, w, grids, active))
+    run = jax.jit(lambda w: _evolve_segments(terms, solver, w, grids, active))
 
     COUNT.clear()
     assert jnp.all(jnp.isfinite(run(w0)))

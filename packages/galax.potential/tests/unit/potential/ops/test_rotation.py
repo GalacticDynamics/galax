@@ -291,16 +291,17 @@ def test_shapes_and_vmap(n: int) -> None:
 
 
 @pytest.mark.parametrize("op", [TILT, gp.ops.ZRotation(PHI_B)], ids=["tilt", "turn"])
-@pytest.mark.parametrize("method", METHODS)
-def test_one_point_at_many_times(op: cx.ops.AbstractOperator, method: str) -> None:
-    """The times keep their axis when neither the operator nor the base uses them."""
-    base = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units=G)
-    f = getattr(gp.TransformedPotential(base, op), f"_{method}")
-    xyz, t = XYZ[0].ustrip("kpc"), T.ustrip("Myr")
-    want = f(xyz, t[0])
-    got = f(xyz, t)
-    assert got.shape == (16, *want.shape)
-    np.testing.assert_allclose(got, np.broadcast_to(want, got.shape), atol=1e-14)
+def test_unused_times_do_not_change_the_shape(op: cx.ops.AbstractOperator) -> None:
+    """A static base under a fixed rotation treats times as the base alone does.
+
+    Otherwise it couldn't be added to other static potentials at many times.
+    """
+    bar = _bar()
+    moved = gp.TransformedPotential(bar, op)
+    assert moved.potential(XYZ[0], T).shape == bar.potential(XYZ[0], T).shape
+    both = gp.CompositePotential(bar=bar, moved=moved)
+    want = bar.potential(XYZ[0], T0) + moved.potential(XYZ[0], T0)
+    _close(both.potential(XYZ[0], T), want)
 
 
 @pytest.mark.parametrize(

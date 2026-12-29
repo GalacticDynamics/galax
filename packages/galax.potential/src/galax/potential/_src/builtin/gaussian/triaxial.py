@@ -194,7 +194,7 @@ class TriaxialGaussianPotential(
     `galax.potential.GaussianDensity`, of mass ``m_tot / |q1 q2|``, stretched
     by `galax.potential.ops.Stretch`, and its ``solver`` is
     `galax.potential.solvers.EllipsoidalQuadrature`, so
-    ``gp.SolvedPotential(pot.source, pot.solver, constants=pot.constants)``
+    ``gp.SolvedPotential(pot.source, pot.solver, pot.law, constants=pot.constants)``
     gives the same potential for positive axis ratios, and for negative ones of
     magnitude at most 1. The module function computes the same integral with
     the dimensionless integrand and the amplitude applied after the sum. It

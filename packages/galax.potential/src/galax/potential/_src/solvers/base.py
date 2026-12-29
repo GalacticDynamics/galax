@@ -40,12 +40,12 @@ from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
 class AbstractPotentialSolver(eqx.Module):
     """A numerical method that turns a density into a potential.
 
-    The force law (`galax.potential.solvers.AbstractForceLaw`) is not part of
-    the method: `galax.potential.solve` takes it as its third argument and
-    dispatches on its type. A method supports the laws it has a kernel for, so a
-    rule of `galax.potential.solve` for a new method takes the law as its third
-    positional argument too, typed with those laws. `galax.potential.solve`
-    raises for the rest.
+    `galax.potential.solve` takes the force law
+    (`galax.potential.solvers.AbstractForceLaw`) as its third argument and
+    dispatches on its type. A method supports the laws it has a kernel for: its
+    `galax.potential.solve` rule types the law with them, with the default
+    `galax.potential.solvers.Newtonian()` if Newtonian gravity is among them,
+    and `galax.potential.solve` raises for the rest.
     """
 
 

@@ -1,7 +1,8 @@
 """Tests for the known solutions: a Newtonian solve that returns a potential class.
 
-``solve(DensityOf(p), solver)`` returns ``p``, and ``solve(rho, solver)`` for a
-density class paired with a potential class returns that class;
+``solve(PotentialProblem(DensityOf(p)), solver)`` returns ``p``, and
+``solve(PotentialProblem(rho), solver)`` for a density class paired with a
+potential class returns that class;
 `galax.potential.density_of` goes back. A potential is paired with a density
 class, and so accepted by `galax.potential.solvers.is_poisson_solution`, only
 once it is shown to be the Newtonian potential of that density, with Phi -> 0
@@ -304,12 +305,12 @@ def test_another_law_raises(source: gp.AbstractDensity) -> None:
     [v for k, v in _RULE_SOURCES.items() if k != "main"],
     ids=[k for k in _RULE_SOURCES if k != "main"],
 )
-def test_newtonian_is_the_default_law(source: gp.AbstractDensity) -> None:
-    """A problem with no law is the problem under `Newtonian`."""
-    out = gp.solve(gp.PotentialProblem(source), SOLVER)
-    assert eqx.tree_equal(
-        out, gp.solve(gp.PotentialProblem(source, gp.solvers.Newtonian()), SOLVER)
-    )
+def test_problem_is_a_jit_argument(source: gp.AbstractDensity) -> None:
+    """A problem with galax's default constants can be passed into `jax.jit`."""
+    x = u.Q([8.0, 3.0, 2.0], "kpc")
+    problem = gp.PotentialProblem(source)
+    phi = jax.jit(lambda p: gp.solve(p, SOLVER).potential(x, 0.0))
+    assert phi(problem) == gp.solve(problem, SOLVER).potential(x, 0.0)
 
 
 def test_solved_potential_kernel_reads_the_law() -> None:

@@ -237,7 +237,7 @@ class PotentialProblem(eqx.Module):
     with $\Phi \to 0$ far away, which makes the solution unique. When the mass
     grows at least as fast as $r$, as for a logarithmic potential, $\Phi$ does
     not go to 0 and is defined only up to a constant. $G$ is
-    ``constants["G"]``.
+    ``constants["G"]``, galax's value by default.
 
     Examples
     --------
@@ -263,10 +263,13 @@ class PotentialProblem(eqx.Module):
     """The force law."""
 
     _: KW_ONLY
-    constants: ImmutableMap[str, u.AbstractQuantity] = eqx.field(
-        default=default_constants, converter=ImmutableMap
+    # `None`, not galax's constants: their G is a StaticQuantity, which can't be
+    # an argument of a jitted function. The potential that `solve` builds
+    # converts it.
+    constants: ImmutableMap[str, u.AbstractQuantity] | None = eqx.field(
+        default=None, converter=lambda c: c if c is None else ImmutableMap(c)
     )
-    """The constants of the force law, $G$ among them. Default: galax's."""
+    """The constants of the force law, $G$ among them. `None` means galax's."""
 
 
 @dispatch
@@ -335,13 +338,13 @@ def solve(
     No rule solves a ZhaoDensity with EllipsoidalQuadrature under Newtonian().
 
     """
-    return _solve_density(  # type: ignore[no-any-return]
-        problem.density, solver, problem.law, constants=problem.constants
-    )
+    constants = default_constants if problem.constants is None else problem.constants
+    return _solve_density(problem.density, solver, problem.law, constants=constants)
 
 
 # Each method's rules pick on the density's type, which plum does not see
-# inside a `PotentialProblem`, so they dispatch here.
+# inside a `PotentialProblem`, so they dispatch here, until beartype/plum#311
+# allows a rule on `PotentialProblem[SomeDensity]`.
 @dispatch
 def _solve_density(
     source: AbstractDensity,
@@ -349,19 +352,21 @@ def _solve_density(
     law: AbstractForceLaw,
     /,
     *,
-    constants: Any,
+    constants: Any,  # noqa: ARG001
 ) -> AbstractPotential:
     """Raise: no rule solves this density with this method under this law."""
+    raise _no_rule(source, solver, law)
+
+
+def _no_rule(source: Any, solver: Any, law: Any, /) -> NotImplementedError:
     msg = (
         f"No rule solves a {type(source).__name__} with {type(solver).__name__} "
         f"under {law}."
     )
-    raise NotImplementedError(msg)
+    return NotImplementedError(msg)
 
 
-# Precedence over a rule ``_solve_density(AbstractDensity, SomeSolver, law)``,
-# which would otherwise be ambiguous with these two.
-@dispatch(precedence=1)
+@dispatch
 def _solve_density(
     source: AbstractSingleDensity,
     solver: AbstractPotentialSolver,
@@ -370,19 +375,17 @@ def _solve_density(
     *,
     constants: Any,
 ) -> AbstractPotential:
-    """Return the paired potential class, else solve.
+    """Return the paired potential class, else raise.
 
     See `galax.potential.solve` for the conditions.
     """
     pot_cls = next((p for p, d in _DENSITY_CLASSES.items() if d is type(source)), None)
-    if pot_cls is not None:
-        return pot_cls(**source.param_objs, units=source.units, constants=constants)
-    return _solve_density.invoke(AbstractDensity, type(solver), Newtonian)(
-        source, solver, law, constants=constants
-    )
+    if pot_cls is None:
+        raise _no_rule(source, solver, law)
+    return pot_cls(**source.param_objs, units=source.units, constants=constants)
 
 
-@dispatch(precedence=1)
+@dispatch
 def _solve_density(
     source: DensityOf,
     solver: AbstractPotentialSolver,
@@ -391,16 +394,14 @@ def _solve_density(
     *,
     constants: Any,
 ) -> AbstractPotential:
-    """Return the potential itself when it is the Newtonian solution, else solve.
+    """Return the potential itself when it is the Newtonian solution, else raise.
 
     See `galax.potential.solve` for the conditions.
     """
     pot = source.potential
-    if is_poisson_solution(pot):
-        return _with_constants(pot, constants)
-    return _solve_density.invoke(AbstractDensity, type(solver), Newtonian)(
-        source, solver, law, constants=constants
-    )
+    if not is_poisson_solution(pot):
+        raise _no_rule(source, solver, law)
+    return _with_constants(pot, constants)
 
 
 def _with_constants(pot: AbstractPotential, constants: Any, /) -> AbstractPotential:

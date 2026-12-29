@@ -1,9 +1,9 @@
 r"""`galax.potential.solvers`: from a density to a potential.
 
 A force law (`Newtonian`) is the physics, and a solver is a numerical method.
-`galax.potential.solve` takes a `galax.potential.PotentialProblem`, which holds
-a density and a law, by default `Newtonian`, and a solver, and returns the
-potential:
+`galax.potential.solve` takes a `galax.potential.PotentialProblem` and a solver
+and returns the potential. The problem holds a density and a law, by default
+`Newtonian`:
 
 >>> import unxt as u
 >>> import galax.potential as gp

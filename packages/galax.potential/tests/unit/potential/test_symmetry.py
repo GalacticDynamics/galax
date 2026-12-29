@@ -433,7 +433,9 @@ def test_no_stronger_symmetry_than_declared(
         (gp.TransformedPotential(_TRIAXIAL, _SPIN), "zreflection"),
         (
             gp.TransformedPotential(
-                gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
+                gp.TransformedPotential(
+                    _HERNQUIST, cx.ops.GalileanSpatialTranslation(_SHIFT)
+                ),
                 _SPIN,
             ),
             "none",

@@ -9,14 +9,14 @@ import pytest
 
 import diffraxtra as dfxtra
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.potential as gp
 import galax.streams as gs
 from .test_spray_whole_stream import DFS, KEY, LEAP, MSAT, USYS, W_TODAY, plummer
 
 gsp = gs.spray
 FWD = dfxtra.DiffEqSolver(
-    gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), adjoint=dfx.ForwardMode()
+    gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), adjoint=dfx.ForwardMode()
 )
 MODES = {
     "whole": lambda _: gsp.WholeStream(),

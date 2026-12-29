@@ -21,8 +21,8 @@ from unxt.quantity import AllowValue
 import galax.streams.custom_types as gt
 from .dmdt import AbstractMassRateField, CustomMassRateField, FieldArgs, MassVectorField
 from .events import MassBelowThreshold
-from galax.fields import AbstractSolver, SolveState
-from galax.fields.utils import parse_saveat
+from galax.integrate import AbstractSolver, SolveState
+from galax.integrate.utils import parse_saveat
 
 _DEFAULT_CONTROLLER: Final = dfx.PIDController(rtol=1e-6, atol=1e-6)
 

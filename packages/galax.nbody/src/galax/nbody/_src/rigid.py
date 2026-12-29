@@ -17,7 +17,7 @@ from unxt.quantity import AllowValue
 import galax.orbits.dynamical_friction as df
 import galax.potential as gp
 from .field import G_in_units
-from galax.fields import AbstractField
+from galax.integrate import AbstractField
 from galax.orbits import AbstractOrbitField, OrbitSolver
 from galax.orbits.utils import parse_to_t_y
 from galax.potential.utils import ustrip_float

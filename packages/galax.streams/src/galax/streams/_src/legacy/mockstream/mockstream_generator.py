@@ -19,7 +19,7 @@ import unxt as u
 from unxt.quantity import Quantity as FastQ
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.streams.custom_types as gt
 from .df import AbstractStreamDF, ChenStreamDF, ProgenitorMassCallable
 from galax.orbits import AbstractOrbitField, HamiltonianField, Orbit, OrbitSolver
@@ -73,7 +73,7 @@ class _ProgenitorField(AbstractOrbitField):
 
 @AbstractOrbitField.terms.dispatch  # type: ignore[attr-defined,misc]
 def terms(
-    self: _ProgenitorField, _: dfx.SemiImplicitEuler | gf.Leapfrog, /
+    self: _ProgenitorField, _: dfx.SemiImplicitEuler | gi.Leapfrog, /
 ) -> tuple[dfx.ODETerm, dfx.ODETerm]:
     return (dfx.ODETerm(self.dx_dt), dfx.ODETerm(self.dv_dt))
 

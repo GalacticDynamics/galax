@@ -12,7 +12,7 @@ import pytest
 
 import unxt as u
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.nbody as gn
 import galax.orbits as go
 import galax.potential as gp
@@ -566,7 +566,7 @@ def test_nan_massive_particle_poisons_every_row() -> None:
 
 
 @pytest.mark.parametrize("mass_dtype", [jnp.float32, jnp.float64])
-@pytest.mark.parametrize("solver", [None, gf.Leapfrog(), dfx.SemiImplicitEuler()])
+@pytest.mark.parametrize("solver", [None, gi.Leapfrog(), dfx.SemiImplicitEuler()])
 def test_float32_state_stays_float32(solver: object, mass_dtype: object) -> None:
     """A float32 state integrates in float32, also with float64 masses."""
     f32 = jnp.float32

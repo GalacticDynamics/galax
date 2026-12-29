@@ -23,7 +23,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 import galax.streams as gs
@@ -55,7 +55,7 @@ def leapfrog(dt: float, t_max: float, /) -> dict[str, Any]:
     """`MockStreamGenerator` keywords for a fixed-step Leapfrog."""
     n = int(t_max / dt) + 16
     solver = go.OrbitSolver(
-        solver=gf.Leapfrog(),
+        solver=gi.Leapfrog(),
         stepsize_controller=dfx.ConstantStepSize(),
         max_steps=n,
     )

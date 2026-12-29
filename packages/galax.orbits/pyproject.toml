@@ -17,7 +17,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 # Three galax dependencies, all downward: this portion sits above
-# `galax.coordinates`, `galax.potential` and `galax.fields`, and below
+# `galax.coordinates`, `galax.potential` and `galax.integrate`, and below
 # `galax.dynamics` in the import graph. Not `galax` -- depending on the root
 # would recreate the `galax` <-> portion cycle.
 dependencies = [
@@ -28,7 +28,7 @@ dependencies = [
   "diffraxtra>=1.9.1",
   "equinox>=0.13.8",
   "galax.coordinates",
-  "galax.fields",
+  "galax.integrate",
   "galax.potential",
   "jax>=0.7.2",
   "jaxmore>=0.5",
@@ -55,7 +55,7 @@ Homepage = "https://github.com/GalacticDynamics/galax"
 # names are still unclaimed.
 [tool.uv.sources]
 "galax.coordinates" = { workspace = true }
-"galax.fields" = { workspace = true }
+"galax.integrate" = { workspace = true }
 "galax.potential" = { workspace = true }
 
 [build-system]

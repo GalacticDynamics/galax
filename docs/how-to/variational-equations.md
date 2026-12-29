@@ -107,8 +107,8 @@ multiple of `dt0`, so every one lands on a step:
 
 ```pycon
 >>> import diffrax as dfx
->>> import galax.fields as gf
->>> solver = gd.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+>>> import galax.integrate as gi
+>>> solver = gd.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
 >>> _, M = gd.orbit.compute_variational(pot, w0, ts, solver=solver, dt0=0.5)
 >>> bool(jnp.allclose(jnp.linalg.det(M), 1.0, atol=1e-10))
 True

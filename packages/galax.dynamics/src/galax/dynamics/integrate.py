@@ -8,7 +8,7 @@ __all__ = [
     "InterpolatedPhaseSpaceCoordinate",
 ]
 
-from galax.fields import parse_time_specification
+from galax.integrate import parse_time_specification
 from galax.orbits.integrate import (
     Integrator,
     InterpolatedPhaseSpaceCoordinate,

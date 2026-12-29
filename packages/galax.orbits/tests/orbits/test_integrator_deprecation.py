@@ -9,7 +9,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.orbits.integrate as goi
 import galax.potential as gp
@@ -137,7 +137,7 @@ def test_dense_integrator_without_max_steps_in_diffeq_kw() -> None:
     """A ``diffeq_kw`` with no ``max_steps`` key can still integrate densely."""
     integ = goi.Integrator(
         go.OrbitSolver(
-            solver=gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize()
+            solver=gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize()
         ),
         diffeq_kw={"dt0": 1.0},
     )

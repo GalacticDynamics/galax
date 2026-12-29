@@ -12,7 +12,7 @@ import pytest
 import diffraxtra as dfxtra
 import unxt as u
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.potential as gp
 import galax.streams as gs
 from .test_spray_whole_stream import (
@@ -46,14 +46,14 @@ TS = jnp.asarray([-290.3, -201.7, -150.2, -42.9, -12.5])
 SOLVERS = {"leapfrog": LEAP, "adaptive": adaptive(1e-10, 10_000)}
 # `_solve`'s zero-span tangent for a solver with two terms.
 ADAPTIVE_LEAP = dfxtra.DiffEqSolver(
-    gf.Leapfrog(error_estimate=True),
+    gi.Leapfrog(error_estimate=True),
     stepsize_controller=dfx.PIDController(rtol=1e-9, atol=1e-9),
     adjoint=dfx.RecursiveCheckpointAdjoint(),
     max_steps=100_000,
 )
 ZERO_SPAN = {**SOLVERS, "adaptive-leapfrog": ADAPTIVE_LEAP}
 LEAP_FWD = dfxtra.DiffEqSolver(
-    gf.Leapfrog(),
+    gi.Leapfrog(),
     stepsize_controller=dfx.ConstantStepSize(),
     adjoint=dfx.ForwardMode(),
 )

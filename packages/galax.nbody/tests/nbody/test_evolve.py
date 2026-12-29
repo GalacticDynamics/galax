@@ -17,7 +17,7 @@ import diffraxtra as dfxtra
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.nbody as gn
 import galax.orbits as go
 import galax.potential as gp
@@ -96,7 +96,7 @@ def test_tracers_match_compute_orbit(pot, t0) -> None:
     sol = gn.evolve(field, q0, p0, t0, dt, 40, save_every=10)
     np.testing.assert_allclose(sol.ts, ts, rtol=1e-15)
 
-    solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+    solver = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
     w0 = gc.PhaseSpaceCoordinate(
         q=u.Q(q0, "kpc"), p=u.Q(p0, "kpc/Myr"), t=u.Q(t0, "Myr")
     )
@@ -353,7 +353,7 @@ def test_native_diffrax_spellings_match() -> None:
     t0, dt, n, k = 0.0, 0.01, 40, 10
     ref = gn.evolve(field, q0, p0, t0, dt, n, save_every=k)
     grid = t0 + dt * jnp.arange(n + 1)
-    lf = gf.Leapfrog()
+    lf = gi.Leapfrog()
     kw = {"saveat": dfx.SaveAt(t0=True, ts=grid[k::k])}
     ctrl = dfx.StepTo(ts=grid)
 

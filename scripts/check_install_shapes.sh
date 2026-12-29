@@ -6,13 +6,12 @@
 #   4. `galax.potential` installs with coordinates but without dynamics
 #   5. `galax.dynamics` installs on its own, pulling the portions below it
 #   6. `galax.actionangle` installs on its own, without dynamics
-#   7. `galax.fields` installs on its own, without dynamics
-#   8. `galax.orbits` installs with fields, coordinates and potential, without dynamics
+#   7. `galax.integrate` installs on its own, without dynamics
+#   8. `galax.orbits` installs with integrate, coordinates and potential, without dynamics
 #   9. `galax.nbody` installs with orbits and the portions below it, without dynamics
 #  10. `galax.streams` installs with orbits and the portions below it, without dynamics
 #  11. `galax.df` installs with coordinates and potential, without orbits or dynamics
 #  12. `galax.interop.expcode` installs with potential, without dynamics or other interop
-#  13. `galax.simulation` installs on its own, without another portion
 #
 # Both need a clean environment: the dev venv has every extra installed, so it
 # cannot tell a required dependency from an optional one.
@@ -132,11 +131,11 @@ if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/actionangle/' >/dev/nu
   echo "the root galax wheel contains galax/actionangle/ files"; exit 1
 fi
 
-echo "== the root wheel ships no galax/fields/ =="
-# `galax.fields` owns that leaf. A root wheel carrying it would let two
+echo "== the root wheel ships no galax/integrate/ =="
+# `galax.integrate` owns that leaf. A root wheel carrying it would let two
 # distributions write the same files.
-if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/fields/' >/dev/null; then
-  echo "the root galax wheel contains galax/fields/ files"; exit 1
+if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/integrate/' >/dev/null; then
+  echo "the root galax wheel contains galax/integrate/ files"; exit 1
 fi
 
 echo "== the root wheel ships no galax/orbits/ =="
@@ -166,12 +165,6 @@ if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/df/' >/dev/null; then
   echo "the root galax wheel contains galax/df/ files"; exit 1
 fi
 
-echo "== the root wheel ships no galax/simulation/ =="
-# `galax.simulation` owns that leaf, like `galax.df` above.
-if unzip -Z1 "$WHEELS"/galax-[0-9]*.whl | grep -E '^galax/simulation/' >/dev/null; then
-  echo "the root galax wheel contains galax/simulation/ files"; exit 1
-fi
-
 echo "== shape 1: bare \`pip install galax\` =="
 # Install the freshly built root wheel *by path*, so a published PyPI version
 # cannot satisfy it; --find-links resolves its inter-distribution pins from the
@@ -187,19 +180,17 @@ import astropy.units as apyu
 import numpy as np
 
 # The core portions must all import on a bare install; `galax.actionangle`,
-# `galax.coordinates`, `galax.df`, `galax.dynamics`, `galax.fields`,
-# `galax.nbody`, `galax.simulation`, `galax.streams` and `galax.orbits` are
-# imported for that alone. `galax.df` and `galax.simulation` arrive through
-# `galax.dynamics`, not as root dependencies.
+# `galax.coordinates`, `galax.df`, `galax.dynamics`, `galax.integrate`,
+# `galax.nbody`, `galax.streams` and `galax.orbits` are imported for that alone.
+# `galax.df` arrives through `galax.dynamics`, not as a root dependency.
 import galax.actionangle
 import galax.coordinates
 import galax.df
 import galax.dynamics
-import galax.fields
+import galax.integrate
 import galax.nbody
 import galax.orbits
 import galax.potential as gp
-import galax.simulation
 import galax.streams
 
 # astropy interop is a REQUIRED dependency, so it must register with no extras.
@@ -263,8 +254,8 @@ w = gc.PhaseSpacePosition(q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"
 assert w.q.shape == (), w.q.shape
 
 # and the heavier portions must NOT have come along
-for absent in ("galax.potential", "galax.df", "galax.simulation",
-               "galax.dynamics", "diffrax", "optimistix"):
+for absent in ("galax.potential", "galax.df", "galax.dynamics", "diffrax",
+               "optimistix"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("coordinates-only install OK")
@@ -301,19 +292,17 @@ import galax.coordinates  # noqa: F401
 # message, so a user following that message needs it present.
 assert importlib.util.find_spec("unxts.parametric") is not None
 
-# and none of galax.df, galax.simulation or the dynamics stack must have come
-# along
-for absent in ("galax.df", "galax.simulation", "galax.dynamics", "diffrax",
-               "optimistix"):
+# and neither galax.df nor the dynamics stack must have come along
+for absent in ("galax.df", "galax.dynamics", "diffrax", "optimistix"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("potential-only install OK")
 PY
 
 echo "== shape 5: \`galax.dynamics\` alone =="
-# This portion must install standalone, pulling eight other portions
-# (coordinates, potential, df, fields, orbits, nbody, streams and simulation) and
-# nothing from the interop layer. This shape (with shapes 8 and 9) exercises the solver
+# This portion must install standalone, pulling seven other portions
+# (coordinates, potential, df, integrate, orbits, nbody and streams) and nothing
+# from the interop layer. This shape (with shapes 8 and 9) exercises the solver
 # stack, so a missing `diffrax`/`diffraxtra`/`optimistix` pin in this portion's
 # metadata fails here rather than at a user's.
 uv run --isolated --no-project \
@@ -329,7 +318,6 @@ import galax.coordinates as gc
 import galax.df  # installed by the umbrella, not imported by it
 import galax.dynamics as gd
 import galax.potential as gp
-import galax.simulation  # installed by the umbrella, not imported by it
 
 # Integrate a real orbit: importing proves nothing, and this shape (with shape 8)
 # touches the solver stack.
@@ -370,44 +358,43 @@ res = gaa.isochrone_actions_angles_freqs(
 )
 assert res.actions.shape == (3,), res.actions.shape
 
-for absent in ("galax.df", "galax.simulation", "galax.dynamics",
+for absent in ("galax.df", "galax.dynamics",
                "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("actionangle-only install OK")
 PY
 
-echo "== shape 7: \`galax.fields\` alone =="
+echo "== shape 7: \`galax.integrate\` alone =="
 # Declares no galax dependency, so neither another portion nor anything from
 # the interop layer comes with it.
 uv run --isolated --no-project \
   --find-links "$WHEELS" \
-  --with "$(echo "$WHEELS"/galax_fields-*.whl)" \
+  --with "$(echo "$WHEELS"/galax_integrate-*.whl)" \
   python - <<'PY'
 import importlib.util
 
 import quaxed.numpy as jnp
 
-import galax.fields as gf
+import galax.integrate as gi
 
-field = gf.CustomField(lambda t, y, args: -y)
+field = gi.CustomField(lambda t, y, args: -y)
 out = field(0.0, jnp.array([1.0, 2.0]))
 assert jnp.allclose(out, jnp.array([-1.0, -2.0])), out
 
 for absent in (
-    "galax.coordinates", "galax.potential", "galax.df", "galax.simulation",
-    "galax.dynamics",
+    "galax.coordinates", "galax.potential", "galax.df", "galax.dynamics",
     "galax.actionangle", "galax.interop", "gala", "galpy", "matplotlib",
 ):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
-print("fields-only install OK")
+print("integrate-only install OK")
 PY
 
 echo "== shape 8: \`galax.orbits\` alone =="
-# Pulls fields, coordinates and potential, which it declares, and neither
+# Pulls integrate, coordinates and potential, which it declares, and neither
 # `galax.dynamics` nor `galax.actionangle`. Importing `galax.orbits` registers the
-# `HamiltonianField.terms` dispatch for `galax.fields.Leapfrog`, so integrating
+# `HamiltonianField.terms` dispatch for `galax.integrate.Leapfrog`, so integrating
 # with it checks that too.
 uv run --isolated --no-project \
   --find-links "$WHEELS" \
@@ -420,7 +407,7 @@ import jax.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 
@@ -432,7 +419,7 @@ ts = u.Q([0.0, 100.0], "Myr")
 orbit = go.compute_orbit(pot, w0, ts)
 assert orbit.q.shape == (2,), orbit.q.shape
 
-solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+solver = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
 orbit = go.compute_orbit(pot, w0, ts, solver=solver, dt0=u.Q(1, "Myr"))
 assert orbit.q.shape == (2,), orbit.q.shape
 
@@ -441,7 +428,7 @@ orbit = go.integrate.evaluate_orbit(pot, w0, ts)
 assert orbit.q.shape == (2,), orbit.q.shape
 assert float(go.angular_speed(jnp.array([8.0, 0, 0]), jnp.array([0.0, 8, 0]))) == 1.0
 
-for absent in ("galax.df", "galax.simulation", "galax.dynamics", "galax.actionangle",
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
                "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
@@ -474,7 +461,7 @@ p = u.Q([[0, -25, 0], [0, 25, 0]], "km/s")
 soln = go.OrbitSolver().solve(field, (q, p), u.Q(0, "yr"), u.Q(1, "yr"))
 assert soln.ys[0].shape == (2, 1, 3), soln.ys[0].shape  # (particle, time, 3)
 
-for absent in ("galax.df", "galax.simulation", "galax.dynamics", "galax.actionangle",
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
                "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
@@ -519,7 +506,7 @@ stream, _ = gen.run(
 )
 assert stream["lead"].q.shape == (2,), stream["lead"].q.shape
 
-for absent in ("galax.df", "galax.simulation", "galax.dynamics", "galax.actionangle",
+for absent in ("galax.df", "galax.dynamics", "galax.actionangle",
                "galax.interop", "gala", "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
@@ -544,8 +531,8 @@ pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
 sigma = gdf.spherical_jeans.radial_velocity_dispersion(pot, u.Q(10, "kpc"), u.Q(0, "Gyr"))
 assert sigma.shape == (), sigma.shape
 
-for absent in ("galax.fields", "galax.orbits", "galax.nbody", "galax.streams",
-               "galax.simulation", "galax.dynamics", "galax.actionangle", "galax.interop", "gala",
+for absent in ("galax.integrate", "galax.orbits", "galax.nbody", "galax.streams",
+               "galax.dynamics", "galax.actionangle", "galax.interop", "gala",
                "galpy", "matplotlib"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
@@ -578,35 +565,14 @@ with h5py.File(path, "w") as f:
 usys = gxe.exp_units(path)
 assert abs(usys["time"].to("Myr") - 4.71483) < 1e-4, usys["time"]
 
-for absent in ("galax.fields", "galax.orbits", "galax.nbody", "galax.streams",
-               "galax.df", "galax.simulation", "galax.actionangle", "galax.dynamics",
+for absent in ("galax.integrate", "galax.orbits", "galax.nbody", "galax.streams",
+               "galax.df", "galax.actionangle", "galax.dynamics",
                "galax.interop.astropy", "galax.interop.gala",
                "galax.interop.galpy", "galax.interop.matplotlib", "gala",
                "galpy", "matplotlib", "pyEXP"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("expcode-only install OK")
-PY
-
-echo "== shape 13: \`galax.simulation\` alone =="
-# Declares no galax dependency yet, so no other portion comes with it.
-uv run --isolated --no-project \
-  --find-links "$WHEELS" \
-  --with "$(echo "$WHEELS"/galax_simulation-*.whl)" \
-  python - <<'PY'
-import importlib.util
-
-import galax.simulation as gsim
-
-for name in gsim.__all__:
-    assert hasattr(gsim, name), name
-
-for absent in ("galax.coordinates", "galax.potential", "galax.df", "galax.fields",
-               "galax.orbits", "galax.nbody", "galax.streams", "galax.dynamics",
-               "galax.actionangle", "galax.interop", "gala", "galpy", "matplotlib"):
-    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
-
-print("simulation-only install OK")
 PY
 
 echo "all install shapes OK"

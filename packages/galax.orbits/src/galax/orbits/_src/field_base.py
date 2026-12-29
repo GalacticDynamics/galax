@@ -12,7 +12,7 @@ from typing import Any, ClassVar, override
 from plum import dispatch
 
 from .utils import parse_to_t_y
-from galax.fields import AbstractField
+from galax.integrate import AbstractField
 
 
 class AbstractOrbitField(AbstractField):

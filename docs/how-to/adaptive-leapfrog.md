@@ -6,12 +6,12 @@ description:
 
 # How to choose Leapfrog's steps adaptively
 
-`galax.fields.Leapfrog` can choose its own steps to meet an error tolerance, as
-the Runge–Kutta solvers do. Each step estimates its own error from forces it has
-already computed, so a step still costs one force evaluation. This guide shows
-how to turn that on, and when it pays off: on eccentric orbits around a point
-mass, where the force near pericenter changes much faster than near apocenter.
-It also shows a case where a fixed step does better.
+`galax.integrate.Leapfrog` can choose its own steps to meet an error tolerance,
+as the Runge–Kutta solvers do. Each step estimates its own error from forces it
+has already computed, so a step still costs one force evaluation. This guide
+shows how to turn that on, and when it pays off: on eccentric orbits around a
+point mass, where the force near pericenter changes much faster than near
+apocenter. It also shows a case where a fixed step does better.
 
 ```pycon
 >>> import diffrax as dfx
@@ -19,14 +19,14 @@ It also shows a case where a fixed step does better.
 >>> import quaxed.numpy as jnp
 >>> import unxt as u
 >>> import galax.coordinates as gc
->>> import galax.fields as gf
+>>> import galax.integrate as gi
 >>> import galax.orbits as go
 >>> import galax.potential as gp
 ```
 
 ## Make an adaptive Leapfrog solver
 
-Build the solver with `gf.Leapfrog(error_estimate=True)`, and pass a
+Build the solver with `gi.Leapfrog(error_estimate=True)`, and pass a
 `diffrax.PIDController` as the step-size controller of a
 `galax.orbits.OrbitSolver`. Its `rtol` and `atol` bound the estimated error of
 each step, relative to the state and absolute, in the potential's units. They do
@@ -36,14 +36,14 @@ for long integrations:
 
 ```pycon
 >>> pid = dfx.PIDController(rtol=1e-8, atol=1e-8)
->>> leapfrog = gf.Leapfrog(error_estimate=True)
+>>> leapfrog = gi.Leapfrog(error_estimate=True)
 >>> solver = go.OrbitSolver(leapfrog, stepsize_controller=pid, max_steps=100_000)
 ```
 
 The estimate is off by default, because it needs one more force in the solver
 state and a fixed step never reads it. Without it, an adaptive controller raises
 `RuntimeError: Cannot use adaptive step sizes with a solver that does not provide error estimates.`
-For fixed steps, keep the default `gf.Leapfrog()`.
+For fixed steps, keep the default `gi.Leapfrog()`.
 
 ## Integrate an eccentric orbit
 
@@ -99,7 +99,7 @@ with the same number of steps costs about the same. We compare both with a
 >>> n = int(sol.stats["num_accepted_steps"] + sol.stats["num_rejected_steps"])
 
 >>> fixed = go.OrbitSolver(
-...     gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=n + 1
+...     gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=n + 1
 ... )
 >>> sol_fixed = fixed.solve(field, w0, 0.0, 4000.0, dt0=4000.0 / n)
 
@@ -142,7 +142,7 @@ with jax.enable_x64(True):
     import jax.numpy as jnp
     import matplotlib.pyplot as plt
 
-    import galax.fields as gf
+    import galax.integrate as gi
     import galax.orbits as go
     import galax.potential as gp
 
@@ -154,14 +154,14 @@ with jax.enable_x64(True):
         pid = dfx.PIDController(rtol=rtol, atol=rtol)
         # A step on every save time, so no save is interpolated.
         adaptive = go.OrbitSolver(
-            gf.Leapfrog(error_estimate=True),
+            gi.Leapfrog(error_estimate=True),
             stepsize_controller=dfx.ClipStepSizeController(pid, step_ts=ts),
             max_steps=1_000_000,
         ).solve(field, w0, 0.0, t1, saveat=saveat)
         n = adaptive.stats["num_accepted_steps"] + adaptive.stats["num_rejected_steps"]
         n = 400 * math.ceil(int(n) / 400)  # a fixed step that lands on the saves
         fixed = go.OrbitSolver(
-            gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=n + 1
+            gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=n + 1
         ).solve(field, w0, 0.0, t1, dt0=t1 / n, saveat=saveat)
         exact = go.OrbitSolver(
             dfx.Dopri8(),
@@ -232,7 +232,7 @@ up as in the figure, the adaptive one with `solver_on_ts`:
 >>> n = int(sol.stats["num_accepted_steps"] + sol.stats["num_rejected_steps"])
 >>> m = 400 * -(-n // 400)  # a whole number of steps between saves
 >>> fixed = go.OrbitSolver(
-...     gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=m + 1
+...     gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=m + 1
 ... )
 >>> sol_fixed = fixed.solve(field, w0, 0.0, 4000.0, dt0=4000.0 / m, saveat=dfx.SaveAt(ts=t))
 
@@ -268,7 +268,7 @@ NFW halo, from 40 kpc to a pericenter of 4 kpc:
 >>> sol = solver.solve(field, w0, 0.0, 4000.0)
 >>> n = int(sol.stats["num_accepted_steps"] + sol.stats["num_rejected_steps"])
 >>> fixed = go.OrbitSolver(
-...     gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=n + 1
+...     gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=n + 1
 ... )
 >>> sol_fixed = fixed.solve(field, w0, 0.0, 4000.0, dt0=4000.0 / n)
 >>> sol_exact = exact.solve(field, w0, 0.0, 4000.0)

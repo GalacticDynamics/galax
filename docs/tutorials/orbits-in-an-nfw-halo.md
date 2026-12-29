@@ -179,16 +179,16 @@ By default `galax.orbits.compute_orbit` integrates with `diffrax.Dopri8`, an
 adaptive solver that chooses its own steps to meet an error tolerance. The times
 we pass set where the orbit starts, ends and is saved, but not where the solver
 steps. To use another solver, pass a `galax.orbits.OrbitSolver`. Here we use the
-leapfrog solver `galax.fields.Leapfrog` with a fixed step of 2 Myr. With a fixed
-step its energy error stays bounded over many orbits. We pass
+leapfrog solver `galax.integrate.Leapfrog` with a fixed step of 2 Myr. With a
+fixed step its energy error stays bounded over many orbits. We pass
 `diffrax.ConstantStepSize()` and the step size, `dt0`. Leapfrog can also choose
 its own steps: see
 [how to choose Leapfrog's steps adaptively](../how-to/adaptive-leapfrog.md).
 
 ```pycon
 >>> import diffrax as dfx
->>> import galax.fields as gf
->>> leapfrog = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+>>> import galax.integrate as gi
+>>> leapfrog = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
 >>> orbit_lf = go.compute_orbit(pot, w0, t, solver=leapfrog, dt0=u.Q(2.0, "Myr"))
 >>> orbit_lf.pericenter().round(1), orbit_lf.apocenter().round(1)
 (Q(8., 'kpc'), Q(10., 'kpc'))

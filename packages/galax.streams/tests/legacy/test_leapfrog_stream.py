@@ -10,7 +10,7 @@ import unxt as u
 from xmmutablemap import ImmutableMap
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 import galax.streams as gs
@@ -29,7 +29,7 @@ def test_evaluate_orbit_fixed_step_back_then_forward():
     """
     pot = gp.NFWPotential(m=1e12, r_s=15, units="galactic")
     solver = go.OrbitSolver(
-        gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=200
+        gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=200
     )
     w0 = gc.PhaseSpaceCoordinate(
         q=u.Q(W0[:3], "kpc"), p=u.Q(W0[3:], "kpc/Myr"), t=u.Q(0.0, "Myr")
@@ -63,7 +63,7 @@ def test_stream_simulator_fixed_step():
     pot = gp.HernquistPotential(1e12, 10, units="galactic")
     qp0 = (jnp.array([15.0, 0.0, 0.0]), jnp.array([0.0, 0.225, 0.0]))
     solver = dfxtra.DiffEqSolver(
-        gf.Leapfrog(),
+        gi.Leapfrog(),
         stepsize_controller=dfx.ConstantStepSize(),
         max_steps=1000,
     )

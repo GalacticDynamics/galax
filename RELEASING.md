@@ -13,7 +13,7 @@ alone — but the usual case is a coordinated release of all of them.
 | `galax.coordinates`        | `galax-coordinates-v`        | `packages/galax.coordinates`        |
 | `galax.df`                 | `galax-df-v`                 | `packages/galax.df`                 |
 | `galax.dynamics`           | `galax-dynamics-v`           | `packages/galax.dynamics`           |
-| `galax.fields`             | `galax-fields-v`             | `packages/galax.fields`             |
+| `galax.integrate`          | `galax-integrate-v`          | `packages/galax.integrate`          |
 | `galax.interop.astropy`    | `galax-interop-astropy-v`    | `packages/galax.interop.astropy`    |
 | `galax.interop.expcode`    | `galax-interop-expcode-v`    | `packages/galax.interop.expcode`    |
 | `galax.interop.gala`       | `galax-interop-gala-v`       | `packages/galax.interop.gala`       |
@@ -22,7 +22,6 @@ alone — but the usual case is a coordinated release of all of them.
 | `galax.nbody`              | `galax-nbody-v`              | `packages/galax.nbody`              |
 | `galax.orbits`             | `galax-orbits-v`             | `packages/galax.orbits`             |
 | `galax.potential`          | `galax-potential-v`          | `packages/galax.potential`          |
-| `galax.simulation`         | `galax-simulation-v`         | `packages/galax.simulation`         |
 | `galax.streams`            | `galax-streams-v`            | `packages/galax.streams`            |
 
 ## Release lines
@@ -32,7 +31,7 @@ Two branches release independently, and they do **not** share machinery:
 | line     | branch            | distributions | how CD fires                  |
 | -------- | ----------------- | ------------- | ----------------------------- |
 | `v0.1.x` | `versions/v0.1.x` | one (`galax`) | publish a GitHub release      |
-| `v0.2.x` | `main`            | sixteen       | the coordinated fan-out below |
+| `v0.2.x` | `main`            | fifteen       | the coordinated fan-out below |
 
 `versions/v0.1.x` predates the namespace split: it carries only `cd.yml` and
 `ci.yml`, with no per-package CD workflows and no `create-package-tags.yml`, and
@@ -78,9 +77,9 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
 ## What does not work yet
 
 - **The per-package CD workflows build; they do not publish.** Publishing needs
-  thirty-two trusted publishers (sixteen distributions, each on PyPI and
-  TestPyPI), which only the repository owner can create. That is deliberately
-  out of scope for the split itself.
+  thirty trusted publishers (fifteen distributions, each on PyPI and TestPyPI),
+  which only the repository owner can create. That is deliberately out of scope
+  for the split itself.
 - **The coordinator fan-out's dispatch step is untested.** Tags pushed with
   `GITHUB_TOKEN` do not trigger `on: push: tags:` workflows, so
   `create-package-tags.yml` dispatches each package's CD workflow explicitly
@@ -92,10 +91,10 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
   direct per-package tag push and the coordinator's
   `gh workflow run --ref <tag>` are validated; a manual dispatch on a branch ref
   is not.
-- **The root `galax` does not list `galax.df` and `galax.simulation` directly
-  yet.** A plain `pip install galax` still gets them through `galax.dynamics`.
-  Each direct dependency is added after that package's first release. Since
-  `galax.dynamics` depends on both, publish them no later than `galax.dynamics`.
+- **The root `galax` does not list `galax.df` directly yet.** A plain
+  `pip install galax` still gets it through `galax.dynamics`. The direct
+  dependency is added after the package's first release. Since `galax.dynamics`
+  depends on it, publish it no later than `galax.dynamics`.
 - **The dispatch has no idempotency check**, so re-running it re-dispatches
   every package. Harmless while the workflows only build; add one when
   publishing is enabled.
@@ -103,7 +102,7 @@ so a mistyped prefix fails the build rather than publishing a wrong version.
 ## Trusted publishers
 
 **Each distribution needs its own trusted publisher on both PyPI and TestPyPI,
-keyed to its own workflow filename.** Thirty-two configurations. A publisher
+keyed to its own workflow filename.** Thirty configurations. A publisher
 registered against the wrong filename fails with `invalid-publisher` at publish
 time, after the tag exists — so verify one end to end on TestPyPI before tagging
 the rest.
@@ -115,7 +114,7 @@ the rest.
 | `galax.coordinates`        | `cd-galax-coordinates.yml`        |
 | `galax.df`                 | `cd-galax-df.yml`                 |
 | `galax.dynamics`           | `cd-galax-dynamics.yml`           |
-| `galax.fields`             | `cd-galax-fields.yml`             |
+| `galax.integrate`          | `cd-galax-integrate.yml`          |
 | `galax.interop.astropy`    | `cd-galax-interop-astropy.yml`    |
 | `galax.interop.expcode`    | `cd-galax-interop-expcode.yml`    |
 | `galax.interop.gala`       | `cd-galax-interop-gala.yml`       |
@@ -124,7 +123,6 @@ the rest.
 | `galax.nbody`              | `cd-galax-nbody.yml`              |
 | `galax.orbits`             | `cd-galax-orbits.yml`             |
 | `galax.potential`          | `cd-galax-potential.yml`          |
-| `galax.simulation`         | `cd-galax-simulation.yml`         |
 | `galax.streams`            | `cd-galax-streams.yml`            |
 
 ## Migration notes for users

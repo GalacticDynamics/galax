@@ -11,7 +11,7 @@ import unxt as u
 from xmmutablemap import ImmutableMap
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.orbits._src.experimental as experimental
 import galax.potential as gp
@@ -22,7 +22,7 @@ def shaped_allclose(x, y, **kwargs):
     return jnp.shape(x) == jnp.shape(y) and jnp.allclose(x, y, **kwargs)
 
 
-@pytest.mark.parametrize("solver", [gf.Leapfrog()])
+@pytest.mark.parametrize("solver", [gi.Leapfrog()])
 def test_symplectic_solvers(solver):
     dq_dt = dfx.ODETerm(lambda t, p, args: p)
     dp_dt = dfx.ODETerm(lambda t, q, args: -q)
@@ -56,7 +56,7 @@ def test_leapfrog_time_dependent_force():
     y0 = (1.0, -0.5)
     dt0 = 0.01
 
-    sol = dfx.diffeqsolve((dq_dt, dp_dt), gf.Leapfrog(), 0, 1, dt0, y0, max_steps=1000)
+    sol = dfx.diffeqsolve((dq_dt, dp_dt), gi.Leapfrog(), 0, 1, dt0, y0, max_steps=1000)
 
     term_combined = dfx.ODETerm(lambda t, y, args: (y[1], -y[0] + 0.3 * jnp.sin(2 * t)))
     ref = dfx.diffeqsolve(
@@ -96,7 +96,7 @@ def test_leapfrog_conserves_energy_over_many_periods():
 
     sol = dfx.diffeqsolve(
         (dq_dt, dp_dt),
-        gf.Leapfrog(),
+        gi.Leapfrog(),
         0,
         t1,
         dt0,
@@ -127,7 +127,7 @@ def test_leapfrog_conserves_energy_over_many_periods():
 def _nfw_leapfrog(t0, t1, w0):
     """`OrbitSolver(Leapfrog)` on an NFW, fixed |dt| = 1 Myr, final state (6,)."""
     pot = gp.NFWPotential(m=1e12, r_s=15, units="galactic")
-    solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+    solver = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
     n = int(abs(t1 - t0))
     soln = solver.solve(
         HamiltonianField(pot),
@@ -179,7 +179,7 @@ def test_leapfrog_round_trip():
 def test_fixed_step_dt0_sign_follows_direction():
     """With a constant step, `dt0` sets the size; t0 -> t1 sets the direction."""
     field = HamiltonianField(gp.NFWPotential(m=1e12, r_s=15, units="galactic"))
-    solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+    solver = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
     y0 = (W0[:3], W0[3:])
     want = solver.solve(field, y0, 0.0, -100.0, dt0=-1.0, max_steps=101)
     got = solver.solve(field, y0, 0.0, -100.0, dt0=1.0, max_steps=101)
@@ -191,7 +191,7 @@ def test_fixed_step_dt0_sign_follows_direction():
 def test_fixed_step_dt0_quantity(method):
     """A `unxt.Quantity` ``dt0`` is converted to the field's time unit."""
     field = HamiltonianField(gp.NFWPotential(m=1e12, r_s=15, units="galactic"))
-    solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+    solver = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
     y0 = (W0[:3], W0[3:])
 
     def ys(dt0):
@@ -217,7 +217,7 @@ def test_compute_orbit_fixed_step_dt0(sign):
     """
     field = HamiltonianField(gp.NFWPotential(m=1e12, r_s=15, units="galactic"))
     solver = go.OrbitSolver(
-        gf.Leapfrog(),
+        gi.Leapfrog(),
         stepsize_controller=dfx.ConstantStepSize(),
         max_steps=400,
     )
@@ -258,7 +258,7 @@ def test_experimental_integrate_orbit_fixed_step_backward():
     """
     pot = gp.NFWPotential(m=1e12, r_s=15, units="galactic")
     solver = dfxtra.DiffEqSolver(
-        gf.Leapfrog(),
+        gi.Leapfrog(),
         stepsize_controller=dfx.ConstantStepSize(),
         max_steps=100,
     )
@@ -279,7 +279,7 @@ def test_experimental_integrate_orbit_fixed_step_backward():
 # One force evaluation per step
 
 
-class _TwoEvalLeapfrog(gf.Leapfrog):
+class _TwoEvalLeapfrog(gi.Leapfrog):
     """Reference: the same KDK step, evaluating the force twice per step."""
 
     def init(self, terms, t0, t1, y0, args):
@@ -313,7 +313,7 @@ def test_leapfrog_one_force_evaluation_per_step():
 
     dfx.diffeqsolve(
         (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(force)),
-        gf.Leapfrog(),
+        gi.Leapfrog(),
         0.0,
         1.0,
         0.1,
@@ -382,7 +382,7 @@ def test_leapfrog_reused_force_matches_two_evaluations(force, t1, dt0, controlle
     """Reusing the force changes nothing, forward, backward, or after a jump."""
     terms = (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(force))
     kw = {"stepsize_controller": controller, "max_steps": 200}
-    got = dfx.diffeqsolve(terms, gf.Leapfrog(), 0.0, t1, dt0, (1.0, -0.5), **kw)
+    got = dfx.diffeqsolve(terms, gi.Leapfrog(), 0.0, t1, dt0, (1.0, -0.5), **kw)
     ref = dfx.diffeqsolve(terms, _TwoEvalLeapfrog(), 0.0, t1, dt0, (1.0, -0.5), **kw)
     assert jnp.allclose(got.ys[0], ref.ys[0], rtol=1e-13, atol=0)
     assert jnp.allclose(got.ys[1], ref.ys[1], rtol=1e-13, atol=0)
@@ -399,7 +399,7 @@ def test_leapfrog_one_force_evaluation_per_step_under_vmap():
     def solve(t_jump):
         return dfx.diffeqsolve(
             (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(force)),
-            gf.Leapfrog(),
+            gi.Leapfrog(),
             0.0,
             1.0,
             0.1,
@@ -423,7 +423,7 @@ def test_leapfrog_orbitsolver_step_after_run():
         q=u.Q(W0[:3], "kpc"), p=u.Q(W0[3:], "kpc/Myr"), t=u.Q(0.0, "Myr")
     )
     out = []
-    for leapfrog in (gf.Leapfrog(), _TwoEvalLeapfrog()):
+    for leapfrog in (gi.Leapfrog(), _TwoEvalLeapfrog()):
         solver = go.OrbitSolver(
             solver=leapfrog, stepsize_controller=dfx.ConstantStepSize(), max_steps=200
         )
@@ -437,7 +437,7 @@ def test_leapfrog_orbitsolver_step_after_run():
 
 @pytest.mark.parametrize(
     "solver",
-    [gf.Leapfrog(), None],
+    [gi.Leapfrog(), None],
     ids=["leapfrog", "default"],
 )
 def test_solve_from_init_state_with_batched_t1(solver):
@@ -488,7 +488,7 @@ def test_solve_from_state_reuses_the_stored_force(monkeypatch, request):
     w0 = gc.PhaseSpaceCoordinate(
         q=u.Q([8.0, 0, 9], "kpc"), p=u.Q([0.0, 220, 0], "km/s"), t=u.Q(0.0, "Myr")
     )
-    solver = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+    solver = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
     state = solver.init(field, w0, None)
     jax.effects_barrier()
     n_evals.clear()
@@ -532,7 +532,7 @@ def _exact_step(y0, t0, t1, terms=KEPLER_TERMS):
 
 def test_leapfrog_is_adaptive():
     """`Leapfrog` gives an order-3 error estimate, so `PIDController` takes it."""
-    solver = gf.Leapfrog(error_estimate=True)
+    solver = gi.Leapfrog(error_estimate=True)
     assert isinstance(solver, dfx.AbstractAdaptiveSolver)
     assert solver.order(KEPLER_TERMS) == 2
     assert solver.error_order(KEPLER_TERMS) == 3
@@ -543,7 +543,7 @@ def _one_step_with_history(y0, h, terms=KEPLER_TERMS):
 
     Returns the measured step's start state, end state and error estimate.
     """
-    solver = gf.Leapfrog(error_estimate=True)
+    solver = gi.Leapfrog(error_estimate=True)
     state = solver.init(terms, 0.0, h, y0, None)
     y_h, _, _, state, _ = solver.step(terms, 0.0, h, y0, None, state, made_jump=False)
     y_2h, err, _, _, _ = solver.step(terms, h, 2 * h, y_h, None, state, made_jump=False)
@@ -601,7 +601,7 @@ def test_leapfrog_fixed_step_bitwise(t1, estimate):
     }
     y0 = _kepler_y0(0.5)
     dt0 = jnp.copysign(0.0137, t1)
-    solver = gf.Leapfrog(error_estimate=estimate)
+    solver = gi.Leapfrog(error_estimate=estimate)
     got = dfx.diffeqsolve(KEPLER_TERMS, solver, 0.0, t1, dt0, y0, **kw).ys
     want = dfx.diffeqsolve(KEPLER_TERMS, _TwoEvalLeapfrog(), 0.0, t1, dt0, y0, **kw).ys
     assert jnp.array_equal(got[0], want[0], equal_nan=True)
@@ -612,7 +612,7 @@ def test_leapfrog_error_estimate_dtype():
     """A float32 step gives a float32 error estimate."""
     y0 = jax.tree.map(lambda x: x.astype(jnp.float32), _kepler_y0(0.5))
     t0, t1 = jnp.float32(0.0), jnp.float32(0.01)
-    solver = gf.Leapfrog(error_estimate=True)
+    solver = gi.Leapfrog(error_estimate=True)
     state = solver.init(KEPLER_TERMS, t0, t1, y0, None)
     y1, err, _, state, _ = solver.step(
         KEPLER_TERMS, t0, t1, y0, None, state, made_jump=False
@@ -631,7 +631,7 @@ def test_leapfrog_adaptive_gradient_is_finite():
         y0 = (jnp.array([0.5, 0.0]), jnp.array([0.0, vy0]))
         sol = dfx.diffeqsolve(
             KEPLER_TERMS,
-            gf.Leapfrog(error_estimate=True),
+            gi.Leapfrog(error_estimate=True),
             0.0,
             3.0,
             0.01,
@@ -649,7 +649,7 @@ def test_leapfrog_step_without_init():
     """``solver_state=None`` is a fresh start: the first-order fallback estimate."""
     y0 = _kepler_y0(0.5)
     h = 0.01
-    solver = gf.Leapfrog(error_estimate=True)
+    solver = gi.Leapfrog(error_estimate=True)
     y1, err, _, _, _ = solver.step(
         KEPLER_TERMS, 0.0, h, y0, None, None, made_jump=False
     )
@@ -667,7 +667,7 @@ def test_leapfrog_error_estimate_gradient_without_history(k):
     (`PIDController` stops gradients through the error, so a solve can't see it.)
     """
     y0 = _kepler_y0(0.5)
-    solver = gf.Leapfrog(error_estimate=True)
+    solver = gi.Leapfrog(error_estimate=True)
     state = solver.init(KEPLER_TERMS, 0.0, 0.01, y0, None)._replace(k=jnp.asarray(k))
 
     def p_err(t1):
@@ -681,7 +681,7 @@ def test_leapfrog_error_estimate_gradient_without_history(k):
 
 def test_leapfrog_init_at_integer_times_stores_a_floating_control():
     """An integer time gives a floating control, which later steps don't truncate."""
-    state = gf.Leapfrog(error_estimate=True).init(
+    state = gi.Leapfrog(error_estimate=True).init(
         KEPLER_TERMS, 0, 0, _kepler_y0(0.5), None
     )
     assert jnp.issubdtype(state.k.dtype, jnp.inexact)
@@ -691,7 +691,7 @@ def test_leapfrog_error_estimate_jump_per_lane():
     """Under `jax.vmap` only the lane that jumped drops its history."""
     y0 = _kepler_y0(0.5)
     h = 0.01
-    solver = gf.Leapfrog(error_estimate=True)
+    solver = gi.Leapfrog(error_estimate=True)
     state = solver.init(KEPLER_TERMS, 0.0, h, y0, None)
     y_h, _, _, state, _ = solver.step(
         KEPLER_TERMS, 0.0, h, y0, None, state, made_jump=False
@@ -729,7 +729,7 @@ def test_leapfrog_error_estimate_per_row_control():
     terms = tuple(_PerRowTerm(term.vector_field, scale) for term in KEPLER_TERMS)
     y0 = _kepler_y0(0.5)
     y0s = tuple(jnp.stack([x, x]) for x in y0)
-    solver, h = gf.Leapfrog(error_estimate=True), 0.01
+    solver, h = gi.Leapfrog(error_estimate=True), 0.01
     state = solver.init(terms, 0.0, h, y0s, None)
     y1, err1, _, state, _ = solver.step(
         terms, 0.0, h, y0s, None, state, made_jump=False
@@ -749,7 +749,7 @@ def test_leapfrog_one_force_evaluation_per_step_adaptive():
     force, n_evals = _counting_force()
     sol = dfx.diffeqsolve(
         (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(force)),
-        gf.Leapfrog(error_estimate=True),
+        gi.Leapfrog(error_estimate=True),
         0.0,
         10.0,
         0.5,
@@ -803,7 +803,7 @@ def test_leapfrog_adaptive_meets_tolerance_kepler(t1, tol):
     """An e = 0.9 Kepler orbit: every accepted step is within twice the tolerance."""
     sol = dfx.diffeqsolve(
         KEPLER_TERMS,
-        gf.Leapfrog(error_estimate=True),
+        gi.Leapfrog(error_estimate=True),
         0.0,
         t1,
         jnp.copysign(1e-3, t1),
@@ -825,7 +825,7 @@ def test_leapfrog_adaptive_meets_tolerance_nfw(tol):
     pot = gp.NFWPotential(m=1e12, r_s=15, units="galactic")
     field = HamiltonianField(pot)
     solver = go.OrbitSolver(
-        gf.Leapfrog(error_estimate=True),
+        gi.Leapfrog(error_estimate=True),
         stepsize_controller=dfx.PIDController(rtol=tol, atol=tol),
     )
     sol = solver.solve(
@@ -856,7 +856,7 @@ def test_leapfrog_adaptive_jump_ts_under_vmap():
     def solve(q0):
         return dfx.diffeqsolve(
             (dfx.ODETerm(lambda t, p, args: p), dfx.ODETerm(_jumpy)),
-            gf.Leapfrog(error_estimate=True),
+            gi.Leapfrog(error_estimate=True),
             0.0,
             2.0,
             0.01,
@@ -879,7 +879,7 @@ def test_leapfrog_adaptive_no_worse_than_fixed():
     y0, period = _kepler_y0(0.9), 2 * jnp.pi
     adaptive = dfx.diffeqsolve(
         KEPLER_TERMS,
-        gf.Leapfrog(error_estimate=True),
+        gi.Leapfrog(error_estimate=True),
         0.0,
         period,
         1e-3,
@@ -891,7 +891,7 @@ def test_leapfrog_adaptive_no_worse_than_fixed():
     n_forces = 1 + int(stats["num_accepted_steps"] + stats["num_rejected_steps"])
     fixed = dfx.diffeqsolve(
         KEPLER_TERMS,
-        gf.Leapfrog(),
+        gi.Leapfrog(),
         0.0,
         period,
         period / (n_forces - 1),
@@ -914,7 +914,7 @@ def test_leapfrog_adaptive_no_worse_than_fixed():
 def test_leapfrog_default_has_no_error_estimate():
     """By default the state is the force alone, and a step returns no estimate."""
     y0 = _kepler_y0(0.5)
-    solver = gf.Leapfrog()
+    solver = gi.Leapfrog()
     state = solver.init(KEPLER_TERMS, 0.0, 0.01, y0, None)
     assert jnp.array_equal(state, _kepler(0.0, y0[0], None))
     y1, err, _, state, _ = solver.step(
@@ -929,7 +929,7 @@ def test_leapfrog_default_rejects_adaptive_steps():
     with pytest.raises(RuntimeError, match="does not provide error estimates"):
         dfx.diffeqsolve(
             KEPLER_TERMS,
-            gf.Leapfrog(),
+            gi.Leapfrog(),
             0.0,
             1.0,
             0.01,
@@ -947,9 +947,9 @@ def test_leapfrog_state_from_other_setting_raises(saved, resumed):
     One orbit's force is a (3,) array, which a tuple unpacking would split.
     """
     y0 = (jnp.array([0.5, 0.0, 0.0]), jnp.array([0.0, 1.7, 0.0]))
-    state = gf.Leapfrog(error_estimate=saved).init(KEPLER_TERMS, 0.0, 0.01, y0, None)
+    state = gi.Leapfrog(error_estimate=saved).init(KEPLER_TERMS, 0.0, 0.01, y0, None)
     with pytest.raises(ValueError, match="error_estimate"):
-        gf.Leapfrog(error_estimate=resumed).step(
+        gi.Leapfrog(error_estimate=resumed).step(
             KEPLER_TERMS, 0.0, 0.01, y0, None, state, made_jump=False
         )
 
@@ -963,7 +963,7 @@ def test_orbitsolver_init_time_dtype_then_adaptive_solve(t0):
     w0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.22, 0]))
     pid = dfx.PIDController(rtol=1e-7, atol=1e-7)
     solver = go.OrbitSolver(
-        gf.Leapfrog(error_estimate=True), stepsize_controller=pid, max_steps=10_000
+        gi.Leapfrog(error_estimate=True), stepsize_controller=pid, max_steps=10_000
     )
     t1 = u.Q(jnp.float64(10.0), "Myr")  # the solve's time dtype
     solver.solve(field, solver.init(field, w0, t0), t1)
@@ -995,7 +995,7 @@ def test_fixed_step_gradient_with_estimate_stores_more():
             solver.solve(field, (q0, p), 0.0, 200.0, dt0=1.0).ys[0]
         )
 
-    g, mem = _compiled_grad(loss_for(gf.Leapfrog()), p0)
-    g_on, mem_on = _compiled_grad(loss_for(gf.Leapfrog(error_estimate=True)), p0)
+    g, mem = _compiled_grad(loss_for(gi.Leapfrog()), p0)
+    g_on, mem_on = _compiled_grad(loss_for(gi.Leapfrog(error_estimate=True)), p0)
     assert mem_on > mem
     assert jnp.allclose(g, g_on, rtol=1e-9, atol=0)  # another program: rounding

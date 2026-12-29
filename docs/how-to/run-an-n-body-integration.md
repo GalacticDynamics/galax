@@ -480,7 +480,7 @@ Newtonian. At the center its potential is as deep as Plummer's with a softening
 of `h / 2.8`, but the forces differ. After you change the kernel,
 [check the time step](#check-the-time-step) again.
 
-`evolve` uses the leapfrog solver `galax.fields.Leapfrog` by default. To use
+`evolve` uses the leapfrog solver `galax.integrate.Leapfrog` by default. To use
 another explicit diffrax solver, such as [`diffrax.Dopri8`][diffrax.Dopri8],
 pass it as `solver`, for example `solver=diffrax.Dopri8()`. The steps stay fixed
 at `dt` with any solver.

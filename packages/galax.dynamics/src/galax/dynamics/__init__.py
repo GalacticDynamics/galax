@@ -43,7 +43,7 @@ from .integrate import evaluate_orbit
 from .orbit import AbstractSolver, Orbit, OrbitSolver, compute_orbit
 from .setup_package import load_interop_plugins
 from galax import streams  # noqa: ICN001
-from galax.fields import SolveState, integrate_field, parse_time_specification
+from galax.integrate import SolveState, integrate_field, parse_time_specification
 from galax.orbits import angular_speed, specific_angular_momentum
 
 # isort: split

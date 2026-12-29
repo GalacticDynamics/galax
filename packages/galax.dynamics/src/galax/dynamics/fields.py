@@ -7,6 +7,6 @@ __all__ = [
     "NBodyField",
 ]
 
-from galax.fields import AbstractField
+from galax.integrate import AbstractField
 from galax.nbody import NBodyField
 from galax.orbits import AbstractOrbitField, HamiltonianField

@@ -78,6 +78,7 @@ nav = [
       "reference/api/nbody/index.md",
       "reference/api/nbody/rigid-body-field.md",
     ] },
+    "reference/api/integrate/index.md",
     "reference/api/interop/expcode/index.md",
     { "galax.potential" = [
       "reference/api/potential/index.md",
@@ -103,7 +104,6 @@ nav = [
       "reference/api/potential/precision.md",
       "reference/api/potential/papers.md",
     ] },
-    "reference/api/simulation/index.md",
     "reference/glossary.md",
   ] },
   { "About" = [

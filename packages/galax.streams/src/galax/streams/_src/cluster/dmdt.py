@@ -35,7 +35,7 @@ from unxt.quantity import AllowValue, Quantity as FastQ
 from .api import relaxation_time, tidal_radius
 from .radius import AbstractTidalRadiusMethod, King1962, tidal_strength
 from .relax_time import AbstractRelaxationTimeMethod, Baumgardt1998
-from galax.fields import AbstractField
+from galax.integrate import AbstractField
 from galax.orbits import Orbit
 from galax.potential.params import AbstractParameter
 

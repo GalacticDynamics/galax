@@ -17,7 +17,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 import galax.streams as gs
@@ -147,7 +147,7 @@ class MockStreamGeneratorBase_Test(metaclass=ABCMeta):
         solves would not).
         """
         solver = go.OrbitSolver(
-            gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=5000
+            gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=5000
         )
         mockgen = gs.legacy.MockStreamGenerator(
             df, pot, progenitor_integrator=solver, stream_integrator=solver, dt0=1.0
@@ -311,7 +311,7 @@ def test_arms_drawn_independently(df_cls: type[gs.legacy.AbstractStreamDF]) -> N
 def _leapfrog(adjoint: dfx.AbstractAdjoint, /) -> go.OrbitSolver:
     """Leapfrog, bounded at 600 steps (run it with ``dt0=1.0``, 1 Myr)."""
     return go.OrbitSolver(
-        gf.Leapfrog(),
+        gi.Leapfrog(),
         stepsize_controller=dfx.ConstantStepSize(),
         adjoint=adjoint,
         max_steps=600,
@@ -375,7 +375,7 @@ def test_integrator_fields_still_work() -> None:
     """The deprecated `Integrator` fields give the same stream as an `OrbitSolver`."""
     pot = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
     solver = go.OrbitSolver(
-        gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=500
+        gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=500
     )
     integ = go.integrate.Integrator(solver, diffeq_kw={"dt0": 1.0, "max_steps": 500})
     w0 = gc.PhaseSpaceCoordinate(

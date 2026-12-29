@@ -16,7 +16,7 @@ import numpy as np
 import unxt as u
 from unxt.quantity import AllowValue
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.potential as gp
 from .field import NBodyField
 
@@ -109,7 +109,7 @@ def evolve(
     the energy at each save, and ``system.split(sol.ys[0], axis=-2)`` splits
     the positions by component.
 
-    ``solver`` defaults to `galax.fields.Leapfrog`. Any explicit diffrax solver
+    ``solver`` defaults to `galax.integrate.Leapfrog`. Any explicit diffrax solver
     works on the grid; a solver with an error estimate just takes the fixed
     steps. An implicit solver needs its root finder's tolerances set, since no
     step-size controller supplies them. Saves after ``t0`` are the solver's
@@ -195,7 +195,7 @@ def evolve(
         msg = f"t0 and dt must be scalars, got shapes {t0.shape} and {dt.shape}"
         raise ValueError(msg)
     dt = eqx.error_if(dt, ~jnp.isfinite(dt) | (dt == 0), "dt must be finite, not 0")
-    solver = gf.Leapfrog() if solver is None else solver
+    solver = gi.Leapfrog() if solver is None else solver
     adjoint = dfx.RecursiveCheckpointAdjoint() if adjoint is None else adjoint
     return _solve(field, y0, t0, dt, int(n_steps), int(save_every), solver, adjoint)
 

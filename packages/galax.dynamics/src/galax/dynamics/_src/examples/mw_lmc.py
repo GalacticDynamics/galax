@@ -29,7 +29,7 @@ from unxt.quantity import AllowValue
 import galax.dynamics._src.custom_types as gdt
 import galax.dynamics.custom_types as gt
 import galax.potential as gp
-from galax.fields import AbstractField
+from galax.integrate import AbstractField
 
 QPQParr: TypeAlias = tuple[gdt.QParr, gdt.QParr]
 QPQP: TypeAlias = tuple[gdt.QP, gdt.QP]

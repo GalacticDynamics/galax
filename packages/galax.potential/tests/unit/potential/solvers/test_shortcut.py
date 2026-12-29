@@ -233,7 +233,7 @@ def _solve_other(
 
 
 def test_another_solver_has_its_own_rule() -> None:
-    """A new method's rule for a `PotentialProblem` gets all its problems."""
+    """A new method's rule gets every problem, known solutions included."""
     rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
     assert gp.solve(gp.PotentialProblem(rho), _OtherSolver()) is _OTHER
     zhao = gp.ZhaoDensity(m=M, r_s=RS, alpha=1.0, beta=4.0, gamma=1.0, units=G)

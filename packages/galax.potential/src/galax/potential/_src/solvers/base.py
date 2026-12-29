@@ -46,7 +46,9 @@ class AbstractPotentialSolver(eqx.Module):
     (`galax.potential.solvers.AbstractForceLaw`), and a method. A method solves
     the problems it has a kernel for, and `galax.potential.solve` raises for
     the rest. A new method registers a `galax.potential.solve` rule for a
-    `galax.potential.PotentialProblem` and its own type.
+    `galax.potential.PotentialProblem` and its own type. That rule gets every
+    problem, known solutions included, so it solves them itself instead of
+    returning their closed-form potentials.
     """
 
 

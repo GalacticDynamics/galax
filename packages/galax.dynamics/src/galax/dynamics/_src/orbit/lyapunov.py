@@ -21,7 +21,7 @@ from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
 import galax.potential as gp
-from .variational import _prepare, _solve_augmented, tangent_terms
+from .variational import _prepare, _solve_augmented
 from galax.orbits import AbstractOrbitField, OrbitSolver
 from galax.orbits.utils import parse_to_t_y
 
@@ -154,7 +154,6 @@ def _compute_lyapunov(
     """Run `compute_lyapunov` with checked integer arguments."""
     thefield, solver, units, dt0 = _prepare(field, solver, dt0)
     t1 = u.ustrip(AllowValue, units["time"], t1)
-    terms = tangent_terms(thefield.terms(solver.solver))
     q0 = jnp.linalg.qr(jnp.ones((6, k)) + jnp.eye(6, k))[0]
 
     t0, (x0, v0) = parse_to_t_y(None, w0, ustrip=units)
@@ -171,7 +170,7 @@ def _compute_lyapunov(
             x, v, q = carry
             y0 = ((x, q[:3]), (v, q[3:]))
             (xs, dxs), (vs, dvs) = _solve_augmented(
-                terms, solver, tt[0], tt[1], y0, dfx.SaveAt(t1=True), dt0
+                thefield, solver, tt[0], tt[1], y0, dfx.SaveAt(t1=True), dt0
             )
             q, r = jnp.linalg.qr(jnp.concat([dxs[-1], dvs[-1]], axis=0))
             # The carry keeps its dtype, also with a float64 `t1`.

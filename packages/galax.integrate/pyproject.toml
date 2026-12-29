@@ -24,6 +24,7 @@ dependencies = [
   "diffraxtra>=1.9.1",
   "equinox>=0.13.8",
   "jax>=0.7.2",
+  "jaxmore>=0.5",
   "jaxtyping>=0.3.3",
   "numpy>=2.0",
   "plum>=2.11.0",

@@ -389,3 +389,25 @@ def test_default_event_with_a_steep_mass_loss_law():
     )
 
     assert 90.0 < float(soln.ts[0]) <= 100.0
+
+
+@pytest.mark.parametrize(
+    ("jac", "adjoint"),
+    [
+        (jax.jacfwd, dfx.ForwardMode()),
+        (jax.jacrev, dfx.RecursiveCheckpointAdjoint()),
+    ],
+)
+def test_time_derivative_at_zero_length(jac, adjoint):
+    """``dM/dt1`` is the mass rate when ``t1 == t0``, in `solve` and in `run`."""
+    # `run` rebuilds the solver state outside the solve, where only a bounded
+    # loop over the stages has a forward-mode derivative.
+    solver = gsc.MassSolver(dfx.Dopri8(scan_kind="bounded"), adjoint=adjoint)
+    field = gsc.ConstantMassRate(u.Q(-2.0, "Msun/Myr"), units="galactic")
+    args = (u.Q(1e4, "Msun"), u.Q(0.0, "Myr"))
+    state = solver.init(field, *args, {})
+
+    by_solve = lambda t1: solver.solve(field, *args, t1).ys[-1]
+    by_run = lambda t1: solver.run(field, state, t1, {}).y
+    assert jnp.allclose(jac(by_solve)(0.0), -2.0, rtol=1e-10)
+    assert jnp.allclose(jac(by_run)(0.0), -2.0, rtol=1e-10)

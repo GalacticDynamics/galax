@@ -54,6 +54,7 @@ nav = [
     "how-to/follow-the-lmc-in-a-moving-milky-way.md",
     "how-to/choose-an-anisotropy-model.md",
     "how-to/load-an-exp-expansion.md",
+    "how-to/convert-potentials.md",
   ] },
   { "Explanation" = [
     "explanation/index.md",

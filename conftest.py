@@ -162,6 +162,10 @@ if not _module_exists("galax.interop.expcode"):
         "packages/galax.interop.expcode/*",
         "docs/how-to/load-an-exp-expansion.md",
     ]
+# The potential-conversion page needs both the gala and the galpy interop.
+_interop_pkgs = {"packages/galax.interop.gala/*", "packages/galax.interop.galpy/*"}
+if _interop_pkgs & set(collect_ignore_glob):
+    collect_ignore_glob.append("docs/how-to/convert-potentials.md")
 
 
 # agama comparisons are opt-in. The flag owns opting in; whether agama is

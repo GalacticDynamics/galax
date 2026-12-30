@@ -53,6 +53,7 @@ about potentials.
 - [How to define your own density](../../../how-to/define-a-density.md)
 - [How to define your own potential](../../../how-to/define-a-potential.md)
 - [How to plot the contours of a potential](../../../how-to/plot-potential-contours.md)
+- [How to convert potentials to and from gala and galpy](../../../how-to/convert-potentials.md)
 - [How to add a tidal field](../../../how-to/add-a-tidal-field.md)
 - [How to add a far field](../../../how-to/add-a-far-field.md)
 - [How to expand a density in multipoles](../../../how-to/expand-a-density-in-multipoles.md)
@@ -73,7 +74,6 @@ about potentials.
 ## Not yet written
 
 - A tutorial on a potential from a density.
-- How to convert a potential to or from gala or galpy.
 - How to place and rotate a potential; how to solve a density for its potential;
   how to check that a model fits float32.
 - Densities and solvers; transforms and symmetry.

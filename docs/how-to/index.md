@@ -86,6 +86,9 @@ function or class, look in the [reference](../reference/index.md).
 - [How to load an EXP expansion](load-an-exp-expansion.md): a spherical or disk
   basis-function expansion from EXP as a galax potential, with its units and
   snapshot times.
+- [How to convert potentials to and from gala and galpy](convert-potentials.md):
+  pass a galax potential to gala or galpy and back with
+  `gp.io.convert_potential`, check it at a point, and see what does not convert.
 
 ## Not yet written
 

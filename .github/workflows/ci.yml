@@ -57,9 +57,12 @@ jobs:
     name: Smoke & repo tests
     runs-on: ubuntu-latest
     outputs:
-      packages: ${{ steps.list.outputs.packages }}
+      packages: ${{ steps.select.outputs.packages }}
+      ignores: ${{ steps.select.outputs.ignores }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # "Select the packages to test" diffs against HEAD^1
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
@@ -80,12 +83,27 @@ jobs:
         run: uv sync --extra all --group test
       - name: Run smoke and repo tests
         run: uv run pytest tests/smoke tests/repo -ra
-      # The portions for the `packages` matrix, so a new one is tested alone
-      # from its first PR without a hand-edit.
-      - id: list
+      # A PR tests the packages its changes can affect, read from the packages'
+      # own dependencies (see the script), so a new one needs no edit here. The
+      # checkout is GitHub's merge of the PR into its base, for a fork's PR too,
+      # so HEAD^1 is the base and the diff is what the PR changes. Everything
+      # runs on main pushes, manual runs, with the `full-ci` label, and on a PR
+      # into another branch: moving that PR to main later starts no new run.
+      - name: Select the packages to test
+        id: select
+        env:
+          BASE: >-
+            ${{ github.event_name == 'pull_request' &&
+            github.event.pull_request.base.ref == 'main' &&
+            !contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+            'HEAD^1' || '' }}
         run: |
-          list=$(find packages -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -Rnc '[inputs]')
-          echo "packages=$list" >> "$GITHUB_OUTPUT"
+          packages=$(python scripts/affected_packages.py ${BASE:+"$BASE"})
+          all=$(python scripts/affected_packages.py)
+          ignores=$(jq -r --argjson all "$all" '$all - . | map("--ignore=packages/" + .) | join(" ")' <<< "$packages")
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          echo "ignores=$ignores" >> "$GITHUB_OUTPUT"
+          echo "Testing: $packages" >> "$GITHUB_STEP_SUMMARY"
 
   docs:
     name: Docs
@@ -149,7 +167,10 @@ jobs:
     # ubuntu-24.04: see the comment in `checks`.
     runs-on: ubuntu-24.04
     needs: [smoke]
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # No package is selected when a PR changes only docs or `tests/`.
+    if: >-
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+      && needs.smoke.outputs.packages != '[]'
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -254,13 +275,6 @@ jobs:
           uv run --no-sync python -c "import sys; assert
           sys.version.startswith('${{ matrix.python-version }}.'), sys.version"
 
-      # `packages` whole, not an enumeration. A plain sync installs only the
-      # members the root requires, and `conftest.py`'s `collect_ignore_glob`
-      # already drops each `packages/galax.interop.<lib>/*` tree whose library
-      # or distribution is missing -- so naming members individually buys
-      # nothing and costs a hand-edit per portion. Forgetting that edit drops a
-      # portion's doctests from every leg of this matrix and fails nothing,
-      # which is the silence this repo keeps paying for.
       - name: Log memory in the background
         if: runner.os == 'Linux'
         run: nohup vmstat -t -S M 15 > "$RUNNER_TEMP/vmstat.log" 2>&1 &
@@ -269,14 +283,21 @@ jobs:
       # runner lost communication") in some runs: ~8% on 26.04, and it still
       # happens on 24.04.
       # The memory log shows how close a run gets.
+      #
+      # `packages` less the ones not selected, rather than the selected ones by
+      # name: pytest loads the `tests/conftest.py` of each package named, and
+      # galax.interop.expcode's fails here, where a plain sync leaves it out.
+      # Under `packages`, `conftest.py`'s `collect_ignore_glob` drops such trees.
+      # `docs` and `tests` span the packages, so they always run.
       - name: Test package
         env:
           XDIST_N: ${{ runner.os == 'Linux' && '2' || 'logical' }}
         shell: bash # so $XDIST_N expands on Windows too
         run: >-
-          uv run pytest packages docs tests/repo tests/unit tests/integration
-          -ra --cov --cov-report=xml --cov-report=term --durations=20
-          --arraydiff -m"not slow" -n "$XDIST_N" --dist=loadfile
+          uv run pytest packages ${{ needs.smoke.outputs.ignores }} docs
+          tests/repo tests/unit tests/integration -ra --cov --cov-report=xml
+          --cov-report=term --durations=20 --arraydiff -m"not slow" -n
+          "$XDIST_N" --dist=loadfile
 
       - name: Show memory log
         if: always() && runner.os == 'Linux'
@@ -327,10 +348,11 @@ jobs:
       # 2 workers: see `checks`.
       - name: Test package
         run: >-
-          uv run pytest packages docs tests/repo tests/unit tests/integration
-          -ra --durations=20 --cov --cov-report=xml --cov-report=term
-          --arraydiff -m"not slow" --mpl --mpl-hash-library=hashes.json
-          --mpl-deterministic -n 2 --dist=loadfile
+          uv run pytest packages ${{ needs.smoke.outputs.ignores }} docs
+          tests/repo tests/unit tests/integration -ra --durations=20 --cov
+          --cov-report=xml --cov-report=term --arraydiff -m"not slow" --mpl
+          --mpl-hash-library=hashes.json --mpl-deterministic -n 2
+          --dist=loadfile
 
       - name: Show memory log
         if: always() && runner.os == 'Linux'
@@ -354,7 +376,10 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
-          # Draft PRs skip the heavy jobs (see `install-shapes`).
+          # Draft PRs skip the heavy jobs (see `install-shapes`), and `packages`
+          # has nothing to run when no package is selected. If selecting them
+          # failed, the output is empty rather than '[]' and `smoke` is red.
           allowed-skips: >-
             ${{ github.event.pull_request.draft && 'docs, install-shapes,
-            packages, checks, check_interop' || '' }}
+            packages, checks, check_interop' || needs.smoke.outputs.packages ==
+            '[]' && 'packages' || '' }}

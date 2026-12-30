@@ -1,3 +1,5 @@
 """numpyro integration for `galax`."""
 
-__all__: tuple[str, ...] = ()
+__all__ = ("sample",)
+
+from ._sample import sample

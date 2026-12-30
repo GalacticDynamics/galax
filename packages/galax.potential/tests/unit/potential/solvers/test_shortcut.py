@@ -162,7 +162,7 @@ class _NotNewton(gp.solvers.AbstractLinearForceLaw):
     ids=["logarithmic", "kepler", "mixed", "zhao", "multipole"],
 )
 def test_shortcut_does_not_fire(pot: object) -> None:
-    """Otherwise the solve runs, and with no rule for a bare `DensityOf` it raises."""
+    """Otherwise the `DensityOf` rule raises."""
     with pytest.raises(NotImplementedError, match="No rule solves a DensityOf"):
         gp.solve(gp.PotentialProblem(gp.DensityOf(pot)), SOLVER)
 
@@ -269,15 +269,14 @@ def test_density_class_solve_does_not_fire() -> None:
         gp.solve(gp.PotentialProblem(rho), SOLVER)
 
 
-# One source for each rule of `gp.solve`: the two known-solution rules, the
-# quadrature and the main rule.
+# One source for each rule of the private `_solve_density` that solves: the two
+# known-solution rules and the quadrature.
 _RULE_SOURCES = {
     "density-of": gp.DensityOf(REGISTERED[2]),
     "density-class": gp.HernquistDensity(m_tot=M, r_s=RS, units=G),
     "quadrature": gp.TransformedDensity(
         gp.HernquistDensity(m_tot=M, r_s=RS, units=G), gp.ops.ZStretch(0.5)
     ),
-    "main": gp.ZhaoDensity(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
 }
 
 
@@ -288,11 +287,7 @@ def test_another_law_raises(source: gp.AbstractDensity) -> None:
         gp.solve(gp.PotentialProblem(source, _NotNewton()), SOLVER)
 
 
-@pytest.mark.parametrize(
-    "source",
-    [v for k, v in _RULE_SOURCES.items() if k != "main"],
-    ids=[k for k in _RULE_SOURCES if k != "main"],
-)
+@pytest.mark.parametrize("source", _RULE_SOURCES.values(), ids=_RULE_SOURCES.keys())
 def test_problem_is_a_jit_argument(source: gp.AbstractDensity) -> None:
     """A problem with galax's default constants can be passed into `jax.jit`."""
     x = u.Q([8.0, 3.0, 2.0], "kpc")

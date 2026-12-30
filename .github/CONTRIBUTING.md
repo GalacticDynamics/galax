@@ -43,7 +43,7 @@ The tests run with [pytest](https://docs.pytest.org/). The doctests, in the
 docstrings and in the docs pages, run under pytest too, through
 [Sybil](https://sybil.readthedocs.io/).
 
-Run the tests the way CI does:
+Run all the tests, the way CI does on `main`:
 
 ```bash
 uv run pytest packages docs tests/repo tests/unit tests/integration
@@ -54,6 +54,30 @@ Or run one file, or one distribution:
 ```bash
 uv run pytest packages/galax.potential
 ```
+
+### What CI runs on a pull request
+
+A pull request tests the packages its changes can affect: the ones it touches
+and every package built on them. A change in `galax.potential` also tests
+`galax.streams`, and a change in `galax.streams` leaves out the tests of
+`galax.potential`. The hierarchy comes from the `dependencies` in each
+`packages/*/pyproject.toml`, so declaring them is all a new package needs. A
+package that another one's tests ask for, or that plugs into it through an entry
+point, counts as well. To see what your branch selects, with `upstream` naming
+the main repository:
+
+```bash
+python .github/scripts/affected_packages.py "$(git merge-base upstream/main HEAD)"
+```
+
+The docs pages and `tests/` run on every pull request that is ready for review,
+whatever it changes. A draft runs only the formatting, smoke and repository
+checks.
+
+Every package is tested when a pull request changes a file outside `packages/`
+that they may share, such as `uv.lock`, the root `conftest.py` or a workflow.
+Pushes to `main` always test everything. To do that on a pull request, add the
+`full-ci` label, which also adds the macOS and Windows jobs.
 
 ### Runtime type checking
 

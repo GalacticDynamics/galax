@@ -123,7 +123,7 @@ def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
       exact rule (`galax.potential.IsochronePotential` and
       `galax.potential.HarmonicOscillatorPotential`).
     - ``(pot, q, p, t, method)`` and ``(pot, w, method)``: with a method,
-      `O2GF` or `StaeckelFudge`, for any potential.
+      `O2GF` for any potential, `StaeckelFudge` for an axisymmetric one.
 
     The rule is picked from the type of ``pot`` and of ``method``. Any other
     potential without a method raises `TypeError`.

@@ -4,6 +4,7 @@ import functools as ft
 
 import jax
 import jax.numpy as jnp
+import mpmath as mp
 import numpy as np
 import pytest
 
@@ -125,10 +126,7 @@ def _phi_disk_masses(R, z, t=0.0, sqrt=jnp.sqrt):
     return disk + up - 0.5 / sqrt(R * R + (z + 1.0) ** 2 + 0.04)
 
 
-def _phi_disk_masses_mp(R, z):
-    import mpmath as mp
-
-    return _phi_disk_masses(R, z, sqrt=mp.sqrt)
+_phi_disk_masses_mp = ft.partial(_phi_disk_masses, sqrt=mp.sqrt)
 
 
 # Orbits around one of the two masses (I3 < 0: they never reach the plane),
@@ -232,7 +230,7 @@ def test_nu_min_gradients():
 
 
 def test_time_reversal():
-    """Reversing v keeps J_R, J_z and Omega and maps theta_R to -theta_R.
+    """Reversing v keeps J_R, J_z, Omega_R and Omega_z and maps theta_R to -theta_R.
 
     theta_z goes to -theta_z on lanes that do not reach the plane (theta_z =
     0 at nu_min) and to pi - theta_z on one that crosses it (theta_z = 0
@@ -384,16 +382,26 @@ def test_nonfinite_delta_gives_nan(bad):
     assert J[1] == pytest.approx(w[0] * w[4] - w[1] * w[3])
     assert np.isnan(np.asarray(res.angles)).all()
     assert np.isnan(np.asarray(res.freqs)).all()
+    # next to a good lane, d/dDelta is finite in reverse mode, and 0 for the bad one
+    q, p = np.stack([w[:3]] * 2), np.stack([w[3:]] * 2)
+
+    def f(d):
+        return _rows(ga.actions_angles_freqs(KK, q, p, 0.0, ga.StaeckelFudge(d)))[0]
+
+    jac = np.asarray(jax.jacrev(f)(jnp.asarray([KK_DELTA, bad])))
+    assert np.isfinite(jac[:, 0]).all()
+    assert (jac[:, 1] == 0).all()
 
 
-def test_nonfinite_t_keeps_parameter_gradients():
-    """A NaN t gives NaN for all but J_phi, and leaves d/dslope of the rest finite.
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_nonfinite_t_keeps_parameter_gradients(bad):
+    """A non-finite t gives NaN for all but J_phi = L_z, and leaves d/dslope finite.
 
     In a time-dependent potential, so phi(R, z, t) depends on t.
     """
     w = np.asarray(KK_LANES["generic"])
     q, p = np.stack([w[:3]] * 2), np.stack([w[3:]] * 2)
-    t = jnp.asarray([0.0, np.nan])
+    t = jnp.asarray([0.0, bad])
 
     def f(s):
         m = gp.params.Linear(slope=u.Q(s, "Msun/Myr"), point_value=u.Q(1e11, "Msun"))
@@ -405,6 +413,7 @@ def test_nonfinite_t_keeps_parameter_gradients():
     val = np.asarray(f(1e6))
     assert np.isfinite(val[0]).all()
     assert np.isnan(np.delete(val[1], 1)).all()
+    assert val[1, 1] == pytest.approx(w[0] * w[4] - w[1] * w[3])
     for jac in (jax.jacfwd, jax.jacrev):
         assert np.isfinite(np.asarray(jac(f)(1e6))[0]).all()
 
@@ -513,7 +522,7 @@ GRAD_LANES = ["generic", "inner", "near_planar", "near_circular", "near_axis"]
 def test_gradients_match_finite_differences():
     """Jacfwd = jacrev, and both match finite differences, in (w6, Delta).
 
-    On generic, near-planar, near-circular and near-axis KK lanes. The
+    On generic, inner, near-planar, near-circular and near-axis KK lanes. The
     five-point differences step 1e-5 of each input's scale (|q|, |v|,
     Delta), and match to 3e-5 of each output's largest entry plus 1e-9
     (near-planar z moves within 1e-3 of the plane). On the near-circular

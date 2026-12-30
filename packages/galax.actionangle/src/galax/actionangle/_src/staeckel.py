@@ -189,9 +189,9 @@ class StaeckelFudge(eqx.Module):
     - Undefined angles follow the isochrone rule of `actions_angles_freqs`,
       gradients included: θ_R = 0 on a circular orbit, with zero gradient;
       θ_z by its ψ = π/2 rule on a planar orbit, whose gradient follows the
-      in-plane phase and is zero out of the plane. At L_z = 0, θ_φ is the longitude
-      of the ascending node.
-      Ω_z on a planar orbit is its limit as J_z → 0 (gala gives 0).
+      in-plane phase and is zero out of the plane. At L_z = 0, θ_φ is the
+      longitude of the ascending node. Ω_z on a planar orbit is its limit
+      as J_z → 0 (gala gives 0).
     - The ν integrals are taken at z ≥ 0, so Φ is assumed even in z, as in
       gala.
     - An orbit that passes within Δ of the centre is described as one
@@ -219,8 +219,8 @@ class StaeckelFudge(eqx.Module):
       derivatives (`jax.hessian`, a jvp of a grad) are wrong: the turning
       points are solved on frozen inputs and only their first-order
       tangents are reattached.
-    - float64 only: enable ``jax_enable_x64``. ``q`` and ``p`` of other
-      dtypes raise `TypeError`; Δ is promoted to float64.
+    - float64 only: enable ``jax_enable_x64``. ``q`` and ``p`` both float32
+      raise `TypeError`; Δ is promoted to float64.
 
     References
     ----------
@@ -261,14 +261,14 @@ _AXISYMMETRIC = frozenset(
 def _flat(pot: Any, w6: Array, delta: Array, t: Array) -> tuple[Array, Array, Array]:
     """`staeckel_aaf` of a flat batch, with Delta <= 0 sent to 1e-4 r."""
     r = safe_sqrt(jnp.sum(w6[:, :3] ** 2, axis=-1))
-    fallback = jnp.isfinite(delta) & (delta <= 0)  # NaN and +-inf stay: NaN out
-    delta = jnp.where(fallback, 1e-4 * r, delta)
-    # a non-finite t takes the NaN-Delta path, so phi(R, z, t) cannot put NaN
-    # into the other lanes' parameter gradients
-    ok_t = jnp.isfinite(t)
-    t, delta = jnp.where(ok_t, t, 0.0), jnp.where(ok_t, delta, jnp.nan)
+    # a non-finite Delta or t gives D2 = NaN (NaN out) from safe placeholders,
+    # so neither phi(R, z, t) nor Delta**2 puts NaN into a gradient
+    ok = jnp.isfinite(delta) & jnp.isfinite(t)
+    t, delta = jnp.where(ok, t, 0.0), jnp.where(ok, delta, 1.0)
+    delta = jnp.where(delta <= 0, 1e-4 * r, delta)
     phiz = phi_rz(jax.tree.map(jax.lax.stop_gradient, pot))
-    return staeckel_aaf(phi_rz(pot), phiz, w6, delta * delta, t)
+    d2 = jnp.where(ok, delta * delta, jnp.nan)
+    return staeckel_aaf(phi_rz(pot), phiz, w6, d2, t)
 
 
 def _aaf(

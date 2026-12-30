@@ -4,13 +4,16 @@ Semi-public API: import these from `galax.integrate.utils`.
 
 """
 
-__all__ = ["parse_saveat", "resolve_solver"]
+__all__ = ["nan_where_failed", "parse_saveat", "resolve_solver"]
 
 from dataclasses import fields, replace
 
 from jaxtyping import ArrayLike
+from typing import Any
 
 import diffrax as dfx
+import equinox as eqx
+import jax
 from plum import dispatch
 
 import diffraxtra as dfxtra
@@ -54,6 +57,29 @@ def resolve_solver(
         kw = {f.name: getattr(solver, f.name) for f in fields(dfxtra.DiffEqSolver)}
         return dfxtra.DiffEqSolver(**kw)
     return solver
+
+
+#####################################################################
+# Failed solves
+
+
+def nan_where_failed(soln: dfx.Solution, /, *earlier: dfx.RESULTS) -> dfx.Solution:
+    """Set the states of failed solves to NaN, also in the interpolation.
+
+    ``earlier`` has the results of solves that ``soln`` started from. A solve
+    that an event stopped has not failed.
+    """
+    ok = dfx.is_okay(soln.result)
+    for result in earlier:
+        ok = ok & dfx.is_okay(result)
+
+    def mark(x: Any, /) -> Any:
+        if not eqx.is_inexact_array(x):
+            return x
+        return jnp.where(ok.reshape(ok.shape + (1,) * (x.ndim - ok.ndim)), x, jnp.nan)
+
+    ys, interpolation = jax.tree.map(mark, (soln.ys, soln.interpolation))
+    return replace(soln, ys=ys, interpolation=interpolation)
 
 
 #####################################################################

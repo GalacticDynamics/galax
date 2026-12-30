@@ -18,12 +18,13 @@ import galax.integrate as gi
 from galax.integrate.utils import resolve_solver
 
 galactic = u.unitsystem("galactic")
+dimensionless = u.unitsystem("dimensionless")
 
 
 class Decay(gi.AbstractField):
     """A user's own field: no `parse_inputs` of its own."""
 
-    units: u.AbstractUnitSystem = eqx.field(default=galactic, static=True)
+    units: u.AbstractUnitSystem | None = eqx.field(default=galactic, static=True)
 
     def __call__(self, _t, y, _args=None, /):
         return -0.003 * y
@@ -266,3 +267,73 @@ def test_both_modes_with_a_closed_over_event(mode):
     assert jnp.allclose(stop(0.3), -jnp.log(0.3), rtol=1e-6)
     # diffrax finds the time on an interpolation, which limits its accuracy.
     assert jnp.allclose(mode(stop)(0.3), -1 / 0.3, rtol=1e-5)
+
+
+# ===================================================================
+# Failed solves, and units
+
+RATES = jnp.array([0.1, 100.0])  # the second needs more than `FEW` steps
+FEW = replace(gi.default_solver, max_steps=8)
+
+
+def decay_fails(rate, call=gi.solve, **kw):
+    """``dy/dt = -rate y``, which fails for a large rate."""
+    field = gi.CustomField(lambda _t, y, _args: -rate * y)
+    if call is gi.integrate_field:
+        return call(field, 1.0, 0.0, 1.0, solver=FEW, throw=False, **kw)
+    return call(gi.IVP(field, 1.0, 0.0, 1.0), FEW, throw=False, **kw)
+
+
+@pytest.mark.parametrize("wrap", [lambda f: f, jax.jit])
+def test_failed_solve_is_nan(wrap):
+    f = wrap(lambda rate: decay_fails(rate, saveat=jnp.array([0.0, 1.0]), dense=True))
+    good, bad = f(RATES[0]), f(RATES[1])
+    assert good.result == dfx.RESULTS.successful
+    assert bad.result == dfx.RESULTS.max_steps_reached
+    assert jnp.allclose(good.ys, jnp.exp(-RATES[0] * good.ts), rtol=1e-7)
+    assert jnp.all(jnp.isnan(bad.ys))
+    assert jnp.isfinite(good.evaluate(0.5))
+    assert jnp.isnan(bad.evaluate(0.5))
+
+    both = jax.vmap(f)(RATES)
+    want = jnp.stack([good.ys, bad.ys])
+    assert jnp.allclose(both.ys, want, rtol=1e-12, equal_nan=True)
+
+
+def test_failed_solve_in_a_declared_batch_is_nan():
+    field = gi.CustomField(lambda t, y, _args: -y * t)
+    solve = lambda t1: gi.solve(
+        gi.IVP(field, jnp.ones(t1.shape), 0.0, t1), FEW, throw=False, y0_core_ndim=0
+    )
+    soln = solve(jnp.array([0.1, 100.0]))
+    assert jnp.allclose(soln.ys[0], solve(jnp.array([0.1])).ys[0], rtol=1e-12)
+    assert jnp.all(jnp.isnan(soln.ys[1]))
+
+
+@pytest.mark.parametrize("d", [jax.grad, jax.jacfwd])
+def test_gradients_next_to_a_failed_solve(d):
+    want = -jnp.exp(-RATES[0])
+    end = lambda rate: decay_fails(rate).ys[-1]
+    got = jax.vmap(d(end))(RATES)
+    assert jnp.allclose(got[0], want, rtol=1e-6)
+    # A number that all the solves share: the failed one must add nothing.
+    total = lambda s: jnp.nansum(jax.vmap(end)(s * RATES))
+    assert jnp.allclose(d(total)(1.0), RATES[0] * want, rtol=1e-6)
+
+
+def test_event_is_not_a_failure():
+    event = dfx.Event(lambda _t, y, _args, **_kw: y < 0.95)
+    soln = decay_fails(RATES[0], event=event)
+    assert soln.result == dfx.RESULTS.event_occurred
+    assert jnp.isfinite(soln.ys[0])
+
+
+def test_integrate_field_leaves_a_failed_solve_alone():
+    soln = decay_fails(RATES[1], gi.integrate_field)
+    assert soln.result == dfx.RESULTS.max_steps_reached
+    assert jnp.isfinite(soln.ys[0])
+
+
+def test_problem_units():
+    assert u.unitsystem_of(gi.IVP(Decay(), 1.0, 0.0, 1.0)) == galactic
+    assert u.unitsystem_of(gi.IVP(Decay(units=None), 1.0, 0.0, 1.0)) == dimensionless

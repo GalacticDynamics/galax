@@ -27,7 +27,7 @@ import galax.potential as gp
 from .field_base import AbstractOrbitField
 from .field_hamiltonian import HamiltonianField
 from .orbit import Orbit
-from galax.integrate.utils import resolve_solver
+from galax.integrate.utils import nan_where_failed, resolve_solver
 
 # ===================================================================
 # Orbit fields
@@ -153,6 +153,12 @@ class OrbitProblem(eqx.Module):
             raise TypeError(msg)
 
 
+@u.unitsystem_of.dispatch  # type: ignore[misc]
+def unitsystem_of(problem: OrbitProblem, /) -> u.AbstractUnitSystem:
+    """Return the potential's units."""
+    return u.unitsystem_of(problem.pot.units)
+
+
 def _as_coordinate(w0: Any, units: u.AbstractUnitSystem, /) -> Any:
     if isinstance(w0, gc.AbstractPhaseSpaceCoordinate | gc.PhaseSpacePosition):
         return w0
@@ -171,8 +177,11 @@ def solve(
     saveat: Any = dfx.SaveAt(t1=True),  # noqa: B008
     dense: bool = False,
     dt0: Any = None,
+    adjoint: dfx.AbstractAdjoint | None = None,
+    throw: bool = True,
 ) -> Orbit:
     """Solve for an orbit in a potential; gives a `galax.orbits.Orbit`."""
+    options = {"dt0": dt0, "adjoint": adjoint, "throw": throw}
     pot, t0 = problem.pot, problem.t0
     field = pot if isinstance(pot, HamiltonianField) else HamiltonianField(pot)  # type: ignore[call-arg]
     solver = resolve_solver(solver, gi.default_solver)
@@ -180,9 +189,10 @@ def solve(
     y0 = (w0.q, w0.p)
 
     # `w0` with its own time: go from there to `t0` first.
+    earlier: tuple[Any, ...] = ()
     if isinstance(w0, gc.AbstractPhaseSpaceCoordinate):
-        leg = gi.IVP(field, y0, w0.t, t0)
-        y0 = squeeze_time(solve_field(field, leg, solver, dt0=dt0)).ys
+        leg = solve_field(field, gi.IVP(field, y0, w0.t, t0), solver, **options)
+        y0, earlier = squeeze_time(leg).ys, (leg.result,)
 
     soln = solve_field(
         field,
@@ -190,8 +200,10 @@ def solve(
         solver,
         saveat=saveat,
         dense=dense,
-        dt0=dt0,
+        **options,
     )
+    if not throw:
+        soln = nan_where_failed(soln, *earlier)
     # The times asked for match diffrax's, but don't depend on the start, so
     # under `jax.vmap` the orbit's `t` can stay unbatched (see
     # `galax.orbits.shared_time_out_axes`). After an event diffrax's times differ.

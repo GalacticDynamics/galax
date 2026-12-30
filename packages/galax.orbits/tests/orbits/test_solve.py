@@ -197,3 +197,40 @@ def test_zero_length_leg_in_a_batch():
         got = jax.jacfwd(f, i)(*x)
         lo, hi = ([t + s * h * (i == j) for j, t in enumerate(x)] for s in (-1, 1))
         assert jnp.allclose(got, (f(*hi) - f(*lo)) / (2 * h), rtol=1e-5, atol=1e-8)
+
+
+@pytest.mark.parametrize("fails", ["to t0", "from t0"])
+def test_failed_orbit_is_nan(fails):
+    """Also where only the solve from the orbit's own time to ``t0`` fails."""
+    few = replace(gi.default_solver, max_steps=16)
+    far = u.Q(jnp.array([-1.0, -5000.0]), "Myr")
+    t, t1 = (far, 1.0) if fails == "to t0" else (u.Q(jnp.zeros(2), "Myr"), -far)
+    problem = go.OrbitProblem(POT, coordinate(t), 0.0, t1)
+    orbit = go.solve(problem, few, throw=False)
+    assert jnp.all(jnp.isfinite(orbit.q.x.ustrip("kpc")[0]))
+    for x in (orbit.q.x.ustrip("kpc"), orbit.p.x.ustrip("kpc/Myr")):
+        assert jnp.all(jnp.isnan(x[1]))
+    with pytest.raises(eqx.EquinoxRuntimeError, match="maximum number of solver steps"):
+        go.solve(problem, few)
+
+
+@pytest.mark.parametrize("d", [jax.grad, jax.jacfwd])
+def test_orbit_problem_has_both_modes(d):
+    """And a given adjoint is used in both solves."""
+    w0 = coordinate(u.Q(-100.0, "Myr"), Q[0], P[0])
+    end = lambda t1, **kw: go.solve(go.OrbitProblem(POT, w0, 0.0, t1), **kw).q.x.ustrip(
+        "kpc"
+    )
+    v = go.solve(go.OrbitProblem(POT, w0, 0.0, 300.0)).p.x.ustrip("kpc/Myr")
+    assert jnp.allclose(d(end)(300.0), v, rtol=1e-6)
+    only = dfx.ForwardMode() if d is jax.jacfwd else dfx.RecursiveCheckpointAdjoint()
+    assert jnp.allclose(d(lambda t1: end(t1, adjoint=only))(300.0), v, rtol=1e-6)
+    other = dfx.ForwardMode() if d is jax.grad else dfx.RecursiveCheckpointAdjoint()
+    with pytest.raises((TypeError, ValueError), match="[Rr]everse-mode|forward-mode"):
+        d(lambda t1: end(t1, adjoint=other))(300.0)
+
+
+def test_orbit_problem_units():
+    for pot in (POT, FIELD):
+        problem = go.OrbitProblem(pot, (Q, P), 0.0, 1.0)
+        assert u.unitsystem_of(problem) == POT.units

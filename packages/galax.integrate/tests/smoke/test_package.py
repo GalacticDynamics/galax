@@ -32,7 +32,12 @@ def test_all() -> None:
 
 def test_utils_all() -> None:
     """Test the `galax.integrate.utils` API."""
-    assert set(giu.__all__) == {"parse_saveat", "resolve_solver", "solve_field"}
+    assert set(giu.__all__) == {
+        "nan_where_failed",
+        "parse_saveat",
+        "resolve_solver",
+        "solve_field",
+    }
     for name in giu.__all__:
         assert hasattr(giu, name)
 

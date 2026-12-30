@@ -19,10 +19,11 @@ from plum import dispatch  # the shared one, so every galax `solve` is this one
 
 import diffraxtra as dfxtra
 import quaxed.numpy as jnp
+import unxt as u
 
 from .adjoint import ForwardOrDirect
 from .fields import AbstractField
-from .utils import parse_saveat, resolve_solver
+from .utils import nan_where_failed, parse_saveat, resolve_solver
 
 default_solver = dfxtra.DiffEqSolver(
     dfx.Dopri8(),
@@ -87,6 +88,12 @@ class IVP(eqx.Module):
                 "galax.integrate.CustomField."
             )
             raise TypeError(msg)
+
+
+@u.unitsystem_of.dispatch  # type: ignore[misc]
+def unitsystem_of(problem: IVP, /) -> u.AbstractUnitSystem:
+    """Return the field's units, dimensionless if it has none."""
+    return u.unitsystem_of(problem.field.units)
 
 
 # ===================================================================
@@ -244,7 +251,10 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
         settings; or `None`, for the default of that kind of field.
     options
         ``saveat``, ``dense``, ``dt0``, ``args``, ``adjoint`` and the other
-        keywords of `galax.integrate.integrate_field`.
+        keywords of `galax.integrate.integrate_field`. A solve that fails, for
+        example because it needs too many steps, raises an error. With
+        ``throw=False`` its states are NaN instead, and in a batch the other
+        solves keep theirs.
 
     Notes
     -----
@@ -279,4 +289,5 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
     [0.0498, 0.0498]
 
     """
-    return solve_field(problem.field, problem, solver, **options)
+    soln = solve_field(problem.field, problem, solver, **options)
+    return soln if options.get("throw", True) else nan_where_failed(soln)

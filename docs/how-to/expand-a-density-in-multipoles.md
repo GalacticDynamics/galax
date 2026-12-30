@@ -66,7 +66,7 @@ potential of the same flattened density comes from
 evaluates an integral at every point:
 
 ```pycon
->>> ref = gp.solve(rho, gp.solvers.EllipsoidalQuadrature())
+>>> ref = gp.solve(gp.PhiBVP(rho), gp.solvers.EllipsoidalQuadrature())
 >>> pot = gp.MultipoleProfilePotential.from_potential(
 ...     ref, r_min=u.Q(1e-2, "kpc"), r_max=u.Q(1e3, "kpc"), l_max=16
 ... )
@@ -154,7 +154,7 @@ with jax.enable_x64(True):
         ),
         gp.ops.ZStretch(0.5),
     )
-    ref = gp.solve(rho, gp.solvers.EllipsoidalQuadrature())
+    ref = gp.solve(gp.PhiBVP(rho), gp.solvers.EllipsoidalQuadrature())
 
     r = np.geomspace(1e-2, 1e3, 120)
     angle = np.deg2rad(30.0)

@@ -8,7 +8,7 @@ import pytest
 
 import diffraxtra as dfxtra
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.potential as gp
 from galax.streams._src.spray.fields import (
     _CopiesField,
@@ -22,7 +22,7 @@ PROG_PC = gp.PlummerPotential(m_tot=1e5, r_s=4.0, units=("pc", "Myr", "Msun", "r
 Q = jnp.asarray([[8.0, 0.0, 0.1], [8.01, 0.02, 0.1], [7.9, 0.1, -0.05]])
 P = jnp.asarray([[0.0, 0.2, 0.0], [0.01, 0.2, 0.0], [0.0, 0.19, 0.01]])
 T = jnp.asarray(3.0)
-LEAP = dfxtra.DiffEqSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+LEAP = dfxtra.DiffEqSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
 DOPRI = dfxtra.DiffEqSolver(dfx.Dopri8())
 
 
@@ -33,7 +33,7 @@ def _acc(pot, q):
 def _dp(field, solver, q, p, args=None):
     """Return (dq/dt, dp/dt) from the field's terms, for either solver."""
     terms = field.terms(solver)
-    if isinstance(solver.solver, gf.Leapfrog):
+    if isinstance(solver.solver, gi.Leapfrog):
         return terms[0].vf(T, p, args), terms[1].vf(T, q, args)
     dw = terms.vf(T, jnp.concat([q, p], axis=-1), args)
     return dw[..., :3], dw[..., 3:]

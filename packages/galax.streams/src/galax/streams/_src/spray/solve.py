@@ -19,7 +19,7 @@ import jax.numpy as jnp
 
 import diffraxtra as dfxtra
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.potential as gp
 from .fields import _grad, _terms
 from .schedule import Times, Uniform
@@ -33,7 +33,7 @@ def default_solver() -> dfxtra.DiffEqSolver:
     ``max_steps=None`` means "take it from the lattice".
     """
     return dfxtra.DiffEqSolver(
-        solver=gf.Leapfrog(),
+        solver=gi.Leapfrog(),
         stepsize_controller=dfx.ConstantStepSize(),
         adjoint=dfx.RecursiveCheckpointAdjoint(),
         max_steps=None,
@@ -135,7 +135,7 @@ def _solve(
     tangents of its times. Each saved state (at ``saveat.ts``, else at the end)
     gets the first-order one, ``f(y0) (dt_save - dt0)``, which is exact at zero
     span for finite times, ``y0`` and ``f(y0)``. ``f`` is the solver's vector
-    field, so a solver with two terms (`galax.fields.Leapfrog`) works too.
+    field, so a solver with two terms (`galax.integrate.Leapfrog`) works too.
     """
     t0: Any
     t1: Any
@@ -248,7 +248,7 @@ def progenitor_states(
     """
     grid = schedule.grid()
     terms = host_terms(pot, solver)
-    split = isinstance(solver.solver, gf.Leapfrog)
+    split = isinstance(solver.solver, gi.Leapfrog)
     y0 = (w_today[:3], w_today[3:]) if split else w_today
     # An adaptive solve over zero time takes no steps: stepped, a bad point
     # would raise (`SaveAt(ts=...)`) or grind to `max_steps`. A fixed-step one

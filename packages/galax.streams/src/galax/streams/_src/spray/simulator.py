@@ -30,7 +30,7 @@ import diffraxtra as dfxtra
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.potential as gp
 from .df import AbstractKinematicDF, Chen2024DF, sample_releases
 from .fields import _CopiesField, _TrackField, _WholeStreamField
@@ -405,7 +405,7 @@ def evolve_whole_stream(
     solver's later segments span zero time: a NaN state would make it run to
     ``max_steps``.
     """
-    split = isinstance(solver.solver, gf.Leapfrog)
+    split = isinstance(solver.solver, gi.Leapfrog)
     adaptive = not is_lattice(solver)
 
     def segment(
@@ -493,7 +493,7 @@ def evolve_per_particle(
     solve of a non-finite ``w0`` or ``lattice`` runs over zero time instead, so
     a bad point never grinds to ``max_steps``.
     """
-    split = isinstance(solver.solver, gf.Leapfrog)
+    split = isinstance(solver.solver, gi.Leapfrog)
     grid = lattice.lattice() if isinstance(lattice, Uniform) else lattice
     ok = jnp.all(jnp.isfinite(grid))
 

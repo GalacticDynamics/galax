@@ -11,7 +11,7 @@ import jax.numpy as jnp
 
 import diffraxtra as dfxtra
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.potential as gp
 
 
@@ -32,7 +32,7 @@ def _terms(acc: Any, vel: Any, solver: dfxtra.DiffEqSolver) -> Any:
     `Leapfrog` takes two terms on ``(q, p)``, each of shape ``(..., 3)``; any
     other solver one term on ``w`` of shape ``(..., 6)``.
     """
-    if isinstance(solver.solver, gf.Leapfrog):
+    if isinstance(solver.solver, gi.Leapfrog):
         return dfx.ODETerm(vel), dfx.ODETerm(acc)
     return dfx.ODETerm(
         lambda t, w, args: jnp.concat(

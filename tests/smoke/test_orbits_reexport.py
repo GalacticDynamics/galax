@@ -43,7 +43,7 @@ def test_experimental_identity():
     import galax.dynamics._src.experimental as gdx
     import galax.orbits._src.experimental as gox
 
-    assert not hasattr(gdx, "Leapfrog")  # use galax.fields.Leapfrog
+    assert not hasattr(gdx, "Leapfrog")  # use galax.integrate.Leapfrog
     assert gdx.integrate_orbit is gox.integrate_orbit
     assert gdx.SymplecticSolverT is gox.SymplecticSolverT
 

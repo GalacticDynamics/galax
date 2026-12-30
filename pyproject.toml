@@ -31,7 +31,7 @@ dependencies = [
   "galax.actionangle",
   "galax.coordinates",
   "galax.dynamics",
-  "galax.fields",
+  "galax.integrate",
   # Required, not an extra: `astropy` is already a required dependency, so this
   # interop's entry point registers on every install today. Demoting it would
   # silently stop astropy conversions from registering -- a missing entry point
@@ -83,7 +83,7 @@ members = ["packages/*"]
 "galax.coordinates" = { workspace = true }
 "galax.df" = { workspace = true }
 "galax.dynamics" = { workspace = true }
-"galax.fields" = { workspace = true }
+"galax.integrate" = { workspace = true }
 "galax.interop.astropy" = { workspace = true }
 "galax.interop.expcode" = { workspace = true }
 "galax.interop.gala" = { workspace = true }
@@ -92,7 +92,6 @@ members = ["packages/*"]
 "galax.nbody" = { workspace = true }
 "galax.orbits" = { workspace = true }
 "galax.potential" = { workspace = true }
-"galax.simulation" = { workspace = true }
 "galax.streams" = { workspace = true }
 
 
@@ -219,7 +218,7 @@ run.source = [
   "packages/galax.coordinates/src",
   "packages/galax.df/src",
   "packages/galax.dynamics/src",
-  "packages/galax.fields/src",
+  "packages/galax.integrate/src",
   "packages/galax.interop.astropy/src",
   "packages/galax.interop.expcode/src",
   "packages/galax.interop.gala/src",
@@ -228,7 +227,6 @@ run.source = [
   "packages/galax.nbody/src",
   "packages/galax.orbits/src",
   "packages/galax.potential/src",
-  "packages/galax.simulation/src",
   "packages/galax.streams/src",
 ]
 
@@ -247,7 +245,7 @@ mypy_path = [
   "packages/galax.coordinates/src",
   "packages/galax.df/src",
   "packages/galax.dynamics/src",
-  "packages/galax.fields/src",
+  "packages/galax.integrate/src",
   "packages/galax.interop.astropy/src",
   "packages/galax.interop.expcode/src",
   "packages/galax.interop.gala/src",
@@ -256,7 +254,6 @@ mypy_path = [
   "packages/galax.nbody/src",
   "packages/galax.orbits/src",
   "packages/galax.potential/src",
-  "packages/galax.simulation/src",
   "packages/galax.streams/src",
 ]
 namespace_packages = true
@@ -471,11 +468,10 @@ banned-from = ["astropy.coordinates"]
 "galax.potential" = "gp"
 "galax.dynamics" = "gd"
 "galax.df" = "gdf"
-"galax.fields" = "gf"
+"galax.integrate" = "gi"
 "galax.orbits" = "go"
 "galax.nbody" = "gn"
 "galax.streams" = "gs"
-"galax.simulation" = "gsim"
 "jax.extend" = "jex"
 "optimistix" = "optx"
 "unxt" = "u"

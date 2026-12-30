@@ -18,9 +18,6 @@ packages/galax.dynamics/src/galax/dynamics/integrate.py
 packages/galax.dynamics/src/galax/dynamics/loop_strategies.py
 packages/galax.dynamics/src/galax/dynamics/nbody.py
 packages/galax.dynamics/src/galax/dynamics/orbit.py
-packages/galax.fields/src/galax/fields/__init__.py
-packages/galax.fields/src/galax/fields/_src/field_custom.py
-packages/galax.fields/src/galax/fields/_src/parsetime.py
 packages/galax.interop.astropy/src/galax/interop/astropy/__init__.py
 packages/galax.interop.astropy/src/galax/interop/astropy/coordinates.py
 packages/galax.interop.astropy/src/galax/interop/astropy/dynamics.py

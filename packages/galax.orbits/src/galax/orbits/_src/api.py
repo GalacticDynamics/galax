@@ -138,8 +138,8 @@ def compute_orbit(
     ``dt0`` works forward and backward:
 
     >>> import diffrax as dfx
-    >>> import galax.fields as gf
-    >>> solver = go.OrbitSolver(gf.Leapfrog(),
+    >>> import galax.integrate as gi
+    >>> solver = go.OrbitSolver(gi.Leapfrog(),
     ...                         stepsize_controller=dfx.ConstantStepSize())
     >>> ts = u.Q(jnp.linspace(0, -1, 4), "Gyr")
     >>> orbit = go.compute_orbit(potential, w0, ts, solver=solver,
@@ -154,7 +154,7 @@ def compute_orbit(
     ``max_steps`` to the number of steps, since diffrax fills save slots it
     doesn't reach with ``inf``.
 
-    >>> solver = go.OrbitSolver(gf.Leapfrog(),
+    >>> solver = go.OrbitSolver(gi.Leapfrog(),
     ...                         stepsize_controller=dfx.ConstantStepSize(),
     ...                         max_steps=1000)
     >>> orbit = go.compute_orbit(potential, w0, u.Q([0, -1], "Gyr"),

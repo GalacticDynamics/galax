@@ -11,7 +11,7 @@ import pytest
 import diffraxtra as dfxtra
 import unxt as u
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.potential as gp
 import galax.streams as gs
 from ..legacy.test_progenitor_potential import gala_stream
@@ -33,7 +33,7 @@ W_TODAY = jnp.concat(
 MSAT = jnp.asarray(1e5)
 KEY = jr.key(0)
 LEAP = dfxtra.DiffEqSolver(
-    gf.Leapfrog(),
+    gi.Leapfrog(),
     stepsize_controller=dfx.ConstantStepSize(),
     adjoint=dfx.RecursiveCheckpointAdjoint(),
 )
@@ -152,7 +152,7 @@ def test_leapfrog_adaptive(mode) -> None:
     sched = gsp.Uniform(jnp.asarray(500.0), 8)
     df = gsp.Fardal2015DF()
     leap = dfxtra.DiffEqSolver(
-        gf.Leapfrog(error_estimate=True),
+        gi.Leapfrog(error_estimate=True),
         stepsize_controller=dfx.PIDController(rtol=1e-9, atol=1e-9),
         adjoint=dfx.RecursiveCheckpointAdjoint(),
         max_steps=100_000,

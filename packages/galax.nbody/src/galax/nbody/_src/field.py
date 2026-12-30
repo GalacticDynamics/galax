@@ -16,7 +16,7 @@ from plum import dispatch
 
 import unxt as u
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits.custom_types as gt
 import galax.potential as gp
 from .backend import AbstractForceBackend
@@ -393,20 +393,20 @@ def __call__(
 
 @AbstractOrbitField.terms.dispatch  # type: ignore[attr-defined,misc]
 def terms(
-    self: NBodyField, _: dfx.SemiImplicitEuler | gf.Leapfrog, /
+    self: NBodyField, _: dfx.SemiImplicitEuler | gi.Leapfrog, /
 ) -> tuple[dfx.ODETerm, dfx.ODETerm]:
     """Return the position and velocity terms for the two-term solvers.
 
-    With these, `galax.fields.Leapfrog` and `diffrax.SemiImplicitEuler` run an
+    With these, `galax.integrate.Leapfrog` and `diffrax.SemiImplicitEuler` run an
     `NBodyField` through `diffrax.diffeqsolve`, `diffraxtra.DiffEqSolver` or
     `galax.orbits.OrbitSolver`. Other solvers use the field's ``__call__``.
 
     >>> import jax.numpy as jnp
-    >>> import galax.fields as gf
+    >>> import galax.integrate as gi
     >>> import galax.nbody as gn
     >>> import galax.potential as gp
     >>> field = gn.NBodyField(jnp.ones(2), 0.1, gp.NullPotential(units="galactic"))
-    >>> field.terms(gf.Leapfrog())
+    >>> field.terms(gi.Leapfrog())
     (ODETerm(...), ODETerm(...))
     """
     return (

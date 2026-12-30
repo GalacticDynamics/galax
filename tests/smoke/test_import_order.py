@@ -55,11 +55,10 @@ def _within(name: str, packages: tuple[str, ...], /) -> bool:
         "coordinates",
         "potential",
         "df",
-        "fields",
+        "integrate",
         "orbits",
         "nbody",
         "streams",
-        "simulation",
         "dynamics",
         "actionangle",
     ],
@@ -70,61 +69,55 @@ def test_portion_imports_alone(portion: str) -> None:
     assert proc.returncode == 0, proc.stderr
 
 
-# `fields` and `coordinates` are at the bottom and import no other galax
-# portion. `potential` sits above `coordinates`, and `orbits` above `fields`,
+# `integrate` and `coordinates` are at the bottom and import no other galax
+# portion. `potential` sits above `coordinates`, and `orbits` above `integrate`,
 # `coordinates` and `potential`. `df` is above `coordinates` and `potential`
 # and imports nothing else, and neither `orbits` nor `nbody` imports it.
 # `nbody` is above `orbits`, `streams` above `nbody`,
-# `dynamics` above `streams`, and `actionangle` above `dynamics`. `simulation`
-# is above `streams` too, and neither it nor `dynamics` imports the other. A
-# portion may import the ones below it, never the ones above.
+# `dynamics` above `streams`, and `actionangle` above `dynamics`. A portion may
+# import the ones below it, never the ones above.
 ABOVE = {
     "coordinates": [
         "potential",
         "df",
-        "fields",
+        "integrate",
         "orbits",
         "nbody",
         "streams",
-        "simulation",
         "dynamics",
         "actionangle",
     ],
     "potential": [
         "df",
-        "fields",
+        "integrate",
         "orbits",
         "nbody",
         "streams",
-        "simulation",
         "dynamics",
         "actionangle",
     ],
     "df": [
-        "fields",
+        "integrate",
         "orbits",
         "nbody",
         "streams",
-        "simulation",
         "dynamics",
         "actionangle",
     ],
-    "fields": [
+    "integrate": [
         "coordinates",
         "potential",
         "df",
         "orbits",
         "nbody",
         "streams",
-        "simulation",
         "dynamics",
         "actionangle",
     ],
-    "orbits": ["df", "nbody", "streams", "simulation", "dynamics", "actionangle"],
-    "nbody": ["df", "streams", "simulation", "dynamics", "actionangle"],
-    "streams": ["simulation", "dynamics", "actionangle"],
-    "simulation": ["df", "dynamics", "actionangle"],
-    "dynamics": ["simulation", "actionangle"],
+    "orbits": ["df", "nbody", "streams", "dynamics", "actionangle"],
+    "nbody": ["df", "streams", "dynamics", "actionangle"],
+    "streams": ["dynamics", "actionangle"],
+    "dynamics": ["actionangle"],
 }
 
 

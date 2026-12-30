@@ -9,7 +9,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 
@@ -22,7 +22,7 @@ N, K = 120, 10  # steps, save every K steps
 def _solver(dt, adjoint):
     t0, t1, stepto, n = dfxtra.fixed_steps(0.0, dt, N)
     solver = go.OrbitSolver(
-        gf.Leapfrog(), stepsize_controller=stepto, adjoint=adjoint, max_steps=n
+        gi.Leapfrog(), stepsize_controller=stepto, adjoint=adjoint, max_steps=n
     )
     return solver, jnp.stack([t0, t1])
 
@@ -58,7 +58,7 @@ def test_phase_space_coordinate():
     ``max_steps`` is the second leg's step count, so no save slot is left empty.
     """
     solver = go.OrbitSolver(
-        gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=N
+        gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=N
     )
     w0 = gc.PhaseSpaceCoordinate(
         q=u.Q(Q0, "kpc"), p=u.Q(P0, "kpc/Myr"), t=u.Q(-20.0, "Myr")

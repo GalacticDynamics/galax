@@ -29,9 +29,9 @@ import galax.coordinates as gc
 import galax.orbits.custom_types as gt
 from .field_base import AbstractOrbitField
 from .utils import parse_to_t_y
-from galax.fields import AbstractField, AbstractSolver, SolveState
-from galax.fields.custom_types import Terms
-from galax.fields.utils import parse_saveat
+from galax.integrate import AbstractField, AbstractSolver, SolveState
+from galax.integrate.custom_types import Terms
+from galax.integrate.utils import parse_saveat
 
 BBtQParr: TypeAlias = tuple[gt.BBtQarr, gt.BBtParr]
 
@@ -214,7 +214,7 @@ class OrbitSolver(AbstractSolver):
     def init(
         self: "OrbitSolver", field: Any, t0: Any, t1: Any, y0: Any, args: Any
     ) -> Any:
-        """Initialize the `galax.fields.SolveState`.
+        """Initialize the `galax.integrate.SolveState`.
 
         Examples
         --------
@@ -241,7 +241,7 @@ class OrbitSolver(AbstractSolver):
         ...     p=u.Q([0, 220, 0], "km/s"),
         ...     t=u.Q(0, "Gyr"))
 
-        Then the `galax.fields.SolveState` can be initialized.
+        Then the `galax.integrate.SolveState` can be initialized.
 
         >>> state = solver.init(field, w0, None)
         >>> state
@@ -636,7 +636,7 @@ class OrbitSolver(AbstractSolver):
         'w02': Solution( t0=f64[], t1=f64[], ts=f64[],
                         ys=(f64[3], f64[3]), ... )}
 
-        - `galax.fields.SolveState` from ``.init()``:
+        - `galax.integrate.SolveState` from ``.init()``:
 
         >>> state = solver.init(field, w0, u.Q(0, "Gyr"), None)
         >>> soln = solver.solve(field, state, t1, unbatch_time=True)

@@ -17,7 +17,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 # Four galax dependencies, all downward: this portion sits above
-# `galax.coordinates`, `galax.fields`, `galax.orbits` and `galax.potential`, and
+# `galax.coordinates`, `galax.integrate`, `galax.orbits` and `galax.potential`, and
 # below `galax.dynamics` in the import graph. `galax.nbody` is not a dependency
 # yet. Not `galax` -- depending on the root would recreate the `galax` <->
 # portion cycle.
@@ -28,7 +28,7 @@ dependencies = [
   "diffraxtra>=1.8.1",
   "equinox>=0.13.8",
   "galax.coordinates",
-  "galax.fields",
+  "galax.integrate",
   "galax.orbits",
   "galax.potential",
   "jax>=0.7.2",
@@ -56,7 +56,7 @@ Homepage = "https://github.com/GalacticDynamics/galax"
 # names are still unclaimed.
 [tool.uv.sources]
 "galax.coordinates" = { workspace = true }
-"galax.fields" = { workspace = true }
+"galax.integrate" = { workspace = true }
 "galax.orbits" = { workspace = true }
 "galax.potential" = { workspace = true }
 

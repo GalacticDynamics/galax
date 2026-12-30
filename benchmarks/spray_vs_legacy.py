@@ -55,7 +55,7 @@ import unxt as u
 from xmmutablemap import ImmutableMap
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 import galax.streams as gs
@@ -157,7 +157,7 @@ def build(host_name: str, setup: str, impl: str):  # noqa: C901
     # The legacy simulators: Leapfrog at the same fixed step, with the adjoint
     # and integer `max_steps` that reverse mode needs.
     leap = {
-        "solver": gf.Leapfrog(),
+        "solver": gi.Leapfrog(),
         "stepsize_controller": dfx.ConstantStepSize(),
         "adjoint": dfx.RecursiveCheckpointAdjoint(),
         "max_steps": int(T_AGE / H) + 100,

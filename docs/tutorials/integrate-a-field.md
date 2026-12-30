@@ -2,7 +2,7 @@
 
 A field in `galax` is a vector field $dy/dt = f(t, y, \mathrm{args})$ on any
 PyTree state $y$. The state does not have to be a phase-space position.
-`galax.fields.integrate_field` integrates it with
+`galax.integrate.integrate_field` integrates it with
 [diffrax](https://docs.kidger.site/diffrax/). The design follows the `fields.py`
 of
 [streamsculptor](https://github.com/jnibauer/streamsculptor/blob/main/streamsculptor/fields.py),
@@ -15,7 +15,7 @@ For these examples:
 >>> import diffraxtra as dfxtra
 >>> import jax.numpy as jnp
 >>> import unxt as u
->>> import galax.fields as gf
+>>> import galax.integrate as gi
 ```
 
 The default unit system of a `CustomField` is "galactic", so times are in Myr
@@ -25,13 +25,13 @@ scale.
 
 ## Exponential decay
 
-`galax.fields.CustomField` makes a field from a function `func(t, y, args)` that
-returns $dy/dt$. Here is $dy/dt = -k y$ with $k = 0.003$ per Myr:
+`galax.integrate.CustomField` makes a field from a function `func(t, y, args)`
+that returns $dy/dt$. Here is $dy/dt = -k y$ with $k = 0.003$ per Myr:
 
 ```pycon
->>> field = gf.CustomField(lambda t, y, args: -0.003 * y)
+>>> field = gi.CustomField(lambda t, y, args: -0.003 * y)
 >>> ts = jnp.linspace(0, 1_000, 5)
->>> soln = gf.integrate_field(field, jnp.array([1.0]), ts)
+>>> soln = gi.integrate_field(field, jnp.array([1.0]), ts)
 >>> soln.ys.round(4)
 Array([[1.    ],
        [0.4724],
@@ -55,10 +55,10 @@ $\omega^2 = 0.001$ per Myr squared. The period is about 199 Myr, and the times
 below cover five periods:
 
 ```pycon
->>> osc = gf.CustomField(lambda t, y, args: (y[1], -0.001 * y[0]))
+>>> osc = gi.CustomField(lambda t, y, args: (y[1], -0.001 * y[0]))
 >>> y0 = (jnp.array(1.0), jnp.array(0.0))
 >>> ts = jnp.linspace(0, 1_000, 11)
->>> soln = gf.integrate_field(osc, y0, ts)
+>>> soln = gi.integrate_field(osc, y0, ts)
 >>> x, v = soln.ys
 >>> x.round(4)
 Array([ 1.    , -0.9998,  0.9991, -0.9981,  0.9966, -0.9947,  0.9923,
@@ -89,8 +89,8 @@ the same oscillator with the squared frequency $\omega^2$, which was 0.001
 above, taken from the dictionary entry `k`, here 0.004:
 
 ```pycon
->>> osc = gf.CustomField(lambda t, y, args: (y[1], -args["k"] * y[0]))
->>> soln = gf.integrate_field(osc, y0, ts, args={"k": 0.004})
+>>> osc = gi.CustomField(lambda t, y, args: (y[1], -args["k"] * y[0]))
+>>> soln = gi.integrate_field(osc, y0, ts, args={"k": 0.004})
 >>> soln.ys[0].round(4)
 Array([1.    , 0.9991, 0.9966, 0.9923, 0.9863, 0.9787, 0.9694, 0.9584,
        0.9457, 0.9315, 0.9156], dtype=float64)
@@ -106,10 +106,10 @@ objects. Each Quantity leaf is converted to the field's unit for its dimension
 and stripped before the integration:
 
 ```pycon
->>> field = gf.CustomField(lambda t, y, args: -0.003 * y)
+>>> field = gi.CustomField(lambda t, y, args: -0.003 * y)
 >>> y0 = u.Q([1.0], "kpc")
 >>> ts = u.Q(jnp.linspace(0, 1, 5), "Gyr")
->>> soln = gf.integrate_field(field, y0, ts)
+>>> soln = gi.integrate_field(field, y0, ts)
 >>> soln.ts
 Array([   0.,  250.,  500.,  750., 1000.], dtype=float64)
 >>> soln.ys.round(4)
@@ -134,9 +134,9 @@ initial condition is given in km (about 1 AU) and the times in kyr, and both are
 converted to AU and years before the integration:
 
 ```pycon
->>> field = gf.CustomField(lambda t, y, args: -0.003 * y, units="solarsystem")
+>>> field = gi.CustomField(lambda t, y, args: -0.003 * y, units="solarsystem")
 >>> ts = u.Q(jnp.linspace(0, 1, 5), "kyr")
->>> soln = gf.integrate_field(field, u.Q([1.496e8], "km"), ts)
+>>> soln = gi.integrate_field(field, u.Q([1.496e8], "km"), ts)
 >>> soln.ts
 Array([   0.,  250.,  500.,  750., 1000.], dtype=float64)
 >>> soln.ys.round(4)
@@ -165,10 +165,10 @@ solver is Tsit5 with a tighter tolerance:
 >>> solver = dfxtra.DiffEqSolver(
 ...     dfx.Tsit5(), stepsize_controller=dfx.PIDController(rtol=1e-8, atol=1e-8)
 ... )
->>> osc = gf.CustomField(lambda t, y, args: (y[1], -0.001 * y[0]))
+>>> osc = gi.CustomField(lambda t, y, args: (y[1], -0.001 * y[0]))
 >>> y0 = (jnp.array(1.0), jnp.array(0.0))
 >>> ts = jnp.linspace(0, 1_000, 5)
->>> soln = gf.integrate_field(osc, y0, ts, solver=solver)
+>>> soln = gi.integrate_field(osc, y0, ts, solver=solver)
 >>> soln.ys[0].round(4)
 Array([ 1.    , -0.0517, -0.9947,  0.1545,  0.9787], dtype=float64)
 ```
@@ -178,7 +178,7 @@ and last time, which [`diffrax.Solution.evaluate`][diffrax.Solution.evaluate]
 evaluates at any $t$ in between:
 
 ```pycon
->>> soln = gf.integrate_field(osc, y0, ts, solver=solver, dense=True)
+>>> soln = gi.integrate_field(osc, y0, ts, solver=solver, dense=True)
 >>> x, v = soln.evaluate(250.0)
 >>> bool(jnp.isclose(x, jnp.cos(jnp.sqrt(0.001) * 250.0), atol=1e-5))
 True
@@ -186,20 +186,20 @@ True
 
 ## Times from a specification
 
-`galax.fields.parse_time_specification` builds `ts` from a start time, an end
+`galax.integrate.parse_time_specification` builds `ts` from a start time, an end
 time and a number of times, or from other combinations that its docstring lists.
 The result is a Quantity, and when its values are floats it goes straight into
-`galax.fields.integrate_field`. Integer times from a `dt` specification raise a
-`TypeError` in the integration, so this example uses floats throughout:
+`galax.integrate.integrate_field`. Integer times from a `dt` specification raise
+a `TypeError` in the integration, so this example uses floats throughout:
 
 ```pycon
->>> ts = gf.parse_time_specification(
+>>> ts = gi.parse_time_specification(
 ...     units="galactic", t0=u.Q(0.0, "Myr"), t1=u.Q(500.0, "Myr"), n_steps=5
 ... )
 >>> ts
 Q([  0., 125., 250., 375., 500.], 'Myr')
->>> field = gf.CustomField(lambda t, y, args: -0.003 * y)
->>> soln = gf.integrate_field(field, u.Q([1.0], "kpc"), ts)
+>>> field = gi.CustomField(lambda t, y, args: -0.003 * y)
+>>> soln = gi.integrate_field(field, u.Q([1.0], "kpc"), ts)
 >>> soln.ys.round(4)
 Array([[1.    ],
        [0.6873],
@@ -212,7 +212,7 @@ Array([[1.    ],
 
 An orbit is the same kind of integration. The orbit field
 `galax.orbits.HamiltonianField` takes a potential and has the state `(q, p)`. It
-lives in `galax.orbits`, and `galax.fields.integrate_field` takes it like any
+lives in `galax.orbits`, and `galax.integrate.integrate_field` takes it like any
 other field. This is an orbit in a Kepler potential:
 
 ```pycon
@@ -222,7 +222,7 @@ other field. This is an orbit in a Kepler potential:
 >>> field = gd.HamiltonianField(pot)
 >>> y0 = (u.Q([8.0, 0, 0], "kpc"), u.Q([0, 150, 0], "km/s"))
 >>> ts = u.Q(jnp.linspace(0, 1_000, 5), "Myr")
->>> soln = gf.integrate_field(field, y0, ts)
+>>> soln = gi.integrate_field(field, y0, ts)
 >>> q, p = soln.ys
 >>> q.shape, p.shape
 ((5, 3), (5, 3))

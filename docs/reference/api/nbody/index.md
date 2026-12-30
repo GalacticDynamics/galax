@@ -11,9 +11,9 @@ point masses and massless tracers, with direct-summation and Barnes–Hut tree
 force backends. A `RigidBodyField` moves the centres of a few rigid potentials,
 such as the Milky Way and the LMC, under each other's gravity, with
 Chandrasekhar dynamical friction, and `moving_potential` moves their potentials
-along the solved paths. Among the galax packages it depends on `galax.fields`,
-`galax.orbits` and `galax.potential`. `galax.dynamics.nbody` re-exports its
-names.
+along the solved paths. Among the galax packages it depends on
+`galax.integrate`, `galax.orbits` and `galax.potential`. `galax.dynamics.nbody`
+re-exports its names.
 
 ## Reference
 

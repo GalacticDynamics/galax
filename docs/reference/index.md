@@ -35,6 +35,12 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   `RigidBodyField`, `ChandrasekharFriction` and `moving_potential`. The rest of
   `galax.nbody` has no page yet.
 
+## Fields and simulations
+
+- [`galax.integrate`](api/integrate/index.md): fields, which are differential
+  equations with units, the functions that solve them, and the plan of a
+  simulation's stages.
+
 ## Interoperability
 
 - [`galax.interop.expcode`](api/interop/expcode/index.md): load the
@@ -48,11 +54,6 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
   modules next to each potential class.
 - [Potentials from papers](potential/papers.md): `galax.potential.papers`.
 
-## Simulations
-
-- [`galax.simulation`](api/simulation/index.md): the interface of a simulation
-  and the plan of its stages.
-
 ## General
 
 - [Glossary](glossary.md): terms used in the documentation.
@@ -61,9 +62,9 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 The API reference is generated from the docstrings, one page per public object.
 It is added package by package, as each package's docstrings move from reST to
-Markdown: `galax.coordinates`, `galax.fields`, `galax.interop.astropy`,
-`galax.interop.galpy` and `galax.interop.matplotlib` first, then `galax.nbody`
-(all but `RigidBodyField` and `ChandrasekharFriction`), `galax.streams`,
+Markdown: `galax.coordinates`, `galax.interop.astropy`, `galax.interop.galpy`
+and `galax.interop.matplotlib` first, then `galax.nbody` (all but
+`RigidBodyField` and `ChandrasekharFriction`), `galax.streams`,
 `galax.interop.gala`, `galax.orbits` (all but its summaries and dynamical
 friction), `galax.actionangle` and `galax.dynamics`. `galax.potential` objects
 get their pages as their docstrings move to Markdown; each area page of the

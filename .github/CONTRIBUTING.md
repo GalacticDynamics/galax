@@ -12,7 +12,7 @@ for best practices in developing scientific packages.
 
 ## Setting up
 
-Clone the repository and install `galax`, all fifteen of its distributions and
+Clone the repository and install `galax`, all fourteen of its distributions and
 the development tools with [uv](https://docs.astral.sh/uv/):
 
 ```bash
@@ -264,14 +264,14 @@ merge before the next release. A new package ships its hub in its first PR.
 
 Every package has these pages:
 
-| Page                                                                                                                     | Required                                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| the hub, `reference/api/<package>/index.md`: what the package is for, links to all its pages, its "Not yet written" list | always                                                                                                         |
-| a page for every public class and function, and an area page for every public area                                       | always; the object pages and the area tables are generated                                                     |
-| a runnable `Examples` section in every public docstring                                                                  | always                                                                                                         |
-| a tutorial that uses the package's main entry point                                                                      | for the packages a new reader reaches for directly: potential, orbits, streams, actionangle, nbody, df, fields |
-| a how-to guide for each task worth naming                                                                                | for every package with a task a user would search for                                                          |
-| explanation of the package's conventions and limits (units, frames, signs, accuracy, what it does not do)                | when the package has any that a user could get wrong                                                           |
+| Page                                                                                                                     | Required                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| the hub, `reference/api/<package>/index.md`: what the package is for, links to all its pages, its "Not yet written" list | always                                                                                                            |
+| a page for every public class and function, and an area page for every public area                                       | always; the object pages and the area tables are generated                                                        |
+| a runnable `Examples` section in every public docstring                                                                  | always                                                                                                            |
+| a tutorial that uses the package's main entry point                                                                      | for the packages a new reader reaches for directly: potential, orbits, streams, actionangle, nbody, df, integrate |
+| a how-to guide for each task worth naming                                                                                | for every package with a task a user would search for                                                             |
+| explanation of the package's conventions and limits (units, frames, signs, accuracy, what it does not do)                | when the package has any that a user could get wrong                                                              |
 
 The landing pages of the tutorials, how-to, explanation and reference sections
 have a "Not yet written" list. When you write one of those pages, take it off
@@ -370,7 +370,7 @@ model call, and nothing leaves your machine -- and every edge is marked
 `EXTRACTED` (explicit in the source) or `INFERRED` (resolved by graphify), so
 you can tell what was read from what was deduced.
 
-It indexes the library source only: the `src/` tree of each of the fifteen
+It indexes the library source only: the `src/` tree of each of the fourteen
 distributions. **Tests are not indexed.** They were the largest part of the
 graph, and `packages/<dist>/tests` mirrors `packages/<dist>/src`, so grep finds
 them; the cost is that graphify's "which tests cover this symbol" lookups find

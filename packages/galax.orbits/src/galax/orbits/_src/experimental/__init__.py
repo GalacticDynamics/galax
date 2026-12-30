@@ -6,7 +6,7 @@ from typing import TypeAlias
 
 import diffrax as dfx
 
-import galax.fields as gf
+import galax.integrate as gi
 from .integrate import integrate_orbit
 
-SymplecticSolverT: TypeAlias = gf.Leapfrog | dfx.SemiImplicitEuler
+SymplecticSolverT: TypeAlias = gi.Leapfrog | dfx.SemiImplicitEuler

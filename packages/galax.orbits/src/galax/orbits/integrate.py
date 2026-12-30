@@ -16,7 +16,7 @@ from ._src.legacy import (
     InterpolatedPhaseSpaceCoordinate,
     evaluate_orbit,
 )
-from galax.fields import parse_time_specification
+from galax.integrate import parse_time_specification
 
 if not TYPE_CHECKING:  # so type checkers still flag unknown attributes
 

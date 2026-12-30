@@ -16,7 +16,7 @@ import diffraxtra as dfxtra
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 import galax.streams as gs
@@ -300,7 +300,7 @@ def _grid(grid, sched):
 def _seam(name, solver, w, grid):
     """Run one solve over ``grid`` from the rows ``w`` in the time-dependent host."""
     terms = host_terms(TD_HOST, solver)
-    split = isinstance(solver.solver, gf.Leapfrog)
+    split = isinstance(solver.solver, gi.Leapfrog)
     w0 = w + 1e-3 * jnp.arange(10.0).reshape(5, 2, 1)  # 5 releases of 2 rows
     if name == "per_particle":
         idx = jnp.asarray([0, 3, 6, 9, 12])

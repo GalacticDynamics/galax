@@ -23,7 +23,7 @@ import quaxed.numpy as jnp
 import unxt as u
 
 import galax.coordinates as gc
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.orbits.custom_types as gt
 import galax.potential as gp
@@ -96,7 +96,7 @@ def test_dense_fixed_step_solver() -> None:
     import diffrax as dfx
 
     solver = go.OrbitSolver(
-        solver=gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize()
+        solver=gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize()
     )
     pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
     w0 = gc.PhaseSpacePosition(q=u.Q([8.0, 0, 0], "kpc"), p=u.Q([0.0, 220, 0], "km/s"))

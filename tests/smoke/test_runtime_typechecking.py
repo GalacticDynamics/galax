@@ -15,11 +15,10 @@ PORTIONS = (
     "coordinates",
     "potential",
     "df",
-    "fields",
+    "integrate",
     "orbits",
     "nbody",
     "streams",
-    "simulation",
     "dynamics",
     "actionangle",
 )
@@ -33,8 +32,8 @@ def test_every_portion_imports_under_the_hook() -> None:
         "with install_import_hook('galax', 'beartype.beartype'):\n"
         + "".join(f"    import galax.{portion}\n" for portion in PORTIONS)
         # The import succeeding is not enough: the hook must have wrapped galax.
-        + "import galax.fields\n"
-        + "assert hasattr(galax.fields.parse_time_specification, '__wrapped__')\n"
+        + "import galax.integrate\n"
+        + "assert hasattr(galax.integrate.parse_time_specification, '__wrapped__')\n"
     )
     proc = subprocess.run(  # noqa: S603
         [sys.executable, "-c", code],

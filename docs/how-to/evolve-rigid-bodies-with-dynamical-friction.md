@@ -123,8 +123,8 @@ It starts at rest here, so its path also carries the pair's overall drift in
 this frame.
 
 The friction depends on velocity, so the field has no position-velocity split
-and does not run with `galax.fields.Leapfrog`. Use an ordinary ODE solver, such
-as the default of `galax.orbits.OrbitSolver`.
+and does not run with `galax.integrate.Leapfrog`. Use an ordinary ODE solver,
+such as the default of `galax.orbits.OrbitSolver`.
 
 ## Choose who feels whom
 

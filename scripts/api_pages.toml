@@ -313,18 +313,21 @@ members = [
 [package."galax.potential".options."galax.potential.DensityOf"]
 members = ["potential", "units", "spatial_symmetry", "time_symmetry"]
 
-[package."galax.simulation"]
-docs_dir = "reference/api/simulation"
-modules = ["galax.simulation"]
+[package."galax.integrate"]
+docs_dir = "reference/api/integrate"
+modules = ["galax.integrate"]
 
-[package."galax.simulation".areas.index]
+[package."galax.integrate".areas.index]
 members = [
-  "galax.simulation.AbstractSimulation",
-  "galax.simulation.Plan",
-  "galax.simulation.Span",
-  "galax.simulation.Result",
-  "galax.simulation.Path",
-  "galax.simulation.Info",
+  "galax.integrate.AbstractField",
+  "galax.integrate.CustomField",
+  "galax.integrate.integrate_field",
+  "galax.integrate.parse_time_specification",
+  "galax.integrate.AbstractSolver",
+  "galax.integrate.SolveState",
+  "galax.integrate.Leapfrog",
+  "galax.integrate.Plan",
+  "galax.integrate.Result",
 ]
 
 [package."galax.interop.expcode"]

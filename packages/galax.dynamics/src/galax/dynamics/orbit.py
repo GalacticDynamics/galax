@@ -19,4 +19,4 @@ from ._src.orbit import (
     compute_orbit,
     compute_variational,
 )
-from galax.fields import AbstractSolver, parse_time_specification
+from galax.integrate import AbstractSolver, parse_time_specification

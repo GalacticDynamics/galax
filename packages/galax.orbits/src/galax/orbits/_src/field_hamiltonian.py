@@ -11,7 +11,7 @@ import jax
 
 import unxt as u
 
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits.custom_types as gt
 import galax.potential as gp
 from .field_base import AbstractOrbitField
@@ -50,7 +50,7 @@ class HamiltonianField(AbstractOrbitField):
     >>> import coordinax as cx
     >>> import galax.coordinates as gc
     >>> import galax.potential as gp
-    >>> import galax.fields as gf
+    >>> import galax.integrate as gi
     >>> import galax.orbits as go
 
     >>> pot = gp.HernquistPotential(m_tot=1e12, r_s=5, units="galactic")
@@ -100,7 +100,7 @@ class HamiltonianField(AbstractOrbitField):
     (2,)
 
     The next examples integrate the field.
-    `galax.fields.integrate_field` integrates this field, and any other field
+    `galax.integrate.integrate_field` integrates this field, and any other field
     that implements ``parse_inputs``. From `jax.Array` initial conditions in the
     unit system of the field:
 
@@ -109,7 +109,7 @@ class HamiltonianField(AbstractOrbitField):
     >>> y0 = (jnp.array([8., 0, 0]), jnp.array([0, 0.22499668, 0]))  # [kpc, kpc/Myr]
     >>> ts = jnp.linspace(0, 1_000, 100)  # [Myr]
 
-    >>> soln = gf.integrate_field(field, y0, ts)
+    >>> soln = gi.integrate_field(field, y0, ts)
     >>> soln.ys
     (Array([[ 8.        ,  0.        ,  0.        ],
             [ 7.64330621,  2.23875468,  0.        ],
@@ -128,7 +128,7 @@ class HamiltonianField(AbstractOrbitField):
     >>> w0 = gc.PhaseSpaceCoordinate(q=u.Q([8, 0, 0], "kpc"),
     ...     p=u.Q([0, 220, 0], "km/s"), t=u.Q(0, "Gyr"))
 
-    >>> soln = gf.integrate_field(field, w0, ts)
+    >>> soln = gi.integrate_field(field, w0, ts)
     >>> soln.ys
     (Array([[ 8.        ,  0.        ,  0.        ],
             [ 7.6433062 ,  2.23875464,  0.        ],
@@ -301,12 +301,12 @@ class HamiltonianField(AbstractOrbitField):
 @AbstractOrbitField.terms.dispatch  # type: ignore[attr-defined,misc]
 def terms(
     self: HamiltonianField,
-    _: dfx.SemiImplicitEuler | gf.Leapfrog,
+    _: dfx.SemiImplicitEuler | gi.Leapfrog,
     /,
 ) -> tuple[dfx.ODETerm, dfx.ODETerm]:
     r"""Return the terms for the symplectic solvers.
 
-    `diffrax.SemiImplicitEuler` and `galax.fields.Leapfrog` both take the
+    `diffrax.SemiImplicitEuler` and `galax.integrate.Leapfrog` both take the
     position and velocity derivatives as two separate terms.
 
     Examples
@@ -315,7 +315,7 @@ def terms(
     >>> import unxt as u
     >>> import galax.coordinates as gc
     >>> import galax.potential as gp
-    >>> import galax.fields as gf
+    >>> import galax.integrate as gi
     >>> import galax.orbits as go
 
     >>> pot = gp.KeplerPotential(m_tot=1e11, units="galactic")

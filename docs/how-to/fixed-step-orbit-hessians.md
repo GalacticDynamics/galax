@@ -19,7 +19,7 @@ every $k$-th step with `saveat=`.
 >>> import quaxed.numpy as jnp
 >>> import unxt as u
 >>> import galax.coordinates as gc
->>> import galax.fields as gf
+>>> import galax.integrate as gi
 >>> import galax.orbits as go
 >>> import galax.potential as gp
 ```
@@ -39,7 +39,7 @@ the end to match the grid exactly. We take 1000 steps of 1 Myr with the
 >>> t0, t1, stepto, n_steps = dfxtra.fixed_steps(0.0, 1.0, 1000)
 >>> span = jnp.stack([t0, t1])
 >>> solver = go.OrbitSolver(
-...     gf.Leapfrog(),
+...     gi.Leapfrog(),
 ...     stepsize_controller=stepto,
 ...     adjoint=dfxtra.ScanAdjoint(),
 ...     max_steps=n_steps,

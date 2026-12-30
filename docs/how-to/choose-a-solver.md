@@ -6,7 +6,7 @@ description:
 
 # How to choose a solver
 
-`galax.orbits.compute_orbit` and `galax.fields.integrate_field` both take a
+`galax.orbits.compute_orbit` and `galax.integrate.integrate_field` both take a
 `solver`. This guide shows when to keep the default, how to change its
 tolerance, and how to switch to a solver with a fixed step.
 
@@ -29,7 +29,7 @@ The examples turn on 64-bit floats, which
 >>> import unxt as u
 >>> import coordinax as cx
 >>> import galax.coordinates as gc
->>> import galax.fields as gf
+>>> import galax.integrate as gi
 >>> import galax.orbits as go
 >>> import galax.potential as gp
 ```
@@ -129,12 +129,12 @@ True
 
 ## Take fixed steps with leapfrog
 
-`galax.fields.Leapfrog` is a symplectic solver. With a fixed step its energy
+`galax.integrate.Leapfrog` is a symplectic solver. With a fixed step its energy
 error goes up and down along the orbit but does not keep growing. Give it
 `diffrax.ConstantStepSize()` and a step, `dt0`:
 
 ```pycon
->>> leapfrog = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+>>> leapfrog = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
 >>> orbit_1 = go.compute_orbit(pot, w0, t, solver=leapfrog, dt0=u.Q(1.0, "Myr"))
 ```
 
@@ -176,7 +176,7 @@ matplotlib.use("agg")
 import matplotlib.pyplot as plt
 
 import quaxed.numpy as jnp
-import galax.fields as gf
+import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 
@@ -184,7 +184,7 @@ with jax.enable_x64(True):  # the docs build does not set jax_enable_x64
     pot = gp.MilkyWayPotential()
     w0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.1, 0.05]))
     t = jnp.linspace(0.0, 10_000.0, 1_001)
-    leapfrog = go.OrbitSolver(gf.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
+    leapfrog = go.OrbitSolver(gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize())
 
     fig, ax = plt.subplots(figsize=(6, 3.5), layout="constrained")
     for label, color, kw in (
@@ -238,11 +238,11 @@ For second derivatives, see
 
 ## Integrate a field
 
-`galax.fields.integrate_field` has its own default: `Dopri8` with a tolerance of
-1e-7 and a smallest step of 0.05 in the field's time unit. If the tolerance asks
-for a shorter step, the solver takes the smallest step anyway and the error can
-be larger than the tolerance. To change this, pass a `diffraxtra.DiffEqSolver`
-with its own controller:
+`galax.integrate.integrate_field` has its own default: `Dopri8` with a tolerance
+of 1e-7 and a smallest step of 0.05 in the field's time unit. If the tolerance
+asks for a shorter step, the solver takes the smallest step anyway and the error
+can be larger than the tolerance. To change this, pass a
+`diffraxtra.DiffEqSolver` with its own controller:
 
 ```pycon
 >>> field = go.HamiltonianField(pot)
@@ -251,7 +251,7 @@ with its own controller:
 >>> solver = dfxtra.DiffEqSolver(
 ...     dfx.Dopri8(), stepsize_controller=dfx.PIDController(rtol=1e-10, atol=1e-10)
 ... )
->>> soln = gf.integrate_field(field, y0, ts, solver=solver)
+>>> soln = gi.integrate_field(field, y0, ts, solver=solver)
 ```
 
 `integrate_field` has no `dt0`, so `diffrax.ConstantStepSize()` raises an error.
@@ -260,8 +260,8 @@ in the field's time unit, and the first and last have to be those of `ts`:
 
 ```pycon
 >>> grid = jnp.linspace(0.0, 1_000.0, 1_001)  # steps of 1 Myr
->>> solver = dfxtra.DiffEqSolver(gf.Leapfrog(), stepsize_controller=dfx.StepTo(ts=grid))
->>> soln = gf.integrate_field(field, y0, ts, solver=solver)
+>>> solver = dfxtra.DiffEqSolver(gi.Leapfrog(), stepsize_controller=dfx.StepTo(ts=grid))
+>>> soln = gi.integrate_field(field, y0, ts, solver=solver)
 >>> bool(jnp.allclose(soln.ys[0][:, 0], orbit_1.q.x.ustrip("kpc")))
 True
 ```
@@ -274,7 +274,7 @@ fields and their units.
 | Message                                                                              | What to do                                                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                                                                                                 |
-| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, use `diffrax.StepTo`. For adaptive steps with `gf.Leapfrog`, pass `error_estimate=True`. |
+| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, use `diffrax.StepTo`. For adaptive steps with `gi.Leapfrog`, pass `error_estimate=True`. |
 | "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, use `diffrax.StepTo`, or `diffrax.PIDController` for an adaptive solver.                                                                                                              |
 | "Reverse-mode differentiation does not work for lax.while_loop"                      | Use `jax.jacfwd`, or give `OrbitSolver` `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                                      |
 
@@ -283,7 +283,7 @@ fields and their units.
 - gala uses `LeapfrogIntegrator` by default for a static frame, with the step
   you pass as `dt`. `galax` uses an adaptive solver, so there is no `dt` to
   choose.
-- `LeapfrogIntegrator` corresponds to `galax.fields.Leapfrog`, and `dt` to
+- `LeapfrogIntegrator` corresponds to `galax.integrate.Leapfrog`, and `dt` to
   `dt0`.
 - For `DOPRI853Integrator`, use the default `Dopri8`. It is a different method
   of the same order. For potentials with C code, gala's tolerances are 1e-10 by

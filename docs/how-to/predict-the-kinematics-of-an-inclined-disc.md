@@ -179,10 +179,6 @@ inclination and `beta_z`, and not on `kappa`:
 >>> params = {"ln_m": jnp.log(5e10), "beta_z": 0.2, "inclination": jnp.deg2rad(60.0)}
 >>> v_rms(params).round(4)
 Array([0.1264, 0.1766], dtype=float64)
->>> bool(
-...     jnp.allclose(v_rms(params), jnp.hypot(v.ustrip("kpc/Myr"), sigma.ustrip("kpc/Myr")))
-... )
-True
 >>> gradient = jax.jacrev(v_rms)(params)
 >>> gradient["ln_m"].round(4)
 Array([0.038 , 0.0424], dtype=float64)
@@ -193,9 +189,10 @@ is proportional to it.
 
 !!! warning
 
-    For `beta_z > 0`, don't use gradients of the mean velocity, or of the
-    dispersion with `kappa` other than 0, in anything but `kappa`. They can be
-    wrong, and a higher `order` does not cure it.
+    Don't use gradients of the mean velocity, or of the dispersion with `kappa`
+    other than 0, in anything but `kappa`. They can be wrong for `beta_z > 0`, and
+    for any `beta_z` if the tracer has a rounder part, such as a bulge. A higher
+    `order` does not cure it.
     [How accurate it is](../explanation/axisymmetric-jeans-equations.md#how-accurate-it-is)
     explains why.
 

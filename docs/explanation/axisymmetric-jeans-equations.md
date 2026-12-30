@@ -58,9 +58,9 @@ $$
 $$
 
 which needs only first derivatives of the density and of the potential. It also
-shows what drives the azimuthal motion. The integrand vanishes where the
-surfaces of constant density follow those of constant potential, so a spherical
-population in a spherical potential with $b = 1$ has none.
+shows where the two horizontal moments differ. The integrand vanishes where the
+surfaces of constant density follow those of constant potential, so for a
+spherical population in a spherical potential with $b = 1$ they are equal.
 
 The normalization of $\nu$ cancels, as it does in the
 [spherical Jeans equation](spherical-jeans-equation.md). The potential is the
@@ -170,9 +170,9 @@ Seen exactly face-on, the observer is on the $-z$ side and sees a positive
 
 ## When the model breaks down
 
-The equations can ask for something that no population of stars can do. That is
-easy to reach with ordinary parameters, so `galax` returns what the equations
-give and does not raise an error:
+The equations can give a rotation that is not a real number, or a variance that
+is negative. That is easy to reach with ordinary parameters, so `galax` returns
+a result and does not raise an error:
 
 | Where                                                         | What you get                                             |
 | ------------------------------------------------------------- | -------------------------------------------------------- |
@@ -181,8 +181,12 @@ give and does not raise an error:
 | $\langle v_\phi^2 \rangle < 0$ on part of a line of sight     | it enters the integral as it is                          |
 | The whole variance along a line of sight is negative          | `projected_velocity_dispersion` is NaN                   |
 
-The first case is common. Take a Miyamoto-Nagai disc in its own potential. For
-every constant $\beta_z > 0$ it has a region where
+The first case is common, and stars can move that way: they have more radial
+than azimuthal motion, and only the rotation is set to 0. No population of stars
+can have the negative moments of the other three.
+
+Take a Miyamoto-Nagai disc in its own potential. For every constant
+$\beta_z > 0$ it has a region where
 $\langle v_\phi^2 \rangle < \langle v_R^2 \rangle$, and for $\beta_z > 1/6$ it
 has one where $\langle v_\phi^2 \rangle$ itself is negative (De Deo et al.
 2024). A population that is rounder than the potential, such as a spherical
@@ -216,8 +220,8 @@ Both integrals, along $z$ and along the line of sight, are Gauss-Legendre rules
 of fixed `order`, 96 by default. The line of sight is split where it is closest
 to the centre and where it crosses the plane $z = 0$, because a thin disc is a
 narrow spike there. The tests compare the results with closed forms for
-Miyamoto-Nagai discs whose $b / a$ is 1, 0.1 and 0.01, at four inclinations and
-at distances from $0.004 a$ to $10 a$ from the centre:
+Miyamoto-Nagai discs whose $b / a$ is 1, 0.1 and 0.01, at six inclinations from
+5 to 90 degrees and at distances from $0.004 a$ to $10 a$ from the centre:
 
 - $V_{\rm rms}$ has a relative error below $10^{-5}$ for $\beta_z$ of $-0.3$, 0
   and 0.2.
@@ -225,9 +229,11 @@ at distances from $0.004 a$ to $10 a$ from the centre:
   of $V_{\rm rms}$ for $\beta_z \leq 0$, and by less than $10^{-3}$ for
   $\beta_z = 0.2$.
 
-The second error is larger for $\beta_z > 0$ because of the place where
-$\langle v_\phi^2 \rangle = \langle v_R^2 \rangle$. The rotation switches off
-there like a square root, and a fixed rule does not know where that is.
+The second error is larger for $\beta_z = 0.2$ because these discs then have a
+place where $\langle v_\phi^2 \rangle = \langle v_R^2 \rangle$. The rotation
+switches off there like a square root, and a fixed rule does not know where that
+is. A tracer with a rounder part, such as a disc with a bulge, can have such a
+place at $\beta_z \leq 0$ too.
 
 The effect on gradients is worse. The slope of a square root is infinite where
 it starts, so if a node lands close to that place, the gradient of the mean
@@ -246,7 +252,7 @@ because the density of a Miyamoto-Nagai disc overflows there.
 
 - Cappellari, M. 2008, MNRAS, 390, 71
   ([arXiv:0806.0042](https://arxiv.org/abs/0806.0042))
-- Cappellari, M. 2020, MNRAS
+- Cappellari, M. 2020, MNRAS, 494, 4819
   ([arXiv:1907.09894](https://arxiv.org/abs/1907.09894))
-- De Deo, L., Ciotti, L., & Pellegrini, S. 2024, MNRAS
+- De Deo, L., Ciotti, L., & Pellegrini, S. 2024, MNRAS, 530, 1796
   ([arXiv:2404.07023](https://arxiv.org/abs/2404.07023))

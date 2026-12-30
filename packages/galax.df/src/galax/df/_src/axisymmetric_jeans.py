@@ -11,6 +11,7 @@ import jax
 import numpy as np
 
 import quaxed.numpy as jnp
+import unxt as u
 
 import galax.potential as gp
 from .api import df_dispatch as dispatch
@@ -25,12 +26,14 @@ def _tail(order: int, dtype: Any) -> tuple[Any, Any]:
 
     $X(s) = (1 - s^3)^{-2} - 1$. The cube puts nodes near 0, for thin discs. The
     power $-2$ keeps the furthest node of two nested rules below about $10^{14}$.
+    Nodes beyond `_reach` are left out.
     """
     s, w = np.polynomial.legendre.leggauss(order)
     s, w = (s + 1) / 2, w / 2
     v = 1 - s**3
     x, dx = v**-2 - 1, 6 * s**2 * v**-3 * w
-    return jnp.asarray(x, dtype=dtype), jnp.asarray(dx, dtype=dtype)
+    on = x < _reach(dtype)
+    return jnp.asarray(x[on], dtype=dtype), jnp.asarray(dx[on], dtype=dtype)
 
 
 def _ramp(order: int, dtype: Any) -> tuple[Any, Any]:
@@ -51,9 +54,9 @@ def _reach(dtype: Any) -> float:
 
 
 def _sqrt_positive(x: Any) -> Any:
-    """`sqrt(x)`, and 0 with a gradient of 0 where `x` is not positive."""
-    on = x > 0
-    return jnp.sqrt(jnp.where(on, x, 1.0)) * on
+    """`sqrt(x)`, and 0 with a gradient of 0 where `x` is negative or 0."""
+    off = x <= 0
+    return jnp.where(off, 0.0, jnp.sqrt(jnp.where(off, 1.0, x)))
 
 
 def _moments(
@@ -108,8 +111,7 @@ def _at_a_point(
 ) -> tuple[Any, Any, Any]:
     r"""Return $\langle v_z^2 \rangle$, $D / R^2$ and $(-y, x, 0)$.
 
-    The first two are NaN at the centre. $D / R^2$ is 0 on the $z$ axis, where
-    only its product with $(-y, x, 0)$, which is 0, has a meaning.
+    $D / R^2$ is NaN at the centre.
     """
     usys = potential.units
     q_, t_ = cartesian_position(usys, q), ustrip_float(usys["time"], t)
@@ -119,10 +121,11 @@ def _at_a_point(
     t_ = jnp.broadcast_to(t_.astype(dtype), batch)
     x, y, z = q_[..., 0], q_[..., 1], q_[..., 2]
 
-    # On the axis hypot has no gradient, so it gets another x there
-    axis = (x == 0) & (y == 0)
-    R_1 = jnp.hypot(jnp.where(axis, 1.0, x), y)
-    R = jnp.where(axis, 0.0, R_1)
+    # D / R^2 is 0 / 0 on the axis, and its limit there is the angular speed squared
+    # over kappa^2. So points on the axis move beside it, by a relative distance
+    # whose square is lost in rounding.
+    beside = float(jnp.finfo(dtype).eps) ** 0.5 * jnp.abs(z)
+    R = jnp.hypot(jnp.where((x == 0) & (y == 0), beside, x), y)
 
     nu = tracer_density(potential, stars, t_)
     # The density over its value here, or a light tracer underflows in float32
@@ -131,12 +134,8 @@ def _at_a_point(
     nu_0, nu_vz2, nu_D_over_R = _moments(
         potential, lambda q: nu(q) / here, R, z, t_, stars.beta_z, order, cap
     )
-    vz2 = nu_vz2 / nu_0
-    D_over_R2 = jnp.where(axis, 0.0, nu_D_over_R / (nu_0 * R_1))
-    # A cored density would give 0 at the centre
-    centre = axis & (z == 0)
-    vz2, D_over_R2 = (jnp.where(centre, jnp.nan, a) for a in (vz2, D_over_R2))
-    return vz2, D_over_R2, jnp.stack([-y, x, jnp.zeros_like(x)], axis=-1)
+    e_phi_R = jnp.stack([-y, x, jnp.zeros_like(x)], axis=-1)
+    return nu_vz2 / nu_0, nu_D_over_R / (nu_0 * R), e_phi_R
 
 
 @dispatch
@@ -151,9 +150,7 @@ def mean_velocity(
     order: int = 96,
 ) -> Any:
     _, D_over_R2, e_phi_R = _at_a_point(potential, stars, q, t, order)
-    # NaN > 0 is false, so the centre needs its NaN again
     omega = stars.kappa * _sqrt_positive(D_over_R2)
-    omega = jnp.where(jnp.isnan(D_over_R2), jnp.nan, omega)
     return _with_unit(omega[..., None] * e_phi_R, potential.units["speed"], q)
 
 
@@ -189,7 +186,9 @@ def _projected(
     r"""Return $\langle v_{\rm los}^2 \rangle$ and $\langle v_{\rm los} \rangle$."""
     usys = potential.units
     xy_, t_ = ustrip_float(usys["length"], xy), ustrip_float(usys["time"], t)
+    # An array is in the angle unit of the potential, and cos takes radians
     i_ = ustrip_float(usys["angle"], inclination)
+    i_ = u.ustrip("rad", u.Q(i_, usys["angle"]))
     if xy_.shape[-1:] != (2,):
         msg = f"xy must have shape (..., 2), got {xy_.shape}"
         raise ValueError(msg)
@@ -202,15 +201,14 @@ def _projected(
 
     # The line of sight, with l = 0 at the point nearest to the centre, in three
     # pieces: from there to the plane z = 0, at l0, and outwards from both. A thin
-    # disc needs nodes at l0. The integral does not depend on where it is split,
-    # so l0 carries no gradient.
-    l0 = -y * sin / jnp.where(jnp.abs(cos) < 1e-6, 1e-6, cos)
-    l0 = jax.lax.stop_gradient(jnp.clip(l0, -100 * d, 100 * d))
+    # disc needs nodes at l0. Seen edge-on there is no l0, or it is too far out to
+    # matter. The integral does not depend on where it is split, so l0 carries no
+    # gradient.
+    crosses = jnp.abs(y * sin) < 1e5 * d * jnp.abs(cos)
+    l0 = jnp.where(crosses, -y * sin / jnp.where(crosses, cos, 1.0), 0.0)
+    l0 = jax.lax.stop_gradient(l0)
     away = jnp.where(l0 < 0, -d, d)
-    reach = _reach(dtype)
     far, w_far = (_expand(a, d) for a in _tail(order, dtype))
-    on = far < reach
-    far, w_far = jnp.where(on, far, 0.0), w_far * on
     near, w_near = (_expand(a, d) for a in _ramp(order, dtype))
     los = jnp.concat([l0 * near, l0 + away * far, -away * far])
     w = jnp.concat([jnp.abs(l0) * w_near, d * w_far, d * w_far])
@@ -221,8 +219,9 @@ def _projected(
     # The density over its peak, or a light tracer underflows in float32
     peak = nu(jnp.stack([R, jnp.zeros_like(R), z], axis=-1)).max(axis=0)
     peak = jax.lax.stop_gradient(peak)
+    cap = _reach(dtype) * d
     nu_0, nu_vz2, nu_D_over_R = _moments(
-        potential, lambda q: nu(q) / peak, R, z, t_, stars.beta_z, order, reach * d
+        potential, lambda q: nu(q) / peak, R, z, t_, stars.beta_z, order, cap
     )
 
     b = 1 / (1 - stars.beta_z)

@@ -11,11 +11,12 @@ description:
 potential that is spherical or, for the Jeans equations, axisymmetric. One
 solves the Jeans equations for the velocity dispersions. The other finds a
 distribution function, the density $f$ of the tracer in positions and
-velocities. This page compares the two for a spherical population, and
+velocities. For a spherical population both start from the same three things: a
+potential $\Phi(r)$, and a tracer density $\nu(r)$ and velocity anisotropy
+$\beta(r)$, which a [`SphericalTracer`](../reference/api/df/SphericalTracer.md)
+holds. This page compares the two for that case, and
 [the axisymmetric Jeans equations](axisymmetric-jeans-equations.md) have a page
-of their own. Both start from the same three things: a potential $\Phi(r)$, and
-a tracer density $\nu(r)$ and velocity anisotropy $\beta(r)$, which a
-[`SphericalTracer`](../reference/api/df/SphericalTracer.md) holds.
+of their own.
 
 Given the potential and the tracer, the velocity dispersions solve the Jeans
 equation. For a distribution function you put the two in a

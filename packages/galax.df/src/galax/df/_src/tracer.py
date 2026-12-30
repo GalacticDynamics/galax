@@ -138,10 +138,9 @@ class AxisymmetricTracer(eqx.Module):
     the square root exists. Where it does not, the mean velocity is 0. A positive
     value turns from $+x$ to $+y$. Use `jax.vmap` for a batch of values.
 
-    For $\beta_z > 0$, gradients of the mean velocity, and of the dispersion of a
-    rotating tracer, can be wrong, and a higher `order` does not cure it. Fit
-    $V_{\rm rms}$, which is the dispersion at $\kappa = 0$, for the mass, the
-    inclination and $\beta_z$. Then fit $\kappa$ to the mean velocity.
+    Gradients of the projected mean velocity, and of the projected dispersion of a
+    rotating tracer, can be wrong, as `galax.df.projected_mean_velocity` explains.
+    The gradient in `kappa` is not affected.
     """
 
     def __check_init__(self) -> None:

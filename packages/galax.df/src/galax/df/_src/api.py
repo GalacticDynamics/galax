@@ -417,8 +417,11 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     where the whole $\sigma_{\rm los}^2$ is negative. So check the eigenvalues of
     `galax.df.velocity_dispersion_tensor` over the region of interest.
 
-    For $\beta_z > 0$, gradients of the mean velocity, and of the dispersion of a
-    rotating tracer, can be wrong, and a higher `order` does not cure it. Fit
+    Gradients of the mean velocity, and of the dispersion of a rotating tracer, can
+    be wrong if $\langle v_\phi^2 \rangle - \langle v_R^2 \rangle$ changes sign on
+    the line of sight, and a higher `order` does not cure it. In a Miyamoto-Nagai
+    disc in its own potential that happens for $\beta_z > 0$. For a tracer with a
+    rounder part, such as a bulge, it also happens for lower $\beta_z$. Fit
     $V_{\rm rms}$, which is the dispersion at `kappa = 0`, for the mass, the
     inclination and $\beta_z$. Then fit `kappa` to the mean velocity.
 
@@ -429,8 +432,8 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     stars
         The tracer, a `galax.df.SphericalTracer` or a
         `galax.df.AxisymmetricTracer`. The normalization of its density does not
-        matter, unless $\nu$ of a spherical tracer is so small that it underflows
-        in float32, but $\Sigma$ must not be zero.
+        matter, but $\Sigma$ must not be zero. In float32 the density of a
+        spherical tracer can also underflow if it is very small.
     R
         The projected radius for a spherical tracer, $R > 0$, a Quantity or an
         array in the units of `potential`. Any shape.
@@ -457,11 +460,12 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
 
         For an axisymmetric tracer the tests hold $V_{\rm rms}$ in a
         Miyamoto-Nagai disc with $b / a$ of 1, 0.1 and 0.01, $\beta_z$ of $-0.3$,
-        0 and 0.2, and four inclinations to a relative error below $10^{-5}$, at
-        distances from $0.004 a$ to $10 a$ from the centre. For `kappa = 1` the
-        error of $\sigma_{\rm los}$ is below $10^{-5}$ of $V_{\rm rms}$ for
-        $\beta_z \leq 0$, and below $10^{-3}$ for $\beta_z = 0.2$. The memory
-        grows with `order` times the number of positions.
+        0 and 0.2, and six inclinations from 5 to 90 degrees to a relative error
+        below $10^{-5}$, at distances from $0.004 a$ to $10 a$ from the centre.
+        For `kappa = 1` the error of $\sigma_{\rm los}$ is below $10^{-5}$ of
+        $V_{\rm rms}$ for $\beta_z \leq 0$, and below $10^{-3}$ for
+        $\beta_z = 0.2$. The memory grows with `order` times the number of
+        positions.
 
     Returns
     -------
@@ -796,12 +800,15 @@ def projected_mean_velocity(*args: Any, **kwargs: Any) -> Any:
     side and sees a positive `kappa` turn clockwise.
 
     Where $\langle v_\phi^2 \rangle < \langle v_R^2 \rangle$ the mean velocity is
-    0, and such places on the line of sight add nothing to the integral. So check
-    the eigenvalues of `galax.df.velocity_dispersion_tensor` over the region of
-    interest before you trust the result.
+    0, and such places on the line of sight add nothing to the integral. A line of
+    sight can also hide a negative variance, as
+    `galax.df.projected_velocity_dispersion` explains.
 
-    For $\beta_z > 0$, gradients of the mean velocity, and of the dispersion of a
-    rotating tracer, can be wrong, and a higher `order` does not cure it. The
+    Gradients of the mean velocity, and of the dispersion of a rotating tracer, can
+    be wrong if $\langle v_\phi^2 \rangle - \langle v_R^2 \rangle$ changes sign on
+    the line of sight, and a higher `order` does not cure it. In a Miyamoto-Nagai
+    disc in its own potential that happens for $\beta_z > 0$. For a tracer with a
+    rounder part, such as a bulge, it also happens for lower $\beta_z$. The
     gradient in `kappa` is not affected. Fit $V_{\rm rms}$, which is
     `galax.df.projected_velocity_dispersion` at `kappa = 0`, for the mass, the
     inclination and $\beta_z$. Then fit `kappa` to the mean velocity.
@@ -826,10 +833,10 @@ def projected_mean_velocity(*args: Any, **kwargs: Any) -> Any:
     order
         The order of the Gauss-Legendre rules. At the default, 96, the tests hold
         the mean velocity for `kappa = 1` in a Miyamoto-Nagai disc with $b / a$ of
-        1, 0.1 and 0.01, at four inclinations and at distances from $0.004 a$ to
-        $10 a$ from the centre. The error is below $10^{-5}$ of $V_{\rm rms}$ for
-        $\beta_z$ of $-0.3$ and 0, and below $10^{-3}$ for 0.2. The memory grows
-        with `order` times the number of positions.
+        1, 0.1 and 0.01, at six inclinations from 5 to 90 degrees and at distances
+        from $0.004 a$ to $10 a$ from the centre. The error is below $10^{-5}$ of
+        $V_{\rm rms}$ for $\beta_z$ of $-0.3$ and 0, and below $10^{-3}$ for 0.2.
+        The memory grows with `order` times the number of positions.
 
     Returns
     -------

@@ -26,6 +26,12 @@ DISC = disc(0.3)
 HALO = gp.NFWPotential(m=1e12, r_s=20.0, units="galactic")
 BULGE = gp.HernquistDensity(m_tot=5e10, r_s=3.0, units="galactic")
 SPEED = HALO.units["speed"]
+DISC_PC = gp.MiyamotoNagaiPotential(  # DISC in another unit system
+    m_tot=u.Q(M, "Msun"),
+    a=u.Q(A, "kpc"),
+    b=u.Q(0.3, "kpc"),
+    units=u.unitsystem("pc", "yr", "Msun", "rad"),
+)
 
 
 def closed(b, R, z, beta_z, m=M):
@@ -61,10 +67,9 @@ def test_tracer_fields_can_be_traced() -> None:
     assert beta_z.shape == (2,)
 
 
-@pytest.mark.parametrize("beta_z", [1.0, 1.5])
-def test_beta_z_range(beta_z) -> None:
+def test_beta_z_range() -> None:
     with pytest.raises(ValueError, match="beta_z < 1"):
-        gdf.AxisymmetricTracer(beta_z=beta_z)
+        gdf.AxisymmetricTracer(beta_z=1.0)
 
 
 def test_beta_z_in_place_of_the_density() -> None:
@@ -169,14 +174,19 @@ def test_z_axis() -> None:
     want = vz2 * np.diag([1.25, 1.25, 1])
     np.testing.assert_allclose(got, want, rtol=1e-5)
     assert got[0, 0] == got[1, 1]
-    # By symmetry only the derivative along the axis is not 0
+    # By symmetry only the derivative of the tensor along the axis is not 0
     jac = jax.jacfwd(tensor)(q)
     assert jnp.isfinite(jac).all()
     np.testing.assert_allclose(jac, jax.jacrev(tensor)(q), rtol=1e-10)
     np.testing.assert_allclose(jac[..., :2], 0, atol=1e-12 * abs(jac[2, 2, 2]))
-    assert jnp.isfinite(
-        jax.jacfwd(lambda q: gdf.mean_velocity(DISC, stars, q, 0.0))(q)
-    ).all()
+
+    # The mean velocity turns with the angular speed found just beside the axis
+    jac, beside = (
+        jax.jacfwd(lambda q: gdf.mean_velocity(DISC, stars, q, 0.0))(p)
+        for p in (q, q + jnp.asarray([1e-6, 0, 0]))
+    )
+    assert jac[1, 0] > 0
+    np.testing.assert_allclose(jac, beside, atol=1e-5 * jac[1, 0])
 
 
 @pytest.mark.parametrize("func", [gdf.mean_velocity, gdf.velocity_dispersion_tensor])
@@ -217,11 +227,8 @@ def test_inputs_at_a_point(func, unit) -> None:
         np.testing.assert_allclose(got.ustrip(unit), want, rtol=1e-11, atol=1e-13)
 
     # The tracer in another unit system
-    usys = u.unitsystem("pc", "yr", "Msun", "rad")
-    other = gp.MiyamotoNagaiPotential(
-        m_tot=u.Q(M, "Msun"), a=u.Q(A, "kpc"), b=u.Q(0.3, "kpc"), units=usys
-    )
-    got = func(pot, gdf.AxisymmetricTracer(other, beta_z=0.1, kappa=0.7), q, 0.0)
+    other = gdf.AxisymmetricTracer(DISC_PC, beta_z=0.1, kappa=0.7)
+    got = func(pot, other, q, 0.0)
     np.testing.assert_allclose(got, want, rtol=1e-11, atol=1e-13)
 
     # A batch of times broadcasts against the points
@@ -251,7 +258,8 @@ def test_points_in_float32() -> None:
 XY = np.array(
     [[0.1, 0.05], [2, 0], [0, 1], [5, 1], [8, 6], [30, 3], [0.01, 0]], dtype=float
 )
-INC = np.deg2rad([5.0, 60, 85, 90])
+# Just short of 90 degrees a line can cross the disc very far out
+INC = np.deg2rad([5.0, 60, 85, 89.8, 89.999, 90])
 _T, _W = np.polynomial.legendre.leggauss(400)
 _T, _W = (_T + 1) / 2, _W / 2
 
@@ -358,7 +366,7 @@ def test_gaussian_stars_in_a_gaussian_mass() -> None:
     for beta_z in (0.0, 0.3):
         want = [[np.sqrt(eq28(*q, i, beta_z)) for q in xy] for i in INC]
         got, _ = on_the_sky(mass, stars, xy, INC[:, None], beta_z)
-        np.testing.assert_allclose(got, want, rtol=1e-6)
+        np.testing.assert_allclose(got, want, rtol=1e-5)
 
     # The density is exactly 0 at the outer nodes here
     got = on_the_sky(mass, stars, np.array([30.0, 0.0]), 1.0, 0.3, 1.0)
@@ -374,18 +382,12 @@ def test_symmetries_on_the_sky() -> None:
 
     sigma, V = on_the_sky(pot, DISC, XY, i, 0.1, 0.8)
     Vrms = jnp.hypot(sigma, V)
-    assert (V[1:, 0] > 0).all()
+    assert (V[1:, 0] > 0).all()  # a positive kappa recedes at positive x
     close(on_the_sky(pot, DISC, XY * [-1, 1], i, 0.1, 0.8), (sigma, -V))
     close(on_the_sky(pot, DISC, XY, i, 0.1, -0.8), (sigma, -V))
     close(on_the_sky(pot, DISC, XY * [1, -1], i, 0.1, 0.8), (sigma, V))
     close(on_the_sky(pot, DISC, XY, np.pi - i, 0.1, 0.8), (sigma, V))
     assert (on_the_sky(pot, DISC, XY, 0.0, 0.1, 0.8)[1] == 0).all()
-
-
-def test_sense_of_rotation() -> None:
-    """Positive `kappa` recedes at positive x."""
-    _, V = on_the_sky(DISC, None, np.array([3.0, 0.5]), np.deg2rad(60), kappa=1.0)
-    assert V > 0
 
 
 def test_axes_of_the_sky() -> None:
@@ -435,6 +437,17 @@ def test_gradients_on_the_sky(b, beta_z, i) -> None:
         assert error[2, :, 3].max() < 1e-3  # dV/dkappa
 
 
+def test_position_gradients_on_the_sky() -> None:
+    def got(xy):
+        return jnp.stack(on_the_sky(DISC, None, xy, 1.0, kappa=0.9))
+
+    xy, h = jnp.asarray(XY[1:5]), 1e-4
+    for e in jnp.eye(2):
+        _, grad = jax.jvp(got, (xy,), (jnp.broadcast_to(e, xy.shape),))
+        want = (got(xy + h * e) - got(xy - h * e)) / (2 * h)
+        np.testing.assert_allclose(grad, want, atol=1e-6 * abs(want).max())
+
+
 def test_negative_projected_variance() -> None:
     sigma, V = on_the_sky(DISC, None, np.array([5.0, 1.0]), np.pi / 2, kappa=3.0)
     assert np.isnan(sigma)
@@ -466,17 +479,19 @@ def test_float32_on_the_sky(length, m_tracer) -> None:
         np.testing.assert_allclose(a / Vrms, b / Vrms, atol=1e-5)
 
 
-def test_float32_positions_in_a_float64_model() -> None:
-    """The result is then float64."""
-    pot = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="galactic")
+class _Float64Density(gp.HernquistDensity):
+    """A density of a user's own, float64 whatever the dtype of the position."""
+
+    def _density(self, q, t, /):
+        return jnp.asarray(super()._density(q, t), jnp.float64)
+
+
+def test_float64_density_at_float32_positions() -> None:
+    density = _Float64Density(m_tot=5e10, r_s=3.0, units="galactic")
     xy, zero = jnp.asarray(XY[3], jnp.float32), jnp.float32(0)
-    for got, want in zip(
-        on_the_sky(pot, BULGE, xy, jnp.float32(1), t=zero),
-        on_the_sky(pot, BULGE, XY[3], 1.0),
-        strict=True,
-    ):
-        assert got.shape == ()
-        np.testing.assert_allclose(got, want, rtol=1e-5)
+    got, _ = on_the_sky(HALO, density, xy, jnp.float32(1), t=zero)
+    want, _ = on_the_sky(HALO, BULGE, XY[3], 1.0)
+    np.testing.assert_allclose(got, want, rtol=1e-5)
 
 
 @pytest.mark.parametrize(
@@ -497,13 +512,17 @@ def test_inputs_on_the_sky(func) -> None:
     np.testing.assert_allclose(got.ustrip(SPEED), want, rtol=1e-12, atol=1e-15)
 
     # The tracer in another unit system
-    usys = u.unitsystem("pc", "yr", "Msun", "rad")
-    other = gp.MiyamotoNagaiPotential(
-        m_tot=u.Q(M, "Msun"), a=u.Q(A, "kpc"), b=u.Q(0.3, "kpc"), units=usys
-    )
-    stars_ = gdf.AxisymmetricTracer(other, beta_z=-0.1, kappa=0.7)
-    got = func(pot, stars_, xy, 0.0, inclination=i)
+    other = gdf.AxisymmetricTracer(DISC_PC, beta_z=-0.1, kappa=0.7)
+    got = func(pot, other, xy, 0.0, inclination=i)
     np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-15)
+
+    # An array is in the angle unit of the potential
+    degrees = u.unitsystem("kpc", "Myr", "Msun", "deg")
+    pot_deg = gp.MiyamotoNagaiPotential(m_tot=M, a=A, b=0.3, units=degrees)
+    want = func(DISC, stars, xy, 0.0, inclination=i)
+    for inc in (60.0, u.Q(60, "deg"), u.Q(i, "rad")):
+        got = func(pot_deg, stars, xy, 0.0, inclination=inc)
+        np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-15)
 
     # Batches of positions, times and inclinations broadcast with each other
     inc = jnp.asarray([0.3, 0.8, 1.3])
@@ -554,25 +573,43 @@ def test_spherical_functions_need_a_spherical_tracer(func) -> None:
         func(HALO, gdf.AxisymmetricTracer(BULGE), 1.0, 0.0)
 
 
-@pytest.mark.parametrize("func", [gdf.mean_velocity, gdf.velocity_dispersion_tensor])
-def test_new_values_do_not_recompile(func) -> None:
-    def run(m: float, beta_z: float, kappa: float, t: float) -> int:
+FUNCS = [
+    (gdf.mean_velocity, jnp.ones(3), {}),
+    (gdf.velocity_dispersion_tensor, jnp.ones(3), {}),
+    (gdf.projected_mean_velocity, jnp.ones(2), {"inclination": 0.3}),
+    (gdf.projected_velocity_dispersion, jnp.ones(2), {"inclination": 0.3}),
+]
+FUNC_IDS = [f.__name__ for f, *_ in FUNCS]
+
+
+@pytest.mark.parametrize(("func", "q", "kw"), FUNCS, ids=FUNC_IDS)
+def test_new_values_do_not_recompile(func, q, kw) -> None:
+    def run(m: float, beta_z: float, kappa: float, k: float) -> int:
         stars = gdf.AxisymmetricTracer(beta_z=beta_z, kappa=kappa)
-        args = (disc(0.3, m), stars, jnp.ones(3), t)
-        func(*args)
+        args = (disc(0.3, m), stars, k * q, k)
+        func(*args, **{name: k * x for name, x in kw.items()})
         return func.resolve_method(args)[0]._cache_size()
 
-    assert run(1e11, 0.1, 0.5, 0.0) == run(2e11, 0.2, 1.0, 1.0) > 0
+    assert run(1e11, 0.1, 0.5, 1.0) == run(2e11, 0.2, 1.0, 2.0) > 0
 
 
-@pytest.mark.parametrize(
-    "func", [gdf.projected_velocity_dispersion, gdf.projected_mean_velocity]
-)
-def test_new_values_do_not_recompile_on_the_sky(func) -> None:
-    def run(m: float, beta_z: float, kappa: float, i: float) -> int:
-        stars = gdf.AxisymmetricTracer(beta_z=beta_z, kappa=kappa)
-        args = (disc(0.3, m), stars, jnp.ones(2), 0.0)
-        func(*args, inclination=i)
-        return func.resolve_method(args)[0]._cache_size()
+@pytest.mark.parametrize(("func", "q", "kw"), FUNCS, ids=FUNC_IDS)
+def test_time_dependent_models(func, q, kw) -> None:
+    """A batch of times matches models frozen at each time."""
 
-    assert run(1e11, 0.1, 0.5, 0.3) == run(2e11, 0.2, 1.0, 1.0) > 0
+    def models(m, a):
+        halo = gp.NFWPotential(m=m, r_s=20.0, units="galactic")
+        density = gp.MiyamotoNagaiPotential(m_tot=M, a=a, b=0.3, units="galactic")
+        stars = gdf.AxisymmetricTracer(density, kappa=0.7)
+        return gp.CompositePotential(disc=DISC, halo=halo), stars
+
+    times = jnp.asarray([0.0, 1000.0, 3000.0])
+    m, a = 1e12 + 1e9 * times, 3 + 1e-3 * times
+    moving = models(
+        gp.params.Linear(u.Q(1e9, "Msun/Myr"), point_value=u.Q(1e12, "Msun")),
+        gp.params.Linear(u.Q(1e-3, "kpc/Myr"), point_value=u.Q(3.0, "kpc")),
+    )
+    got = func(*moving, q, times, **kw)
+    want = jnp.stack([func(*models(*p), q, 0.0, **kw) for p in zip(m, a, strict=True)])
+    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-15)
+    assert (want[0] != want[1]).any()

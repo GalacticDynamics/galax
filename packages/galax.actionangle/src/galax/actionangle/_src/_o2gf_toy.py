@@ -56,14 +56,14 @@ _MAX_STEPS: Final = 256
 
 
 class IsochroneToy(eqx.Module):
-    """Isochrone toy with mass ``m`` and scale length ``b``, in ``pot.units``."""
+    """The kernel's isochrone toy: mass ``m`` and scale ``b``, in ``pot.units``."""
 
     m: Array
     b: Array
 
 
 class OscillatorToy(eqx.Module):
-    """Harmonic-oscillator toy with frequencies ``omega`` of shape (..., 3)."""
+    """The kernel's oscillator toy: frequencies ``omega`` of shape (..., 3)."""
 
     omega: Array
 

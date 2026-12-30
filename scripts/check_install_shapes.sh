@@ -365,7 +365,7 @@ import galax.potential as gp
 
 pot = gp.IsochronePotential(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(2.0, "kpc"),
                             units="galactic")
-res = gaa.isochrone_actions_angles_freqs(
+res = gaa.actions_angles_freqs(
     pot, u.Q([8.0, 0, 1], "kpc"), u.Q([0.0, 0.15, 0.01], "kpc/Myr"), u.Q(0.0, "Myr")
 )
 assert res.actions.shape == (3,), res.actions.shape

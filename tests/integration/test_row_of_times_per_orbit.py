@@ -11,6 +11,7 @@ import operator as op
 from collections.abc import Callable
 from typing import Any
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -83,16 +84,19 @@ READERS: dict[str, tuple[Callable[[Any], Any], tuple[str, ...]]] = {
         lambda w: gsc.tidal_radius(GROWING, w, mass=MASS),
         (O, P),
     ),
-    "galax.actionangle.isochrone_actions_angles_freqs": (
-        lambda w: ga.isochrone_actions_angles_freqs(POT, w),
+    "galax.actionangle.actions_angles_freqs[isochrone]": (
+        lambda w: ga.actions_angles_freqs(POT, w),
         (O, P),
     ),
-    "galax.actionangle.harmonic_oscillator_actions_angles_freqs": (
-        lambda w: ga.harmonic_oscillator_actions_angles_freqs(HO, w),
+    "galax.actionangle.actions_angles_freqs[harmonic_oscillator]": (
+        lambda w: ga.actions_angles_freqs(HO, w),
         (O, P),
     ),
-    "galax.actionangle.o2gf_actions_angles_freqs": (
-        lambda w: ga.o2gf_actions_angles_freqs(POT, w, n_max=2),
+    # info.toy carries pot's G, one scalar for the whole batch, so it is left out.
+    "galax.actionangle.actions_angles_freqs[o2gf]": (
+        lambda w: eqx.tree_at(
+            lambda r: r.info.toy, ga.actions_angles_freqs(POT, w, ga.O2GF(2)), None
+        ),
         (O, P),
     ),
     "galax.actionangle.staeckel_fudge_delta": (
@@ -184,5 +188,7 @@ def test_batch_equals_stacked_singles(name, kind, n):
     for g, w in zip(got, want, strict=True):
         assert g.shape == w.shape
         assert np.all(np.isfinite(w)), "NaN would compare equal to NaN"
-        # O2GF's batched least-squares fit differs from the single fits at 1e-9.
-        np.testing.assert_allclose(g, w, rtol=1e-8, atol=1e-12)
+        # O2GF's batched least-squares fit differs from the single fits by up to
+        # ~1e-8 relative (macOS more than Linux), so its rows get rtol=1e-7.
+        rtol = 1e-7 if "o2gf" in name else 1e-8
+        np.testing.assert_allclose(g, w, rtol=rtol, atol=1e-12)

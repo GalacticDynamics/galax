@@ -19,7 +19,7 @@ import unxt as u
 
 import galax.potential as gp
 from ...actionangle.optional_deps import OptDeps
-from galax.actionangle import isochrone_actions_angles_freqs
+from galax.actionangle import actions_angles_freqs
 
 pytestmark = [
     pytest.mark.agama,
@@ -42,7 +42,7 @@ POINTS = {
 # Measured worst cases (agama 1.0), each tolerance >= 4x above them:
 # - actions: relative 2.9e-15, except where J is a small difference of large
 #   terms. J_r goes through E, so its absolute precision is ~ eps L (see
-#   `isochrone_actions_angles_freqs`): the near-circular J_r is off by 6.7e-13
+#   `actions_angles_freqs`): the near-circular J_r is off by 6.7e-13
 #   kpc km/s = 2.1 eps L (1.1e-11 relative), its J_z by 1.6e-13.
 # - frequencies: relative 1.1e-15.
 # - angles: 9.3e-14 rad for the near-circular theta_r (ill-defined as e -> 0),
@@ -76,7 +76,7 @@ def test_isochrone_matches_agama(agama: ModuleType, finder: str) -> None:
     pot = gp.IsochronePotential(
         m_tot=u.Q(m, "Msun"), r_s=u.Q(B, "kpc"), units="galactic"
     )
-    res = isochrone_actions_angles_freqs(
+    res = actions_angles_freqs(
         pot, u.Q(xv[:, :3], "kpc"), u.Q(xv[:, 3:], "km/s"), u.Q(0, "Myr")
     )
     J = np.asarray(u.ustrip("kpc km/s", res.actions))

@@ -13,22 +13,16 @@ import pathlib
 import numpy as np
 import pytest
 
-import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential as gp
-from ._helpers import angle_diff, lmj09
-from galax.actionangle import (
-    IsochroneToy,
-    OscillatorToy,
-    o2gf_actions_angles_freqs as o2gf,
-)
+from ._helpers import angle_diff, lmj09, o2gf
 
 DATA = np.load(pathlib.Path(__file__).parent / "data" / "o2gf_gala_refs.npz")
 CASES = tuple(str(c) for c in DATA["cases"])
 
 # The galax potential for each case. With a fixed toy it only supplies the
-# units and G. Without one it seeds the isochrone fit. galax has no NFW with
+# units of the samples. Without one it seeds the isochrone fit. galax has no NFW with
 # gala's flattened potential (a, b, c), so the NFW cases seed from the
 # spherical NFW with the same m and r_s.
 _NFW = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="galactic")
@@ -41,7 +35,6 @@ POTS = {
     "triaxial_nfw_xtube": _NFW,
     "log_box": lmj09(0.9, 0.8),
 }
-G = float(POTS["mw2022_loop"].constants["G"].ustrip("kpc3 / (solMass Myr2)"))
 
 # Tolerances (rtol on actions, rtol on freqs, atol on angles) for the own-fit
 # comparison. gala fits the toy with Powell and galax with Levenberg-Marquardt.
@@ -74,19 +67,19 @@ def _case(name):
 
 
 def _toy(c):
+    """Gala's toy, in galactic units like every potential here."""
     if "toy_m" in c:
-        return IsochroneToy(m=jnp.asarray(c["toy_m"]), b=jnp.asarray(c["toy_b"]))
-    return OscillatorToy(omega=jnp.asarray(c["toy_omega"]))
+        return gp.IsochronePotential(
+            m_tot=u.Q(c["toy_m"], "Msun"), r_s=u.Q(c["toy_b"], "kpc"), units="galactic"
+        )
+    return gp.HarmonicOscillatorPotential(
+        omega=u.Q(c["toy_omega"], "1/Myr"), units="galactic"
+    )
 
 
 def _scatter(toy, q, p):
     """Return gala's fit objective, the sum of (H - mean H)^2 in the toy."""
-    T = 0.5 * np.sum(p**2, axis=-1)
-    if isinstance(toy, IsochroneToy):
-        m, b = float(toy.m), float(toy.b)
-        H = T - G * m / (b + np.sqrt(b**2 + np.sum(q**2, axis=-1)))
-    else:
-        H = T + 0.5 * np.sum((np.asarray(toy.omega) * q) ** 2, axis=-1)
+    H = 0.5 * np.sum(p**2, axis=-1) + np.asarray(toy.potential(q, 0.0))
     return np.sum((H - H.mean()) ** 2)
 
 
@@ -107,24 +100,24 @@ def test_reference_data():
 def test_matches_gala_fixed_toy(name):
     c = _case(name)
     res = o2gf(POTS[name], c["q"], c["p"], c["t"], n_max=int(c["n_max"]), toy=_toy(c))
-    np.testing.assert_array_equal(res.nvecs, c["nvecs"])
-    assert bool(res.is_loop) == bool(c["circulation"].any())
-    assert int(res.aligned_axis) == _expected_axis(c["circulation"])
-    assert not bool(res.flagged)
-    assert int(res.n_resonant) == 0
+    np.testing.assert_array_equal(res.info.nvecs, c["nvecs"])
+    assert bool(res.info.is_loop) == bool(c["circulation"].any())
+    assert int(res.info.aligned_axis) == _expected_axis(c["circulation"])
+    assert not bool(res.info.flagged)
+    assert int(res.info.n_resonant) == 0
 
-    np.testing.assert_allclose(res.aaf.actions, c["actions"], rtol=1e-10)
-    np.testing.assert_allclose(res.aaf.freqs, c["freqs"], rtol=1e-10)
-    np.testing.assert_allclose(angle_diff(res.aaf.angles, c["angles"]), 0, atol=1e-10)
+    np.testing.assert_allclose(res.actions, c["actions"], rtol=1e-10)
+    np.testing.assert_allclose(res.freqs, c["freqs"], rtol=1e-10)
+    np.testing.assert_allclose(angle_diff(res.angles, c["angles"]), 0, atol=1e-10)
     # S_n holds entries near 0, so rtol is taken relative to the largest |S_n|.
     np.testing.assert_allclose(
-        res.sn, c["sn"], rtol=1e-10, atol=1e-10 * np.max(np.abs(c["sn"]))
+        res.info.sn, c["sn"], rtol=1e-10, atol=1e-10 * np.max(np.abs(c["sn"]))
     )
     # dS_n/dJ comes from the larger, worse-conditioned angle system. The
     # largest measured difference is 4.7e-10 of max |dS_n/dJ| (the long-axis
     # tube).
     np.testing.assert_allclose(
-        res.dsn_dj, c["dsn_dj"], rtol=0, atol=2e-9 * np.max(np.abs(c["dsn_dj"]))
+        res.info.dsn_dj, c["dsn_dj"], rtol=0, atol=2e-9 * np.max(np.abs(c["dsn_dj"]))
     )
 
 
@@ -133,18 +126,18 @@ def test_matches_gala_own_fit(name):
     c = _case(name)
     res = o2gf(POTS[name], c["q"], c["p"], c["t"], n_max=int(c["n_max"]))
     is_loop = bool(c["circulation"].any())
-    assert bool(res.is_loop) == is_loop
-    assert bool(res.fit_converged)
-    assert not bool(res.flagged)
+    assert bool(res.info.is_loop) == is_loop
+    assert bool(res.info.fit_converged)
+    assert not bool(res.info.flagged)
 
     # galax's toy fits the orbit at least as well as gala's.
-    toy = res.toy[0] if is_loop else res.toy[1]
+    toy = res.info.toy[0] if is_loop else res.info.toy[1]
     assert _scatter(toy, c["q"], c["p"]) <= _scatter(_toy(c), c["q"], c["p"]) * (
         1 + 1e-9
     )
 
     # S_n is relative to the toy, so it is not compared across toys.
     rtol_j, rtol_om, atol_th = OWN_FIT_TOL[name]
-    np.testing.assert_allclose(res.aaf.actions, c["actions"], rtol=rtol_j)
-    np.testing.assert_allclose(res.aaf.freqs, c["freqs"], rtol=rtol_om)
-    np.testing.assert_allclose(angle_diff(res.aaf.angles, c["angles"]), 0, atol=atol_th)
+    np.testing.assert_allclose(res.actions, c["actions"], rtol=rtol_j)
+    np.testing.assert_allclose(res.freqs, c["freqs"], rtol=rtol_om)
+    np.testing.assert_allclose(angle_diff(res.angles, c["angles"]), 0, atol=atol_th)

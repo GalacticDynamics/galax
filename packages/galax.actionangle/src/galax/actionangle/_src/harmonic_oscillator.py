@@ -54,18 +54,18 @@ def _aaf(
 
 
 @dispatch
-def harmonic_oscillator_actions_angles_freqs(
+def actions_angles_freqs(
     pot: HarmonicOscillatorPotential, q: Any, p: Any, t: Any, /
 ) -> ActionsAnglesFrequencies:
-    """Actions, angles and frequencies from positions, velocities and time."""
+    """Exact actions, angles and frequencies in a harmonic-oscillator potential."""
     q, p, t, as_quantity = parse_qpt(pot, q, p, t)
     return wrap_result(*_aaf(pot, q, p, t), pot, as_quantity)
 
 
 @dispatch
-def harmonic_oscillator_actions_angles_freqs(
+def actions_angles_freqs(
     pot: HarmonicOscillatorPotential, w: gc.AbstractPhaseSpaceCoordinate, /
 ) -> ActionsAnglesFrequencies:
-    """Actions, angles and frequencies of a phase-space coordinate or orbit."""
+    """Exact actions, angles and frequencies of a coordinate or orbit, as above."""
     q, p, t = parse_w(pot, w)
     return wrap_result(*_aaf(pot, q, p, t), pot, as_quantity=True)

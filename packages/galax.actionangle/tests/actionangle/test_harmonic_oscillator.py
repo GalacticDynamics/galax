@@ -9,7 +9,7 @@ import unxt as u
 import galax.coordinates as gc
 import galax.potential as gp
 from ._helpers import HO as POT, HO_OMEGA as OMEGA
-from galax.actionangle import harmonic_oscillator_actions_angles_freqs as haaf
+from galax.actionangle import actions_angles_freqs as haaf
 from galax.actionangle._src.harmonic_oscillator import _ho_aaf
 
 Q0, P0 = u.Q([1.0, 0.5, 0.2], "kpc"), u.Q([5.0, 3.0, 1.0], "kpc/Myr")

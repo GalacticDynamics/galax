@@ -15,7 +15,7 @@ import galax.potential as gp
 from .optional_deps import OptDeps
 from galax.actionangle import (
     ActionsAnglesFrequencies,
-    isochrone_actions_angles_freqs as iaaf,
+    actions_angles_freqs as iaaf,
 )
 from galax.actionangle._src._parse import parse_qpt
 from galax.actionangle._src.isochrone import _isochrone_aaf

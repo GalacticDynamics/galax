@@ -84,9 +84,9 @@ We could have written the three numbers into the body of `growing` and left
 `args` because `Custom` hands the contents of `args` to JAX as data, while it
 keeps the function itself fixed. With the numbers in `args` you can rebuild the
 parameter with new numbers without recompiling, keep the numbers when you save
-the potential, and differentiate with respect to them. The how-to guide explains
-this in
-[Why the data goes in `args`](../how-to/time-dependent-parameters.md#why-the-data-goes-in-args).
+the potential, and differentiate with respect to them.
+[Parameters and JAX](../explanation/parameters-as-callables.md#parameters-and-jax)
+explains why.
 
 Here is the mass over the first 6 Gyr:
 

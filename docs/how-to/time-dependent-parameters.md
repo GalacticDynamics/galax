@@ -1,10 +1,9 @@
 # How to give a potential time-dependent parameters
 
-Every parameter of a `galax` potential is a _callable of time_. A mass you pass
-as a plain [`Quantity`][unxt.quantity.Quantity] is wrapped into one that ignores
-its argument; anything that varies is the same thing with a different rule
-inside. That one idea covers all the cases below, and it is why a potential
-whose mass grows needs no special potential class.
+This guide shows how to make a potential's parameters change with time. Every
+parameter of a `galax` potential is a callable of time, which
+[Parameters as callables of time](../explanation/parameters-as-callables.md)
+explains.
 
 `galax` has built-in parameters for a few common shapes. Anything else you write
 yourself, either as a function passed to
@@ -34,18 +33,8 @@ and it becomes a `galax.potential.params.Constant`.
 'Constant'
 ```
 
-Being a callable of time is not a fiction even here -- it answers, and gives the
-same answer at every time:
-
-```pycon
->>> pot.m_tot(u.Q(0.0, "Gyr"))
-Q(1.e+12, 'solMass')
-```
-
-```pycon
->>> pot.m_tot(u.Q(5.0, "Gyr"))
-Q(1.e+12, 'solMass')
-```
+A `Constant` is called at a time too, and gives the same value at every time
+([A constant is a parameter too](../explanation/parameters-as-callables.md#a-constant-is-a-parameter-too)).
 
 ## A function of time
 
@@ -81,24 +70,13 @@ Q(1.2e+12, 'solMass')
 
 ### Why the data goes in `args`
 
-You could have closed over `m0` and `rate` instead:
-
-```py
-def growing(t):  # don't
-    return u.Q(1e12, "Msun") + u.Q(1e11, "Msun/Gyr") * t
-```
-
-It gives the same numbers, and it is worse in two ways that do not announce
-themselves. `Custom.func` is a _static_ field -- it is hashed, not traced -- so
-arrays captured in a closure are invisible to JAX. They are not leaves of the
-parameter's pytree.
-
-That costs a recompile: a closure is hashed by identity, so rebuilding one over
-the _same_ data is a fresh [`jax.jit`][jax.jit] cache entry. And it loses data:
-[`equinox.tree_serialise_leaves`][equinox.tree_serialise_leaves] writes nothing
-for a closed-over array, so saving a potential silently drops it. Put data in
-`args` (positionally) or `kwargs` (by name) and both work, because both are
-ordinary fields.
+Put the data the function needs in `args` (positionally) or `kwargs` (by name),
+not in a closure over `m0` and `rate`. What is in `args` and `kwargs` is part of
+the parameter's pytree, so you can rebuild the parameter with new data without
+recompiling, save it with the potential, and differentiate with respect to it.
+Data in a closure gets none of these, as
+[Parameters and JAX](../explanation/parameters-as-callables.md#parameters-and-jax)
+explains.
 
 Keywords given at the call site override stored ones, so `kwargs` is a way to
 supply defaults:
@@ -330,12 +308,11 @@ a callable of time with typed fields.
 Q(2.71828183e+12, 'solMass')
 ```
 
-`pot.params(t)` calls each parameter with the time as a quantity in the
-potential's time unit, and with `ustrip` set to the unit the potential wants the
-value in. `ustrip` is part of the contract every parameter honours -- a caller
-can ask for a bare number in a unit of their choosing, and the `AllowValue`
-overload is what lets the same line work whether `out` carries units or is
-already a plain array:
+Give `__call__` the time first and a keyword-only `ustrip`, and when `ustrip` is
+a unit, return a plain array in that unit. That is how the potential asks for
+its values
+([Units and the `ustrip` contract](../explanation/parameters-as-callables.md#units-and-the-ustrip-contract)).
+`u.ustrip(AllowValue, ustrip, out)` does it whether `out` carries units or not:
 
 ```pycon
 >>> round(float(m_of_t(u.Q(5.0, "Gyr"), ustrip=u.unit("Msun"))) / 1e12, 6)

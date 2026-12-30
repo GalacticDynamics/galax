@@ -8,6 +8,10 @@ These pages explain how `galax` works and why it is built the way it is. For
 steps to follow, see the [how-to guides](../how-to/index.md); for the API, see
 the [reference](../reference/index.md).
 
+- [Parameters as callables of time](parameters-as-callables.md): why every
+  potential parameter is an object called at a time, what a value becomes when
+  it is passed to a potential, and what that means for units, JAX transforms and
+  time symmetry.
 - [Precision](precision.md): how `galax` follows the dtype of its inputs, and
   when float32 is not enough.
 - [Tidal and far-field expansions](tidal-and-far-field-expansions.md): what
@@ -37,7 +41,6 @@ the [reference](../reference/index.md).
 
 ## Not yet written
 
-- Potential parameters as callables of time.
 - The limits of the variational equations and Lyapunov exponents.
 - The multipole expansion and where it differs from Agama.
 - Densities and solvers: a density and a solver give a potential.

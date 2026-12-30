@@ -58,6 +58,7 @@ about potentials.
 
 ## Explanation
 
+- [Parameters as callables of time](../../../explanation/parameters-as-callables.md)
 - [Precision](../../../explanation/precision.md)
 - [Tidal and far-field expansions](../../../explanation/tidal-and-far-field-expansions.md)
 - [How the Milky Way models were fit](../../../explanation/how-the-milky-way-models-were-fit.md)
@@ -73,9 +74,8 @@ about potentials.
   multipoles.
 - How to place and rotate a potential; how to solve a density for its potential;
   how to check that a model fits float32.
-- How a potential is built; potential parameters as callables of time; the
-  multipole expansion and where it differs from Agama; densities and solvers;
-  transforms and symmetry.
+- How a potential is built; the multipole expansion and where it differs from
+  Agama; densities and solvers; transforms and symmetry.
 - A comparison figure on each area page, which lands as each area moves to
   Markdown docstrings.
 

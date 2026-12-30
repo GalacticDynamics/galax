@@ -53,6 +53,7 @@ nav = [
   ] },
   { "Explanation" = [
     "explanation/index.md",
+    "explanation/parameters-as-callables.md",
     "explanation/precision.md",
     "explanation/tidal-and-far-field-expansions.md",
     "explanation/what-an-orbit-holds.md",

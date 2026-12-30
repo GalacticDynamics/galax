@@ -1,27 +1,33 @@
-"""Wrapper to add frame operations to a potential."""
+"""Potentials and densities moved by a coordinate operator."""
 
 __all__ = [
     "AbstractTransformed",
     "TransformedDensity",
     "TransformedPotential",
     "invariances_kept",
+    "rotation_matrix",
     "time_symmetry_kept",
 ]
 
 import abc
+import functools as ft
 from dataclasses import replace
 
+from jaxtyping import Array
 from typing import TYPE_CHECKING, Any, TypeAlias, final
 
 import equinox as eqx
+import jax
 from plum import dispatch
 
 import coordinax.ops as cxo
+import quaxed.numpy as jnp
 import unxt as u
 
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
 from galax.potential._src.base import AbstractDensity, AbstractPotential
+from galax.potential._src.jax import vectorize_method
 from galax.potential._src.mass_model import AbstractMassModel
 from galax.potential._src.symmetry import (
     SpatialSymmetry,
@@ -101,7 +107,17 @@ def _apply_inverse(
 
 @final
 class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
-    """Transformation of the potential.
+    r"""A potential moved by a coordinate operator.
+
+    $\Phi(x, t) = \Phi_\mathrm{base}(F_t^{-1}(t, x))$, where $F_t$ is the
+    operator at time $t$. The operator is active, so it moves the potential's
+    points: a rotation by 90 deg about $z$ turns a bar along $x$ to lie along
+    $y$.
+
+    Under a rotation (a `galax.potential.ops.ZRotation` or a
+    `coordinax.ops.GalileanRotation`) the gradient, Hessian, Laplacian and
+    density are the base's own, turned with it. Under any other operator they
+    are derivatives of the moved potential.
 
     Examples
     --------
@@ -218,7 +234,7 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
 
     Lastly, we can apply a sequence of transformations to the potential. There
     are two ways to do this. The first is to create a pre-defined composite
-    operator, like a :class:`~galax.coordinates.ops.GalileanOperator`:
+    operator, like a `coordinax.ops.GalileanOperator`:
 
     >>> op5 = cx.ops.GalileanOperator(rotation=op4, translation=op2, velocity=op3)
     >>> op5
@@ -242,21 +258,23 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
 
     We've seen that the potential can be time-dependent, but so far the
     operators have been Galilean. Let's fix the time-dependent mass of the
-    potential but make the frame operator time-dependent in a more interesting
-    way. We will also exaggerate the triaxiality of the potential to make the
+    potential but make the operator time-dependent in a more interesting way: a
+    rotation about the z axis at a constant rate, `galax.potential.ops.ZRotation`.
+    We will also exaggerate the triaxiality of the potential to make the
     effect of the rotation more obvious:
 
     >>> pot2 = gp.TriaxialHernquistPotential(m_tot=u.Q(1e12, "Msun"),
     ...     r_s=u.Q(1, "kpc"), q1=0.1, q2=0.1, units="galactic")
 
-    >>> op7 = gc.ops.ConstantRotationZOperator(Omega_z=u.Q(90, "deg/Gyr"))
+    >>> angle = gp.params.Linear(slope=u.Q(90, "deg/Gyr"), point_value=u.Q(0, "deg"))
+    >>> op7 = gp.ops.ZRotation(angle)
     >>> xpot7 = gp.TransformedPotential(base_potential=pot2, xop=op7)
 
     The potential energy at a given position will change with time:
 
     >>> xpot7.potential(w1).value  # t=0 Gyr
     Array(-2.24925108, dtype=float64)
-    >>> xpot7.potential(w2).value  # t=1 Gyr
+    >>> xpot7.potential(w2).value  # t=10 Myr
     Array(-2.23568166, dtype=float64)
 
     """  # noqa: E501
@@ -264,11 +282,9 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
     base_potential: AbstractPotential
 
     xop: cxo.AbstractOperator = eqx.field(default=cxo.Identity())
-    """Transformation to reference frame of the potential.
+    """The operator that moves the base. It is active: it moves points.
 
-    The default is no transformation, ie the coordinates are specified in the
-    'simulation' frame.
-
+    The default is the identity, which leaves the base where it is.
     """
 
     @property
@@ -298,6 +314,48 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
         tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
         # Evaluate the potential energy at the transformed position, time.
         return self.base_potential._potential(qp, tp)  # noqa: SLF001
+
+    # Under a rotation the derivatives are the base's own, so that a base with
+    # an analytic or spline derivative keeps it. They go point by point, as
+    # `AbstractPotential`'s do: a base's own method may not take a different
+    # time for each point.
+
+    def _rotation(self, t: Any, /) -> Array | None:
+        """Return the operator's matrix at ``t``, or `None` if it is no rotation."""
+        return rotation_matrix(self.xop, u.Q.from_(t, self.units["time"]))  # type: ignore[no-any-return]
+
+    @vectorize_method(signature="(3),()->(3)")
+    @ft.partial(jax.jit)
+    def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
+        if (rot := self._rotation(t)) is None:
+            return super()._gradient(xyz, t)  # type: ignore[no-any-return]
+        tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
+        return jnp.matvec(rot, self.base_potential._gradient(qp, tp))  # type: ignore[no-any-return]  # noqa: SLF001
+
+    @vectorize_method(signature="(3),()->(3,3)")
+    @ft.partial(jax.jit)
+    def _hessian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz33:
+        if (rot := self._rotation(t)) is None:
+            return super()._hessian(xyz, t)  # type: ignore[no-any-return]
+        tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
+        hess = self.base_potential._hessian(qp, tp)  # noqa: SLF001
+        return rot @ hess @ rot.T  # type: ignore[no-any-return]
+
+    @vectorize_method(signature="(3),()->()")
+    @ft.partial(jax.jit)
+    def _laplacian(self, xyz: gt.BBtQorVSz3, /, t: gt.BBtQorVSz0) -> gt.BBtSz0:
+        if self._rotation(t) is None:
+            return super()._laplacian(xyz, t)  # type: ignore[no-any-return]
+        tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
+        return self.base_potential._laplacian(qp, tp)  # type: ignore[no-any-return]  # noqa: SLF001
+
+    @vectorize_method(signature="(3),()->()")  # type: ignore[override]
+    @ft.partial(jax.jit)
+    def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
+        if self._rotation(t) is None:
+            return super()._density(xyz, t)  # type: ignore[no-any-return]
+        tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
+        return self.base_potential._density(qp, tp)  # type: ignore[no-any-return]  # noqa: SLF001
 
 
 @final
@@ -390,6 +448,44 @@ def simplify_op(pot: TransformedPotential, /) -> TransformedPotential:
 
 
 # ---------------------------------------------------------------------------
+# The matrix of an operator that is a rotation about the origin.
+
+
+@dispatch
+def rotation_matrix(xop: cxo.AbstractOperator, t: Any, /) -> Array | None:  # noqa: ARG001
+    """Return the matrix R(t) of a rotation ``x -> R(t) x``, shape (..., 3, 3).
+
+    With no rule for the operator this is `None`: it isn't known to be a
+    rotation. A rule makes `galax.potential.TransformedPotential` turn the
+    base's own derivatives instead of differentiating the moved potential.
+
+    Examples
+    --------
+    >>> import coordinax as cx
+    >>> import unxt as u
+    >>> from galax.potential._src.xfm.xop import rotation_matrix
+
+    >>> op = cx.ops.GalileanSpatialTranslation.from_([3, 0, 0], "kpc")
+    >>> rotation_matrix(op, u.Q(0, "Gyr")) is None
+    True
+
+    >>> op = cx.ops.GalileanRotation.from_euler("z", u.Q(90, "deg"))
+    >>> rotation_matrix(op, u.Q(0, "Gyr")).round(2)
+    Array([[ 0., -1.,  0.],
+           [ 1.,  0.,  0.],
+           [ 0.,  0.,  1.]], dtype=float64)
+
+    """
+    return None
+
+
+@dispatch
+def rotation_matrix(xop: cxo.GalileanRotation, t: Any, /) -> Array | None:  # noqa: ARG001
+    """Return the operator's fixed matrix."""
+    return xop.rotation
+
+
+# ---------------------------------------------------------------------------
 # Spatial invariances kept by an operator. Decided from the operator's type
 # only, never from its values. Rules for new operators are added by dispatch.
 
@@ -431,6 +527,30 @@ def invariances_kept(xop: cxo.Identity, base: frozenset[str], /) -> frozenset[st
 
     """
     return base
+
+
+@dispatch
+def invariances_kept(
+    xop: cxo.GalileanRotation,  # noqa: ARG001
+    base: frozenset[str],
+    /,
+) -> frozenset[str]:
+    """Return everything for a spherical base, else nothing.
+
+    A rotation that happens to be about z is treated as any other: telling
+    would mean reading the matrix. Write that one as a
+    `galax.potential.ops.ZRotation`, which keeps more.
+
+    >>> import coordinax as cx
+    >>> import unxt as u
+    >>> from galax.potential._src.xfm.xop import invariances_kept
+
+    >>> op = cx.ops.GalileanRotation.from_euler("z", u.Q(30, "deg"))
+    >>> invariances_kept(op, frozenset({"z_rotation", "z_reflection"}))
+    frozenset()
+
+    """
+    return base if "rotation" in base else frozenset()
 
 
 # ---------------------------------------------------------------------------
@@ -529,7 +649,7 @@ def time_symmetry_kept(xop: cxo.Pipe, base: Any, /) -> TimeSymmetry:
 
     """
     # ponytail: only fixed maps compose here. Asking each operator's rule about
-    # the original base would be wrong once a rule depends on the base's
+    # the original base would be wrong for a rule that depends on the base's
     # spatial symmetry (a rotation about z after a tilt), so that needs a fold.
     static = base.time_symmetry is TimeSymmetry.STATIC and all(
         isinstance(op, cxo.Identity | _StaticMap) for op in xop.operators

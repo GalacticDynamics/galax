@@ -1,6 +1,5 @@
 packages/galax.coordinates/src/galax/coordinates/__init__.py
 packages/galax.coordinates/src/galax/coordinates/_src/base.py
-packages/galax.coordinates/src/galax/coordinates/_src/ops/rotating.py
 packages/galax.coordinates/src/galax/coordinates/_src/pscs/base.py
 packages/galax.coordinates/src/galax/coordinates/_src/pscs/base_composite.py
 packages/galax.coordinates/src/galax/coordinates/_src/pscs/base_single.py
@@ -90,7 +89,6 @@ packages/galax.potential/src/galax/potential/_src/params/core.py
 packages/galax.potential/src/galax/potential/_src/params/field.py
 packages/galax.potential/src/galax/potential/_src/register_funcs.py
 packages/galax.potential/src/galax/potential/_src/utils.py
-packages/galax.potential/src/galax/potential/_src/xfm/xop.py
 packages/galax.potential/src/galax/potential/axisymmetricgaussian.py
 packages/galax.potential/src/galax/potential/burkert.py
 packages/galax.potential/src/galax/potential/dataclasses.py

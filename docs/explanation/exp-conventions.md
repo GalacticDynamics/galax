@@ -211,7 +211,8 @@ missing centre is taken as zero, as in EXP.
 
 Snapshots also carry a `Rotation` matrix. The loader accepts only the identity
 and raises `NotImplementedError` for any other. Rotating expansions need a
-time-dependent rotation in `galax.potential`, which does not exist yet.
+time-dependent rotation about any axis, and `galax.potential` only has one about
+$z$, [`ops.ZRotation`][galax.potential.ops.ZRotation].
 
 ## Basis flags
 

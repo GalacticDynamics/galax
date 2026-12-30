@@ -319,7 +319,7 @@ def read_series(
             msg = (
                 f"snapshot {g.name!r} has a non-identity Rotation attribute. "
                 "Rotating expansions are not supported yet: they need a "
-                "time-dependent rotation in galax.potential."
+                "time-dependent rotation about any axis in galax.potential."
             )
             raise NotImplementedError(msg)
     centers = np.array(

@@ -56,6 +56,28 @@ _BAR = gp.LongMuraliBarPotential(
 _SHIFT = u.Q([1.0, 0, 0.5], "kpc")
 _PROFILE = {"r_min": u.Q(1e-2, "kpc"), "r_max": u.Q(1e3, "kpc"), "n_r": 128}
 
+_TRIAXIAL = gp.TriaxialHernquistPotential(m_tot=M, r_s=RS, q1=0.8, q2=0.6, units=G)
+
+# Rotations: a fixed tilt, and turns about z by angles of every kind.
+_ROTATION = cx.ops.GalileanRotation.from_euler("x", u.Q(30, "deg"))
+_PHASE = u.Q(25, "deg")
+_TURN = gp.ops.ZRotation(_PHASE)
+_SPIN = gp.ops.ZRotation(
+    gp.params.Linear(slope=u.Q(0.05, "rad/Myr"), point_value=_PHASE)
+)
+_SLOWING = gp.ops.ZRotation(
+    gp.params.Integrated(
+        rate=gp.params.Linear(
+            slope=u.Q(-1e-6, "rad/Myr2"), point_value=u.Q(0.05, "rad/Myr")
+        ),
+        value=_PHASE,
+    )
+)
+_LIBRATING = gp.ops.ZRotation(
+    gp.params.Custom(lambda t: _PHASE * jnp.sin(t * u.Q(0.05, "rad/Myr")))
+)
+_WOBBLE = gp.params.Custom(lambda t: 0.8 + 0 * t)
+
 # One instance of every concrete public potential (see
 # `test_every_builtin_is_covered`). Parameters are chosen so that a class that
 # is not spherical in general is not spherical here either: no unit axis
@@ -154,11 +176,14 @@ BUILTINS = [
     gp.CylindricalBasisPotential.from_grid(
         u.Q(_CYL_R, "kpc"), u.Q(_CYL_Z, "kpc"), _CYL_TABLE, units=G
     ),
+    gp.ScaledPotential(_HERNQUIST, scale=0.5),
     gp.StoneOstriker15Potential(m_tot=M, r_c=u.Q(1, "kpc"), r_h=RS, units=G),
     gp.TransformedPotential(_HERNQUIST, cx.ops.GalileanSpatialTranslation(_SHIFT)),
+    gp.TransformedPotential(_BAR, _TURN),
+    gp.TransformedPotential(_HERNQUIST, _ROTATION),
     gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
     gp.TriaxialGaussianPotential(m_tot=M, r_s=RS, q1=0.8, q2=0.6, units=G),
-    gp.TriaxialHernquistPotential(m_tot=M, r_s=RS, q1=0.8, q2=0.6, units=G),
+    _TRIAXIAL,
     gp.TriaxialInThePotential(base_potential=_HERNQUIST, y_over_x=0.8, z_over_x=0.6),
     gp.TriaxialNFWPotential(m=M, r_s=RS, q1=0.8, q2=0.6, units=G),
     gp.UniformAccelerationPotential(a=u.Q([1e-3, -2e-3, 5e-4], "kpc/Myr2"), units=G),
@@ -402,6 +427,24 @@ def test_no_stronger_symmetry_than_declared(
             gp.TransformedDensity(gp.DensityOf(_MN), gp.ops.ZStretch(0.7)),
             "zrotation_zreflection",
         ),
+        # A turn about z is not noticed by a base invariant under it.
+        (gp.TransformedPotential(_HERNQUIST, _SPIN), "spherical"),
+        (gp.TransformedPotential(_MN, _SPIN), "zrotation_zreflection"),
+        (gp.TransformedPotential(_TRIAXIAL, _SPIN), "zreflection"),
+        (
+            gp.TransformedPotential(
+                gp.TransformedPotential(
+                    _HERNQUIST, cx.ops.GalileanSpatialTranslation(_SHIFT)
+                ),
+                _SPIN,
+            ),
+            "none",
+        ),
+        (gp.TransformedDensity(gp.DensityOf(_TRIAXIAL), _SPIN), "zreflection"),
+        # A fixed rotation may tilt the axis: only a sphere doesn't notice.
+        (gp.TransformedPotential(_HERNQUIST, _ROTATION), "spherical"),
+        (gp.TransformedPotential(_MN, _ROTATION), "none"),
+        (gp.ScaledPotential(_TRIAXIAL, scale=_WOBBLE), "plane_reflection"),
     ],
     ids=lambda x: x if isinstance(x, str) else _ids(x),
 )
@@ -573,7 +616,6 @@ def test_common_time_symmetry(parts: list, expected: str) -> None:
         assert pot.time_symmetry is gp.TimeSymmetry(expected)
 
 
-_ROTATION = cx.ops.GalileanRotation.from_euler("x", u.Q(30, "deg"))
 _TRANSLATION = cx.ops.GalileanSpatialTranslation(_SHIFT)
 _BOOST = cx.ops.GalileanBoost.from_([0, 200, 0], "km/s")
 _PATH = gp.params.TimeDependentTranslationParameter.from_(
@@ -650,6 +692,35 @@ _PATH = gp.params.TimeDependentTranslationParameter.from_(
         ),
         (gp.TransformedDensity(gp.DensityOf(_ROT), gp.ops.ZStretch(0.7)), "zrotating"),
         (gp.TransformedDensity(gp.DensityOf(_ROT), gp.ops.Stretch(0.8)), "none"),
+        # A fixed angle about z changes nothing, and two constant rates add.
+        (gp.TransformedPotential(_TRIAXIAL, _TURN), "static"),
+        (gp.TransformedPotential(_ROT, _TURN), "zrotating"),
+        (gp.TransformedPotential(_TRIAXIAL, _SPIN), "zrotating"),
+        (gp.TransformedPotential(_ROT, _SPIN), "zrotating"),
+        (gp.TransformedDensity(gp.DensityOf(_TRIAXIAL), _SPIN), "zrotating"),
+        (
+            gp.TransformedPotential(gp.KeplerPotential(m_tot=_GROWING, units=G), _TURN),
+            "none",
+        ),
+        (
+            gp.TransformedPotential(gp.KeplerPotential(m_tot=_GROWING, units=G), _SPIN),
+            "none",
+        ),
+        (
+            gp.TransformedPotential(
+                _TRIAXIAL,
+                gp.ops.ZRotation(gp.params.Integrated(_SPIN.angle.slope, _PHASE)),
+            ),
+            "zrotating",
+        ),
+        # A pattern speed that changes, or an angle of unknown form.
+        (gp.TransformedPotential(_TRIAXIAL, _SLOWING), "none"),
+        (gp.TransformedPotential(_TRIAXIAL, _LIBRATING), "none"),
+        # A static base that is invariant under the turn stays static.
+        (gp.TransformedPotential(_MN, _SPIN), "static"),
+        (gp.TransformedPotential(_MN, _LIBRATING), "static"),
+        (gp.ScaledPotential(_ROT, scale=0.5), "zrotating"),
+        (gp.ScaledPotential(_HERNQUIST, scale=_WOBBLE), "none"),
     ],
     ids=lambda x: x if isinstance(x, str) else _ids(x),
 )

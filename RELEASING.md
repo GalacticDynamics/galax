@@ -246,6 +246,24 @@ can signpost them:
   per orbit, and the `interpolation` of `solve(..., dense=True)` is always a
   `diffraxtra.VectorizedDenseInterpolation`, whose `evaluate` puts the batch
   first.
+- **`galax.coordinates.ops` was removed, with its one operator,
+  `ConstantRotationZOperator`.** `galax.potential.ops.ZRotation` replaces it. It
+  takes the angle itself, as a parameter, so the pattern speed can change:
+
+  ```python
+  # before
+  gc.ops.ConstantRotationZOperator(Omega_z=Omega)
+
+  # now
+  gp.ops.ZRotation(gp.params.Linear(slope=Omega, point_value=u.Q(0, "deg")))
+  ```
+
+  `Omega` must be an angle per time. The old operator read a plain `km/(s kpc)`
+  as radians; write that one as `km rad/(s kpc)`.
+
+  Positions and potentials turn as before. The velocity of a phase-space
+  coordinate does not: the old operator left it as it was, and `ZRotation` turns
+  it and adds the motion of the turning frame.
 
 ## Version floors
 

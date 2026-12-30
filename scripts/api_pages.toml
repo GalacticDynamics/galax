@@ -201,6 +201,7 @@ members = [
   "galax.potential.TransformedDensity",
   "galax.potential.TranslatedPotential",
   "galax.potential.UniformAccelerationPotential",
+  "galax.potential.ScaledPotential",
   "galax.potential.FlattenedInThePotential",
   "galax.potential.TriaxialInThePotential",
 ]
@@ -209,6 +210,7 @@ members = [
 members = [
   "galax.potential.ops.FarField",
   "galax.potential.ops.TidalExpansion",
+  "galax.potential.ops.ZRotation",
   "galax.potential.ops.Stretch",
   "galax.potential.ops.ZStretch",
 ]

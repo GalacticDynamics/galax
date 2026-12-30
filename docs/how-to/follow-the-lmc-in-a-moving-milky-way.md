@@ -23,6 +23,7 @@ For these examples:
 >>> import unxt as u
 >>> from plum import convert
 >>> import galax.coordinates as gc
+>>> import galax.integrate as gi
 >>> import galax.nbody as gn
 >>> import galax.orbits as go
 >>> import galax.orbits.dynamical_friction as df
@@ -59,7 +60,7 @@ Save the paths on a grid of times, here every 10 Myr for 3 Gyr back:
 ...     "lmc": (u.Q([-0.8, -41.5, -26.8], "kpc"), u.Q([-56.0, -219, 186], "km/s")),
 ... }
 >>> ts = jnp.linspace(0.0, -3000.0, 301)
->>> paths = go.OrbitSolver().solve(field, w0, ts[0], ts[-1], saveat=ts)
+>>> paths = gi.solve(gi.IVP(field, w0, ts[0], ts[-1]), saveat=ts)
 >>> paths.ys[0].shape  # (body, time, 3)
 (2, 301, 3)
 ```
@@ -178,6 +179,7 @@ with jax.enable_x64(True):
 
     import unxt as u
     import galax.coordinates as gc
+    import galax.integrate as gi
     import galax.nbody as gn
     import galax.orbits as go
     import galax.orbits.dynamical_friction as df
@@ -198,7 +200,7 @@ with jax.enable_x64(True):
         "lmc": (u.Q([-0.8, -41.5, -26.8], "kpc"), u.Q([-56.0, -219, 186], "km/s")),
     }
     ts = jnp.linspace(0.0, -3000.0, 301)
-    paths = go.OrbitSolver().solve(field, w0, ts[0], ts[-1], saveat=ts)
+    paths = gi.solve(gi.IVP(field, w0, ts[0], ts[-1]), saveat=ts)
     mw_path = paths.ys[0][0]
 
     w = gc.PhaseSpacePosition(q=u.Q([30.0, 0, 40], "kpc"), p=u.Q([0.0, 100, 0], "km/s"))

@@ -18,7 +18,7 @@ import galax.orbits.dynamical_friction as df
 import galax.potential as gp
 from .field import G_in_units
 from galax.integrate import AbstractField
-from galax.orbits import AbstractOrbitField, OrbitSolver
+from galax.orbits import AbstractOrbitField
 from galax.orbits.utils import parse_to_t_y
 from galax.potential.utils import ustrip_float
 
@@ -180,7 +180,7 @@ class RigidBodyField(AbstractOrbitField):
 
     The state is `(q, p)`, two arrays of shape `(N, 3)` in the field's units,
     with row $i$ for the $i$-th body of `bodies`. `parse_inputs` and
-    `OrbitSolver.solve` also take a mapping from every body's name to its
+    `galax.integrate.IVP` also take a mapping from every body's name to its
     initial position and velocity: a `(q, p)` tuple of Quantities, of plain
     arrays in the field's units or of `coordinax` vectors, or a
     `galax.coordinates.PhaseSpacePosition`. The field takes one state at a
@@ -237,8 +237,8 @@ class RigidBodyField(AbstractOrbitField):
     dispersion of Vasiliev, Belokurov & Erkal (2021):
 
     >>> import unxt as u
+    >>> import galax.integrate as gi
     >>> import galax.nbody as gn
-    >>> import galax.orbits as go
     >>> import galax.potential as gp
 
     >>> mw = gp.MilkyWayPotential(units="galactic")
@@ -255,7 +255,7 @@ class RigidBodyField(AbstractOrbitField):
     >>> w0 = {"mw": (u.Q([0, 0, 0], "kpc"), u.Q([0, 0, 0], "km/s")),
     ...       "lmc": (u.Q([-0.6, -41.3, -27.1], "kpc"),
     ...               u.Q([-63.9, -213.8, 206.6], "km/s"))}
-    >>> soln = go.OrbitSolver().solve(field, w0, u.Q(0, "Gyr"), u.Q(-1, "Gyr"))
+    >>> soln = gi.solve(gi.IVP(field, w0, u.Q(0, "Gyr"), u.Q(-1, "Gyr")))
 
     The solution is laid out body first, ``(body, time, 3)``:
 
@@ -379,7 +379,7 @@ def parse_inputs(
     """Stack per-body initial conditions into the `(q, p)` state.
 
     `w0` maps every body's name to its position and velocity, in any form
-    `galax.orbits.OrbitSolver` takes for one orbit without a time: a `(q, p)`
+    `galax.integrate.solve` takes for one orbit without a time: a `(q, p)`
     tuple of Quantities, of plain arrays in the field's units or of
     `coordinax` vectors, or a `galax.coordinates.PhaseSpacePosition`. Raises
     `ValueError` if the names differ from the bodies'. The state is always
@@ -403,25 +403,9 @@ def parse_inputs(
     if set(w0) != set(self.names):
         msg = f"initial conditions are for {sorted(w0)}, the bodies are {self.names}"
         raise ValueError(msg)
-    # Each body's entry is parsed as `OrbitSolver` parses one orbit's.
+    # Each body's entry is parsed as a single orbit's is.
     qs, ps = zip(
         *(parse_to_t_y(None, 0.0, w0[n], ustrip=self.units)[1] for n in self.names),
         strict=True,
     )
     return u.ustrip(AllowValue, self.units["time"], t0), (jnp.stack(qs), jnp.stack(ps))
-
-
-# Precedence over the generic `(field, qp0, t0, t1)` method, which also matches.
-@OrbitSolver.solve.dispatch(precedence=1)  # type: ignore[attr-defined,misc]
-def solve(
-    self: OrbitSolver,
-    field: RigidBodyField,
-    w0: Mapping[str, Any],
-    t0: Any,
-    t1: Any,
-    /,
-    **kwargs: Any,
-) -> Any:
-    """Solve from per-body initial conditions; see `RigidBodyField.parse_inputs`."""
-    _, qp0 = field.parse_inputs(t0, w0)
-    return self.solve(field, qp0, t0, t1, **kwargs)

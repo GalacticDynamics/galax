@@ -82,8 +82,8 @@ def moving_potential(
     --------
     >>> import jax.numpy as jnp
     >>> import unxt as u
+    >>> import galax.integrate as gi
     >>> import galax.nbody as gn
-    >>> import galax.orbits as go
     >>> import galax.potential as gp
 
     >>> field = gn.RigidBodyField({
@@ -93,8 +93,7 @@ def moving_potential(
     ...       "lmc": (jnp.array([-0.6, -41.3, -27.1]),
     ...               jnp.array([-0.065, -0.219, 0.211]))}
     >>> ts = jnp.linspace(0.0, -2000.0, 201)
-    >>> soln = go.OrbitSolver().solve(field, w0, ts[0], ts[-1],
-    ...                               saveat=ts)
+    >>> soln = gi.solve(gi.IVP(field, w0, ts[0], ts[-1]), saveat=ts)
     >>> pot = gn.moving_potential(field, soln.ts, *soln.ys, frame="mw")
     >>> list(pot.keys())
     ['mw', 'lmc', 'frame']

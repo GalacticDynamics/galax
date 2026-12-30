@@ -10,6 +10,7 @@ def test_all() -> None:
         "AbstractOrbitField",
         "HamiltonianField",
         "Orbit",
+        "OrbitProblem",
         "OrbitSolver",
         "PhaseSpaceInterpolation",
         "circulation",
@@ -22,6 +23,7 @@ def test_all() -> None:
         "zmax",
         "estimate_period",
         "shared_time_out_axes",
+        "solve",
     }
     for name in go.__all__:
         assert hasattr(go, name)

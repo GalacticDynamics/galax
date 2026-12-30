@@ -7,8 +7,8 @@ import pytest
 
 import unxt as u
 
+import galax.integrate as gi
 import galax.nbody as gn
-import galax.orbits as go
 import galax.potential as gp
 
 MW = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
@@ -29,7 +29,7 @@ W0 = {
 # exact states between the coarse nodes. The solution is body first,
 # (body, time, 3); Q and P are time first, for the expected values.
 TS = jnp.linspace(0.0, -2000.0, 401)
-_SOLN = go.OrbitSolver().solve(FIELD, W0, TS[0], TS[-1], saveat=TS)
+_SOLN = gi.solve(gi.IVP(FIELD, W0, TS[0], TS[-1]), saveat=TS)
 Q, P = (jnp.moveaxis(y, 0, 1) for y in _SOLN.ys)
 T2, Q2, P2 = TS[::2], _SOLN.ys[0][:, ::2], _SOLN.ys[1][:, ::2]
 X = jnp.array([-8.1, 3.0, 1.5])  # a tracer near the Sun

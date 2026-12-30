@@ -11,6 +11,7 @@ import coordinax as cx
 import unxt as u
 
 import galax.coordinates as gc
+import galax.integrate as gi
 import galax.nbody as gn
 import galax.orbits as go
 import galax.orbits.dynamical_friction as df
@@ -238,9 +239,8 @@ def test_solution_is_body_first():
 
 def test_mapping_inputs_match_stacked():
     field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(friction(),))
-    solver = go.OrbitSolver()
-    a = solver.solve(field, W0, u.Q(0, "Gyr"), u.Q(-1, "Gyr"))
-    b = solver.solve(field, (Q[:2], P[:2]), 0.0, -1000.0)
+    a = gi.solve(gi.IVP(field, W0, u.Q(0, "Gyr"), u.Q(-1, "Gyr")))
+    b = gi.solve(gi.IVP(field, (Q[:2], P[:2]), 0.0, -1000.0))
     np.testing.assert_allclose(a.ys[0], b.ys[0], rtol=1e-12)
     psp = {k: gc.PhaseSpacePosition(q=q, p=p) for k, (q, p) in W0.items()}
     arr = {"mw": (Q[0], P[0]), "lmc": (Q[1], P[1])}

@@ -1,0 +1,199 @@
+"""Orbit fields in `galax.integrate.solve`, and `OrbitProblem`."""
+
+from dataclasses import replace
+
+import diffrax as dfx
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import pytest
+
+import coordinax.vecs as cxv
+import diffraxtra as dfxtra
+import unxt as u
+
+import galax.coordinates as gc
+import galax.integrate as gi
+import galax.orbits as go
+import galax.potential as gp
+
+POT = gp.HernquistPotential(m_tot=1e12, r_s=5.0, units="galactic")
+FIELD = go.HamiltonianField(POT)
+Q = jnp.array([[8.0, 0.0, 1.0], [9.0, 1.0, 0.0]])
+P = jnp.array([[0.01, 0.22, 0.03], [0.0, 0.25, 0.01]])
+GRID = jnp.linspace(0.0, 1000.0, 5)  # Myr
+
+
+def coordinate(t, q=Q, p=P):
+    return gc.PhaseSpaceCoordinate(q=u.Q(q, "kpc"), p=u.Q(p, "kpc/Myr"), t=t)
+
+
+def assert_same(a, b):
+    assert eqx.tree_equal(a, b)
+
+
+# ===================================================================
+# Orbit fields in an IVP
+
+
+def _leapfrog():
+    return dfxtra.DiffEqSolver(
+        gi.Leapfrog(), stepsize_controller=dfx.ConstantStepSize(), max_steps=2**12
+    )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "shared grid",
+        "batched t0",
+        "batched t1",
+        "Tsit5",
+        "old solver",
+        "coordinate",
+        "fixed-step leapfrog",
+    ],
+)
+def test_same_numbers_as_orbit_solver(case):
+    old, new = go.OrbitSolver(), None
+    t0, t1, kw = 0.0, 1000.0, {}
+    y0 = y0_new = (Q, P)
+    match case:
+        case "shared grid":
+            kw = {"saveat": GRID, "dense": True}
+        case "batched t0":
+            t0 = jnp.array([0.0, 200.0])
+        case "batched t1":
+            t1 = jnp.array([500.0, 1000.0])
+        case "Tsit5":
+            old, new = go.OrbitSolver(dfx.Tsit5()), dfx.Tsit5()
+        case "old solver":
+            old = new = go.OrbitSolver(dfx.Dopri5(), max_steps=2**12)
+        case "coordinate":
+            y0, y0_new = (u.Q(Q, "kpc"), u.Q(P, "kpc/Myr")), coordinate(u.Q(0, "Gyr"))
+        case "fixed-step leapfrog":
+            old, new = go.OrbitSolver.from_(_leapfrog()), _leapfrog()
+            kw = {"dt0": 1.0}
+    want = old.solve(FIELD, y0, t0, t1, **kw)
+    got = gi.solve(gi.IVP(FIELD, y0_new, t0, t1), new, **kw)
+    assert_same((got.ts, got.ys), (want.ts, want.ys))
+
+
+def test_potential_is_not_a_field():
+    with pytest.raises(TypeError, match="OrbitProblem"):
+        gi.IVP(POT, (Q, P), 0.0, 1.0)
+
+
+@pytest.mark.parametrize("form", ["coordinate", "four-vector", "array of seven"])
+def test_own_time_must_match_t0(form):
+    """A coordinate at another time is a question for `OrbitProblem`."""
+    w0 = coordinate(u.Q([0.5, 0.5], "Gyr"))
+    if form == "four-vector":
+        w0 = (cxv.FourVector(t=w0.t, q=w0.q), w0.p)
+    elif form == "array of seven":
+        w0 = jnp.concat([jnp.full((2, 1), 500.0), Q, P], axis=-1)
+    with pytest.raises(Exception, match="OrbitProblem"):
+        gi.solve(gi.IVP(FIELD, w0, 0.0, 1000.0))
+    got = gi.solve(gi.IVP(FIELD, w0, u.Q(0.5, "Gyr"), 1000.0))
+    want = gi.solve(gi.IVP(FIELD, (Q, P), 500.0, 1000.0))
+    assert_same(got.ys, want.ys)
+
+
+def test_noloop_with_batched_t0():
+    """A user's own `DiffEqSolver` solves a batch as one system."""
+    solver = dfxtra.DiffEqSolver(
+        dfx.Dopri8(), stepsize_controller=dfx.PIDController(rtol=1e-8, atol=1e-8)
+    )
+    with pytest.raises(ValueError, match="Determine"):
+        gi.solve(gi.IVP(FIELD, (Q, P), jnp.array([0.0, 1.0]), 1000.0), solver)
+
+
+def test_reverse_matches_forward():
+    def end(q0, adjoint):
+        solver = replace(gi.default_solver, adjoint=adjoint)
+        return gi.solve(gi.IVP(FIELD, (q0, P), 0.0, 1000.0), solver).ys[0][0, 0, 0]
+
+    fwd = jax.jacfwd(end)(Q, dfx.ForwardMode())
+    rev = jax.grad(end)(Q, dfx.RecursiveCheckpointAdjoint())
+    assert jnp.allclose(fwd, rev, rtol=1e-8, atol=1e-12)
+
+
+# ===================================================================
+# OrbitProblem
+
+
+def test_solve_is_one_function():
+    assert go.solve is gi.solve
+
+
+@pytest.mark.parametrize("ts", [GRID + 100, jnp.array([100.0])], ids=["grid", "one"])
+@pytest.mark.parametrize("w0_time", [0.0, 600.0, 2000.0, [0.0, 300.0], None])
+def test_orbit_problem(w0_time, ts):
+    """``w0`` before, inside or after the stretch, one time each, and no time."""
+    if w0_time is None:
+        w0 = gc.PhaseSpacePosition(q=u.Q(Q, "kpc"), p=u.Q(P, "kpc/Myr"))
+    else:
+        w0 = coordinate(u.Q(w0_time, "Myr"))
+    want = go.compute_orbit(POT, w0, ts)
+    got = go.solve(go.OrbitProblem(POT, w0, ts[0], ts[-1]), saveat=ts)
+    assert got.shape == want.shape
+    assert_same((got.q, got.p, got.t), (want.q, want.p, want.t))
+
+
+@pytest.mark.parametrize("form", ["arrays", "quantities", "six numbers"])
+def test_orbit_problem_starts(form):
+    """Positions without a time hold at ``t0``."""
+    w0 = {
+        "arrays": (Q, P),
+        "quantities": (u.Q(Q, "kpc"), u.Q(P, "kpc/Myr")),
+        "six numbers": jnp.concat([Q, P], axis=-1),
+    }[form]
+    got = go.solve(go.OrbitProblem(POT, w0, 0.0, 1000.0))
+    want = go.solve(go.OrbitProblem(POT, coordinate(u.Q(0, "Myr")), 0.0, 1000.0))
+    assert_same((got.q, got.p), (want.q, want.p))
+
+
+def test_orbit_problem_default():
+    """Without ``saveat`` the orbit has only its end."""
+    orbit = go.solve(go.OrbitProblem(POT, (Q[0], P[0]), 0.0, u.Q(1, "Gyr")))
+    assert isinstance(orbit, go.Orbit)
+    assert orbit.shape == ()
+    assert orbit.t == u.Q(1000.0, "Myr")
+
+
+def test_orbit_problem_from_field():
+    a = go.solve(go.OrbitProblem(FIELD, (Q, P), 0.0, 1000.0), saveat=GRID)
+    b = go.solve(go.OrbitProblem(POT, (Q, P), 0.0, 1000.0), saveat=GRID)
+    assert_same((a.q, a.p, a.t), (b.q, b.p, b.t))
+
+
+def test_orbit_problem_rejects():
+    with pytest.raises(TypeError, match="IVP"):
+        go.OrbitProblem(gi.CustomField(lambda _t, y, _args: y), (Q, P), 0.0, 1.0)
+    w0s = gc.CompositePhaseSpaceCoordinate(
+        a=coordinate(u.Q(0, "Myr")), b=coordinate(u.Q(1, "Myr"))
+    )
+    with pytest.raises(TypeError, match="one OrbitProblem for each"):
+        go.OrbitProblem(POT, w0s, 0.0, 1.0)
+
+
+def test_orbit_problem_numbers_are_arrays():
+    """So new times reuse the compiled solve."""
+    problem = go.OrbitProblem(POT, (Q, P), 0.0, 100)
+    assert eqx.is_array(problem.t0)
+    assert eqx.is_array(problem.t1)
+
+
+def test_zero_length_leg_in_a_batch():
+    """Two orbits, one that starts at ``t0``: right in ``w0``'s time and ``t0``."""
+
+    def f(tw, t0):
+        w0 = coordinate(u.Q(jnp.stack([tw, jnp.array(-50.0)]), "Myr"))
+        orbit = go.solve(go.OrbitProblem(POT, w0, t0, 100.0), saveat=jnp.stack([t0]))
+        return u.ustrip("kpc", orbit.q.x)
+
+    h, x = 1e-3, (jnp.array(0.0), jnp.array(0.0))
+    for i in range(2):
+        got = jax.jacfwd(f, i)(*x)
+        lo, hi = ([t + s * h * (i == j) for j, t in enumerate(x)] for s in (-1, 1))
+        assert jnp.allclose(got, (f(*hi) - f(*lo)) / (2 * h), rtol=1e-5, atol=1e-8)

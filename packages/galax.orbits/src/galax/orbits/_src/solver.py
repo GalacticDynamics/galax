@@ -26,12 +26,13 @@ import unxt as u
 from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
+import galax.integrate as gi
 import galax.orbits.custom_types as gt
 from .field_base import AbstractOrbitField
+from .solve import for_field, solve_field, squeeze_time
 from .utils import parse_to_t_y
 from galax.integrate import AbstractField, AbstractSolver, SolveState
 from galax.integrate.custom_types import Terms
-from galax.integrate.utils import parse_saveat
 
 BBtQParr: TypeAlias = tuple[gt.BBtQarr, gt.BBtParr]
 
@@ -803,28 +804,6 @@ def init(
 # Loop strategy
 
 
-def _check_coupled(
-    self: OrbitSolver, field: AbstractOrbitField, /, *times: Any
-) -> None:
-    """Raise if ``field`` couples its batch and the solve would split it."""
-    if not field.couples_batch:
-        return
-    if any(jnp.ndim(t) > 0 for t in times if t is not None):
-        msg = (
-            f"{type(field).__name__} couples the elements of a batch, so it is "
-            "solved as one system, which needs scalar t0, t1 and dt0."
-        )
-        raise ValueError(msg)
-    # With scalar times, diffraxtra's `Determine` already solves one system.
-    if self.loop_strategy not in (lstrat.NoLoop, lstrat.Determine):
-        msg = (
-            f"{type(field).__name__} couples the elements of a batch, so they "
-            "can't be solved one at a time with "
-            f"loop_strategy={self.loop_strategy.__name__}. Use NoLoop or Determine."
-        )
-        raise ValueError(msg)
-
-
 def _one_solve(solver: OrbitSolver, *times: Any) -> bool:
     """Whether ``solver`` solves the batch as one system, sharing its times."""
     return solver.loop_strategy in (lstrat.NoLoop, lstrat.Determine) and all(
@@ -861,7 +840,7 @@ def run(
     )
     solver_kw.setdefault("dt0", None)
 
-    _check_coupled(self, field, state.t, t1, solver_kw["dt0"])
+    for_field(self, field, state.t, t1, solver_kw["dt0"])
     solver_kw["solver_state"] = _solver_state(state, t1, solver_kw["dt0"])
     soln = self(
         field,
@@ -922,21 +901,9 @@ def solve(
     **solver_kw: Any,
 ) -> dfx.Solution:
     """Solve for batch position tuple, start and end times."""
-    solver_kw["saveat"] = parse_saveat(
-        field.units, saveat, dense=solver_kw.pop("dense", None)
-    )
-    solver_kw.setdefault("dt0", None)
-    _check_coupled(self, field, t0, t1, solver_kw["dt0"])
-    soln = self(field, t0=t0, t1=t1, y0=qp0, args=args, y0_core_ndim=1, **solver_kw)
-
-    # Possibly squeeze a save-time axis of length 1.
-    if unbatch_time and soln.ts.shape[-1] == 1:
-        soln = eqx.tree_at(lambda tree: tree.ts, soln, soln.ts[..., 0])
-        soln = eqx.tree_at(
-            lambda tree: tree.ys, soln, jtu.map(lambda y: y[..., 0, :], soln.ys)
-        )
-
-    return soln
+    problem = gi.IVP(field, qp0, t0, t1)
+    soln = solve_field(field, problem, self, args=args, saveat=saveat, **solver_kw)
+    return squeeze_time(soln) if unbatch_time else soln
 
 
 # -------------------------------------

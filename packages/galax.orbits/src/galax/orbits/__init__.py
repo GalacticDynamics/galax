@@ -5,6 +5,7 @@ __all__ = [
     "AbstractOrbitField",
     "HamiltonianField",
     "Orbit",
+    "OrbitProblem",
     "OrbitSolver",
     "PhaseSpaceInterpolation",
     "angular_speed",
@@ -15,6 +16,7 @@ __all__ = [
     "estimate_period",
     "pericenter",
     "shared_time_out_axes",
+    "solve",
     "specific_angular_momentum",
     "zmax",
 ]
@@ -28,6 +30,7 @@ from ._src.field_hamiltonian import HamiltonianField
 from ._src.interp import PhaseSpaceInterpolation
 from ._src.kinematics import angular_speed, specific_angular_momentum
 from ._src.orbit import Orbit, shared_time_out_axes
+from ._src.solve import OrbitProblem, solve
 from ._src.solver import OrbitSolver
 from ._src.summary import apocenter, eccentricity, estimate_period, pericenter, zmax
 from .setup_package import load_interop_plugins

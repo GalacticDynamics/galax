@@ -67,7 +67,7 @@ point, counts as well. To see what your branch selects, with `upstream` naming
 the main repository:
 
 ```bash
-python scripts/affected_packages.py "$(git merge-base upstream/main HEAD)"
+python .github/scripts/affected_packages.py "$(git merge-base upstream/main HEAD)"
 ```
 
 The docs pages and `tests/` run on every pull request that is ready for review,

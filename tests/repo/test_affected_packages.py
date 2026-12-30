@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).parents[2]
 
 _spec = importlib.util.spec_from_file_location(
-    "affected_packages", ROOT / "scripts" / "affected_packages.py"
+    "affected_packages", ROOT / ".github" / "scripts" / "affected_packages.py"
 )
 assert _spec is not None
 assert _spec.loader is not None
@@ -67,7 +67,7 @@ def test_metadata_covers_every_import(package: str) -> None:
         "conftest.py",
         "pyproject.toml",
         ".github/workflows/ci.yml",
-        "scripts/affected_packages.py",
+        ".github/scripts/affected_packages.py",
         "new_file.toml",
         # A package that is gone: its files are deleted, its metadata too.
         "packages/galax.deleted/src/galax/deleted/__init__.py",

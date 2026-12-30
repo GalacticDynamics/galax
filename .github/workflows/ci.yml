@@ -98,8 +98,8 @@ jobs:
             !contains(github.event.pull_request.labels.*.name, 'full-ci') &&
             'HEAD^1' || '' }}
         run: |
-          packages=$(python scripts/affected_packages.py ${BASE:+"$BASE"})
-          all=$(python scripts/affected_packages.py)
+          packages=$(python .github/scripts/affected_packages.py ${BASE:+"$BASE"})
+          all=$(python .github/scripts/affected_packages.py)
           ignores=$(jq -r --argjson all "$all" '$all - . | map("--ignore=packages/" + .) | join(" ")' <<< "$packages")
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
           echo "ignores=$ignores" >> "$GITHUB_OUTPUT"

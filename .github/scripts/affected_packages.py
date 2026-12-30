@@ -1,7 +1,7 @@
 """Print the packages whose tests a change needs, as a JSON array for `ci.yml`.
 
-    python scripts/affected_packages.py          # every package
-    python scripts/affected_packages.py HEAD^1   # those the diff from HEAD^1 needs
+    python .github/scripts/affected_packages.py         # every package
+    python .github/scripts/affected_packages.py HEAD^1  # what the diff needs
 
 The hierarchy is read from each `packages/*/pyproject.toml`, so a new package is
 picked up without an edit here. A package is selected when the change is in
@@ -28,7 +28,7 @@ from pathlib import Path
 
 from collections.abc import Iterable
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 
 # No package's tests read these, and what does check them runs on every
 # non-draft PR: the `docs` and `install-shapes` jobs, and `docs` and `tests` in

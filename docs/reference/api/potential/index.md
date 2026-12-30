@@ -50,6 +50,7 @@ about potentials.
 - [How to give a potential time-dependent parameters](../../../how-to/time-dependent-parameters.md)
 - [How to call a potential's functions in `jax.jit` and `jax.vmap`](../../../how-to/call-potential-functions.md)
 - [How to define your own density](../../../how-to/define-a-density.md)
+- [How to define your own potential](../../../how-to/define-a-potential.md)
 - [How to add a tidal field](../../../how-to/add-a-tidal-field.md)
 - [How to add a far field](../../../how-to/add-a-far-field.md)
 - [How to rotate a tabulated bar](../../../how-to/rotate-a-tabulated-bar.md)
@@ -68,9 +69,8 @@ about potentials.
 - A first tutorial on potentials: build a Milky Way-like model from parts,
   evaluate it, and plot its rotation curve and contours.
 - A tutorial on a potential from a density.
-- How to define your own potential; how to plot a potential's contours; how to
-  convert a potential to or from gala or galpy; how to expand a density in
-  multipoles.
+- How to plot a potential's contours; how to convert a potential to or from gala
+  or galpy; how to expand a density in multipoles.
 - How to place and rotate a potential; how to solve a density for its potential;
   how to check that a model fits float32.
 - How a potential is built; potential parameters as callables of time; the

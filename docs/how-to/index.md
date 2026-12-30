@@ -25,6 +25,9 @@ function or class, look in the [reference](../reference/index.md).
   the plain functions of a potential, on bare arrays.
 - [How to define your own density](define-a-density.md): subclass
   `AbstractDensity` and check the result against a potential.
+- [How to define your own potential](define-a-potential.md): subclass
+  `AbstractSinglePotential`, write `_potential`, and check the autodiff density
+  and gradient against a closed form.
 - [How to add a tidal field](add-a-tidal-field.md): expand a host about a
   satellite, choose the frame and degrees, and tabulate the tide.
 - [How to choose the quadrature order of a Gaussian potential](choose-a-quadrature-order.md):
@@ -80,7 +83,6 @@ function or class, look in the [reference](../reference/index.md).
 
 ## Not yet written
 
-- How to define your own potential.
 - How to solve a density for its potential.
 - How to place and rotate a potential with transforms.
 - How to choose the solve options for streams, once the `galax.streams` guides

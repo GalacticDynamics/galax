@@ -4,27 +4,23 @@ __all__ = ["MassSolver"]
 
 from dataclasses import KW_ONLY
 
-from collections.abc import Mapping
 from jaxtyping import PyTree
-from typing import Any, Final, Literal, override
+from typing import Any, Literal, override
 
 import diffrax as dfx
 import equinox as eqx
-import optimistix as optx
 from plum import dispatch
 
 import diffraxtra as dfxtra
-import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
 
+import galax.integrate as gi
 import galax.streams.custom_types as gt
 from .dmdt import AbstractMassRateField, CustomMassRateField, FieldArgs, MassVectorField
-from .events import MassBelowThreshold
+from .solve import default_event, default_solver, event_args, for_mass
 from galax.integrate import AbstractSolver, SolveState
-from galax.integrate.utils import parse_saveat
-
-_DEFAULT_CONTROLLER: Final = dfx.PIDController(rtol=1e-6, atol=1e-6)
+from galax.integrate.utils import solve_field
 
 
 class MassSolver(AbstractSolver):
@@ -58,17 +54,16 @@ class MassSolver(AbstractSolver):
     #: See diffrax's list of stepsize controllers.
     #: With this default, `atol` is scaled down for a starting mass below 1
     #: (in the field's mass unit), so a tiny cluster doesn't overshoot below 0.
-    stepsize_controller: dfx.AbstractStepSizeController[Any, Any] = _DEFAULT_CONTROLLER
+    stepsize_controller: dfx.AbstractStepSizeController[Any, Any] = (
+        default_solver.stepsize_controller
+    )
 
     #: How to differentiate in `diffeqsolve`.
     #: See `diffrax` for options.
     adjoint: dfx.AbstractAdjoint = dfx.ForwardMode()
 
     #: Event. Can override the `event` argument when calling `DiffEqSolver`
-    event: dfx.Event | None = dfx.Event(
-        cond_fn=MassBelowThreshold(u.Q(0.0, "Msun")),
-        root_finder=optx.Newton(1e-5, 1e-5, optx.rms_norm),
-    )
+    event: dfx.Event | None = default_event
 
     #: The maximum number of steps to take before quitting.
     #: Some `diffrax.SaveAt` options can be incompatible with `max_steps=None`,
@@ -151,40 +146,6 @@ def init(
     return state
 
 
-def _event_args(args: PyTree, units: u.AbstractUnitSystem, y0: Any) -> PyTree:
-    """Give the default event the field's units and a mass scale in ``args``.
-
-    The mass is solved in the field's units, so those win over any the caller
-    passed. ``mass_scale`` is the starting mass in those units; the event
-    divides by the larger of it and the threshold, so the root finder's
-    absolute tolerance acts as a relative one. The caller's dict is not
-    changed. ``None`` and an empty tuple or list count as no args. Other
-    ``args`` (for a custom event) are passed through as they are.
-    """
-    if args is None or (isinstance(args, tuple | list) and len(args) == 0):
-        args = {}
-    if isinstance(args, Mapping):
-        return {**args, "units": units, "mass_scale": jnp.max(jnp.abs(y0))}
-    return args
-
-
-def _for_mass(solver: "MassSolver", y0: Any) -> "MassSolver":
-    """Scale the default controller's ``atol`` down for a starting mass below 1.
-
-    ``atol`` is in the field's mass unit, so 1e-6 lets a cluster of ~1e-6
-    overshoot below 0. From a mass of 1 up nothing changes. A custom
-    controller is used as given.
-    """
-    ctrl = solver.stepsize_controller
-    if not eqx.tree_equal(ctrl, _DEFAULT_CONTROLLER):
-        return solver
-    m = jnp.max(jnp.abs(y0))
-    scale = jnp.where(m > 0, jnp.minimum(m, 1), 1)
-    return eqx.tree_at(  # type: ignore[no-any-return]
-        lambda s: s.stepsize_controller.atol, solver, ctrl.atol * scale
-    )
-
-
 # ===================================================================
 # Run Dispatches
 
@@ -210,8 +171,8 @@ def run(
         )
         raise TypeError(msg)
     solver_kw.setdefault("dt0", None)
-    args = _event_args(args, field.units, state.y)
-    soln = _for_mass(self, state.y)(
+    args = event_args(args, field.units, state.y)
+    soln = for_mass(self, state.y)(
         field, t0=state.t, t1=t1_, y0=state.y, args=args, **solver_kw
     )
 
@@ -242,30 +203,14 @@ def solve(
     saveat: Any = default_saveat,
     **solver_kw: Any,
 ) -> dfx.Solution:
-    # Setup. `t0`, `t1`, `M0` and a Quantity `dt0` are read in the field's units,
-    # as the shared field dispatch does. `self.units` only sets the units a
-    # bare function is wrapped in.
+    # `self.units` only sets the units a bare function is wrapped in. All inputs
+    # are read in the field's units.
     field_ = (
         field
         if isinstance(field, AbstractMassRateField)
         else CustomMassRateField(field, units=self.units)
     )
-    units = field_.units
-
-    # Solve the differential equation
-    solver_kw.setdefault("dt0", None)
-    saveat = parse_saveat(units, saveat, dense=solver_kw.pop("dense", None))
-    y0 = u.ustrip(AllowValue, units["mass"], M0)
-    args = _event_args(solver_kw.pop("args", None), units, y0)
-    soln = _for_mass(self, y0)(
-        field_,
-        t0=u.ustrip(AllowValue, units["time"], t0),
-        t1=u.ustrip(AllowValue, units["time"], t1),
-        y0=y0,
-        event=self.event,
-        args=args,
-        saveat=saveat,
-        **solver_kw,
+    problem = gi.IVP(field_, M0, t0, t1)
+    return solve_field(
+        field_, problem, self, event=self.event, saveat=saveat, **solver_kw
     )
-
-    return soln

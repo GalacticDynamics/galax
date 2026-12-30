@@ -39,6 +39,7 @@ def test_cluster_surface() -> None:
     assert set(gs.cluster.__all__) == {
         "radius",
         "relax_time",
+        "default_solver",
         "MassSolver",
         "MassVectorField",
         "AbstractMassRateField",

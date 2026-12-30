@@ -118,8 +118,9 @@ def integrate_field(
 
     It converts units and calls `diffrax.diffeqsolve` once. Most code wants
     `galax.integrate.solve`, which also knows what each kind of field needs,
-    such as batches of orbits. Use this function inside your own compiled code,
-    or to go on from a saved solver state.
+    such as batches of orbits, or a stop where a cluster has lost all its mass.
+    Use this function inside your own compiled code, or to go on from a saved
+    solver state.
 
     Parameters
     ----------

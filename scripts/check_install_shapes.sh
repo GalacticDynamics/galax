@@ -206,6 +206,8 @@ pot.potential(np.array([8.0, 0.0, 0.0]) * apyu.kpc, 0 * apyu.Myr)
 for absent in ("gala", "galpy", "matplotlib"):
     assert absent not in eps, f"{absent} should not be installed by a bare galax"
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
+for absent in ("numpyro", "galax.interop.numpyro"):
+    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("bare install OK")
 PY

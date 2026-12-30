@@ -1513,7 +1513,6 @@ dependencies = [
     { name = "equinox" },
     { name = "jax" },
     { name = "numpyro" },
-    { name = "plum" },
     { name = "unxt" },
     { name = "unxts-interop-numpyro" },
 ]
@@ -1524,6 +1523,7 @@ test = [
     { name = "galax-orbits" },
     { name = "galax-potential" },
     { name = "optional-dependencies" },
+    { name = "plum" },
     { name = "pytest" },
     { name = "pytest-arraydiff" },
     { name = "pytest-cov" },
@@ -1537,7 +1537,6 @@ requires-dist = [
     { name = "equinox", specifier = ">=0.13.8" },
     { name = "jax", specifier = ">=0.7.2" },
     { name = "numpyro", specifier = ">=0.23" },
-    { name = "plum", specifier = ">=2.11.0" },
     { name = "unxt", specifier = ">=2.2,<3" },
     { name = "unxts-interop-numpyro", specifier = ">=2.2,<3" },
 ]
@@ -1548,6 +1547,7 @@ test = [
     { name = "galax-orbits", editable = "packages/galax.orbits" },
     { name = "galax-potential", editable = "packages/galax.potential" },
     { name = "optional-dependencies", specifier = ">=0.4.0" },
+    { name = "plum", specifier = ">=2.11.0" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-arraydiff", specifier = ">=0.6.1" },
     { name = "pytest-cov", specifier = ">=5" },

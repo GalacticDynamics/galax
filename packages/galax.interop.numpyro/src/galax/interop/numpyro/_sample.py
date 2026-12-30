@@ -12,10 +12,11 @@ import numpyro
 import numpyro.distributions as dist
 import unxt as u
 from numpyro import handlers
+from numpyro.primitives import Messenger
 from unxt.quantity import AllowValue
 
-from ._paths import check_paths, get_leaf, set_leaf
-from ._units import _quantity, _unit_in, bare_unit, path_unitsystem, to_leaf
+from ._paths import check_paths, get_leaf, resolves, set_leaf
+from ._units import bare_unit, path_unitsystem, to_leaf
 
 T = TypeVar("T")
 
@@ -32,14 +33,40 @@ def _draw(tree: Any, path: str, d: dist.Distribution, units: Any) -> tuple[Any, 
     """Sample one site; return the bare draw and the unit it is in."""
     if not _has_quantity(d):
         return numpyro.sample(path, d), bare_unit(tree, path, units)
-    q = _quantity(get_leaf(tree, path))
-    if not isinstance(q, u.AbstractQuantity):
+    unit = bare_unit(tree, path, units)  # raises with no unit system for a dimension
+    if unit is None:
         msg = f"the prior on {path!r} has quantities, but the leaf is a bare number"
         raise TypeError(msg)
-    # With no unit system on the path, the leaf's own unit is unambiguous.
-    usys = path_unitsystem(tree, path, units) or u.unitsystem(q.unit)
-    draw = unitful(lambda: numpyro.sample(path, d), usys, rewrap=False)()
-    return draw, _unit_in(usys, q)
+    # Only a dimensionless leaf gets here with no unit system.
+    usys = path_unitsystem(tree, path, units) or u.unitsystems.dimensionless
+    # rewrap=True gives a quantity, so stripping it in the leaf's unit checks the
+    # prior's dimension.
+    draw = unitful(lambda: numpyro.sample(path, d), usys, rewrap=True)()
+    return draw, unit
+
+
+class _SiteNames(Messenger):  # type: ignore[misc]  # numpyro is untyped
+    """Record the names of sample and deterministic sites before any scope."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.names: list[str] = []
+
+    def process_message(self, msg: dict[str, Any]) -> None:
+        if msg["type"] in ("sample", "deterministic"):
+            self.names.append(msg["name"])
+
+
+def _check_own_sites(tree: Any, names: list[str]) -> None:
+    """Raise if a prior function made a site named like a path of `tree`."""
+    for site in names:
+        if not resolves(tree, site):
+            continue
+        msg = (
+            f"the prior function's site {site!r} is also a path of the tree, so "
+            "its draws would be read back as that path. Rename the site."
+        )
+        raise ValueError(msg)
 
 
 def sample(
@@ -55,12 +82,20 @@ def sample(
     Call this inside a numpyro model. `prior` maps dot paths (`"halo.m"`) to
     distributions, one sample site each, or is a function that makes its own
     sample sites and returns a mapping of paths to values. Sites are named
-    `"<name>/<path>"`.
+    `"<name>/<path>"`. The values a function returns are also recorded as
+    `numpyro.deterministic` sites under their paths, so the function's own
+    sites must not be named like a path of `tree`. They must also be bare:
+    wrap a function whose own sites use quantities in
+    `unxts.interop.numpyro.unitful`, as in `unitful(prior, "galactic")`. To fix
+    a value the function returns, condition its own site; conditioning the
+    path site does nothing, but substituting it does.
 
     A bare prior is read in the unit system of the innermost object on the path
     that has one (see `unxt.unitsystem_of`), else in `units`. A prior with
     quantity parameters is converted to that unit system, so every draw is a bare
-    number in the tree's own units.
+    number in the tree's own units. A prior on a leaf with a dimension needs a
+    unit system either way. Give a prior on a dimension with no name, such as
+    mass per time, bare.
 
     Parameters
     ----------
@@ -85,11 +120,20 @@ def sample(
     Raises
     ------
     ValueError
-        If two paths overlap (`"halo"` and `"halo.m"`), or if a bare prior is
-        on a leaf with a dimension and no unit system is found on its path or
-        given as `units`.
+        If two paths overlap (`"halo"` and `"halo.m"`), if a prior is on a
+        leaf with a dimension and no unit system is found on its path or given
+        as `units`, or if a prior function's own site is named like a path.
     KeyError
         If a path names no leaf; the message lists the valid paths.
+    TypeError
+        If a prior with quantities, or a quantity a prior function returns, is
+        on a bare leaf, or if a prior function returns something other than a
+        mapping.
+    unxts.interop.numpyro.UnitfulError
+        If a prior with quantities is on a dimension with no name, such as
+        mass per time; give such a prior bare.
+    astropy.units.UnitConversionError
+        If a prior with quantities has the wrong dimension for its leaf.
 
     Examples
     --------
@@ -110,15 +154,31 @@ def sample(
     """
     with handlers.scope(prefix=name, divider="/"):
         if callable(prior) and not isinstance(prior, Mapping):
-            values = dict(prior())
-            check_paths(values)
+            own = _SiteNames()  # numpyro's __enter__ returns None
+            with own:
+                values: object = prior()  # checked below, whatever the hint says
+            if not isinstance(values, Mapping):
+                msg = f"a prior function must return a mapping, not {type(values)}"
+                raise TypeError(msg)
+            _check_own_sites(tree, own.names)
+            check_paths(tree, values)
             draws = {}
             for path, value in values.items():
-                draws[path] = (value, bare_unit(tree, path, units))
+                unit = bare_unit(tree, path, units)
+                if unit is None and _is_q(value):
+                    msg = f"the prior on {path!r} gives a quantity for a bare number"
+                    raise TypeError(msg)
+                bare = value if unit is None else u.ustrip(AllowValue, unit, value)
+                # Record the value by its path, for `from_draws`.
+                bare = numpyro.deterministic(path, bare)
+                draws[path] = (bare, unit)
         else:
-            check_paths(prior)
-            draws = {path: _draw(tree, path, d, units) for path, d in prior.items()}
-    for path, (value, unit) in draws.items():
-        bare = value if unit is None else u.ustrip(AllowValue, unit, value)
+            check_paths(tree, prior)
+            draws = {}
+            for path, d in prior.items():
+                value, unit = _draw(tree, path, d, units)
+                bare = value if unit is None else u.ustrip(AllowValue, unit, value)
+                draws[path] = (bare, unit)
+    for path, (bare, unit) in draws.items():
         tree = set_leaf(tree, path, to_leaf(bare, get_leaf(tree, path), unit))
     return tree

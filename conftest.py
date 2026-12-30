@@ -162,6 +162,13 @@ if not _module_exists("galax.interop.expcode"):
         "packages/galax.interop.expcode/*",
         "docs/how-to/load-an-exp-expansion.md",
     ]
+if not _module_exists("galax.interop.numpyro"):
+    collect_ignore_glob += [
+        "packages/galax.interop.numpyro/*",
+        "docs/how-to/put-a-prior-on-any-parameter.md",
+        "docs/how-to/use-an-orbit-in-a-likelihood.md",
+        "docs/tutorials/fit-a-potential-with-numpyro.md",
+    ]
 # The potential-conversion page needs both the gala and the galpy interop.
 _interop_pkgs = {"packages/galax.interop.gala/*", "packages/galax.interop.galpy/*"}
 if _interop_pkgs & set(collect_ignore_glob):

@@ -181,3 +181,236 @@ def test_nuts_on_orbit_model() -> None:
     mcmc = MCMC(nuts, num_warmup=100, num_samples=100, progress_bar=False)
     mcmc.run(jax.random.PRNGKey(0), OBS)
     assert jnp.all(jnp.isfinite(mcmc.get_samples()["pot/m"]))
+
+
+def test_integer_leaf_gets_a_float_draw() -> None:
+    # r_s=10 is stored as an integer; a draw must not be truncated to it.
+    pot = gp.NFWPotential(m=1e12, r_s=10, units="galactic")
+    new, _ = run(lambda: gnp.sample("p", pot, {"r_s": dist.Normal(10.0, 1.0)}))
+    r_s = new.r_s(T0)
+    assert jnp.issubdtype(r_s.dtype, jnp.floating)
+    assert u.ustrip("kpc", r_s) != jnp.round(u.ustrip("kpc", r_s))
+
+
+def test_typo_in_component_name_raises_key_error() -> None:
+    with pytest.raises(KeyError, match="valid paths"):
+        run(lambda: gnp.sample("mw", MW, {"hallo.m": dist.Normal(1e12, 1e11)}))
+
+
+def test_quantity_prior_with_wrong_dimension_raises() -> None:
+    prior = {"halo.m": dist.Normal(u.Q(15.0, "kpc"), u.Q(1.0, "kpc"))}
+    with pytest.raises(ValueError, match="kpc"):
+        run(lambda: gnp.sample("mw", MW, prior))
+
+
+def test_callable_prior_records_each_path() -> None:
+    def prior():
+        m = numpyro.sample("m", dist.LogNormal(jnp.log(5e11), 0.3))
+        return {"halo.m": m}
+
+    pot, tr = run(lambda: gnp.sample("mw", MW, prior))
+    assert tr["mw/halo.m"]["type"] == "deterministic"
+    assert tr["mw/halo.m"]["value"] == pytest.approx(halo(pot))
+
+
+def test_outer_unitful_changes_nothing() -> None:
+    from unxts.interop.numpyro import unitful
+
+    prior = {"halo.r_s": dist.Normal(u.Q(15.0, "kpc"), u.Q(1.0, "kpc"))}
+    model = lambda: gnp.sample("mw", MW, prior)
+    plain, _ = run(model)
+    wrapped, _ = run(unitful(model, "solarsystem"))
+    assert halo(wrapped, "r_s", "kpc") == halo(plain, "r_s", "kpc")
+
+
+def test_angle_of_a_rotation() -> None:
+    base = gp.HernquistPotential(m_tot=1e10, r_s=1.0, units="galactic")
+    pot = gp.TransformedPotential(base, gp.ops.ZRotation(u.Q(0.3, "rad")))
+    prior = {"xop.angle": dist.Uniform(u.Q(0.0, "deg"), u.Q(90.0, "deg"))}
+    new, tr = run(lambda: gnp.sample("bar", pot, prior))
+    angle = u.ustrip("rad", new.xop.angle(T0))
+    assert 0 <= tr["bar/xop.angle"]["value"] <= jnp.pi / 2
+    assert angle == pytest.approx(tr["bar/xop.angle"]["value"])
+
+
+def test_prior_function_site_named_like_a_path_raises() -> None:
+    # The site holds log10(m), not m, so it must not stand in for the path.
+    pot = gp.NFWPotential(m=1e12, r_s=15.0, units="galactic")
+
+    def prior():
+        lm = numpyro.sample("m", dist.Normal(12.0, 0.1))
+        return {"m": 10**lm}
+
+    with pytest.raises(ValueError, match="'m'"):
+        run(lambda: gnp.sample("p", pot, prior))
+
+
+def test_prior_function_under_an_outer_scope() -> None:
+    def prior():
+        return {"halo.r_s": numpyro.sample("rs", dist.Normal(15.0, 1.0))}
+
+    def model():
+        with handlers.scope(prefix="outer", divider="/"):
+            return gnp.sample("mw", MW, prior)
+
+    pot, tr = run(model)
+    assert tr["outer/mw/halo.r_s"]["value"] == pytest.approx(halo(pot, "r_s", "kpc"))
+
+
+def test_quantity_prior_with_no_unit_system_raises() -> None:
+    # Reading the draw in the stored unit (pc) would make it depend on how the
+    # value happened to be written.
+    tree = {"d": u.Q(8000.0, "pc")}
+    prior = {"d": dist.Normal(u.Q(8.0, "kpc"), u.Q(0.5, "kpc"))}
+    with pytest.raises(UnitSystemNotFoundError, match="'d'"):
+        run(lambda: gnp.sample("t", tree, prior))
+    new, tr = run(lambda: gnp.sample("t", tree, prior, units="galactic"))
+    assert new["d"].unit == u.unit("kpc")
+    assert u.ustrip("kpc", new["d"]) == pytest.approx(tr["t/d"]["value"])
+
+
+def test_prior_function_site_that_is_a_path_raises() -> None:
+    # A hyper-scale site named "sigma" would be read back as the tree's sigma.
+    tree = {
+        "pot": gp.NFWPotential(m=1e12, r_s=15.0, units="galactic"),
+        "sigma": jnp.asarray(0.1),
+    }
+
+    def prior():
+        sigma = numpyro.sample("sigma", dist.HalfNormal(1e11))
+        return {"pot.m": numpyro.sample("m", dist.Normal(1e12, sigma))}
+
+    with pytest.raises(ValueError, match="'sigma'"):
+        run(lambda: gnp.sample("t", tree, prior))
+
+
+def test_substitute_on_a_prior_function_path() -> None:
+    def prior():
+        return {"halo.r_s": numpyro.sample("rs", dist.Normal(15.0, 1.0))}
+
+    model = handlers.substitute(
+        lambda: gnp.sample("mw", MW, prior), {"mw/halo.r_s": 11.0}
+    )
+    pot, tr = run(model)
+    assert halo(pot, "r_s", "kpc") == pytest.approx(11.0)
+    assert tr["mw/halo.r_s"]["value"] == pytest.approx(11.0)
+
+
+@pytest.mark.parametrize("path", ["halo", "halo.potential"])
+def test_path_that_is_not_a_leaf_raises(path: str) -> None:
+    with pytest.raises(KeyError, match="valid paths"):
+        run(lambda: gnp.sample("mw", MW, {path: dist.Normal(1.0, 0.1)}))
+
+
+def test_prior_function_quantity_on_a_bare_leaf_raises() -> None:
+    tree = {"s": jnp.asarray(1.0)}
+    with pytest.raises(TypeError, match="bare number"):
+        run(lambda: gnp.sample("t", tree, lambda: {"s": u.Q(2.0, "kpc")}))
+
+
+def test_prior_function_with_dotted_key_elsewhere_in_the_tree() -> None:
+    tree = {
+        "pot": gp.NFWPotential(m=1e12, r_s=15.0, units="galactic"),
+        "meta": {"v.los": jnp.asarray(1.0)},
+    }
+
+    def prior():
+        return {"pot.m": numpyro.sample("m", dist.Normal(1e12, 1e11))}
+
+    new, _ = run(lambda: gnp.sample("t", tree, prior))
+    assert new["meta"]["v.los"] == 1.0
+
+
+def test_prior_function_overlapping_paths_raise() -> None:
+    def prior():
+        m = numpyro.sample("m", dist.Normal(1e12, 1e11))
+        return {"halo": MW["halo"], "halo.m": m}
+
+    with pytest.raises(ValueError, match="overlap"):
+        run(lambda: gnp.sample("mw", MW, prior))
+
+
+def test_prior_function_with_quantity_sites_under_unitful() -> None:
+    from unxts.interop.numpyro import unitful
+
+    def prior():
+        rs = numpyro.sample("rs", dist.Normal(u.Q(15.0, "kpc"), u.Q(1.0, "kpc")))
+        return {"halo.r_s": rs}
+
+    def model():
+        return gnp.sample("mw", MW, unitful(prior, "galactic"))
+
+    logp, _ = log_density(model, (), {}, {"mw/rs": 14.0})
+    assert logp == pytest.approx(dist.Normal(15.0, 1.0).log_prob(14.0))
+
+
+def test_prior_function_must_return_a_mapping() -> None:
+    def prior():
+        m = numpyro.sample("m", dist.Normal(1e12, 1e11))
+        return [("halo.m", m), ("halo.m", 2 * m)]
+
+    with pytest.raises(TypeError, match="mapping"):
+        run(lambda: gnp.sample("mw", MW, prior))
+
+
+def test_under_a_plate() -> None:
+    def model():
+        with numpyro.plate("n", 3):
+            return gnp.sample("mw", MW, {"halo.r_s": dist.Normal(15.0, 1.0)})
+
+    pot, tr = run(model)
+    assert tr["mw/halo.r_s"]["value"].shape == (3,)
+    assert halo(pot, "r_s", "kpc").shape == (3,)
+
+
+def test_under_reparam() -> None:
+    from numpyro.infer.reparam import LocScaleReparam
+
+    def model():
+        return gnp.sample("mw", MW, {"halo.r_s": dist.Normal(15.0, 1.0)})
+
+    reparam = handlers.reparam(model, config={"mw/halo.r_s": LocScaleReparam(0)})
+    pot, tr = run(reparam)
+    assert tr["mw/halo.r_s"]["type"] == "deterministic"
+    assert halo(pot, "r_s", "kpc") == pytest.approx(tr["mw/halo.r_s"]["value"])
+
+
+def test_prior_function_deterministic_site_that_is_a_path_raises() -> None:
+    tree = {
+        "pot": gp.NFWPotential(m=1e12, r_s=15.0, units="galactic"),
+        "sigma": jnp.asarray(0.1),
+    }
+
+    def prior():
+        s = numpyro.sample("s", dist.HalfNormal(1.0))
+        numpyro.deterministic("sigma", s * 1e11)
+        return {"pot.m": numpyro.sample("m", dist.Normal(1e12, 1e11))}
+
+    with pytest.raises(ValueError, match="'sigma'"):
+        run(lambda: gnp.sample("t", tree, prior))
+
+
+def test_quantity_prior_on_a_bare_leaf_raises() -> None:
+    prior = {"s": dist.Normal(u.Q(1.0, "kpc"), u.Q(1.0, "kpc"))}
+    with pytest.raises(TypeError, match="bare number"):
+        run(lambda: gnp.sample("t", {"s": jnp.asarray(1.0)}, prior))
+
+
+def test_prior_function_quantity_for_an_unnamed_dimension() -> None:
+    def prior():
+        s = numpyro.sample("s", dist.Uniform(0.5, 2.0))
+        return {"constants.G": s * MW.constants["G"]}
+
+    pot, tr = run(
+        handlers.substitute(lambda: gnp.sample("mw", MW, prior), {"mw/s": 2.0})
+    )
+    assert pot.constants["G"].value == pytest.approx(2 * MW.constants["G"].value)
+
+
+def test_path_past_a_bare_leaf_raises() -> None:
+    with pytest.raises(KeyError, match="valid paths"):
+        run(
+            lambda: gnp.sample(
+                "t", {"sigma": jnp.asarray(0.1)}, {"sigma.real": dist.Normal(0.0, 1.0)}
+            )
+        )

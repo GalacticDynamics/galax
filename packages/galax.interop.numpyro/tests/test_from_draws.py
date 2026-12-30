@@ -4,6 +4,7 @@ import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpyro
 import numpyro.distributions as dist
 import pytest
 from numpyro.infer import Predictive
@@ -85,3 +86,76 @@ def test_batch_of_orbits() -> None:
     solver = go.OrbitSolver(adjoint=dfx.RecursiveCheckpointAdjoint())
     xs = eqx.filter_vmap(lambda p: go.compute_orbit(p, w0, ts, solver=solver).q.x)(pots)
     assert xs.shape == (3, 6)
+
+
+def test_typo_in_component_name_raises() -> None:
+    with pytest.raises(KeyError, match="hallo"):
+        gnp.from_draws(MW, {"hallo.m": M})
+
+
+def test_integer_leaf_keeps_float_draws() -> None:
+    pot = gp.NFWPotential(m=1e12, r_s=10, units="galactic")
+    pots = gnp.from_draws(pot, {"r_s": jnp.asarray([9.5, 10.5])})
+    assert u.ustrip("kpc", pots.r_s.value) == pytest.approx([9.5, 10.5])
+
+
+def test_callable_prior_draws() -> None:
+    def model():
+        def prior():
+            m = numpyro.sample("m", dist.LogNormal(jnp.log(5e11), 0.3))
+            return {"halo.m": m}
+
+        return gnp.sample("mw", MW, prior)
+
+    draws = Predictive(model, num_samples=N)(jax.random.PRNGKey(0))
+    pots = gnp.from_draws(MW, draws, name="mw")
+    assert u.ustrip("Msun", pots["halo"].m(T0)) == pytest.approx(draws["mw/halo.m"])
+
+
+def test_name_with_no_path_raises() -> None:
+    with pytest.raises(KeyError, match="no path"):
+        gnp.from_draws(MW, {"mw/hallo.m": M}, name="mw")
+
+
+def test_empty_draws_raise() -> None:
+    with pytest.raises(ValueError, match="no draws"):
+        gnp.from_draws(MW, {})
+
+
+def test_overlapping_draws_raise() -> None:
+    with pytest.raises(ValueError, match="overlap"):
+        gnp.from_draws(MW, {"constants.G": M, "halo.constants.G": M})
+
+
+def test_path_that_is_not_a_leaf_raises() -> None:
+    with pytest.raises(KeyError, match="halo"):
+        gnp.from_draws(MW, {"halo": M})
+
+
+def test_quantity_leaf_with_units() -> None:
+    pots = gnp.from_draws(
+        {"d": u.Q(8000.0, "pc")}, {"d": jnp.full(2, 8.0)}, units="galactic"
+    )
+    assert pots["d"].unit == u.unit("kpc")
+    assert u.ustrip("kpc", pots["d"]) == pytest.approx([8.0, 8.0])
+
+
+def test_dotted_key_elsewhere_with_name() -> None:
+    tree = {
+        "pot": gp.NFWPotential(m=1e12, r_s=15.0, units="galactic"),
+        "meta": {"v.los": jnp.asarray(1.0)},
+    }
+    out = gnp.from_draws(tree, {"t/pot.m": M, "t/c": M}, name="t")
+    assert u.ustrip("Msun", out["pot"].m(T0)) == pytest.approx(M)
+
+
+def test_float32() -> None:
+    with jax.enable_x64(False):  # noqa: FBT003
+        pot = gp.NFWPotential(m=1e12, r_s=10.0, units="galactic")
+        out = gnp.from_draws(pot, {"m": jnp.asarray([1e12, 2e12])})
+        assert out.m.value.dtype == jnp.float32
+
+
+def test_name_under_an_outer_scope_names_the_keys() -> None:
+    with pytest.raises(KeyError, match=r"outer/mw/halo\.m.*scope"):
+        gnp.from_draws(MW, {"outer/mw/halo.m": M}, name="mw")

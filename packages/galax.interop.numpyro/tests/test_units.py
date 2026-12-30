@@ -11,7 +11,6 @@ import galax.potential as gp
 from galax.interop.numpyro._units import (
     UnitSystemNotFoundError,
     bare_unit,
-    leaf_dimension,
     path_unitsystem,
     to_leaf,
 )
@@ -60,7 +59,6 @@ def test_dimensionless_leaf_needs_no_unit_system() -> None:
 def test_bare_leaf_stays_bare() -> None:
     pot = gp.NFWPotential(m=1e12, r_s=10.0, units="galactic")
     tree = {"pot": pot, "scale": jnp.asarray(2.0)}
-    assert leaf_dimension(tree["scale"]) is None
     assert bare_unit(tree, "scale", None) is None
     assert bare_unit(tree, "pot.m", None) == u.unit("Msun")
 
@@ -71,11 +69,6 @@ def test_no_unit_system_raises() -> None:
         bare_unit(tree, "r", None)
     assert isinstance(exc.value, ValueError)
     assert bare_unit(tree, "r", "galactic") == u.unit("kpc")
-
-
-def test_leaf_dimension_of_parameter() -> None:
-    pot = gp.NFWPotential(m=1e12, r_s=10.0, units="galactic")
-    assert leaf_dimension(pot.r_s) == u.dimension("length")
 
 
 @pytest.mark.parametrize("dtype", [jnp.float32, jnp.float64])
@@ -101,4 +94,6 @@ def test_unit_for_unnamed_dimension() -> None:
     # unit system's base units.
     m = gp.params.Linear(slope=u.Q(1e9, "Msun/Gyr"), point_value=u.Q(1e12, "Msun"))
     pot = gp.KeplerPotential(m_tot=m, units="galactic")
-    assert bare_unit(pot, "m_tot.slope", None) == u.unit("Msun/Myr")
+    unit = bare_unit(pot, "m_tot.slope", None)
+    assert isinstance(unit, u.AbstractUnit)
+    assert unit == u.unit("Msun/Myr")

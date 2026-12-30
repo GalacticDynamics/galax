@@ -37,19 +37,15 @@ def _quantity(leaf: Any) -> Any:
     return leaf(_T0) if _is_parameter(leaf) else leaf
 
 
-def leaf_dimension(leaf: Any) -> u.AbstractDimension | None:
-    """Return the dimension of the leaf's quantity, `None` for a bare array."""
-    q = _quantity(leaf)
-    return u.dimension_of(q) if isinstance(q, u.AbstractQuantity) else None
-
-
 def _unit_in(usys: u.AbstractUnitSystem, q: Any) -> u.AbstractUnit:
     """Return the unit of `usys` for the dimension of quantity `q`."""
     try:
         return usys[u.dimension_of(q)]
     except KeyError:  # a dimension with no name, such as mass per time
         d = q.unit.decompose(bases=list(usys.base_units))
-        return math.prod(b**p for b, p in zip(d.bases, d.powers, strict=True))
+        return math.prod(
+            (b**p for b, p in zip(d.bases, d.powers, strict=True)), start=u.unit("")
+        )
 
 
 def bare_unit(
@@ -66,20 +62,21 @@ def bare_unit(
     if dim == u.dimension("dimensionless"):
         return u.unit("")
     msg = (
-        f"no unit system for the bare prior on {path!r}, whose value has "
-        f"dimension {dim}. Pass units=, or give the prior in quantities."
+        f"no unit system to read the prior on {path!r} in, whose value has "
+        f"dimension {dim}. Pass units=."
     )
     raise UnitSystemNotFoundError(msg)
 
 
 def to_leaf(value: Any, leaf: Any, unit: u.AbstractUnit | None) -> Any:
-    """Rebuild `leaf` from a bare `value` in `unit`, keeping the leaf's dtype.
+    """Rebuild `leaf` from a bare `value` in `unit`, at the leaf's precision.
 
     A parameter becomes a `Constant`, a quantity a quantity, a bare leaf bare.
     """
     q = _quantity(leaf)
     old = u.ustrip(AllowValue, q.unit, q) if isinstance(q, u.AbstractQuantity) else q
-    value = jnp.asarray(value, dtype=jnp.asarray(old).dtype)
+    # Keep the precision, but never truncate a draw to an integer leaf.
+    value = jnp.asarray(value, dtype=jnp.result_type(jnp.asarray(old), 0.0))
     if unit is None:
         return value
     new = u.Q(value, unit)

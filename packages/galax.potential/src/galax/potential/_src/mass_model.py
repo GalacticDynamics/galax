@@ -8,6 +8,7 @@ from dataclasses import KW_ONLY
 from typing import TYPE_CHECKING, Any
 
 import equinox as eqx
+from plum import dispatch
 
 import unxt as u
 
@@ -59,6 +60,11 @@ class AbstractMassModel(eqx.Module):
 
     >>> gp.density(model, jnp.asarray([1.0, 0.0, 0.0]), 0.0)
     Array(0.36787944, dtype=float64)
+
+    `unxt.unitsystem_of` gives a model's unit system:
+
+    >>> u.unitsystem_of(model) == u.unitsystems.galactic
+    True
 
     """
 
@@ -137,3 +143,9 @@ class AbstractMassModel(eqx.Module):
         time_symmetry = cls.__dict__.get("time_symmetry")
         if isinstance(time_symmetry, str):
             type(cls).__setattr__(cls, "time_symmetry", TimeSymmetry(time_symmetry))
+
+
+@dispatch
+def unitsystem_of(obj: AbstractMassModel, /) -> u.AbstractUnitSystem:
+    """Return the unit system of a potential or density."""
+    return obj.units

@@ -168,7 +168,7 @@ def potential(
 @ft.partial(jax.jit)
 def density(
     p: gt.Params, xyz: gt.Sz3, /
-) -> Annotated[gt.Sz0, Powers(length=9, mass=3)]:
+) -> Annotated[gt.Sz0, Powers(length=8, mass=2)]:
     r"""Density function for the Satoh potential (Satoh 1980, eq. 8).
 
     .. math::
@@ -176,23 +176,21 @@ def density(
         \rho(R, z) = \frac{a b^2 m_{\mathrm{tot}}}{4\pi}
             \frac{R^2 + z^2 + (a + 3\zeta)(a + 2\zeta)}
                  {\left[R^2 + z^2 + a(a + 2\zeta)\right]^{5/2} \zeta^3},
-        \qquad \zeta = \sqrt{z^2 + b^2},
-
-    which is the same as the expanded form
-    :math:`\zeta (R^2 + a^2 + 6 b^2 + 7 z^2) + 5 a \zeta^2` over :math:`\zeta^4`
-    used in the code.
+        \qquad \zeta = \sqrt{z^2 + b^2}.
 
     """
-    a, b, m_tot = p["a"], p["b"], p["m_tot"]
-    R2 = xyz[..., 0] ** 2 + xyz[..., 1] ** 2
-    z = xyz[..., 2]
+    # The same formula in the scaled lengths, times inv**3.
+    inv = inverse_length_unit(p["a"] + p["b"], xyz)
+    s = xyz * inv[..., None]
+    a, b = p["a"] * inv, p["b"] * inv
+    R2 = s[..., 0] ** 2 + s[..., 1] ** 2
+    z = s[..., 2]
     zeta = jnp.sqrt(z**2 + b**2)
     term = R2 + z**2 + a * (a + 2 * zeta)
-    numer = (
-        m_tot * a * b**2 * (zeta * (R2 + a**2 + 6 * b**2 + 7 * z**2) + 5 * a * zeta**2)
-    )
-    denom = 4 * jnp.pi * zeta**4 * term**2.5
-    return numer / denom  # type: ignore[no-any-return]
+    numer = R2 + z**2 + (a + 3 * zeta) * (a + 2 * zeta)
+    # Not a quotient: its derivative squares a length**8, which overflows in SI units
+    out = numer * term**-2.5 * zeta**-3.0
+    return p["m_tot"] * a * b**2 / (4 * jnp.pi) * out * inv**3  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

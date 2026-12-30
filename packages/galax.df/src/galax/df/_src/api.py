@@ -407,7 +407,8 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
 
     The moments are those of `galax.df.velocity_dispersion_tensor`, with the same
     assumptions, and the axes on the sky are described in
-    `galax.df.projected_mean_velocity`. With `kappa = 0` the result is
+    `galax.df.projected_mean_velocity`. Here too $\Sigma$ is finite only if $\nu$
+    falls off faster than $1/r$. With `kappa = 0` the result is
     $V_{\rm rms} = \langle v_{\rm los}^2 \rangle^{1/2}$, which does not depend on
     how fast the stars rotate.
 
@@ -457,7 +458,7 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
         For an axisymmetric tracer the tests hold $V_{\rm rms}$ in a
         Miyamoto-Nagai disc with $b / a$ of 1, 0.1 and 0.01, $\beta_z$ of $-0.3$,
         0 and 0.2, and four inclinations to a relative error below $10^{-5}$, at
-        distances from $0.003 a$ to $10 a$ from the centre. For `kappa = 1` the
+        distances from $0.004 a$ to $10 a$ from the centre. For `kappa = 1` the
         error of $\sigma_{\rm los}$ is below $10^{-5}$ of $V_{\rm rms}$ for
         $\beta_z \leq 0$, and below $10^{-3}$ for $\beta_z = 0.2$. The memory
         grows with `order` times the number of positions.
@@ -825,7 +826,7 @@ def projected_mean_velocity(*args: Any, **kwargs: Any) -> Any:
     order
         The order of the Gauss-Legendre rules. At the default, 96, the tests hold
         the mean velocity for `kappa = 1` in a Miyamoto-Nagai disc with $b / a$ of
-        1, 0.1 and 0.01, at four inclinations and at distances from $0.003 a$ to
+        1, 0.1 and 0.01, at four inclinations and at distances from $0.004 a$ to
         $10 a$ from the centre. The error is below $10^{-5}$ of $V_{\rm rms}$ for
         $\beta_z$ of $-0.3$ and 0, and below $10^{-3}$ for 0.2. The memory grows
         with `order` times the number of positions.

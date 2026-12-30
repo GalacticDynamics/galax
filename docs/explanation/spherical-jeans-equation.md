@@ -14,7 +14,9 @@ gives the radial velocity dispersion $\sigma_r$, and
 and
 [`aperture_velocity_dispersion`](../reference/api/df/aperture_velocity_dispersion.md)
 give what an observer measures. This page explains the equation they solve, what
-the answer does and does not tell you, and where the quadrature is accurate.
+the answer does and does not tell you, and where the quadrature is accurate. For
+a flattened or rotating population see
+[the axisymmetric Jeans equations](axisymmetric-jeans-equations.md).
 
 ## The equation
 

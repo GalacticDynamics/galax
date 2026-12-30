@@ -54,6 +54,7 @@ nav = [
     "how-to/evolve-rigid-bodies-with-dynamical-friction.md",
     "how-to/follow-the-lmc-in-a-moving-milky-way.md",
     "how-to/choose-an-anisotropy-model.md",
+    "how-to/predict-the-kinematics-of-an-inclined-disc.md",
     "how-to/load-an-exp-expansion.md",
     "how-to/convert-potentials.md",
   ] },
@@ -67,6 +68,7 @@ nav = [
     "explanation/what-an-orbit-holds.md",
     "explanation/batches-of-orbits.md",
     "explanation/spherical-jeans-equation.md",
+    "explanation/axisymmetric-jeans-equations.md",
     "explanation/jeans-models-and-distribution-functions.md",
     "explanation/how-the-milky-way-models-were-fit.md",
     { "Interoperability" = [
@@ -78,6 +80,7 @@ nav = [
     { "Distribution functions" = [
       "reference/api/df/index.md",
       "reference/api/df/SphericalTracer.md",
+      "reference/api/df/AxisymmetricTracer.md",
       "reference/api/df/CuddefordProblem.md",
       "reference/api/df/Eddington.md",
       "reference/api/df/anisotropy.md",

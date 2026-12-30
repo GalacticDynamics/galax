@@ -107,8 +107,9 @@ class AxisymmetricTracer(eqx.Module):
     ...                        units="galactic")
     >>> pot = gp.CompositePotential(disc=disc, halo=halo)
     >>> stars = gdf.AxisymmetricTracer(disc, beta_z=0.2, kappa=1.0)
-    >>> stars.beta_z
-    Array(0.2, dtype=float64, weak_type=True)
+    >>> q, t = u.Q([8.0, 0, 0], "kpc"), u.Q(0, "Gyr")
+    >>> gdf.mean_velocity(pot, stars, q, t)[1].uconvert("km/s").round(3)
+    Q(217.311, 'km / s')
 
     """
 

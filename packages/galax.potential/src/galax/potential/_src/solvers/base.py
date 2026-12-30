@@ -347,9 +347,9 @@ def solve(
 # allows a rule on `PotentialProblem[SomeDensity]`.
 @dispatch
 def _solve_density(
-    source: AbstractDensity,
+    source: Any,  # not checked by `PotentialProblem`: raise the same error
     solver: AbstractPotentialSolver,
-    law: AbstractForceLaw,
+    law: Any,
     /,
     *,
     constants: Any,  # noqa: ARG001

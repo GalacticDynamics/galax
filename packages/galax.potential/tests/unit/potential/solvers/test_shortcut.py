@@ -287,6 +287,17 @@ def test_another_law_raises(source: gp.AbstractDensity) -> None:
         gp.solve(gp.PotentialProblem(source, _NotNewton()), SOLVER)
 
 
+def test_wrong_input_names_no_private_function() -> None:
+    """A potential in place of a density, or a law that isn't one, raises the same."""
+    with pytest.raises(
+        NotImplementedError, match="No rule solves a HernquistPotential"
+    ):
+        gp.solve(gp.PotentialProblem(REGISTERED[2]), SOLVER)
+    rho = gp.HernquistDensity(m_tot=M, r_s=RS, units=G)
+    with pytest.raises(NotImplementedError, match="under newton.$"):
+        gp.solve(gp.PotentialProblem(rho, "newton"), SOLVER)
+
+
 @pytest.mark.parametrize("source", _RULE_SOURCES.values(), ids=_RULE_SOURCES.keys())
 def test_problem_is_a_jit_argument(source: gp.AbstractDensity) -> None:
     """A problem with galax's default constants can be passed into `jax.jit`."""

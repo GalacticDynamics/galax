@@ -18,6 +18,7 @@ import equinox as eqx
 from plum import dispatch
 
 import unxt as u
+from dataclassish.converters import Optional
 from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
@@ -266,7 +267,7 @@ class PotentialProblem(eqx.Module):
     # an argument of a jitted function. The potential that `solve` builds
     # converts it.
     constants: ImmutableMap[str, u.AbstractQuantity] | None = eqx.field(
-        default=None, converter=lambda c: c if c is None else ImmutableMap(c)
+        default=None, converter=Optional(ImmutableMap)
     )
     """The constants of the force law, $G$ among them. `None` means galax's."""
 

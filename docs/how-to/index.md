@@ -38,6 +38,9 @@ function or class, look in the [reference](../reference/index.md).
 - [How to add a far field](add-a-far-field.md): replace a mass by its multipole
   expansion outside a sphere, from a density or from particles, and pair it with
   an inner expansion.
+- [How to expand a density in multipoles](expand-a-density-in-multipoles.md):
+  turn a density or a potential's density into a `MultipoleProfilePotential`,
+  check its accuracy, and choose `l_max`, the radial grid and the symmetry.
 - [How to rotate a tabulated bar](rotate-a-tabulated-bar.md): turn a
   `CylindricalBasisPotential` through its coefficients, at a constant or a
   changing pattern speed, or with a rotation operator, and let it grow.

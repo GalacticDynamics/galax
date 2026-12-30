@@ -20,6 +20,10 @@ the [reference](../reference/index.md).
 - [Tidal and far-field expansions](tidal-and-far-field-expansions.md): what
   `FarField` and `TidalExpansion` compute, where each converges, and what they
   leave out.
+- [The multipole expansion](multipole-expansion.md): how
+  `MultipoleProfilePotential` expands a density in spherical harmonics, solves
+  and continues each radial term, what limits its accuracy and cost, and where
+  it differs from Agama's `Multipole`.
 - [What an orbit holds](what-an-orbit-holds.md): what an `Orbit` stores, how its
   arrays are shaped, and how the pericenter, apocenter, eccentricity, maximum
   height and period are estimated from its samples.
@@ -45,7 +49,6 @@ the [reference](../reference/index.md).
 ## Not yet written
 
 - The limits of the variational equations and Lyapunov exponents.
-- The multipole expansion and where it differs from Agama.
 - Densities and solvers: a density and a solver give a potential.
 - Transforms and symmetry.
 - Stream solve options.

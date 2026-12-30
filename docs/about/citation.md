@@ -22,7 +22,6 @@ What derives from Agama:
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | `galax.potential.harmonic` asymptotic continuation — the $W x^v + U x^s + Q x^2$ form, the inward and outward exponents, the convergence guards and fallback slopes, and the four-parameter inner-monopole bracket | `PowerLawMultipole` and `computeExtrapolationCoefs` in `src/potential_multipole.cpp` |
 | `galax.potential.SpatialSymmetry` — the symmetry vocabulary                                                                                                                                                        | `SymmetryType` in `src/coord.h`                                                      |
-| the real spherical-harmonic basis convention                                                                                                                                                                       | Agama's convention, shared with [`scipy`][scipy]                                     |
 | `galax.dynamics` Milky-Way/LMC interaction example                                                                                                                                                                 | `py/example_lmc_mw_interaction.py`                                                   |
 | `galax.potential.papers.doi_10_1093_mnrasl_slac046` — the parameter values of the Sormani et al. (2022) bar, at full precision (they round to the paper's Table 1)                                                 | `makeBarDensity` in `py/example_mw_bar_potential.py`                                 |
 
@@ -37,11 +36,12 @@ dependency of `galax`. The tests that compare against it are skipped unless
 
 The port is not bit-compatible with Agama, by design:
 
-- The radial Poisson solve is the textbook Green's-function solution rather than
-  a port, and uses a Hermite-corrected quadrature that is fourth order in
-  $\ln r$ where Agama's is second.
-- The radial grid is padded beyond the requested bracket before the solve, so
-  the asymptotic fit is read off an interior region rather than the boundary.
+- Both codes sample the density at Gauss-Legendre nodes inside each radial
+  interval, Agama ten per interval in $r$ and `galax` five in $\ln r$.
+- Agama integrates the density itself in to the origin and out to infinity.
+  `galax` integrates over a grid padded beyond the requested bracket and models
+  the density beyond it as a power law, so that model sits outside the requested
+  radii.
 - The inner and outer continuations are merged into the same evaluation path.
 
 ### License

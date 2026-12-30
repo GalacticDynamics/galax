@@ -55,6 +55,7 @@ about potentials.
 - [How to plot the contours of a potential](../../../how-to/plot-potential-contours.md)
 - [How to add a tidal field](../../../how-to/add-a-tidal-field.md)
 - [How to add a far field](../../../how-to/add-a-far-field.md)
+- [How to expand a density in multipoles](../../../how-to/expand-a-density-in-multipoles.md)
 - [How to rotate a tabulated bar](../../../how-to/rotate-a-tabulated-bar.md)
 - [How to load an EXP expansion](../../../how-to/load-an-exp-expansion.md)
 - [How to choose the quadrature order of a Gaussian potential](../../../how-to/choose-a-quadrature-order.md)
@@ -65,18 +66,17 @@ about potentials.
 - [Parameters as callables of time](../../../explanation/parameters-as-callables.md)
 - [Precision](../../../explanation/precision.md)
 - [Tidal and far-field expansions](../../../explanation/tidal-and-far-field-expansions.md)
+- [The multipole expansion](../../../explanation/multipole-expansion.md)
 - [How the Milky Way models were fit](../../../explanation/how-the-milky-way-models-were-fit.md)
 - [EXP expansions in galax](../../../explanation/exp-conventions.md)
 
 ## Not yet written
 
 - A tutorial on a potential from a density.
-- How to convert a potential to or from gala or galpy; how to expand a density
-  in multipoles.
+- How to convert a potential to or from gala or galpy.
 - How to place and rotate a potential; how to solve a density for its potential;
   how to check that a model fits float32.
-- The multipole expansion and where it differs from Agama; densities and
-  solvers; transforms and symmetry.
+- Densities and solvers; transforms and symmetry.
 - A comparison figure on each area page, which lands as each area moves to
   Markdown docstrings.
 

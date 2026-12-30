@@ -37,6 +37,7 @@ nav = [
     "how-to/time-dependent-parameters.md",
     "how-to/call-potential-functions.md",
     "how-to/define-a-density.md",
+    "how-to/define-a-potential.md",
     "how-to/add-a-tidal-field.md",
     "how-to/choose-a-quadrature-order.md",
     "how-to/add-a-far-field.md",

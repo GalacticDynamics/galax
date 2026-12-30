@@ -260,6 +260,7 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
         example because it needs too many steps, raises an error. With
         ``throw=False`` its states are NaN instead. In a batch the other solves
         keep theirs, unless the batch shares its times: that is one solve.
+        In a loop pass options as arrays: each new plain number compiles again.
 
     Notes
     -----

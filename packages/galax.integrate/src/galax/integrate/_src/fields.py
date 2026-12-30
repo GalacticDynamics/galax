@@ -21,7 +21,7 @@ import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 import unxt as u
 
-from .steps import solve_in_equal_steps
+from .steps import save_y, solve_in_equal_steps
 
 
 class AbstractField(eqx.Module):
@@ -187,10 +187,6 @@ def parse_inputs(
 # Solves over zero time
 
 
-# What diffrax saves by default: the state itself.
-_save_y = dfx.SubSaveAt(t1=True).fn
-
-
 @eqx.filter_custom_jvp
 def _shift_in_time(ys: Any, dt: Any, still: Any, rate: Any, t0: Any, y0: Any) -> Any:
     """Return ``ys``, with the tangent of ``rate(t0, y0) * dt`` added if ``still``.
@@ -259,7 +255,7 @@ def _with_time_derivatives(
     list of ``subs``, and fields with a term other than `diffrax.ODETerm`.
     """
     sub = saveat.subs
-    if not isinstance(sub, dfx.SubSaveAt) or sub.steps or sub.fn is not _save_y:
+    if not isinstance(sub, dfx.SubSaveAt) or sub.steps or sub.fn is not save_y:
         return soln
     leaves = jax.tree.leaves(terms, is_leaf=lambda x: isinstance(x, dfx.AbstractTerm))
     if not all(isinstance(x, dfx.ODETerm) for x in leaves):

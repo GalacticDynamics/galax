@@ -484,6 +484,45 @@ def test_n_steps_reverse_matches_forward():
             assert jnp.allclose(a, b, rtol=1e-8, atol=1e-10)
 
 
+@pytest.mark.parametrize("wrap", [lambda f: f, jax.vmap])
+def test_n_steps_over_zero_time_checks_the_save_times(wrap):
+    solve = wrap(
+        lambda t1: gi.solve(
+            gi.IVP(Swing(), 2.0, 3.0, t1), dfx.Heun(), n_steps=4, saveat=[3.0, 9.0]
+        ).ys
+    )
+    t1 = jnp.array(3.0) if wrap is not jax.vmap else jnp.array([3.0, 9.0])
+    with pytest.raises(eqx.EquinoxRuntimeError, match="must lie between t0 and t1"):
+        solve(t1)
+
+
+def test_n_steps_over_zero_time_shows_the_real_time():
+    """To a custom ``fn``, and to an event, which must not stop the solve."""
+    fn = lambda t, y, _args: (t, y)
+    saveat = dfx.SaveAt(subs=dfx.SubSaveAt(t0=True, ts=[30.0], t1=True, fn=fn))
+    problem = gi.IVP(Swing(), 2.0, 30.0, 30.0)
+    t, y = gi.solve(problem, dfx.Heun(), n_steps=40, saveat=saveat).ys
+    assert jnp.array_equal(t, jnp.full(3, 30.0))
+    assert jnp.array_equal(y, jnp.full(3, 2.0))
+
+    root = optx.Newton(1e-8, 1e-8)
+    conds = (
+        lambda t, y, args, **kw: t - 32.0,  # noqa: ARG005
+        lambda t, y, args, *, t0, **kw: t - t0 - 2.0,  # noqa: ARG005
+    )
+
+    def end(t1, cond):
+        problem = gi.IVP(Swing(), 2.0, 30.0, t1)
+        event = dfx.Event(cond, root)
+        soln = gi.solve(problem, dfx.Heun(), n_steps=40, event=event)
+        return soln.ys[0], soln.result == dfx.RESULTS.successful
+
+    for cond in conds:
+        d, ok = jax.jacfwd(end, has_aux=True)(30.0, cond)
+        assert ok
+        assert jnp.allclose(d, 2 * jnp.cos(30.0))
+
+
 def test_n_steps_dense_over_zero_time():
     problem = gi.IVP(Swing(lo=30.0, hi=30.0), 2.0, 30.0, 30.0)
     saveat = [30.0, 30.0]

@@ -4,7 +4,7 @@ This is private API.
 
 """
 
-__all__ = ["solve_in_equal_steps"]
+__all__ = ["save_y", "solve_in_equal_steps"]
 
 from dataclasses import replace
 
@@ -17,6 +17,26 @@ import jax
 
 import diffraxtra as dfxtra
 import quaxed.numpy as jnp
+
+# What diffrax saves by default: the state itself.
+save_y = dfx.SubSaveAt(t1=True).fn
+
+
+@final
+class _HeldFunction(eqx.Module):
+    """``fn``, with every time replaced by ``t0`` where ``still``."""
+
+    fn: Any
+    t0: Array
+    still: Array
+
+    def __call__(self, t: Array, *args: Any, **kw: Any) -> Any:
+        def hold(t: Any) -> Any:
+            return jnp.where(self.still, self.t0, t)
+
+        # diffrax gives an event the ends of the solve too.
+        ends = {k: hold(kw[k]) for k in ("t0", "t1") if k in kw}
+        return self.fn(hold(t), *args, **{**kw, **ends})
 
 
 @final
@@ -79,7 +99,8 @@ def solve_in_equal_steps(
     wrong with `diffrax.ConstantStepSize` (diffrax#788).
 
     `diffrax.StepTo` refuses equal times. So a solve with ``t0 == t1`` takes its
-    steps on a made-up grid, while the terms see only ``t0``: the state stays.
+    steps on a made-up grid, and the state stays. Only diffrax sees that grid: the
+    terms, the events and a custom ``fn`` get ``t0``.
     """
     _check(solver, n_steps, t0, t1)
     dtype = jnp.result_type(t0, t1, float)
@@ -91,26 +112,40 @@ def solve_in_equal_steps(
     # backward pass, a save on a step's end would get a wrong gradient.
     grid = jax.lax.optimization_barrier(jnp.where(still, index, grid))  # type: ignore[no-untyped-call]
 
-    subs = jax.tree.map(
-        lambda s: s if s.ts is None else replace(s, ts=jnp.where(still, 0, s.ts)),
-        saveat.subs,
-        is_leaf=lambda x: isinstance(x, dfx.SubSaveAt),
-    )
-    # shortcut: with `t0 == t1` an event sees the made-up times. The state is
-    # right all the same; map them if a time-based event ever needs it.
+    def hold_sub(sub: dfx.SubSaveAt) -> dfx.SubSaveAt:
+        if sub.fn is not save_y:
+            sub = replace(sub, fn=_HeldFunction(sub.fn, t0, still))
+        if sub.ts is None:
+            return sub
+        # diffrax's own check, which would see the made-up times.
+        ts = jnp.asarray(sub.ts, dtype=dtype)
+        msg = "saveat.ts must lie between t0 and t1."
+        ts = eqx.error_if(ts, still & jnp.any(ts != t0), msg)
+        return replace(sub, ts=jnp.where(still, 0, ts))
+
+    is_sub = lambda x: isinstance(x, dfx.SubSaveAt)
+    saveat = replace(saveat, subs=jax.tree.map(hold_sub, saveat.subs, is_leaf=is_sub))
+    event = kwargs.pop("event", solver.event)
+    if event is not None:
+        hold = lambda fn: _HeldFunction(fn, t0, still)
+        cond_fn = jax.tree.map(hold, event.cond_fn, is_leaf=callable)
+        event = replace(event, cond_fn=cond_fn)
     solve = replace(solver, stepsize_controller=dfx.StepTo(grid))
     soln = solve(
         jax.tree.map(
             lambda term: _HeldTime(term, t0, still),
             terms,
-            is_leaf=lambda x: isinstance(x, dfx.AbstractTerm),
+            is_leaf=lambda x: (
+                isinstance(x, dfx.AbstractTerm) and not isinstance(x, dfx.MultiTerm)
+            ),
         ),
         grid[0],
         grid[-1],
         None,
         y0,
         args,
-        saveat=replace(saveat, subs=subs),
+        saveat=saveat,
+        event=event,
         max_steps=n_steps,
         **kwargs,
     )

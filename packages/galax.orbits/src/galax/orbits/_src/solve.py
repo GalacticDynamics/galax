@@ -180,7 +180,7 @@ def solve(
     /,
     *,
     saveat: Any = dfx.SaveAt(t1=True),  # noqa: B008
-    dense: bool = False,
+    dense: bool | None = None,
     dt0: Any = None,
     n_steps: int | None = None,
     adjoint: dfx.AbstractAdjoint | None = None,

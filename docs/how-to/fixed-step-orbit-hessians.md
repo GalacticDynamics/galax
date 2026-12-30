@@ -116,5 +116,6 @@ at the end with respect to the six initial coordinates:
 (6, 6)
 ```
 
-`diffrax.DirectAdjoint` gives the same Hessian. `OrbitSolver`'s default adjoint,
+`diffrax.DirectAdjoint` gives the same Hessian, and so does the default solver
+of `compute_orbit`, with its adaptive steps. `OrbitSolver`'s default adjoint,
 `diffrax.ForwardMode`, has no reverse mode, so `jax.hessian` fails through it.

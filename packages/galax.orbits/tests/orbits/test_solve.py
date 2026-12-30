@@ -291,6 +291,11 @@ def test_n_steps_dense(batch, t1):
     assert jnp.allclose(got, want, rtol=1e-10)
 
 
+def test_dense_from_saveat():
+    problem = go.OrbitProblem(POT, (Q, P), 0.0, 10.0)
+    assert go.solve(problem, saveat=dfx.SaveAt(t1=True, dense=True)).interpolant
+
+
 def test_n_steps_needs_the_start_time():
     """The count says nothing about the way from the orbit's own time to t0."""
     w0 = coordinate(u.Q(0.0, "Myr"))

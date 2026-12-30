@@ -20,6 +20,7 @@ The friction formula and the Coulomb logarithms are described in the
 For these examples:
 
 ```pycon
+>>> import diffrax as dfx
 >>> import equinox as eqx
 >>> import jax
 >>> import jax.numpy as jnp
@@ -163,8 +164,8 @@ Here $r_s$ is the satellite's scale radius. Bind $b_\mathrm{min}$ as an array
 with `equinox.Partial`. Then it is a leaf of the field, and
 `equinox.filter_grad` of a function that takes the field gives its derivative. A
 Python float bound there gets no derivative.
-[Take gradients and batch](#take-gradients-and-batch) says which adjoint a
-reverse-mode gradient needs.
+[Take gradients and batch](#take-gradients-and-batch) says which adjoint makes a
+reverse-mode gradient faster.
 
 ```pycon
 >>> lnl = eqx.Partial(df.sqrt_log_ratio, b_min=jnp.asarray(20.0))  # 2 r_s, in kpc
@@ -335,9 +336,9 @@ Array([ 6.53510e-05,  2.18656e-04, -2.11292e-04], dtype=float64)
 
 The field is differentiable with respect to the masses, the parameters bound
 into the Coulomb logarithm and the dispersion, and the initial conditions.
-`galax.integrate.solve` uses forward-mode differentiation by default, so use
-`jax.jacfwd`, or pass a solver with
-`adjoint=diffrax.RecursiveCheckpointAdjoint()` for `jax.grad`:
+`jax.jacfwd` and `jax.grad` both work through `galax.integrate.solve`. For
+speed, pass the `adjoint` that is made for one of them: `diffrax.ForwardMode()`
+for `jax.jacfwd`, or `diffrax.RecursiveCheckpointAdjoint()` for `jax.grad`:
 
 ```pycon
 >>> def lmc_distance(m_lmc):
@@ -345,7 +346,8 @@ into the Coulomb logarithm and the dispersion, and the initial conditions.
 ...         "lmc", "mw", mass=m_lmc, coulomb_log=3.0, velocity_dispersion=u.Q(120, "km/s")
 ...     )
 ...     field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(f,))
-...     q = gi.solve(gi.IVP(field, (q0, p0), 0.0, -3000.0)).ys[0][:, -1]
+...     problem = gi.IVP(field, (q0, p0), 0.0, -3000.0)
+...     q = gi.solve(problem, adjoint=dfx.ForwardMode()).ys[0][:, -1]
 ...     return jnp.linalg.vector_norm(q[1] - q[0])
 ...
 >>> (jax.jacfwd(lmc_distance)(1.5e11) * 1e11).round(0)

@@ -6,6 +6,8 @@ This is private API.
 
 __all__ = ["IVP", "default_solver", "integrate_field", "solve", "solve_field"]
 
+from dataclasses import replace
+
 from jaxtyping import PyTree
 from typing import Any, final
 
@@ -18,13 +20,14 @@ from plum import dispatch  # the shared one, so every galax `solve` is this one
 import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 
+from .adjoint import ForwardOrDirect
 from .fields import AbstractField
 from .utils import parse_saveat, resolve_solver
 
 default_solver = dfxtra.DiffEqSolver(
     dfx.Dopri8(),
     stepsize_controller=dfx.PIDController(rtol=1e-8, atol=1e-8),
-    adjoint=dfx.ForwardMode(),
+    adjoint=ForwardOrDirect(),
     max_steps=2**16,
     loop_strategy=lstrat.Determine,
 )
@@ -101,6 +104,7 @@ def integrate_field(
     dense: bool | None = None,
     dt0: Any = None,
     args: PyTree = None,
+    adjoint: dfx.AbstractAdjoint | None = None,
     **diffeqsolve_kw: Any,
 ) -> dfx.Solution:
     """Integrate a field from ``t0`` to ``t1``: the low-level call.
@@ -130,6 +134,9 @@ def integrate_field(
         The size of the first step, or of every step with constant steps.
     args : PyTree[Any]
         Passed on to the field.
+    adjoint
+        How to differentiate the solve, in place of the solver's own `adjoint`.
+        See `galax.integrate.solve`.
     diffeqsolve_kw : Any
         Passed on to `diffrax.diffeqsolve`, for example ``solver_state``,
         ``controller_state``, ``event`` or ``throw``.
@@ -184,8 +191,11 @@ def integrate_field(
     """
     y0, t0, t1, dt0 = _numbers_to_arrays((y0, t0, t1, dt0))
     _, y0 = field.parse_inputs(t0, y0, ustrip=True)
+    solver = resolve_solver(solver, default_solver)
+    if adjoint is not None:
+        solver = replace(solver, adjoint=adjoint)
     # The solver converts the times to the field's time unit.
-    return resolve_solver(solver, default_solver)(
+    return solver(
         field,
         t0=t0,
         t1=t1,
@@ -233,12 +243,27 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
         scheme such as `diffrax.Tsit5`, which runs with the default's other
         settings; or `None`, for the default of that kind of field.
     options
-        ``saveat``, ``dense``, ``dt0``, ``args`` and the other keywords of
-        `galax.integrate.integrate_field`.
+        ``saveat``, ``dense``, ``dt0``, ``args``, ``adjoint`` and the other
+        keywords of `galax.integrate.integrate_field`.
+
+    Notes
+    -----
+    `jax.jacfwd` and `jax.grad` both work through a solve with the default
+    solver, or with a scheme. That costs speed, but only for derivatives. If you
+    need one kind only, pass its own ``adjoint``:
+
+    - ``adjoint=diffrax.ForwardMode()`` for `jax.jacfwd` and `jax.jvp`. The
+      default takes up to 3 times as long for one orbit, and up to 1.5 times for
+      a batch of 1000.
+    - ``adjoint=diffrax.RecursiveCheckpointAdjoint()`` for `jax.grad` and
+      `jax.vjp`. The default takes up to 1.8 times as long.
+
+    An ``adjoint`` that you pass, or that your own solver has, is used as it is.
 
     Examples
     --------
     >>> import diffrax as dfx
+    >>> import jax
     >>> import unxt as u
     >>> import galax.integrate as gi
 
@@ -246,6 +271,12 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
     >>> problem = gi.IVP(field, 1.0, 0.0, 1_000.0)
     >>> gi.solve(problem, dfx.Tsit5(), saveat=u.Q([0.5, 1.0], "Gyr")).ys.round(4)
     Array([0.2231, 0.0498], dtype=float64)
+
+    The derivative of the end in the start:
+
+    >>> end = lambda y0: gi.solve(gi.IVP(field, y0, 0.0, 1_000.0)).ys[0]
+    >>> [round(float(d(end)(1.0)), 4) for d in (jax.grad, jax.jacfwd)]
+    [0.0498, 0.0498]
 
     """
     return solve_field(problem.field, problem, solver, **options)

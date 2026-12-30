@@ -1,11 +1,13 @@
 """Tests for `galax.integrate.solve`, `IVP` and `integrate_field`."""
 
+import re
 from dataclasses import replace
 
 import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import optimistix as optx
 import plum
 import pytest
 
@@ -176,3 +178,91 @@ def test_zero_length(jac, adjoint):
     assert f(1.0, 1.0) == 2.0
     dt0, dt1 = jac(f, (0, 1))(1.0, 1.0)
     assert jnp.allclose(jnp.stack([dt0, dt1]), jnp.array([0.006, -0.006]), rtol=1e-10)
+
+
+# ===================================================================
+# Derivatives with the default solver
+
+
+def decay(x, solver=None, **kw):
+    """End of ``dy/dt = a - k y``. The field closes over ``k``."""
+    y0, t0, t1, a, k = x
+    field = gi.CustomField(lambda _t, y, a: a - k * y)
+    return gi.solve(gi.IVP(field, y0, t0, t1), solver, args=a, **kw).ys[0]
+
+
+def exact(x):
+    y0, t0, t1, a, k = x
+    return a / k + (y0 - a / k) * jnp.exp(-k * (t1 - t0))
+
+
+STARTS = jnp.array([[1.0, 0.5, 3.0, 0.2, 0.7], [1.0, 0.5, 0.5, 0.2, 0.7]])
+
+MODES = {
+    "value": (lambda f: f, 2e-7),
+    "forward": (jax.jacfwd, 1e-6),
+    "reverse": (jax.grad, 1e-6),
+    "forward over reverse": (lambda f: jax.jacfwd(jax.grad(f)), 1e-5),
+}
+
+
+@pytest.mark.parametrize("solver", [None, dfx.Tsit5()])
+@pytest.mark.parametrize("mode", list(MODES))
+def test_default_has_both_modes(solver, mode):
+    """In the state, the times, ``args`` and a closed-over number."""
+    d, tol = MODES[mode]
+    # At zero length a second derivative that involves a time isn't right.
+    x = STARTS[:1] if "over" in mode else STARTS
+    got, want = jax.jit(d(lambda x: decay(x, solver))), d(exact)
+    for xi in x:
+        assert jnp.allclose(got(xi), want(xi), rtol=tol, atol=tol)
+    assert jnp.allclose(jax.vmap(got)(x), jax.vmap(want)(x), rtol=tol, atol=tol)
+
+
+def test_value_compiles_as_forward_mode():
+    """A solve without derivatives doesn't pay for the rule."""
+
+    def cost(adjoint):
+        solver = replace(gi.default_solver, adjoint=adjoint)
+        f = lambda x: decay(x, solver, saveat=jnp.linspace(0.6, 2.9, 9))
+        c = jax.jit(f).lower(STARTS[0]).compile()
+        n = len(re.findall(r"^\s+(?:ROOT )?%?\S+ = ", c.as_text(), re.MULTILINE))
+        return n, c.cost_analysis()["flops"], c.memory_analysis().temp_size_in_bytes
+
+    assert cost(gi.default_solver.adjoint) == cost(dfx.ForwardMode())
+
+
+@pytest.mark.parametrize("whole", [True, False])
+@pytest.mark.parametrize(
+    ("adjoint", "works", "raises"),
+    [
+        (dfx.ForwardMode(), jax.jacfwd, jax.grad),
+        (dfx.RecursiveCheckpointAdjoint(), jax.grad, jax.jacfwd),
+    ],
+)
+def test_given_adjoint_is_used(whole, adjoint, works, raises):
+    """Inside a whole solver, or as a keyword."""
+    kw = (
+        {"solver": replace(gi.default_solver, adjoint=adjoint)}
+        if whole
+        else {"adjoint": adjoint}
+    )
+    f = lambda x: decay(x, **kw)
+    assert jnp.all(jnp.isfinite(works(f)(STARTS[0])))
+    with pytest.raises((TypeError, ValueError), match="[Rr]everse-mode|forward-mode"):
+        raises(f)(STARTS[0])
+
+
+@pytest.mark.parametrize("mode", [jax.grad, jax.jacfwd])
+def test_both_modes_with_a_closed_over_event(mode):
+    """The time at which ``exp(-t)`` falls to ``c`` is ``-log(c)``."""
+    field = gi.CustomField(lambda _t, y, _args: -y)
+
+    def stop(c):
+        cond = lambda t, y, args, **kw: y - c  # noqa: ARG005
+        event = dfx.Event(cond, optx.Newton(1e-10, 1e-10))
+        return gi.solve(gi.IVP(field, 1.0, 0.0, 5.0), event=event).ts[0]
+
+    assert jnp.allclose(stop(0.3), -jnp.log(0.3), rtol=1e-6)
+    # diffrax finds the time on an interpolation, which limits its accuracy.
+    assert jnp.allclose(mode(stop)(0.3), -1 / 0.3, rtol=1e-5)

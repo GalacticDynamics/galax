@@ -16,16 +16,12 @@ import diffraxtra as dfxtra
 import unxt as u
 
 import galax.coordinates as gc
-import galax.integrate as gi
 import galax.orbits as go
 import galax.potential as gp
 import galax.streams as gs
 from .test_spray_times import TD_HOST, TD_T1
 from galax.streams._src.spray.schedule import Times, Uniform
-from galax.streams._src.spray.simulator import (
-    evolve_per_particle,
-    evolve_whole_stream,
-)
+from galax.streams._src.spray.simulator import evolve_per_particle
 from galax.streams._src.spray.solve import (
     _states_at,
     default_solver,
@@ -92,13 +88,8 @@ def test_lattice_steps_exact() -> None:
     ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
     lattice = SCHED.lattice()
     i = 7
-    out = solve_on(
-        solver,
-        host_terms(POT, solver),
-        (ws[i, :3], ws[i, 3:]),
-        lattice[i:],
-    )
-    np.testing.assert_allclose(jnp.concat(out), ws[-1], rtol=0, atol=1e-12)
+    out = solve_on(solver, host_terms(POT, solver), ws[i], lattice[i:])
+    np.testing.assert_allclose(out, ws[-1], rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -112,12 +103,11 @@ def test_start_drops_leading_lattice_points(scalars, reverse) -> None:
     solver = default_solver()
     ws = _states_at(*progenitor_states(POT, W0, SCHED, solver), ...)
     terms, i = host_terms(POT, solver), 3
-    y = (ws[i, :3], ws[i, 3:])
     grid = SCHED.lattice()[::-1] if reverse else SCHED.lattice()
     lattice = SCHED if scalars else SCHED.lattice()
-    out = solve_on(solver, terms, y, lattice, reverse=reverse, start=i)
-    ref = solve_on(solver, terms, y, grid[i:])
-    np.testing.assert_allclose(jnp.concat(out), jnp.concat(ref), rtol=0, atol=1e-12)
+    out = solve_on(solver, terms, ws[i], lattice, reverse=reverse, start=i)
+    ref = solve_on(solver, terms, ws[i], grid[i:])
+    np.testing.assert_allclose(out, ref, rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -300,18 +290,13 @@ def _grid(grid, sched):
 def _seam(name, solver, w, grid):
     """Run one solve over ``grid`` from the rows ``w`` in the time-dependent host."""
     terms = host_terms(TD_HOST, solver)
-    split = isinstance(solver.solver, gi.Leapfrog)
     w0 = w + 1e-3 * jnp.arange(10.0).reshape(5, 2, 1)  # 5 releases of 2 rows
     if name == "per_particle":
         idx = jnp.asarray([0, 3, 6, 9, 12])
         return evolve_per_particle(terms, solver, w0, idx, grid, lstrat.VMap)
     if name == "whole_stream":
-        grids = jax.tree.map(lambda x: jnp.asarray(x)[None], grid)
-        active = jnp.ones((1, 9), bool)  # row 0 is the progenitor: 9 tracers
-        return evolve_whole_stream(terms, solver, w0.reshape(10, 6), grids, active)
-    y0 = (w0[..., :3], w0[..., 3:]) if split else w0
-    y = solve_on(solver, terms, y0, grid, reverse=True)
-    return jnp.concat(y, axis=-1) if split else y
+        return solve_on(solver, terms, w0.reshape(10, 6), grid)
+    return solve_on(solver, terms, w0, grid, reverse=True)
 
 
 @pytest.mark.parametrize("seam", ["per_particle", "whole_stream", "reverse"])

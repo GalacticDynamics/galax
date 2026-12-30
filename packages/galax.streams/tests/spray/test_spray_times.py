@@ -252,8 +252,7 @@ def test_times_no_leak() -> None:
         j = int(idx[i])
         sub = grid[j:]
         for got, w0 in ((res.lead[i], lead0[i]), (res.trail[i], trail0[i])):
-            y0 = (jnp.stack([w0[:3], ws[j, :3]]), jnp.stack([w0[3:], ws[j, 3:]]))
-            want = jnp.concat(solve_on(LEAP, terms, y0, sub), axis=-1)
+            want = solve_on(LEAP, terms, jnp.stack([w0, ws[j]]), sub)
             np.testing.assert_allclose(got, want[0], rtol=0, atol=1e-11)
     np.testing.assert_allclose(res.progenitor, W_TODAY, rtol=0, atol=1e-12)
 

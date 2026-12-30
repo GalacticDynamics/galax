@@ -107,22 +107,19 @@ def make_track(
     ``solver``. Knots and sensitivity are constants (`stop_gradient`).
     """
     tree = (w_today, pot, schedule)
-    if wrt is None:
-        pick: Any = eqx.is_inexact_array
-    else:
-        # Select by identity, so no spec has to match the tree's structure.
-        ids = {id(x) for x in jax.tree.leaves(wrt(*tree)) if eqx.is_inexact_array(x)}
-        if not ids <= {id(x) for x in jax.tree.leaves(tree)}:
-            msg = "wrt must return leaves or subtrees of (w_today, pot, schedule)"
-            raise ValueError(msg)
-        # The schedule's leaves move the knot times (t0, dt), so their knot
-        # values must move with them: holding those gives a spurious time shift.
-        ids |= {id(x) for x in jax.tree.leaves(schedule) if eqx.is_inexact_array(x)}
-
-        def pick(x: Any) -> bool:
-            return eqx.is_inexact_array(x) and id(x) in ids
-
-    dyn, static = eqx.partition(tree, pick)
+    # Select by identity, so no spec has to match the tree's structure.
+    ids = {
+        id(x)
+        for x in jax.tree.leaves(tree if wrt is None else wrt(*tree))
+        if eqx.is_inexact_array(x)
+    }
+    if not ids <= {id(x) for x in jax.tree.leaves(tree)}:
+        msg = "wrt must return leaves or subtrees of (w_today, pot, schedule)"
+        raise ValueError(msg)
+    # The schedule's leaves move the knot times (t0, dt), so their knot
+    # values must move with them: holding those gives a spurious time shift.
+    ids |= {id(x) for x in jax.tree.leaves(schedule) if eqx.is_inexact_array(x)}
+    dyn, static = eqx.partition(tree, lambda x: id(x) in ids)
     theta, unravel = ravel_pytree(dyn)
     fwd = eqx.tree_at(lambda s: s.adjoint, solver, dfx.ForwardMode())
     # For `Times`, ``schedule`` is `Times.uniform()`, with ``steps + 1``

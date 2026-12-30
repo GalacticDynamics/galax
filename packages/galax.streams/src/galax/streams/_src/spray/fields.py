@@ -2,6 +2,8 @@
 
 __all__: tuple[str, ...] = ()
 
+import abc
+
 from jaxtyping import Array
 from typing import Any
 
@@ -15,15 +17,12 @@ import galax.integrate as gi
 import galax.potential as gp
 
 
-def _check_units(host: gp.AbstractPotential, prog: gp.AbstractPotential | None) -> None:
-    # The progenitor's forces are added to the host's as raw arrays.
-    if prog is not None and prog.units != host.units:
-        msg = "progenitor_potential must have the same unit system as potential"
-        raise ValueError(msg)
-
-
 def _grad(pot: gp.AbstractPotential, q: Array, t: Array) -> Array:
     return gp.gradient(pot, q, t)  # type: ignore[no-any-return]
+
+
+def _identity(t: Array, p: Array, args: Any) -> Array:  # noqa: ARG001
+    return p
 
 
 def _terms(acc: Any, vel: Any, solver: dfxtra.DiffEqSolver) -> Any:
@@ -41,19 +40,36 @@ def _terms(acc: Any, vel: Any, solver: dfxtra.DiffEqSolver) -> Any:
     )
 
 
-class _WholeStreamField(eqx.Module):
-    """Rows ``[progenitor, tracer_1..tracer_N]``.
+class _Field(eqx.Module):
+    """A host and the progenitor's potential, centred on the progenitor.
 
-    Tracers move in the host plus the progenitor potential centred on row 0;
-    row 0 moves in the host. ``args["active"]`` (shape ``(N,)``) zeroes the
-    derivatives of inactive tracers.
+    A subclass defines ``_acc``, and ``terms`` if ``dq/dt`` is not ``p``.
     """
 
     host: gp.AbstractPotential
     progenitor_potential: gp.AbstractPotential | None
 
     def __check_init__(self) -> None:
-        _check_units(self.host, self.progenitor_potential)
+        # The progenitor's forces are added to the host's as raw arrays.
+        prog = self.progenitor_potential
+        if prog is not None and prog.units != self.host.units:
+            msg = "progenitor_potential must have the same unit system as potential"
+            raise ValueError(msg)
+
+    @abc.abstractmethod
+    def _acc(self, t: Array, q: Array, args: Any) -> Array: ...
+
+    def terms(self, solver: dfxtra.DiffEqSolver) -> Any:
+        return _terms(self._acc, _identity, solver)
+
+
+class _WholeStreamField(_Field):
+    """Rows ``[progenitor, tracer_1..tracer_N]``.
+
+    Tracers move in the host plus the progenitor potential centred on row 0;
+    row 0 moves in the host. ``args["active"]`` (shape ``(N,)``) zeroes the
+    derivatives of inactive tracers.
+    """
 
     def _active(self, args: Any) -> Array:
         return jnp.concat([jnp.ones(1, bool), args["active"]])[:, None]
@@ -76,46 +92,32 @@ class _WholeStreamField(eqx.Module):
         return _terms(self._acc, self._vel, solver)
 
 
-class _CopiesField(eqx.Module):
-    """Rows ``[particle, progenitor]`` on axis -2, as the legacy ``_ProgenitorField``.
+class _CopiesField(_Field):
+    """Rows ``[particle, progenitor]`` on axis -2.
 
     The particle moves in the host plus the progenitor potential centred on
     row 1; the progenitor moves in the host.
     """
 
-    host: gp.AbstractPotential
     progenitor_potential: gp.AbstractPotential
-
-    def __check_init__(self) -> None:
-        _check_units(self.host, self.progenitor_potential)
 
     def _acc(self, t: Array, q: Array, args: Any) -> Array:  # noqa: ARG002
         a = -_grad(self.host, q, t)
         dq = q[..., 0, :] - q[..., 1, :]
         return a.at[..., 0, :].add(-_grad(self.progenitor_potential, dq, t))
 
-    def terms(self, solver: dfxtra.DiffEqSolver) -> Any:
-        return _terms(self._acc, lambda t, p, args: p, solver)  # noqa: ARG005
 
-
-class _TrackField(eqx.Module):
+class _TrackField(_Field):
     """Particles, on any leading axes, moving in the host plus the progenitor.
 
     The progenitor potential is centred on ``track(t)``, the progenitor's
     position at time ``t``.
     """
 
-    host: gp.AbstractPotential
     progenitor_potential: gp.AbstractPotential
     track: Any
-
-    def __check_init__(self) -> None:
-        _check_units(self.host, self.progenitor_potential)
 
     def _acc(self, t: Array, q: Array, args: Any) -> Array:  # noqa: ARG002
         return -_grad(self.host, q, t) - _grad(
             self.progenitor_potential, q - self.track(t), t
         )
-
-    def terms(self, solver: dfxtra.DiffEqSolver) -> Any:
-        return _terms(self._acc, lambda t, p, args: p, solver)  # noqa: ARG005

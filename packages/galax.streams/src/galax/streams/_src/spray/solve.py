@@ -6,6 +6,7 @@ __all__ = [
     "is_lattice",
     "progenitor_states",
     "solve_on",
+    "step_grid",
 ]
 
 from collections.abc import Callable
@@ -21,7 +22,7 @@ import diffraxtra as dfxtra
 
 import galax.integrate as gi
 import galax.potential as gp
-from .fields import _grad, _terms
+from .fields import _grad, _identity, _terms
 from .schedule import Times, Uniform
 
 sg = jax.lax.stop_gradient
@@ -51,11 +52,12 @@ def host_terms(pot: gp.AbstractPotential, solver: dfxtra.DiffEqSolver) -> Any:
     `Leapfrog` takes two terms on ``y = (q, p)``; any other solver takes one
     term on ``y = w`` of shape ``(..., 6)``.
     """
-    return _terms(
-        lambda t, q, args: -_grad(pot, q, t),  # noqa: ARG005
-        lambda t, p, args: p,  # noqa: ARG005
-        solver,
-    )
+    return _terms(lambda t, q, args: -_grad(pot, q, t), _identity, solver)  # noqa: ARG005
+
+
+def step_grid(schedule: Uniform | Times) -> Array | Uniform:
+    """Return what a fixed-step solve steps over: a `Uniform` itself, else the grid."""
+    return schedule if isinstance(schedule, Uniform) else schedule.grid()
 
 
 def _size(grid: Array | Uniform) -> int:
@@ -110,7 +112,7 @@ class _IndexTime(dfx.AbstractTerm):  # type: ignore[misc]
 def _solve(
     solver: dfxtra.DiffEqSolver,
     terms: Any,
-    y0: Any,
+    w0: Array,
     step_ts: Array | Uniform,
     saveat: dfx.SaveAt,
     args: Any = None,
@@ -119,7 +121,11 @@ def _solve(
     reverse: bool = False,
     start: int = 0,
 ) -> Any:
-    """Solve and return ``ys``; NaN for a failed solve instead of raising.
+    """Solve from the states ``w0`` (..., 6) and return the saved ones ``ys``.
+
+    ``ys`` is ``(T, ..., 6)``; for `Leapfrog`, which integrates ``(q, p)``, it is
+    the pair of ``(T, ..., 3)`` arrays, so that a long trajectory is never
+    copied into one array. A failed solve gives NaN instead of raising.
 
     ``step_ts`` is the grid: for a fixed-step solve an array or a `Uniform`
     lattice, for an adaptive one an array. A fixed-step solve steps from
@@ -135,10 +141,14 @@ def _solve(
     tangents of its times. Each saved state (at ``saveat.ts``, else at the end)
     gets the first-order one, ``f(y0) (dt_save - dt0)``, which is exact at zero
     span for finite times, ``y0`` and ``f(y0)``. ``f`` is the solver's vector
-    field, so a solver with two terms (`galax.integrate.Leapfrog`) works too.
+    field, so a solver with two terms works too.
     """
+    split = isinstance(solver.solver, gi.Leapfrog)
+    y0 = (w0[..., :3], w0[..., 3:]) if split else w0
     t0: Any
     t1: Any
+    max_steps: Any
+    controller: Any
     if is_lattice(solver):
         if reverse and not isinstance(step_ts, Uniform):
             step_ts, reverse = step_ts[::-1], False
@@ -155,11 +165,8 @@ def _solve(
         # `ConstantStepSize` has step times an ulp off an integer in the
         # checkpointed backward pass (diffrax#788), which the release gates read.
         t0, t1 = float(start), float(m - 1)
-        kw: dict[str, Any] = {
-            "dt0": None,
-            "stepsize_controller": dfx.StepTo(ts=jnp.arange(start, m, dtype=float)),
-            "max_steps": m - 1 - start,
-        }
+        controller = dfx.StepTo(ts=jnp.arange(start, m, dtype=float))
+        max_steps = m - 1 - start
     else:
         ts: Array = step_ts  # type: ignore[assignment]  # adaptive: an array
         t0, t1 = (ts[-1], ts[0]) if reverse else (ts[0], ts[-1])
@@ -172,23 +179,21 @@ def _solve(
             # Unbounded, a NaN state would loop forever instead of giving NaN.
             msg = "an adaptive solve needs an integer `max_steps`, got None"
             raise ValueError(msg)
-        kw = {
-            "dt0": None,
-            "stepsize_controller": solver.stepsize_controller,
-            "max_steps": max_steps,
-        }
+        controller = solver.stepsize_controller
 
     sol = dfx.diffeqsolve(
         terms,
         solver.solver,
         t0,
         t1,
+        dt0=None,
         y0=y0,
         args=args,
         saveat=saveat,
+        stepsize_controller=controller,
         adjoint=solver.adjoint,
+        max_steps=max_steps,
         throw=False,
-        **kw,
     )
     ok = sol.result == dfx.RESULTS.successful
     ys = jax.tree.map(lambda y: jnp.where(ok, y, jnp.nan), sol.ys)
@@ -204,30 +209,27 @@ def _solve(
 def solve_on(
     solver: dfxtra.DiffEqSolver,
     terms: Any,
-    y0: Any,
+    w0: Array,
     step_ts: Array | Uniform,
     *,
     args: Any = None,
     gate: Callable[[dfx.AbstractTerm], Any] | None = None,
     reverse: bool = False,
     start: int = 0,
-) -> Any:
-    """Return the final state after solving along ``step_ts``.
+) -> Array:
+    """Return the final state (..., 6) after solving ``w0`` along ``step_ts``.
 
-    A fixed-step solver takes exactly the steps of ``step_ts`` (an array or a
-    `Uniform` lattice); ``gate`` wraps each of its terms in index time
-    (`_solve`). An adaptive one needs an array and runs from ``step_ts[0]`` to
-    ``step_ts[-1]``.
-    ``reverse`` runs from the last point to the first. ``start`` (fixed steps,
-    static, below the last index) drops the first ``start`` points along the
-    solve's direction. ``args`` go to the
-    terms. A failed solve returns NaN, it never raises.
+    A fixed-step solver takes exactly the steps of ``step_ts``; an adaptive one
+    needs an array and runs from ``step_ts[0]`` to ``step_ts[-1]``. The
+    arguments are those of `_solve`; ``args`` go to the terms. A failed solve
+    gives NaN, it never raises.
     """
     saveat = dfx.SaveAt(t1=True)
     ys = _solve(
-        solver, terms, y0, step_ts, saveat, args, gate, reverse=reverse, start=start
+        solver, terms, w0, step_ts, saveat, args, gate, reverse=reverse, start=start
     )
-    return jax.tree.map(lambda y: y[0], ys)
+    w = jax.tree.map(lambda y: y[0], ys)
+    return jnp.concat(w, axis=-1) if isinstance(w, tuple) else w
 
 
 def progenitor_states(
@@ -248,31 +250,28 @@ def progenitor_states(
     """
     grid = schedule.grid()
     terms = host_terms(pot, solver)
-    split = isinstance(solver.solver, gi.Leapfrog)
-    y0 = (w_today[:3], w_today[3:]) if split else w_today
-    # An adaptive solve over zero time takes no steps: stepped, a bad point
-    # would raise (`SaveAt(ts=...)`) or grind to `max_steps`. A fixed-step one
-    # runs as is. Only the force is checked: the potential is `-inf` for some
-    # valid hosts (Zhao).
-    ts = schedule.release_times()
     ok = (
         jnp.all(jnp.isfinite(grid))
-        & jnp.all(ts <= schedule.t1)
+        & jnp.all(schedule.release_times() <= schedule.t1)
         & jnp.all(jnp.isfinite(w_today))
+        # Only the force is checked: the potential is `-inf` for some valid
+        # hosts (Zhao).
         & jnp.all(jnp.isfinite(gp.gradient(pot, w_today[:3], schedule.t1)))
     )
     steps: Array | Uniform
     if is_lattice(solver):
         # Back and forth on the same grid: Leapfrog retraces its steps, so the
         # orbit passes through `w_today` at t1.
-        steps = schedule if isinstance(schedule, Uniform) else grid
+        steps = step_grid(schedule)
         saveat = dfx.SaveAt(t0=True, steps=True)
     else:
+        # Over zero time an adaptive solve takes no steps: stepped, a bad point
+        # would raise (`SaveAt(ts=...)`) or grind to `max_steps`.
         steps = jnp.where(ok, grid, 0.0)
         saveat = dfx.SaveAt(ts=steps)
-    y_start = solve_on(solver, terms, y0, steps, reverse=True)
-    ys = _solve(solver, terms, y_start, steps, saveat)
-    q, p = ys if split else (ys[:, :3], ys[:, 3:])
+    w_start = solve_on(solver, terms, w_today, steps, reverse=True)
+    ys = _solve(solver, terms, w_start, steps, saveat)
+    q, p = ys if isinstance(ys, tuple) else (ys[:, :3], ys[:, 3:])
     return q, p, ok
 
 

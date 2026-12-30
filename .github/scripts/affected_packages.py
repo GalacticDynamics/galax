@@ -36,8 +36,6 @@ ROOT = Path(__file__).parents[2]
 NO_PACKAGE = (
     "docs/",
     "graphify-out/",
-    "overrides/",
-    "scripts/api_pages.toml",
     "scripts/check_install_shapes.sh",
     "tests/",
     "zensical.toml",

@@ -57,10 +57,15 @@ $$
     + (1 - b) \, \nu \frac{\partial\Phi}{\partial R} ,
 $$
 
-which needs only first derivatives of the density and of the potential. It also
-shows where the two horizontal moments differ. The integrand vanishes where the
-surfaces of constant density follow those of constant potential, so for a
-spherical population in a spherical potential with $b = 1$ they are equal.
+which needs only first derivatives of the density and of the potential. A
+density with a jump, such as a sharp edge, has no such derivative there, and
+`galax` would miss what the jump adds. The integral reaches very far out, so the
+density must be correct there too, and nowhere negative. The how-to guide
+[has a check](../how-to/predict-the-kinematics-of-an-inclined-disc.md#set-up-the-galaxy-and-the-stars)
+for that, but not for a jump. The equation also shows where the two horizontal
+moments differ. The integrand vanishes where the surfaces of constant density
+follow those of constant potential, so for a spherical population in a spherical
+potential with $b = 1$ they are equal.
 
 The normalization of $\nu$ cancels, as it does in the
 [spherical Jeans equation](spherical-jeans-equation.md). The potential is the
@@ -86,7 +91,8 @@ $$
 
 With $\kappa = 0$ the stars don't rotate and the spread in $v_\phi$ is as large
 as it can be. With $\kappa = 1$ the spread in $v_\phi$ equals the spread in
-$v_R$. The sign is the sense of rotation, and positive turns from $+x$ to $+y$.
+$v_R$, wherever the square root exists. The sign is the sense of rotation, and
+positive turns from $+x$ to $+y$.
 
 The two parameters separate well in observations. The mean square velocity along
 the line of sight,
@@ -191,7 +197,7 @@ $\langle v_\phi^2 \rangle < \langle v_R^2 \rangle$, and for $\beta_z > 1/6$ it
 has one where $\langle v_\phi^2 \rangle$ itself is negative (De Deo et al.
 2024). A population that is rounder than the potential, such as a spherical
 bulge in a disc, has $\langle v_\phi^2 \rangle < \langle v_R^2 \rangle$ already
-at $\beta_z = 0$, so it doesn't rotate in this model for any `kappa`.
+at $\beta_z = 0$, and there it doesn't rotate for any `kappa`.
 
 A projection averages over the line of sight, so it can look normal when part of
 the model is unphysical. To check a model, compute the eigenvalues of
@@ -220,8 +226,9 @@ Both integrals, along $z$ and along the line of sight, are Gauss-Legendre rules
 of fixed `order`, 96 by default. The line of sight is split where it is closest
 to the centre and where it crosses the plane $z = 0$, because a thin disc is a
 narrow spike there. The tests compare the results with closed forms for
-Miyamoto-Nagai discs whose $b / a$ is 1, 0.1 and 0.01, at six inclinations from
-5 to 90 degrees and at distances from $0.004 a$ to $10 a$ from the centre:
+Miyamoto-Nagai discs of scale length $a$ whose scale height is 1, 0.1 and 0.01
+times $a$, at six inclinations from 5 to 90 degrees and at distances from
+$0.004 a$ to $10 a$ from the centre:
 
 - $V_{\rm rms}$ has a relative error below $10^{-5}$ for $\beta_z$ of $-0.3$, 0
   and 0.2.
@@ -229,11 +236,14 @@ Miyamoto-Nagai discs whose $b / a$ is 1, 0.1 and 0.01, at six inclinations from
   of $V_{\rm rms}$ for $\beta_z \leq 0$, and by less than $10^{-3}$ for
   $\beta_z = 0.2$.
 
-The second error is larger for $\beta_z = 0.2$ because these discs then have a
-place where $\langle v_\phi^2 \rangle = \langle v_R^2 \rangle$. The rotation
-switches off there like a square root, and a fixed rule does not know where that
-is. A tracer with a rounder part, such as a disc with a bulge, can have such a
-place at $\beta_z \leq 0$ too.
+Within about 0.1 degree of edge-on, at inclinations between the tested ones, the
+errors can be a few times larger.
+
+The error for $\kappa = 1$ is larger for $\beta_z = 0.2$ because these discs
+then have a place where $\langle v_\phi^2 \rangle = \langle v_R^2 \rangle$. The
+rotation switches off there like a square root, and a fixed rule does not know
+where that is. A tracer with a rounder part, such as a disc with a bulge, can
+have such a place at $\beta_z \leq 0$ too.
 
 The effect on gradients is worse. The slope of a square root is infinite where
 it starts, so if a node lands close to that place, the gradient of the mean
@@ -242,11 +252,18 @@ velocity, or of the dispersion of a rotating tracer, can be wrong. A higher
 `kappa` is not affected, and neither is any gradient of $V_{\rm rms}$. That is
 the second reason to fit $V_{\rm rms}$ first.
 
+Very near the centre the nodes that reach the scale height are few, so the
+result loses accuracy there. It also loses accuracy more than about $10^3$ scale
+heights from the centre, where the disc is a very narrow spike.
+
 In float32 the results for a disc in a halo are within $10^{-5}$ of
 $V_{\rm rms}$ of the float64 ones, from 0.01 to 10 kpc and for lengths in kpc or
-in pc. Far out they get worse. Nodes further from the centre than about
-$2 \times 10^5$ times the distance of the line of sight don't count in float32,
-because the density of a Miyamoto-Nagai disc overflows there.
+in pc. Closer in and further out float32 gets worse. In float32 each integral
+along $z$ stops at a height of about $2 \times 10^5$ times the distance between
+the line of sight and the centre, because some densities leave its range further
+out. Take gradients in float64. In float32 they can be NaN where the result
+itself is accurate, for common densities such as those of Hernquist and Plummer
+models.
 
 ## References
 

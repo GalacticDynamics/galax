@@ -83,8 +83,8 @@ function or class, look in the [reference](../reference/index.md).
   anisotropy models for the spherical Jeans equation, their limits, your own,
   and whether a distribution function exists.
 - [How to predict the kinematics of an inclined disc](predict-the-kinematics-of-an-inclined-disc.md):
-  maps of the mean velocity and dispersion of a rotating disc in a halo, fits to
-  them, and a check that the model is physical.
+  maps of the mean velocity and dispersion of a rotating disc in a halo, how to
+  prepare a fit to them, and a check that the model is physical.
 
 ## Interoperability
 

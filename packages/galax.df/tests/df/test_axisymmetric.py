@@ -1,5 +1,10 @@
 """`galax.df.AxisymmetricTracer`, and the functions that take one."""
 
+import functools as ft
+
+from collections.abc import Callable
+
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -14,8 +19,6 @@ import galax.potential as gp
 
 M, A = 1e11, 3.0
 BS = (3.0, 0.3, 0.03)  # from thick to thin
-_KEPLER = gp.KeplerPotential(m_tot=1.0, units="galactic")
-G = float(gp.gradient(_KEPLER, jnp.asarray([1.0, 0, 0]), 0.0)[0])
 
 
 def disc(b, m=M):
@@ -26,11 +29,12 @@ DISC = disc(0.3)
 HALO = gp.NFWPotential(m=1e12, r_s=20.0, units="galactic")
 BULGE = gp.HernquistDensity(m_tot=5e10, r_s=3.0, units="galactic")
 SPEED = HALO.units["speed"]
-DISC_PC = gp.MiyamotoNagaiPotential(  # DISC in another unit system
-    m_tot=u.Q(M, "Msun"),
-    a=u.Q(A, "kpc"),
-    b=u.Q(0.3, "kpc"),
-    units=u.unitsystem("pc", "yr", "Msun", "rad"),
+G = float(HALO.constants["G"].ustrip("kpc3 / (Msun Myr2)"))
+DISC_PC, DISC_SI = (  # DISC in other unit systems
+    gp.MiyamotoNagaiPotential(
+        m_tot=u.Q(M, "Msun"), a=u.Q(A, "kpc"), b=u.Q(0.3, "kpc"), units=units
+    )
+    for units in (u.unitsystem("pc", "yr", "Msun", "rad"), "si")
 )
 
 
@@ -70,6 +74,12 @@ def test_tracer_fields_can_be_traced() -> None:
 def test_beta_z_range() -> None:
     with pytest.raises(ValueError, match="beta_z < 1"):
         gdf.AxisymmetricTracer(beta_z=1.0)
+
+
+@pytest.mark.parametrize("name", ["beta_z", "kappa"])
+def test_parameters_are_numbers(name) -> None:
+    with pytest.raises(ValueError, match="needs numbers"):
+        gdf.AxisymmetricTracer(**{name: jnp.array([0.0, 0.1, 0.2])})
 
 
 def test_beta_z_in_place_of_the_density() -> None:
@@ -127,7 +137,7 @@ def test_rotation_moves_spread_into_the_mean() -> None:
     still, moving = (gdf.velocity_dispersion_tensor(DISC, s, Q, 0.0) for s in stars)
     v = gdf.mean_velocity(DISC, stars[1], Q, 0.0)
     assert jnp.any(v != 0)
-    # E_z v_z is 0, so compare against the size of the tensor
+    # Some components are 0, so compare against the size of the tensor
     scale = jnp.trace(still, axis1=-2, axis2=-1)[:, None, None]
     total = moving + v[:, :, None] * v[:, None, :]
     np.testing.assert_allclose(total / scale, still / scale, atol=1e-12)
@@ -227,9 +237,10 @@ def test_inputs_at_a_point(func, unit) -> None:
         np.testing.assert_allclose(got.ustrip(unit), want, rtol=1e-11, atol=1e-13)
 
     # The tracer in another unit system
-    other = gdf.AxisymmetricTracer(DISC_PC, beta_z=0.1, kappa=0.7)
-    got = func(pot, other, q, 0.0)
-    np.testing.assert_allclose(got, want, rtol=1e-11, atol=1e-13)
+    for density in (DISC_PC, DISC_SI):
+        other = gdf.AxisymmetricTracer(density, beta_z=0.1, kappa=0.7)
+        got = func(pot, other, q, 0.0)
+        np.testing.assert_allclose(got, want, rtol=1e-11, atol=1e-13)
 
     # A batch of times broadcasts against the points
     got = func(pot, stars, q, jnp.zeros((3, 1)))
@@ -240,9 +251,10 @@ def test_inputs_at_a_point(func, unit) -> None:
         func(pot, stars, jnp.ones(2), 0.0)
 
 
-def test_points_in_float32() -> None:
+@pytest.mark.parametrize("m_tracer", [M, 1e-23])
+def test_points_in_float32(m_tracer) -> None:
     q = jnp.asarray(Q)
-    stars = gdf.AxisymmetricTracer(DISC, beta_z=-0.2, kappa=0.7)
+    stars = gdf.AxisymmetricTracer(disc(0.3, m_tracer), beta_z=-0.2, kappa=0.7)
     pot = gp.CompositePotential(disc=DISC, halo=HALO)
     want = gdf.velocity_dispersion_tensor(pot, stars, q, 0.0)
     zero = jnp.float32(0)
@@ -289,7 +301,7 @@ def line_integral(b, x, y, i, beta_z, kappa, m=M):
         lo, hi = np.where(left, mid, lo), np.where(left, hi, mid)
     steps = d * np.geomspace(0.1, end / d, 24)
     plane = [-y * s / c] if abs(c) > 1e-9 and abs(y * s / c) < end else []
-    edges = np.unique(np.concatenate([lo, plane, [0.0], steps, -steps]))
+    edges = np.unique(np.concat([lo, plane, [0.0], steps, -steps]))
 
     # Nodes that gather at both ends of a piece, where a square root starts
     lo, width = edges[:-1, None], np.diff(edges)[:, None]
@@ -479,6 +491,22 @@ def test_float32_on_the_sky(length, m_tracer) -> None:
         np.testing.assert_allclose(a / Vrms, b / Vrms, atol=1e-5)
 
 
+@pytest.mark.parametrize("jac", [jax.jacfwd, jax.jacrev])
+@pytest.mark.parametrize("density", [DISC, BULGE], ids=["disc", "bulge"])
+def test_float32_gradients_on_the_sky(density, jac) -> None:
+    """Of V_rms, in the position, the inclination and beta_z."""
+    pot = gp.CompositePotential(disc=DISC, halo=HALO)
+
+    def V_rms(th):
+        return on_the_sky(pot, density, th[:2], th[2], th[3], t=th[0] * 0)[0]
+
+    for xy in ([5.0, 1.0], [0.1, 0.05]):
+        th = np.array([*xy, 1.0, -0.1])
+        got = jac(V_rms)(jnp.asarray(th, jnp.float32))
+        want = jac(V_rms)(jnp.asarray(th))
+        np.testing.assert_allclose(got, want, atol=1e-4 * abs(want).max())
+
+
 class _Float64Density(gp.HernquistDensity):
     """A density of a user's own, float64 whatever the dtype of the position."""
 
@@ -512,9 +540,10 @@ def test_inputs_on_the_sky(func) -> None:
     np.testing.assert_allclose(got.ustrip(SPEED), want, rtol=1e-12, atol=1e-15)
 
     # The tracer in another unit system
-    other = gdf.AxisymmetricTracer(DISC_PC, beta_z=-0.1, kappa=0.7)
-    got = func(pot, other, xy, 0.0, inclination=i)
-    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-15)
+    for density in (DISC_PC, DISC_SI):
+        other = gdf.AxisymmetricTracer(density, beta_z=-0.1, kappa=0.7)
+        got = func(pot, other, xy, 0.0, inclination=i)
+        np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-15)
 
     # An array is in the angle unit of the potential
     degrees = u.unitsystem("kpc", "Myr", "Msun", "deg")
@@ -523,6 +552,12 @@ def test_inputs_on_the_sky(func) -> None:
     for inc in (60.0, u.Q(60, "deg"), u.Q(i, "rad")):
         got = func(pot_deg, stars, xy, 0.0, inclination=inc)
         np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-15)
+
+    # A Quantity needs no angle unit in the potential
+    no_angle = u.unitsystem("kpc", "Myr", "Msun")
+    pot_no_angle = gp.MiyamotoNagaiPotential(m_tot=M, a=A, b=0.3, units=no_angle)
+    got = func(pot_no_angle, stars, xy, 0.0, inclination=u.Q(60, "deg"))
+    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-15)
 
     # Batches of positions, times and inclinations broadcast with each other
     inc = jnp.asarray([0.3, 0.8, 1.3])
@@ -594,6 +629,15 @@ def test_new_values_do_not_recompile(func, q, kw) -> None:
 
 
 @pytest.mark.parametrize(("func", "q", "kw"), FUNCS, ids=FUNC_IDS)
+def test_order(func, q, kw) -> None:
+    """A low order is less accurate, and the default is 96."""
+    f = ft.partial(func, DISC, gdf.AxisymmetricTracer(kappa=0.7), q, 0.0, **kw)
+    want = f(order=96)
+    assert (f() == want).all()
+    assert 1e-6 < abs(f(order=8) - want).max() / abs(want).max() < 0.1
+
+
+@pytest.mark.parametrize(("func", "q", "kw"), FUNCS, ids=FUNC_IDS)
 def test_time_dependent_models(func, q, kw) -> None:
     """A batch of times matches models frozen at each time."""
 
@@ -613,3 +657,62 @@ def test_time_dependent_models(func, q, kw) -> None:
     want = jnp.stack([func(*models(*p), q, 0.0, **kw) for p in zip(m, a, strict=True)])
     np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-15)
     assert (want[0] != want[1]).any()
+
+
+# ===================================================================
+# What the how-to says about densities
+
+
+def test_a_density_with_a_jump_is_wrong() -> None:
+    """Compare with the pressure form, which includes what the edge adds."""
+    stars = gp.HardCutoffNFWDensity(m=5e10, r_s=3.0, r_t=10.0, units="galactic")
+    pot = gp.CompositePotential(disc=disc(0.3, 5e10), halo=HALO)
+    x, w = np.polynomial.legendre.leggauss(100)
+
+    def pressure(R):
+        edge = jnp.sqrt(10.0**2 - R**2)
+        z = edge * (x + 1) / 2
+        q = jnp.stack([R + 0 * z, 0 * z, z], -1)
+        integrand = gp.density(stars, q, 0.0) * gp.gradient(pot, q, 0.0)[:, 2]
+        return edge / 2 * jnp.sum(w * integrand)
+
+    R, q = 8.0, jnp.asarray([8.0, 0.0, 0.0])
+    P, dP_dR = jax.value_and_grad(pressure)(R)
+    nu, force = gp.density(stars, q, 0.0), gp.gradient(pot, q, 0.0)[0]
+    want = (P + R * dP_dR) / nu + R * force
+    got = gdf.velocity_dispersion_tensor(pot, gdf.AxisymmetricTracer(stars), q, 0.0)
+    np.testing.assert_allclose(got[2, 2], P / nu, rtol=0.05)
+    assert 0 < 2 * want < got[1, 1]
+
+
+def test_the_stars_of_a_kuzmin_disc_are_left_out() -> None:
+    thin = gp.KuzminPotential(m_tot=M, r_s=A, units="galactic")
+    both = gdf.AxisymmetricTracer(gp.CompositePotential(disc=thin, bulge=BULGE))
+    args = (jnp.asarray([2.0, 0.5]), 0.0)
+    got = gdf.projected_velocity_dispersion(HALO, both, *args, inclination=1.0)
+    bulge = gdf.AxisymmetricTracer(BULGE)
+    want = gdf.projected_velocity_dispersion(HALO, bulge, *args, inclination=1.0)
+    np.testing.assert_allclose(got, want, rtol=1e-12)
+
+
+class Sech2Disc(gp.AbstractDensity):
+    sech2: Callable = eqx.field(static=True)
+    units: u.AbstractUnitSystem = eqx.field(converter=u.unitsystem, static=True)
+
+    def _density(self, xyz, t, /):
+        R = jnp.hypot(xyz[..., 0], xyz[..., 1])
+        return jnp.exp(-R / 3) * self.sech2(xyz[..., 2] / 0.3)
+
+
+@pytest.mark.parametrize("dtype", [jnp.float32, jnp.float64])
+def test_a_sech2_disc_needs_sigmoids(dtype) -> None:
+    def v_rms(sech2):
+        stars = gdf.AxisymmetricTracer(Sech2Disc(sech2, "galactic"))
+        args = (jnp.asarray([8.0, 1.0], dtype), dtype(0))
+        return gdf.projected_velocity_dispersion(
+            HALO, stars, *args, inclination=dtype(1)
+        )
+
+    good = v_rms(lambda z: 4 * jax.nn.sigmoid(2 * z) * jax.nn.sigmoid(-2 * z))
+    assert jnp.isfinite(good)
+    assert jnp.isnan(v_rms(lambda z: 1 / jnp.cosh(z) ** 2))

@@ -33,6 +33,9 @@ class SphericalTracer(eqx.Module):
     The density is evaluated along the positive $x$ axis. Its normalization
     does not change a dispersion, and it scales a distribution function.
 
+    The integrals reach very far out, so the density must be correct there too, or
+    the results can be wrong.
+
     Examples
     --------
     >>> import unxt as u
@@ -93,6 +96,16 @@ class AxisymmetricTracer(eqx.Module):
     and their symmetry is not checked. The normalization of the density does not
     change a result.
 
+    The integrals reach very far out, so the density must be correct there too, and
+    not only near the stars that you look at. Where it is negative, has a jump or
+    does not fall off, the velocities can be wrong and nothing warns you. Some built-in
+    potentials have such a density. The guide "How to predict the kinematics of an
+    inclined disc" has a check, which does not see a jump. The same holds for the
+    density of the potential, if you leave `density` as `None`.
+
+    Take gradients in float64: in float32 they can be NaN where the result itself
+    is accurate, for common densities such as those of Hernquist and Plummer models.
+
     Examples
     --------
     >>> import unxt as u
@@ -145,4 +158,6 @@ class AxisymmetricTracer(eqx.Module):
 
     def __check_init__(self) -> None:
         _check_density(self.density)
+        numbers = self.beta_z.ndim == self.kappa.ndim == 0
+        _check(numbers, "AxisymmetricTracer needs numbers for beta_z and kappa")
         _check(self.beta_z < 1, "AxisymmetricTracer needs beta_z < 1")

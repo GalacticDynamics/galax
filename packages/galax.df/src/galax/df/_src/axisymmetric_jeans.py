@@ -25,15 +25,14 @@ def _tail(order: int, dtype: Any) -> tuple[Any, Any]:
     r"""Nodes $X(s)$ on $[0, \infty)$, and their weights with $dX/ds$.
 
     $X(s) = (1 - s^3)^{-2} - 1$. The cube puts nodes near 0, for thin discs. The
-    power $-2$ keeps the furthest node of two nested rules below about $10^{14}$.
-    Nodes beyond `_reach` are left out.
+    power $-2$ keeps the furthest node of two nested rules below about $10^{14}$ at
+    the default order.
     """
     s, w = np.polynomial.legendre.leggauss(order)
     s, w = (s + 1) / 2, w / 2
     v = 1 - s**3
     x, dx = v**-2 - 1, 6 * s**2 * v**-3 * w
-    on = x < _reach(dtype)
-    return jnp.asarray(x[on], dtype=dtype), jnp.asarray(dx[on], dtype=dtype)
+    return jnp.asarray(x, dtype=dtype), jnp.asarray(dx, dtype=dtype)
 
 
 def _ramp(order: int, dtype: Any) -> tuple[Any, Any]:
@@ -43,14 +42,6 @@ def _ramp(order: int, dtype: Any) -> tuple[Any, Any]:
     total = s**3 + (1 - s) ** 3
     x, dx = s**3 / total, 3 * (s * (1 - s)) ** 2 / total**2 * w
     return jnp.asarray(x, dtype=dtype), jnp.asarray(dx, dtype=dtype)
-
-
-def _reach(dtype: Any) -> float:
-    """How far out nodes count, over the distance from the centre.
-
-    The density of a Miyamoto-Nagai disc overflows float32 not far beyond this.
-    """
-    return float(jnp.finfo(dtype).eps ** -0.75)
 
 
 def _sqrt_positive(x: Any) -> Any:
@@ -71,8 +62,8 @@ def _moments(
 ) -> tuple[Any, Any, Any]:
     r"""Return $\nu$, $\nu \langle v_z^2 \rangle$ and $\nu D / R$.
 
-    $D = \langle v_\phi^2 \rangle - \langle v_R^2 \rangle$. `R`, `z` and `t` have
-    one batch shape. Nodes at $z' \geq$ `cap` have weight 0.
+    $D = \langle v_\phi^2 \rangle - \langle v_R^2 \rangle$. `R` and `z` have
+    one shape, and `t` broadcasts against it. Nodes at $z' \geq$ `cap` have weight 0.
     """
     b = 1 / (1 - beta_z)
     z = jnp.abs(z)
@@ -130,9 +121,8 @@ def _at_a_point(
     nu = tracer_density(potential, stars, t_)
     # The density over its value here, or a light tracer underflows in float32
     here = jax.lax.stop_gradient(nu(jnp.stack([R, jnp.zeros_like(R), z], axis=-1)))
-    cap = _reach(dtype) * jnp.hypot(R, z)
     nu_0, nu_vz2, nu_D_over_R = _moments(
-        potential, lambda q: nu(q) / here, R, z, t_, stars.beta_z, order, cap
+        potential, lambda q: nu(q) / here, R, z, t_, stars.beta_z, order, jnp.inf
     )
     e_phi_R = jnp.stack([-y, x, jnp.zeros_like(x)], axis=-1)
     return nu_vz2 / nu_0, nu_D_over_R / (nu_0 * R), e_phi_R
@@ -187,8 +177,9 @@ def _projected(
     usys = potential.units
     xy_, t_ = ustrip_float(usys["length"], xy), ustrip_float(usys["time"], t)
     # An array is in the angle unit of the potential, and cos takes radians
-    i_ = ustrip_float(usys["angle"], inclination)
-    i_ = u.ustrip("rad", u.Q(i_, usys["angle"]))
+    if not u.quantity.is_any_quantity(inclination):
+        inclination = u.Q(inclination, usys["angle"])
+    i_ = ustrip_float("rad", inclination)
     if xy_.shape[-1:] != (2,):
         msg = f"xy must have shape (..., 2), got {xy_.shape}"
         raise ValueError(msg)
@@ -219,7 +210,8 @@ def _projected(
     # The density over its peak, or a light tracer underflows in float32
     peak = nu(jnp.stack([R, jnp.zeros_like(R), z], axis=-1)).max(axis=0)
     peak = jax.lax.stop_gradient(peak)
-    cap = _reach(dtype) * d
+    # Far above the disc some densities and gradients leave the range of float32
+    cap = float(jnp.finfo(dtype).eps) ** -0.75 * d
     nu_0, nu_vz2, nu_D_over_R = _moments(
         potential, lambda q: nu(q) / peak, R, z, t_, stars.beta_z, order, cap
     )

@@ -221,12 +221,9 @@ def radial_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     are in the dtype of `r` and `t`, so such a float64 result from float32
     inputs is accurate to float32. In float32 use the default order. Its last
     node is at $r' \approx 2 \times 10^{15} r$, so the density and gradient must
-    stay finite that far out. The densities of `MiyamotoNagaiPotential` and
-    `SatohPotential` do not, so these, and `MilkyWayPotential` through its
-    disks, can give NaN in float32 with their own density; give the tracer
-    another density or use float64. `NFWPotential` gives NaN beyond about $10^4$
-    in the potential's length unit, which matters in parsecs. A higher order
-    moves the last node further out and can overflow at any radius. Take
+    stay finite that far out. In float32 `NFWPotential` gives NaN beyond about
+    $10^4$ in its length unit, which matters in parsecs: use float64 there. A
+    higher order moves the last node further out and can overflow at any radius. Take
     gradients in float64: in float32 they can be NaN, or finite and wrong, even
     where $\sigma_r$ itself is accurate, for common models such as Hernquist,
     Plummer and Jaffe.
@@ -392,8 +389,9 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     **For an axisymmetric tracer** the result is the spread about the mean,
     $\sigma_{\rm los}^2 = \langle v_{\rm los}^2 \rangle - \langle v_{\rm los}
     \rangle^2$, with the mean from `galax.df.projected_mean_velocity`. With
-    $\cos\phi = x / R$, $i$ the inclination and $l$ the distance along the line of
-    sight (Cappellari 2008),
+    $l$ the distance along the line of sight, $R$ here the distance of a point on
+    it from the symmetry axis, $\cos\phi = x / R$ and $i$ the inclination
+    (Cappellari 2008),
 
     $$
     \Sigma \, \langle v_{\rm los}^2 \rangle = \int \nu \left[
@@ -413,8 +411,8 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     how fast the stars rotate.
 
     A line of sight can hide a place where the equations ask for a negative
-    variance: such a place enters the integral as it is. The result is NaN only
-    where the whole $\sigma_{\rm los}^2$ is negative. So check the eigenvalues of
+    variance: such a place enters the integral as it is, and it gives NaN only if
+    it makes the whole $\sigma_{\rm los}^2$ negative. So check the eigenvalues of
     `galax.df.velocity_dispersion_tensor` over the region of interest.
 
     Gradients of the mean velocity, and of the dispersion of a rotating tracer, can
@@ -432,8 +430,8 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     stars
         The tracer, a `galax.df.SphericalTracer` or a
         `galax.df.AxisymmetricTracer`. The normalization of its density does not
-        matter, but $\Sigma$ must not be zero. In float32 the density of a
-        spherical tracer can also underflow if it is very small.
+        matter, unless $\nu$ is so small that it underflows in float32, but $\Sigma$
+        must not be zero.
     R
         The projected radius for a spherical tracer, $R > 0$, a Quantity or an
         array in the units of `potential`. Any shape.
@@ -706,7 +704,7 @@ def velocity_dispersion_tensor(*args: Any, **kwargs: Any) -> Any:
     density in a spherical potential, it is $\sigma_r^2$ times the unit matrix.
 
     The equations can ask for a negative variance along $\phi$, and the tensor
-    then holds it. That happens for $|\kappa| > 1$ and for large $\beta_z$: above
+    then holds it. That can happen for $|\kappa| > 1$ and for large $\beta_z$: above
     1/6 there is such a place in every self-consistent Miyamoto-Nagai disc (De
     Deo et al. 2024). A line of sight can hide it, so before you trust
     `galax.df.projected_velocity_dispersion` check that every eigenvalue of this
@@ -730,8 +728,9 @@ def velocity_dispersion_tensor(*args: Any, **kwargs: Any) -> Any:
         broadcasts against the batch shape of `q`.
     order
         The order of the Gauss-Legendre rule. At the default, 96, the tests hold
-        the tensor in a Miyamoto-Nagai disc with $b / a$ of 1, 0.1 and 0.01 and
-        $\beta_z$ of $-0.3$, 0 and 0.2 to $10^{-5}$ of the larger of
+        the tensor in a Miyamoto-Nagai disc of scale length $a$, whose scale height
+        is 1, 0.1 and 0.01 times $a$, for $\beta_z$ of $-0.3$, 0 and 0.2, to
+        $10^{-5}$ of the larger of
         $\langle v_z^2 \rangle$ and $\langle v_\phi^2 \rangle$, for $R$ from
         $0.01 a$ to $10 a$ and $|z|$ up to $3 a$.
 
@@ -780,8 +779,9 @@ def projected_mean_velocity(*args: Any, **kwargs: Any) -> Any:
 
     `projected_mean_velocity(potential, stars, xy, t, /, *, inclination, order=96)`
 
-    With $\cos\phi = x / R$, $i$ the inclination and $l$ the distance along the
-    line of sight (Cappellari 2008),
+    With $l$ the distance along the line of sight, $R$ the distance of a point on
+    it from the symmetry axis, $\cos\phi = x / R$ and $i$ the inclination
+    (Cappellari 2008),
 
     $$
     \Sigma \, \langle v_{\rm los} \rangle =

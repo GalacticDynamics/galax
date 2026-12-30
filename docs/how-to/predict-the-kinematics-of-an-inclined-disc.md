@@ -47,7 +47,56 @@ $R$ and $\phi$:
 ```
 
 The density can be any galax density or potential that is symmetric about the
-$z$ axis and the plane $z = 0$.
+$z$ axis and the plane $z = 0$. The integrals reach very far out, so it must be
+correct there too. Where a density is negative, or stops falling off, the
+velocities can be wrong and nothing warns you. Some galax potentials have such a
+density, so check yours first:
+
+```pycon
+>>> def is_safe(density):
+...     r = jnp.logspace(-2, 12, 57)  # in the length unit of the density, here kpc
+...     R, z = jnp.meshgrid(r, r)
+...     nu = gp.density(density, jnp.stack([R, 0 * R, z], -1), 0.0)
+...     nu_r = jnp.diagonal(nu) * r  # must fall: nu has to drop faster than 1/r
+...     return bool((nu >= 0).all() and nu_r[-1] <= nu_r[-2])
+...
+
+>>> is_safe(disc)
+True
+```
+
+The exponential discs need `positive_density=True`:
+
+```pycon
+>>> size = {"m_tot": 5e10, "h_R": 2.6, "h_z": 0.3, "units": "galactic"}
+>>> is_safe(gp.MN3Sech2Potential(**size))
+False
+>>> is_safe(gp.MN3Sech2Potential(**size, positive_density=True))
+True
+```
+
+For a flattened halo or bulge, flatten the density. A model that flattens the
+potential, or that expands the density on a grid, often fails the check:
+
+```pycon
+>>> is_safe(gp.FlattenedInThePotential(halo, q_z=0.8))
+False
+>>> is_safe(gp.flattened_gnfw_halo(1e12, 20.0, q_in=0.8, q_out=0.8, units="galactic"))
+False
+>>> nfw = gp.NFWDensity(m=1e12, r_s=20.0, units="galactic")
+>>> is_safe(gp.TransformedDensity(nfw, gp.ops.ZStretch(q_z=0.8)))
+True
+```
+
+The check does not see a jump, such as the edge of `gp.HardCutoffNFWDensity`,
+and the velocities are then wrong. It also passes the disc of
+`gp.KuzminPotential`, which is infinitely thin and has a density of 0, so in a
+`gp.CompositePotential` its stars are left out.
+
+A density of your own can pass the check and give NaN, because its derivative
+must also stay finite far out. For example, write $\operatorname{sech}^2(z / h)$
+as `4 * jax.nn.sigmoid(2 * z / h) * jax.nn.sigmoid(-2 * z / h)`. With `jnp.cosh`
+it overflows, and the velocities are NaN.
 
 ## Compute the velocities on the sky
 
@@ -142,8 +191,8 @@ with jax.enable_x64(True):
 At the centre itself, `xy = (0, 0)`, both functions give NaN.
 
 The memory grows with the number of positions, by less than 0.2 MB for each one
-at the default `order`, and less than 0.5 MB with gradients. For a map with tens
-of thousands of positions, work through it in pieces:
+at the default `order`. For a map with tens of thousands of positions, work
+through it in pieces:
 
 ```pycon
 >>> xs, ys = jnp.meshgrid(jnp.linspace(-12, 12, 6), jnp.linspace(-8, 8, 4))
@@ -157,7 +206,7 @@ of thousands of positions, work through it in pieces:
 (24,)
 ```
 
-## Fit a measured map
+## Prepare a fit to a measured map
 
 Fit in two steps. First compare the measured
 $V_{\rm rms} = \sqrt{\sigma^2 + v^2}$ with the dispersion of a tracer that does
@@ -179,10 +228,14 @@ inclination and `beta_z`, and not on `kappa`:
 >>> params = {"ln_m": jnp.log(5e10), "beta_z": 0.2, "inclination": jnp.deg2rad(60.0)}
 >>> v_rms(params).round(4)
 Array([0.1264, 0.1766], dtype=float64)
->>> gradient = jax.jacrev(v_rms)(params)
+>>> gradient = jax.jacfwd(v_rms)(params)
 >>> gradient["ln_m"].round(4)
 Array([0.038 , 0.0424], dtype=float64)
 ```
+
+Use `jax.jacfwd` here, or `jax.grad` of a single number such as $\chi^2$. The
+memory of `jax.jacrev` grows with the square of the number of positions. Keep to
+float64, as above: in float32 a gradient can be NaN.
 
 Then keep those parameters and fit `kappa` to the measured mean velocity, which
 is proportional to it.

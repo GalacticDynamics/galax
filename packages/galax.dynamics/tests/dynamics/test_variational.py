@@ -1,5 +1,7 @@
 """Tests for the variational equations of orbit fields."""
 
+from dataclasses import replace
+
 import diffrax as dfx
 import jax
 import jax.numpy as jnp
@@ -14,6 +16,7 @@ import galax.dynamics as gd
 import galax.integrate as gi
 import galax.potential as gp
 from ._variational_helpers import LinearDragField, make_nbody_field, make_w0
+from galax.dynamics._src.orbit.lyapunov import compute_lyapunov
 from galax.dynamics._src.orbit.variational import compute_variational, tangent_terms
 
 POT = gp.HernquistPotential(m_tot=1e12, r_s=5, units="galactic")
@@ -331,3 +334,18 @@ def test_time_derivatives_when_the_orbit_starts_at_the_first_time(which):
     want = jax.tree.map(lambda a, b: (a - b) / (2 * h), f(h), f(-h))
     for a, b in zip(jax.jacfwd(f)(0.0), want, strict=True):
         assert jnp.allclose(a, b, rtol=1e-5, atol=1e-6)
+
+
+@pytest.mark.parametrize("compute", ["variational", "lyapunov"])
+def test_solver_can_be_a_scheme(compute):
+    """A diffrax scheme runs with the default solver's other settings."""
+    t = u.Q(100.0, "Myr")
+    f = {
+        "variational": lambda s: compute_variational(POT, make_w0(XV0), t, solver=s)[1],
+        "lyapunov": lambda s: compute_lyapunov(
+            POT, make_w0(XV0), t, n_renorm=2, solver=s
+        )[1],
+    }[compute]
+    want = f(gd.OrbitSolver(dfx.Tsit5()))
+    assert jnp.array_equal(f(dfx.Tsit5()), want)
+    assert jnp.array_equal(f(replace(gi.default_solver, solver=dfx.Tsit5())), want)

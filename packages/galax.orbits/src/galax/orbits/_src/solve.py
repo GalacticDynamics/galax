@@ -207,8 +207,10 @@ def solve(
     # The times asked for match diffrax's, but don't depend on the start, so
     # under `jax.vmap` the orbit's `t` can stay unbatched (see
     # `galax.orbits.shared_time_out_axes`). After an event diffrax's times differ.
-    if not isinstance(saveat, dfx.SaveAt) and solver.event is None:
-        ts = jnp.atleast_1d(u.ustrip(AllowValue, field.units["time"], saveat))
+    only_end = eqx.tree_equal(saveat, dfx.SaveAt(t1=True)) is True
+    if (only_end or not isinstance(saveat, dfx.SaveAt)) and solver.event is None:
+        ts = problem.t1[..., None] if only_end else saveat
+        ts = jnp.atleast_1d(u.ustrip(AllowValue, field.units["time"], ts))
         ts = jnp.broadcast_to(ts, soln.ts.shape).astype(soln.ts.dtype)
         soln = replace(soln, ts=ts)
     return Orbit.from_(squeeze_time(soln), frame=w0.frame, units=field.units)

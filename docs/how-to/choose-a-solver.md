@@ -37,7 +37,7 @@ The examples turn on 64-bit floats, which
 
 ## Start with the default
 
-By default `compute_orbit` uses `galax.orbits.OrbitSolver()`. This is the
+By default `compute_orbit` uses `galax.integrate.default_solver`. This is the
 adaptive solver [`diffrax.Dopri8`][diffrax.Dopri8], which picks its own steps to
 meet an error tolerance. The times you pass set where the orbit starts, ends and
 is saved, but not where the solver steps.
@@ -119,11 +119,10 @@ For float32 the default tolerance is too tight, and
 ## Use another adaptive solver
 
 Pass another adaptive diffrax solver, such as [`diffrax.Tsit5`][diffrax.Tsit5],
-as the first argument of `OrbitSolver`:
+as the `solver`. It runs with the other settings of the default:
 
 ```pycon
->>> tsit5 = go.OrbitSolver(dfx.Tsit5())
->>> orbit_tsit5 = go.compute_orbit(pot, w0, t, solver=tsit5)
+>>> orbit_tsit5 = go.compute_orbit(pot, w0, t, solver=dfx.Tsit5())
 >>> bool(largest_offset(orbit_tsit5, orbit_tight) < 0.1)
 True
 ```
@@ -227,11 +226,14 @@ above.
 
 ## Take a gradient through the orbit
 
-The default `OrbitSolver` works with forward-mode derivatives, such as
-`jax.jacfwd`. For reverse mode, such as `jax.grad`, change the `adjoint`:
+Both `jax.jacfwd` and `jax.grad` work through an orbit with the default solver,
+or with a scheme such as `dfx.Tsit5()`. If you need only one of them, a solver
+made for it is faster: up to 3 times for `jax.jacfwd`, and up to 1.8 times for
+`jax.grad`.
 
 ```pycon
->>> reverse = go.OrbitSolver(adjoint=dfx.RecursiveCheckpointAdjoint())
+>>> forward = replace(gi.default_solver, adjoint=dfx.ForwardMode())
+>>> reverse = replace(gi.default_solver, adjoint=dfx.RecursiveCheckpointAdjoint())
 ```
 
 For second derivatives, see
@@ -278,7 +280,7 @@ fields and their units.
 | "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                                                                                                 |
 | "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, use `diffrax.StepTo`. For adaptive steps with `gi.Leapfrog`, pass `error_estimate=True`. |
 | "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, pass `dt0` too, or use `diffrax.PIDController` for an adaptive solver.                                                                                                                |
-| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use `jax.jacfwd`, or give `OrbitSolver` `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                                      |
+| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use the default solver, or give yours `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                                        |
 
 ## Compare with gala
 

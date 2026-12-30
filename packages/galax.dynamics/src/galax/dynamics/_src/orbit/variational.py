@@ -23,15 +23,18 @@ import jax.tree as jtu
 import jaxmore.loop_strategies as lstrat
 from plum import dispatch
 
+import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
+import galax.integrate as gi
 import galax.potential as gp
 from galax.integrate import AbstractField
+from galax.integrate.utils import resolve_solver
 from galax.nbody import NBodyField
-from galax.orbits import AbstractOrbitField, HamiltonianField, Orbit, OrbitSolver
+from galax.orbits import AbstractOrbitField, HamiltonianField, Orbit
 from galax.orbits.utils import parse_to_t_y
 
 
@@ -146,7 +149,7 @@ def terms(self: _TangentField, solver: dfx.AbstractSolver, /) -> Any:
 
 def _solve_augmented(
     field: AbstractOrbitField,
-    solver: OrbitSolver,
+    solver: dfxtra.AbstractDiffEqSolver,
     t0: Any,
     t1: Any,
     y0: Any,
@@ -169,9 +172,9 @@ def _solve_augmented(
 
 def _prepare(
     field: AbstractOrbitField | gp.AbstractPotential,
-    solver: OrbitSolver | None,
+    solver: dfxtra.AbstractDiffEqSolver | dfx.AbstractSolver | None,
     dt0: Any,
-) -> tuple[AbstractOrbitField, OrbitSolver, u.AbstractUnitSystem, Any]:
+) -> tuple[AbstractOrbitField, dfxtra.AbstractDiffEqSolver, u.AbstractUnitSystem, Any]:
     """Check and normalize the field, solver, and ``dt0`` arguments.
 
     A potential is wrapped in a `HamiltonianField`, N-body fields are
@@ -184,7 +187,7 @@ def _prepare(
     thefield = (
         field if isinstance(field, AbstractOrbitField) else HamiltonianField(field)  # type: ignore[call-arg]
     )
-    solver = OrbitSolver() if solver is None else solver
+    solver = resolve_solver(solver, gi.default_solver)
     units = thefield.units
     if dt0 is not None:
         dt0 = u.ustrip(AllowValue, units["time"], dt0)
@@ -199,7 +202,7 @@ def compute_variational(
     /,
     *,
     dw0: Float[Array, "6 k"] | None = None,
-    solver: OrbitSolver | None = None,
+    solver: dfxtra.AbstractDiffEqSolver | dfx.AbstractSolver | None = None,
     dt0: Any = None,
 ) -> tuple[Orbit, Float[Array, "*batch time 6 k"]]:
     r"""Integrate an orbit together with its deviation vectors.
@@ -226,7 +229,8 @@ def compute_variational(
         array in Cartesian ``(x, y, z, v_x, v_y, v_z)`` order and the field's
         units, with ``k >= 1``. Defaults to the ``(6, 6)`` identity.
     solver
-        The solver. Defaults to `galax.dynamics.OrbitSolver`. Its error control
+        The solver. A diffrax scheme runs with the other settings of
+        `galax.integrate.default_solver`, which is the default. Its error control
         includes the deviations, so the returned orbit can differ slightly from
         `galax.dynamics.orbit.compute_orbit` at the same tolerances. Each orbit
         of a batch gets its own step control, whatever the solver's

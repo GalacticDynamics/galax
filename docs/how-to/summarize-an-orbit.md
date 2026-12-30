@@ -222,20 +222,21 @@ True
 
 ## Differentiate a summary
 
-A summary has a derivative with respect to the initial conditions. The default
-orbit solver differentiates in forward mode only, so use `jax.jacfwd`, not
-`jax.jacrev` or `jax.grad`, through `compute_orbit`. Here is the derivative of
-the pericenter with respect to the initial speed, in kpc per km/s, against the
-closed form $\mathrm{d}r_\mathrm{peri}/\mathrm{d}v_0 = 4a^2 v_0/GM$:
+A summary has a derivative with respect to the initial conditions. Here is the
+derivative of the pericenter with respect to the initial speed, in kpc per km/s,
+against the closed form $\mathrm{d}r_\mathrm{peri}/\mathrm{d}v_0 = 4a^2 v_0/GM$.
+`jax.grad` gives the same number:
 
 ```pycon
 >>> d_peri = jax.jacfwd(pericenter_of)(160.0)
 >>> d_true = (4 * a[1] ** 2 * u.Q(160.0, "km/s") / GM).uconvert("kpc s / km")
 >>> bool(abs(d_peri / d_true.value - 1) < 1e-3)
 True
+>>> bool(abs(jax.grad(pericenter_of)(160.0) / d_peri - 1) < 1e-6)
+True
 ```
 
-`jax.grad` works on a summary of samples you already have. Scaling every
+A summary of samples you already have has derivatives too. Scaling every
 position by $s$ scales the pericenter by $s$, so the derivative at $s = 1$ is
 the pericenter:
 

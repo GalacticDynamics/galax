@@ -132,12 +132,21 @@ def compute_orbit(
     Orbit( q=CartesianPos3D(...), p=CartesianVel3D(...), t=Q([...], 'Myr'),
            frame=SimulationFrame(), interpolant=None )
 
+    `compute_orbit` is short for `galax.integrate.solve` with a
+    `galax.orbits.OrbitProblem`, and takes the same solvers: a
+    `diffraxtra.DiffEqSolver`, or a diffrax scheme, which runs with the other
+    settings of `galax.integrate.default_solver`:
+
+    >>> import diffrax as dfx
+    >>> orbit = go.compute_orbit(potential, w0, ts, solver=dfx.Tsit5())
+    >>> orbit.shape
+    (4,)
+
     A constant-step solver needs a step size, given by ``dt0``. A plain number
     is in the field's time unit, and a `unxt.Quantity` is converted. Only its
     size is used; the direction of integration sets its sign, so the same
     ``dt0`` works forward and backward:
 
-    >>> import diffrax as dfx
     >>> import galax.integrate as gi
     >>> solver = go.OrbitSolver(gi.Leapfrog(),
     ...                         stepsize_controller=dfx.ConstantStepSize())

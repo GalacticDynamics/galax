@@ -14,7 +14,6 @@ import unxt as u
 import galax.integrate as gi
 
 K = 0.3
-# the package default solver forces dtmin=0.05, too coarse for rtol=1e-6 here
 SOLVER = dfxtra.DiffEqSolver(
     dfx.Dopri8(), stepsize_controller=dfx.PIDController(rtol=1e-10, atol=1e-10)
 )
@@ -34,7 +33,7 @@ def test_call_returns_func_output() -> None:
 def test_integrate_exponential_decay() -> None:
     ts = jnp.linspace(0, 10, 5)
     soln = gi.integrate_field(
-        gi.CustomField(decay), jnp.array([1.0]), ts, solver=SOLVER
+        gi.CustomField(decay), jnp.array([1.0]), 0, 10, saveat=ts, solver=SOLVER
     )
     assert jnp.allclose(soln.ys[:, 0], jnp.exp(-K * ts), rtol=1e-6)
 
@@ -42,7 +41,9 @@ def test_integrate_exponential_decay() -> None:
 def test_integrate_backwards() -> None:
     ts = jnp.linspace(10, 0, 5)
     y0 = jnp.array([jnp.exp(-3.0)])
-    soln = gi.integrate_field(gi.CustomField(decay), y0, ts, solver=SOLVER)
+    soln = gi.integrate_field(
+        gi.CustomField(decay), y0, 10, 0, saveat=ts, solver=SOLVER
+    )
     assert jnp.allclose(soln.ys[:, 0], jnp.exp(-K * ts), rtol=1e-6)
 
 
@@ -50,7 +51,7 @@ def test_pytree_state_harmonic_oscillator() -> None:
     field = gi.CustomField(lambda t, y, args: (y[1], -y[0]))
     y0 = (jnp.array(1.0), jnp.array(0.0))
     ts = jnp.linspace(0, 2 * jnp.pi, 9)
-    soln = gi.integrate_field(field, y0, ts, solver=SOLVER)
+    soln = gi.integrate_field(field, y0, ts[0], ts[-1], saveat=ts, solver=SOLVER)
     assert jnp.allclose(soln.ys[0], jnp.cos(ts), atol=1e-6)
     assert jnp.allclose(soln.ys[1], -jnp.sin(ts), atol=1e-6)
 
@@ -58,7 +59,9 @@ def test_pytree_state_harmonic_oscillator() -> None:
 def test_args_are_passed() -> None:
     field = gi.CustomField(lambda t, y, args: -args["k"] * y)
     ts = jnp.linspace(0, 10, 5)
-    soln = gi.integrate_field(field, jnp.array([1.0]), ts, args={"k": K}, solver=SOLVER)
+    soln = gi.integrate_field(
+        field, jnp.array([1.0]), 0, 10, saveat=ts, args={"k": K}, solver=SOLVER
+    )
     assert jnp.allclose(soln.ys[:, 0], jnp.exp(-K * ts), rtol=1e-6)
 
 
@@ -69,7 +72,7 @@ def test_quantity_leaves_use_their_own_dimension() -> None:
     )
     y0 = (u.Q([1.0], "kpc"), u.Q([977.79222168], "km/s"))
     ts = u.Q(jnp.linspace(0, 1, 3), "Myr")
-    soln = gi.integrate_field(field, y0, ts, solver=SOLVER)
+    soln = gi.integrate_field(field, y0, ts[0], ts[-1], saveat=ts, solver=SOLVER)
     assert jnp.allclose(soln.ys[0], 1.0, rtol=1e-6)  # kpc
     assert jnp.allclose(soln.ys[1], 1.0, rtol=1e-6)  # kpc/Myr
 

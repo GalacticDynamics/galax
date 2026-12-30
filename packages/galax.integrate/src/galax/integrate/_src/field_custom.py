@@ -11,7 +11,6 @@ from jaxtyping import PyTree
 from typing import Any, final
 
 import equinox as eqx
-import jax
 
 import unxt as u
 
@@ -45,7 +44,7 @@ class CustomField(AbstractField):
 
     >>> field = gi.CustomField(lambda t, y, args: -0.3 * y)
     >>> ts = jnp.linspace(0, 10, 3)
-    >>> soln = gi.integrate_field(field, jnp.array([1.0]), ts)
+    >>> soln = gi.integrate_field(field, jnp.array([1.0]), 0, 10, saveat=ts)
     >>> soln.ys.round(4)
     Array([[1.    ],
            [0.2231],
@@ -56,7 +55,8 @@ class CustomField(AbstractField):
 
     >>> field = gi.CustomField(lambda t, y, args: (y[1], -y[0]))
     >>> y0 = (jnp.array(1.0), jnp.array(0.0))
-    >>> soln = gi.integrate_field(field, y0, jnp.linspace(0, jnp.pi, 3))
+    >>> ts = jnp.linspace(0, jnp.pi, 3)
+    >>> soln = gi.integrate_field(field, y0, 0, jnp.pi, saveat=ts)
     >>> soln.ys[0].round(4)
     Array([ 1.,  0., -1.], dtype=float64)
 
@@ -73,38 +73,3 @@ class CustomField(AbstractField):
     def __call__(self, t: Any, y: PyTree, args: PyTree = None, /) -> PyTree:
         """Evaluate ``func(t, y, args)``."""
         return self.func(t, y, args)
-
-
-@AbstractField.parse_inputs.dispatch  # type: ignore[attr-defined,misc]
-def parse_inputs(
-    self: CustomField, t: Any, y0: PyTree, /, *, ustrip: bool
-) -> tuple[Any, PyTree]:
-    """Convert each Quantity leaf to the units of its own dimension.
-
-    Array and float leaves pass through. If ``ustrip`` is true the units are
-    stripped.
-
-    Examples
-    --------
-    >>> import unxt as u
-    >>> import galax.integrate as gi
-
-    >>> field = gi.CustomField(lambda t, y, args: y, units="galactic")
-    >>> field.parse_inputs(u.Q(1.0, "Gyr"), (u.Q(1.0, "kpc"), u.Q(1.0, "km/s")),
-    ...                    ustrip=True)
-    (Array(1000., dtype=float64, weak_type=True),
-     (Array(1., dtype=float64, weak_type=True),
-      Array(0.00102271, dtype=float64, weak_type=True)))
-
-    """
-
-    def convert(x: Any) -> Any:
-        if not isinstance(x, u.AbstractQuantity):
-            return x
-        unit = self.units[u.dimension_of(x)]
-        return u.ustrip(unit, x) if ustrip else u.uconvert(unit, x)
-
-    return (
-        jax.tree.map(convert, t, is_leaf=u.quantity.is_any_quantity),
-        jax.tree.map(convert, y0, is_leaf=u.quantity.is_any_quantity),
-    )

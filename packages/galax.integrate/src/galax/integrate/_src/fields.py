@@ -142,6 +142,46 @@ def terms(
 
 
 # ==================================================================
+# Inputs
+
+
+# The default: any method a field has of its own comes first.
+@AbstractField.parse_inputs.dispatch(precedence=-1)  # type: ignore[attr-defined,misc]
+def parse_inputs(
+    self: AbstractField, t: Any, y0: PyTree, /, *, ustrip: bool
+) -> tuple[Any, PyTree]:
+    """Convert each Quantity leaf to the units of its own dimension.
+
+    Array and float leaves pass through. If ``ustrip`` is true the units are
+    stripped.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.integrate as gi
+
+    >>> field = gi.CustomField(lambda t, y, args: y, units="galactic")
+    >>> field.parse_inputs(u.Q(1.0, "Gyr"), (u.Q(1.0, "kpc"), u.Q(1.0, "km/s")),
+    ...                    ustrip=True)
+    (Array(1000., dtype=float64, weak_type=True),
+     (Array(1., dtype=float64, weak_type=True),
+      Array(0.00102271, dtype=float64, weak_type=True)))
+
+    """
+
+    def convert(x: Any) -> Any:
+        if not isinstance(x, u.AbstractQuantity):
+            return x
+        unit = self.units[u.dimension_of(x)]
+        return u.ustrip(unit, x) if ustrip else u.uconvert(unit, x)
+
+    return (
+        jax.tree.map(convert, t, is_leaf=u.quantity.is_any_quantity),
+        jax.tree.map(convert, y0, is_leaf=u.quantity.is_any_quantity),
+    )
+
+
+# ==================================================================
 # Solves over zero time
 
 

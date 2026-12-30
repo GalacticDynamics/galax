@@ -4,19 +4,57 @@ Semi-public API: import these from `galax.integrate.utils`.
 
 """
 
-__all__ = [
-    "parse_saveat",
-]
+__all__ = ["parse_saveat", "resolve_solver"]
 
-from dataclasses import replace
+from dataclasses import fields, replace
 
 from jaxtyping import ArrayLike
 
 import diffrax as dfx
 from plum import dispatch
 
+import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 import unxt as u
+
+from .solver import AbstractSolver
+
+#####################################################################
+# Parse the solver
+
+
+def resolve_solver(
+    solver: dfxtra.AbstractDiffEqSolver | dfx.AbstractSolver | None,
+    default: dfxtra.DiffEqSolver,
+    /,
+) -> dfxtra.AbstractDiffEqSolver:
+    """Return the solver to use: the one given, or ``default`` where it is open.
+
+    Examples
+    --------
+    >>> import diffrax as dfx
+    >>> import galax.integrate as gi
+    >>> from galax.integrate.utils import resolve_solver
+
+    >>> resolve_solver(None, gi.default_solver) is gi.default_solver
+    True
+
+    A bare diffrax scheme takes the default's other settings:
+
+    >>> resolve_solver(dfx.Tsit5(), gi.default_solver).stepsize_controller.rtol
+    1e-08
+
+    """
+    if solver is None:
+        return default
+    if isinstance(solver, dfx.AbstractSolver):
+        return replace(default, solver=solver)
+    if isinstance(solver, AbstractSolver):
+        # A plain solver with the same settings, which `replace` keeps plain.
+        kw = {f.name: getattr(solver, f.name) for f in fields(dfxtra.DiffEqSolver)}
+        return dfxtra.DiffEqSolver(**kw)
+    return solver
+
 
 #####################################################################
 # Parse SaveAt

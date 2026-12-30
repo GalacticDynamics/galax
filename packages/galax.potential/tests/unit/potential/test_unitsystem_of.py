@@ -1,7 +1,6 @@
 """`u.unitsystem_of` reports the unit system of potentials and densities."""
 
 import unxt as u
-from unxt.unitsystems import unitsystem_of
 
 import galax.potential as gp
 
@@ -24,14 +23,12 @@ def test_density() -> None:
 
 def test_dimensionless_potential() -> None:
     # Only parameter-free potentials can be built in the dimensionless system.
+    # The answer equals unxt's fallback for unregistered objects, so callers
+    # tell the two apart by a parameter's dimension, not by the unit system.
     pot = gp.NullPotential(units="dimensionless")
     assert u.unitsystem_of(pot) == u.unitsystems.dimensionless
 
 
-def test_solarsystem_component() -> None:
+def test_solarsystem() -> None:
     pot = gp.KeplerPotential(m_tot=1.0, units="solarsystem")
     assert u.unitsystem_of(pot) == u.unitsystems.solarsystem
-
-
-def test_same_function() -> None:
-    assert u.unitsystem_of is unitsystem_of

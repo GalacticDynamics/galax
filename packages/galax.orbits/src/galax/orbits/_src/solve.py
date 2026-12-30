@@ -130,6 +130,13 @@ class OrbitProblem(eqx.Module):
     >>> orbit.t
     Q([   0.,  500., 1000.], 'Myr')
 
+    Arrays are in the potential's units, here kpc, kpc/Myr and Myr:
+
+    >>> import jax.numpy as jnp
+    >>> w0 = (jnp.array([10.0, 0, 0]), jnp.array([0, 0.2, 0]))
+    >>> go.solve(go.OrbitProblem(pot, w0, 0.0, 1_000.0)).q.x.round(4)
+    Q(6.7222, 'kpc')
+
     """
 
     pot: gp.AbstractPotential | HamiltonianField

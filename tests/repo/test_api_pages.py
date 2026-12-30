@@ -147,6 +147,17 @@ def test_reexport_gets_one_page(fake):
     ]
 
 
+def test_shared_function_has_the_docstring_of_its_package():
+    """`solve` is one function; each package documents its own method."""
+    config = gen.load_config()["package"]
+    summaries = {
+        name: gen._summary(gen.collect(config[name])[f"{name}.solve"])
+        for name in ("galax.integrate", "galax.potential")
+    }
+    assert "problem" in summaries["galax.integrate"]
+    assert "PhiBVP" in summaries["galax.potential"]
+
+
 def test_page_path_follows_the_dotted_name(fake):
     assert gen.page_path("fakepkg.Md", fake) == Path("reference/api/fake/Md.md")
     assert gen.page_path("fakepkg.sub.Thing", fake) == Path(

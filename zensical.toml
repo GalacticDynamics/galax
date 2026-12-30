@@ -82,6 +82,7 @@ nav = [
       "reference/api/df/Eddington.md",
       "reference/api/df/anisotropy.md",
     ] },
+    "reference/api/orbits/orbit-problem.md",
     "reference/api/orbits/summaries.md",
     "reference/api/orbits/dynamical-friction.md",
     { "N-body" = [

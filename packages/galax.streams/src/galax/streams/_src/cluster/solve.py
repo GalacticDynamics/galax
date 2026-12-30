@@ -88,6 +88,26 @@ def solve_field(
 
     ``event`` wins over the solver's own, and that over the default, which stops
     at zero mass. ``event=None`` lets the solve go on to the end.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.integrate as gi
+    >>> import galax.streams.cluster as gsc
+
+    A cluster that loses 100 solar masses per Myr:
+
+    >>> field = gsc.CustomMassRateField(lambda t, M, args: -100.0, units="galactic")
+    >>> problem = gi.IVP(field, 1e4, 0.0, 50.0)  # Msun, Myr
+    >>> gi.solve(problem, saveat=[0, 25, 50]).ys.round(2)
+    Array([10000.,  7500.,  5000.], dtype=float64)
+
+    It has no mass left after 100 Myr, so a solve over 1 Gyr stops there:
+
+    >>> t0, t1 = u.Q(0.0, "Gyr"), u.Q(1.0, "Gyr")
+    >>> gi.solve(gi.IVP(field, u.Q(1e4, "Msun"), t0, t1)).ts.round(4)
+    Array([100.], dtype=float64)
+
     """
     solver = resolve_solver(solver, default_solver)
     if event is dataclasses.MISSING:

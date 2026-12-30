@@ -245,7 +245,8 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
     Parameters
     ----------
     problem
-        The question. An `IVP` gives a `diffrax.Solution`.
+        The question. An `IVP` gives a `diffrax.Solution`. Other galax packages
+        add their own problems, such as `galax.orbits.OrbitProblem`.
     solver
         How to answer it: a `diffraxtra.DiffEqSolver`, used as given; a diffrax
         scheme such as `diffrax.Tsit5`, which runs with the default's other

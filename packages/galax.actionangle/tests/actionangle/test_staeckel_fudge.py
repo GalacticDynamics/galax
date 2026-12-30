@@ -255,8 +255,8 @@ def test_time_reversal():
     np.testing.assert_allclose(angle_diff(ta[-2:, ::2], [np.pi, 0.0]), 0, atol=1e-12)
 
 
-# Isochrone lanes, kpc and kpc/Myr. Radial orbits (pericentre inside the
-# fallback Delta) are left out: see `StaeckelFudge`'s notes.
+# Isochrone lanes, kpc and kpc/Myr. Near-radial orbits are left out: see
+# `test_isochrone_near_radial` and `StaeckelFudge`'s notes.
 ISO_LANES = {
     "generic": [8.0, 0.5, 1.2, 0.03, 0.18, 0.05],
     "inner": [3.0, -1.0, -2.0, -0.1, 0.12, 0.2],
@@ -298,6 +298,21 @@ def test_isochrone_fallback(i):
     assert_cols_close(Om, Omx, 1e-6)
     dth = angle_diff(*(u.ustrip("rad", r.angles[i]) for r in (got, ex)))
     np.testing.assert_array_less(np.abs(dth), 1e-6)
+
+
+def test_isochrone_near_radial():
+    """A near-radial orbit at Delta = 0 meets looser bounds than the other lanes.
+
+    Pericentre at 0.023 of the apocentre, so lambda_min nears Delta^2: actions
+    to rtol 1e-5, frequencies to 1e-4 (Omega_phi and Omega_z), angles to
+    1e-4 rad (theta_phi and theta_z) of the exact isochrone.
+    """
+    q, p = np.array([4.0, 0.0, 0.0]), np.array([0.15, 0.01, 0.01]) / [1, 2**0.5, 2**0.5]
+    got = ga.actions_angles_freqs(ISO, q, p, 0.0, ga.StaeckelFudge(0.0))
+    ex = ga.actions_angles_freqs(ISO, q, p, 0.0)
+    assert_cols_close(got.actions[None], ex.actions[None], 1e-5)
+    assert_cols_close(got.freqs[None], ex.freqs[None], 1e-4)
+    np.testing.assert_array_less(np.abs(angle_diff(got.angles, ex.angles)), 1e-4)
 
 
 def test_isochrone_circular_theta_r():

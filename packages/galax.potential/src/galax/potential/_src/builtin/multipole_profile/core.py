@@ -38,7 +38,6 @@ from galax.potential._src.harmonic import (
     lm_keys,
 )
 from galax.potential._src.harmonic.asympt import _ln_huge
-from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
@@ -80,7 +79,7 @@ class MultipoleProfileMixin(AbstractSinglePotential):
             self.lm_keys,
         )
 
-    @vectorize_method(signature="(3),()->(3)")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->(3)")
     @ft.partial(jax.jit)
     def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
         """Analytic chain rule rather than `AbstractPotential`'s `jax.grad`.

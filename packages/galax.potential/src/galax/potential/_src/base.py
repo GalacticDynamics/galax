@@ -26,7 +26,6 @@ from . import api
 from .io import AbstractInteroperableLibrary, GalaxLibrary, convert_potential
 from .mass_model import AbstractMassModel
 from .plot import PlotPotentialDescriptor
-from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.attr import ParamObjsAttribute
 from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.field import ParameterField
@@ -277,7 +276,7 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
     # ---------------------------------------
     # Gradient
 
-    @vectorize_method(signature="(3),()->(3)")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->(3)")
     @ft.partial(jax.jit)
     def _gradient(
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0, /
@@ -298,7 +297,7 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
     # ---------------------------------------
     # Laplacian
 
-    @vectorize_method(signature="(3),()->()")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->()")
     @ft.partial(jax.jit)
     def _laplacian(
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, /, t: gt.QuSz0 | gt.Sz0
@@ -330,7 +329,7 @@ class AbstractPotential(AbstractMassModel, metaclass=ModuleMeta):
     # ---------------------------------------
     # Hessian
 
-    @vectorize_method(signature="(3),()->(3,3)")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->(3,3)")
     @ft.partial(jax.jit)
     def _hessian(
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0 | gt.Sz0, /

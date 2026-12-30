@@ -8,10 +8,11 @@ from typing import final
 
 import jax
 
+import quaxed.numpy as jnp
+
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
 from galax.potential._src.base import AbstractPotential, _all_constant
-from galax.potential._src.jax import vectorize_method
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
 from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
@@ -87,22 +88,22 @@ class ScaledPotential(AbstractTransformedPotential):
     # Point by point, as `AbstractPotential`'s derivatives are: a base's own
     # method may not take a different time for each point.
 
-    @vectorize_method(signature="(3),()->(3)")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->(3)")
     @ft.partial(jax.jit)
     def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
         return self.params(t)["scale"] * self.base_potential._gradient(xyz, t)  # type: ignore[no-any-return]  # noqa: SLF001
 
-    @vectorize_method(signature="(3),()->(3,3)")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->(3,3)")
     @ft.partial(jax.jit)
     def _hessian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz33:
         return self.params(t)["scale"] * self.base_potential._hessian(xyz, t)  # type: ignore[no-any-return]  # noqa: SLF001
 
-    @vectorize_method(signature="(3),()->()")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->()")
     @ft.partial(jax.jit)
     def _laplacian(self, xyz: gt.BBtQorVSz3, /, t: gt.BBtQorVSz0) -> gt.BBtSz0:
         return self.params(t)["scale"] * self.base_potential._laplacian(xyz, t)  # type: ignore[no-any-return]  # noqa: SLF001
 
-    @vectorize_method(signature="(3),()->()")  # type: ignore[override]
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->()")
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
         return self.params(t)["scale"] * self.base_potential._density(xyz, t)  # type: ignore[no-any-return]  # noqa: SLF001

@@ -219,7 +219,7 @@ class ZhaoPotential(AbstractSinglePotential):
     def _hessian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz33:
         """Analytic, from the radial derivatives; see `hessian`.
 
-        No `vectorize_method`: unlike an autodiff hessian, `hessian` below is
+        No `jnp.vectorize`: unlike an autodiff hessian, `hessian` below is
         already batch-native, and wrapping it in the per-point vectorize costs
         ~15%.
         """

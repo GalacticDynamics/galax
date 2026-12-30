@@ -1280,7 +1280,7 @@ def test_refining_the_time_grid_converges_on_a_direct_build() -> None:
 def test_a_time_grid_build_evaluates_at_a_batch_of_times(method: str) -> None:
     """Batched ``t`` works for `gradient` and is a known gap for the others.
 
-    `_gradient` carries `vectorize_method`, so its body always sees a scalar
+    `_gradient` is wrapped in `jnp.vectorize`, so its body always sees a scalar
     ``t`` and a grid build evaluates fine. `_potential` and `_density` do
     not: a batched ``t`` reaches `params`, whose coefficients are
     time-interpolated on a grid and so gain a leading time axis, which the
@@ -1295,7 +1295,7 @@ def test_a_time_grid_build_evaluates_at_a_batch_of_times(method: str) -> None:
     also records the direction and the dead end.
 
     Giving the two methods the decorator was tried and reverted: it fixes
-    this, but `vectorize_method` broadcasts the *loop* dims of ``xyz`` and
+    this, but `jnp.vectorize` broadcasts the *loop* dims of ``xyz`` and
     ``t``, which no other galax potential does, so a **constant**-parameter
     multipole started reporting shapes no other potential reports -- and
     `AbstractCompositePotential._potential` stacks its components rather
@@ -1338,7 +1338,7 @@ def test_a_time_grid_build_evaluates_at_a_batch_of_times(method: str) -> None:
 def test_a_constant_multipole_keeps_every_other_potential_s_shapes() -> None:
     """Shapes must match the rest of the library, composites included.
 
-    REGRESSION: `vectorize_method` was added to `_potential` and `_density`
+    REGRESSION: `jnp.vectorize` was added to `_potential` and `_density`
     to make a *grid* build accept a batched ``t``. It did, but the decorator
     broadcasts the *loop* dims of ``xyz`` and ``t``, which no other galax
     potential's `_potential` does -- so a **constant**-parameter multipole,

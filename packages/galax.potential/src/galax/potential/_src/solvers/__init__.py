@@ -10,6 +10,7 @@ __all__ = [
     "AbstractSolvedPotential",
     "EllipsoidalQuadrature",
     "Newtonian",
+    "PhiBVP",
     "SolvedPotential",
     "ellipsoidal_psi",
     "ellipsoidal_quadrature",
@@ -21,6 +22,7 @@ __all__ = [
 from .base import (
     AbstractPotentialSolver,
     AbstractSolvedPotential,
+    PhiBVP,
     SolvedPotential,
     is_poisson_solution,
     solve,

@@ -218,7 +218,8 @@ your own JAX code. Every potential also gives its mass
 - Chaos indicators:
   [variational equations and Lyapunov exponents](how-to/variational-equations.md).
 - Actions, angles and frequencies, from isochrone and harmonic-oscillator toy
-  models and with the O2GF method, in `galax.actionangle`.
+  models and with the O2GF method and the Staeckel fudge, in
+  `galax.actionangle`.
 - Mock stellar streams from a progenitor cluster, in `galax.streams`.
 - Direct N-body integration with softening, in `galax.nbody`
   ([How to run an N-body integration](how-to/run-an-n-body-integration.md)).

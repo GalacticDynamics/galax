@@ -361,8 +361,7 @@ def staeckel_aaf(
     ``phi(R, z, t)`` is the live potential and ``phiz`` the same with its
     parameters stop-gradiented (`phi_rz` of the potential and of
     ``jax.tree.map(stop_gradient, pot)``). ``w6`` (N, 6) and ``D2``, ``t``
-    (N,) are bare arrays.
-    Invalid and unbound lanes give NaN for all but J_phi.
+    (N,) are bare arrays. Invalid and unbound lanes give NaN for all but J_phi.
     """
     lim, F0, n0 = jax.vmap(ft.partial(_limits, phi, phiz))(w6, D2, t)
     tay = taylor_coeffs_batch(phi, w6, D2, lim, shell=True, t=t)  # noqa: S604

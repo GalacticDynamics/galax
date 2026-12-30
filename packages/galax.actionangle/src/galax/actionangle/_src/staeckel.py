@@ -141,27 +141,29 @@ class StaeckelFudge(eqx.Module):
 
     It works point by point: ``q``, ``p`` of shape (..., 3) with ``t``
     broadcast against the batch shape, or a phase-space coordinate or orbit
-    ``w``. A non-finite ``t`` gives NaN for all but J_φ. ``pot`` must be
-    axisymmetric about the z axis and even in z: one that declares a symmetry
-    without rotation about z raises `ValueError`, and one that declares none
-    is assumed axisymmetric.
+    ``w``. ``pot`` must be axisymmetric about the z axis and even in z: one
+    that declares a symmetry without rotation about z raises `ValueError`,
+    and one that declares none is assumed axisymmetric.
 
     Parameters
     ----------
     delta : Quantity[length] or Array, shape (...)
         The focal distance Δ, broadcast against the batch shape, e.g. from
         `staeckel_fudge_delta` per point, or its median over an orbit (see
-        there). A bare array is in ``pot.units``. Δ ≤ 0 uses gala's
-        near-spherical fallback, Δ = 1e-4 r. A non-finite Δ gives NaN for
-        all but J_φ. Traced, so a new Δ does not recompile.
+        there). One Δ per orbit of shape (N, T) has shape (N, 1)
+        (``keepdims=True``); note that Δ of shape (N, 1) against ``q`` of
+        shape (N, 3) broadcasts to (N, N). A bare array is in ``pot.units``.
+        Δ ≤ 0 uses gala's near-spherical fallback, Δ = 1e-4 r. Traced: under
+        `jax.jit` a new Δ of the same shape and dtype does not recompile.
 
     Notes
     -----
     The result has actions (J_R, J_φ = L_z, J_z), angles (θ_R, θ_φ, θ_z) in
     [0, 2π) and frequencies (Ω_R, Ω_φ, Ω_z), each of shape (..., 3), and
     ``info`` None. They are Quantities if any input is one, ``delta``
-    included, and always for ``w``. Unbound and invalid points, and orbits
-    held on the z axis inside the foci, give NaN for all but J_φ.
+    included, and always for ``w``. Unbound and invalid points, a
+    non-finite Δ or ``t``, and orbits held on the z axis inside the foci
+    give NaN for all but J_φ.
 
     - Tested bounds. Kuzmin-Kutuzov at its own Δ: J_R, J_z and Ω match a
       30-digit mpmath evaluation of the same integrals to rtol 1e-8, and the
@@ -185,9 +187,9 @@ class StaeckelFudge(eqx.Module):
       an orbit that crosses the plane has (2/π) ∫ p dν from 0. J_z so jumps
       by a factor of 2 across I₃ = 0, a separatrix.
     - Undefined angles follow the isochrone rule of `actions_angles_freqs`,
-      gradients included: θ_R = 0 on a circular orbit, with zero gradient; θ_z by its
-      ψ = π/2 rule on a planar orbit, whose gradient follows the in-plane
-      phase and is zero out of the plane. At L_z = 0, θ_φ is the longitude
+      gradients included: θ_R = 0 on a circular orbit, with zero gradient;
+      θ_z by its ψ = π/2 rule on a planar orbit, whose gradient follows the
+      in-plane phase and is zero out of the plane. At L_z = 0, θ_φ is the longitude
       of the ascending node.
       Ω_z on a planar orbit is its limit as J_z → 0 (gala gives 0).
     - The ν integrals are taken at z ≥ 0, so Φ is assumed even in z, as in
@@ -199,7 +201,7 @@ class StaeckelFudge(eqx.Module):
       rounds to Δ², Ω_φ is that of L_z = 0, and θ_φ can differ by π from
       its value at L_z = 0, which adds the ascending node. An orbit held on
       the z axis inside the foci (R = 0 and v_R = 0) keeps λ = Δ², and its
-      frequencies are undefined in these coordinates: it gives NaN.
+      frequencies are undefined in these coordinates.
     - J_R, Ω_φ and θ_φ lose accuracy as |L_z| → 0 on orbits that pass close
       to the focal segment. There λ_min comes within a small fraction of
       the λ range of Δ², and 32 Gauss-Legendre points in θ do not resolve
@@ -217,8 +219,8 @@ class StaeckelFudge(eqx.Module):
       derivatives (`jax.hessian`, a jvp of a grad) are wrong: the turning
       points are solved on frozen inputs and only their first-order
       tangents are reattached.
-    - float64 only: enable ``jax_enable_x64``. Other dtypes raise
-      `TypeError`.
+    - float64 only: enable ``jax_enable_x64``. ``q`` and ``p`` of other
+      dtypes raise `TypeError`; Δ is promoted to float64.
 
     References
     ----------

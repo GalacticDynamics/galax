@@ -60,6 +60,7 @@ about potentials.
 
 ## Explanation
 
+- [How a potential is built](../../../explanation/how-a-potential-is-built.md)
 - [Parameters as callables of time](../../../explanation/parameters-as-callables.md)
 - [Precision](../../../explanation/precision.md)
 - [Tidal and far-field expansions](../../../explanation/tidal-and-far-field-expansions.md)
@@ -73,8 +74,8 @@ about potentials.
   or galpy; how to expand a density in multipoles.
 - How to place and rotate a potential; how to solve a density for its potential;
   how to check that a model fits float32.
-- How a potential is built; the multipole expansion and where it differs from
-  Agama; densities and solvers; transforms and symmetry.
+- The multipole expansion and where it differs from Agama; densities and
+  solvers; transforms and symmetry.
 - A comparison figure on each area page, which lands as each area moves to
   Markdown docstrings.
 

@@ -5,7 +5,6 @@ Poisson solve, the splines -- are in `galax.potential.harmonic`.
 """
 
 __all__ = [
-    "AbstractMultipoleProfilePotential",
     "MultipoleProfilePotential",
     "build_expansion",
     "expansion_density",
@@ -13,7 +12,6 @@ __all__ = [
 ]
 
 from ._src.builtin.multipole_profile import (
-    AbstractMultipoleProfilePotential,
     MultipoleProfilePotential,
     build_expansion,
     expansion_density,

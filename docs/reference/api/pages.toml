@@ -148,17 +148,13 @@ members = [
 
 [package."galax.potential".areas.expansions]
 members = [
-  "galax.potential.AbstractMultipolePotential",
   "galax.potential.MultipoleInnerPotential",
   "galax.potential.MultipoleOuterPotential",
   "galax.potential.MultipolePotential",
-  "galax.potential.AbstractMultipoleProfilePotential",
   "galax.potential.MultipoleProfilePotential",
   "galax.potential.SCFPotential",
   "galax.potential.SphericalBasisPotential",
   "galax.potential.CylindricalBasisPotential",
-  "galax.potential.AbstractSphericalHarmonicExpansionPotential",
-  "galax.potential.AbstractRadialBasisExpansionPotential",
   "galax.potential.multipole_profile.build_expansion",
   "galax.potential.multipole_profile.expansion_density",
   "galax.potential.multipole_profile.expansion_potential",
@@ -185,7 +181,6 @@ members = [
 
 [package."galax.potential".areas.milky-way-models]
 members = [
-  "galax.potential.AbstractPreCompositedPotential",
   "galax.potential.BovyMWPotential2014",
   "galax.potential.LM10Potential",
   "galax.potential.MilkyWayPotential",
@@ -195,8 +190,6 @@ members = [
 [package."galax.potential".areas.composites-and-transforms]
 members = [
   "galax.potential.CompositePotential",
-  "galax.potential.AbstractTransformed",
-  "galax.potential.AbstractTransformedPotential",
   "galax.potential.TransformedPotential",
   "galax.potential.TransformedDensity",
   "galax.potential.translate",
@@ -220,7 +213,7 @@ members = [
   "galax.potential.solve",
   "galax.potential.PhiBVP",
   "galax.potential.SolvedPotential",
-  "galax.potential.AbstractSolvedPotential",
+  "galax.potential.solvers.AbstractSolvedPotential",
   "galax.potential.solvers.AbstractPotentialSolver",
   "galax.potential.solvers.EllipsoidalQuadrature",
   "galax.potential.solvers.AbstractForceLaw",

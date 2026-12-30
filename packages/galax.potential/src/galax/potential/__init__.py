@@ -76,7 +76,6 @@ __all__ = [
     "density_of",
     "TransformedDensity",
     # solvers
-    "AbstractSolvedPotential",
     "PhiBVP",
     "SolvedPotential",
     "solve",
@@ -98,8 +97,6 @@ __all__ = [
     "SatohPotential",
     "LMJ09LogarithmicPotential",
     "LogarithmicPotential",
-    "AbstractMultipolePotential",
-    "AbstractMultipoleProfilePotential",
     "MultipoleInnerPotential",
     "MultipoleOuterPotential",
     "MultipolePotential",
@@ -140,17 +137,12 @@ __all__ = [
     "SCFPotential",
     "SphericalBasisPotential",
     "CylindricalBasisPotential",
-    "AbstractSphericalHarmonicExpansionPotential",
-    "AbstractRadialBasisExpansionPotential",
     # Pre-composited
-    "AbstractPreCompositedPotential",
     "BovyMWPotential2014",
     "LM10Potential",
     "MilkyWayPotential",
     "MilkyWayPotential2022",
     # xfm
-    "AbstractTransformed",
-    "AbstractTransformedPotential",
     "ScaledPotential",
     "TransformedPotential",
     "flatten",
@@ -231,16 +223,9 @@ from ._src.api import (
     total_energy,
 )
 from ._src.base import AbstractDensity, AbstractPotential
-from ._src.base_multi import (
-    AbstractCompositePotential,
-    AbstractPreCompositedPotential,
-)
+from ._src.base_multi import AbstractCompositePotential
 from ._src.base_single import AbstractSinglePotential
 from ._src.builtin import (
-    AbstractMultipolePotential,
-    AbstractMultipoleProfilePotential,
-    AbstractRadialBasisExpansionPotential,
-    AbstractSphericalHarmonicExpansionPotential,
     AxisymmetricGaussianPotential,
     BovyMWPotential2014,
     BurkertDensity,
@@ -303,16 +288,9 @@ from ._src.density import AbstractSingleDensity, DensityOf, density_of
 from ._src.mass_model import AbstractMassModel
 from ._src.ops.stretch import flatten
 from ._src.ops.translate import translate
-from ._src.solvers import (
-    AbstractSolvedPotential,
-    PhiBVP,
-    SolvedPotential,
-    solve,
-)
+from ._src.solvers import PhiBVP, SolvedPotential, solve
 from ._src.symmetry import SpatialSymmetry, TimeSymmetry
 from ._src.xfm import (
-    AbstractTransformed,
-    AbstractTransformedPotential,
     ScaledPotential,
     TransformedDensity,
     TransformedPotential,

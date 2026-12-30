@@ -15,7 +15,6 @@ This contrasts with ``real_ylm``, which returns shape ``(n_modes, *batch)``
 """
 
 __all__ = [
-    "AbstractMultipoleProfilePotential",
     "MultipoleProfilePotential",
     "build_expansion",
     "expansion_density",
@@ -23,5 +22,5 @@ __all__ = [
 ]
 
 from .build import build_expansion
-from .core import AbstractMultipoleProfilePotential, MultipoleProfilePotential
+from .core import MultipoleProfilePotential
 from .expansion import expansion_density, expansion_potential

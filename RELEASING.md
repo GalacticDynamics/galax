@@ -292,6 +292,21 @@ can signpost them:
   return a quantity, such as `u.Q([1, 0, 0], "kpc")`, where bare numbers used to
   be read in the potential's units.
 
+- **Fewer abstract classes are public.** `AbstractSolvedPotential` moved to
+  `galax.potential.solvers`. These are now private, because they are only bases
+  for galax's own classes: `AbstractTransformed`,
+  `AbstractTransformedPotential`, `AbstractMultipolePotential`,
+  `AbstractMultipoleProfilePotential` (in `galax.potential.multipole_profile`
+  too), `AbstractSphericalHarmonicExpansionPotential`,
+  `AbstractRadialBasisExpansionPotential` and `AbstractPreCompositedPotential`.
+  In an `isinstance` check, name the concrete classes, such as
+  `(gp.TransformedPotential, gp.ScaledPotential)`. To write a potential of your
+  own, subclass `gp.AbstractSinglePotential`; for a sum of potentials, build a
+  `gp.CompositePotential`. A class that wraps another potential should subclass
+  `gp.AbstractPotential` and define `units` and `constants` as properties that
+  return the base's. Don't use `gp.AbstractSinglePotential` for a wrapper: it
+  can't see that the base changes in time, and says the wrapper is static.
+
 ## Version floors
 
 Distributions pin each other with floors only (`galax>0.0.3`), no upper bounds.

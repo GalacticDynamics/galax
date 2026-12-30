@@ -52,7 +52,6 @@ expected_all = [
     "density_of",
     "TransformedDensity",
     # solvers
-    "AbstractSolvedPotential",
     "PhiBVP",
     "SolvedPotential",
     "solve",
@@ -68,7 +67,6 @@ expected_all = [
     "AbstractSinglePotential",
     # composite
     "AbstractCompositePotential",
-    "AbstractPreCompositedPotential",
     "CompositePotential",
     # builtin
     "LongMuraliBarPotential",
@@ -83,8 +81,6 @@ expected_all = [
     "SatohPotential",
     "LMJ09LogarithmicPotential",
     "LogarithmicPotential",
-    "AbstractMultipolePotential",
-    "AbstractMultipoleProfilePotential",
     "MultipoleInnerPotential",
     "MultipoleOuterPotential",
     "MultipolePotential",
@@ -129,11 +125,7 @@ expected_all = [
     "SCFPotential",
     "SphericalBasisPotential",
     "CylindricalBasisPotential",
-    "AbstractSphericalHarmonicExpansionPotential",
-    "AbstractRadialBasisExpansionPotential",
     # xfm
-    "AbstractTransformed",
-    "AbstractTransformedPotential",
     "ScaledPotential",
     "TransformedPotential",
     "flatten",

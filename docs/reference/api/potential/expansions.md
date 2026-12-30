@@ -9,17 +9,13 @@ functions that build them.
 <!-- prettier-ignore-start -->
 | Name | Summary |
 | --- | --- |
-| `galax.potential.AbstractMultipolePotential` | |
 | `galax.potential.MultipoleInnerPotential` | |
 | `galax.potential.MultipoleOuterPotential` | |
 | `galax.potential.MultipolePotential` | |
-| `galax.potential.AbstractMultipoleProfilePotential` | |
 | `galax.potential.MultipoleProfilePotential` | |
 | [`SCFPotential`][galax.potential.SCFPotential] | Self-Consistent Field (SCF) basis function expansion potential. |
 | `galax.potential.SphericalBasisPotential` | |
 | [`CylindricalBasisPotential`][galax.potential.CylindricalBasisPotential] | Azimuthal-harmonic expansion whose meridional basis is tabulated. |
-| `galax.potential.AbstractSphericalHarmonicExpansionPotential` | |
-| `galax.potential.AbstractRadialBasisExpansionPotential` | |
 | [`multipole_profile.build_expansion`][galax.potential.multipole_profile.build_expansion] | Project, solve, and fit — the whole build in one jitted call. |
 | `galax.potential.multipole_profile.expansion_density` | |
 | `galax.potential.multipole_profile.expansion_potential` | |

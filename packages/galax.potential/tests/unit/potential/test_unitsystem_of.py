@@ -22,7 +22,9 @@ def test_density() -> None:
 
 
 def test_dimensionless_potential() -> None:
-    # Only parameter-free potentials can be built in the dimensionless system.
+    # A potential with dimensioned parameters can't be built from bare values or
+    # quantities in the dimensionless system, and fails to evaluate when given
+    # `Constant` parameters, so this uses a parameter-free one.
     # The answer equals unxt's fallback for unregistered objects, so callers
     # tell the two apart by a parameter's dimension, not by the unit system.
     pot = gp.NullPotential(units="dimensionless")

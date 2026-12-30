@@ -27,6 +27,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
+import quaxed.numpy as qnp
 import unxt as u
 from xmmutablemap import ImmutableMap
 
@@ -38,7 +39,6 @@ from galax.potential._src.base_single import (
     LaplacianFromDensityMixin,
 )
 from galax.potential._src.density import AbstractSingleDensity
-from galax.potential._src.jax import vectorize_method
 from galax.potential._src.kernels import (
     poisson_laplacian,
     radial_second_derivative,
@@ -204,7 +204,7 @@ class gNFWPotential(LaplacianFromDensityMixin, AbstractSinglePotential):
         params = self.params(t)
         return potential(params, r)  # type: ignore[no-any-return]
 
-    @vectorize_method(signature="(3),()->(3)")
+    @ft.partial(qnp.vectorize, excluded=(0,), signature="(3),()->(3)")
     @ft.partial(jax.jit)
     def _gradient(  # TODO: inputs w/ units
         self, xyz: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0 | gt.Sz0, /

@@ -72,7 +72,7 @@ class UniformAcceleration(gp.AbstractSinglePotential):
         # This does not have a potential
         raise NotImplementedError
 
-    # `excluded=(0,)` skips `self`, as `vectorize_method` does for the base class.
+    # `excluded=(0,)` skips `self`.
     @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->(3)")
     @ft.partial(jax.jit)
     def _gradient(self, _: gt.FloatQuSz3 | gt.FloatSz3, t: gt.QuSz0, /) -> gt.FloatSz3:

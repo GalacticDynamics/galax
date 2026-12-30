@@ -27,7 +27,6 @@ import unxt as u
 import galax.potential.custom_types as gt
 from .base import AbstractTransformedPotential
 from galax.potential._src.base import AbstractDensity, AbstractPotential
-from galax.potential._src.jax import vectorize_method
 from galax.potential._src.mass_model import AbstractMassModel
 from galax.potential._src.symmetry import (
     SpatialSymmetry,
@@ -324,7 +323,7 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
         """Return the operator's matrix at ``t``, or `None` if it is no rotation."""
         return rotation_matrix(self.xop, u.Q.from_(t, self.units["time"]))  # type: ignore[no-any-return]
 
-    @vectorize_method(signature="(3),()->(3)")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->(3)")
     @ft.partial(jax.jit)
     def _gradient(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz3:
         if (rot := self._rotation(t)) is None:
@@ -332,7 +331,7 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
         tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
         return jnp.matvec(rot, self.base_potential._gradient(qp, tp))  # type: ignore[no-any-return]  # noqa: SLF001
 
-    @vectorize_method(signature="(3),()->(3,3)")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->(3,3)")
     @ft.partial(jax.jit)
     def _hessian(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz33:
         if (rot := self._rotation(t)) is None:
@@ -341,7 +340,7 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
         hess = self.base_potential._hessian(qp, tp)  # noqa: SLF001
         return rot @ hess @ rot.T  # type: ignore[no-any-return]
 
-    @vectorize_method(signature="(3),()->()")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->()")
     @ft.partial(jax.jit)
     def _laplacian(self, xyz: gt.BBtQorVSz3, /, t: gt.BBtQorVSz0) -> gt.BBtSz0:
         if self._rotation(t) is None:
@@ -349,7 +348,7 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
         tp, qp = _apply_inverse(self.xop, self.units, xyz, t)
         return self.base_potential._laplacian(qp, tp)  # type: ignore[no-any-return]  # noqa: SLF001
 
-    @vectorize_method(signature="(3),()->()")  # type: ignore[override]
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->()")
     @ft.partial(jax.jit)
     def _density(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtFloatSz0:
         if self._rotation(t) is None:

@@ -29,7 +29,6 @@ from galax.potential._src.base_single import (
     AbstractSinglePotential,
     LaplacianFromDensityMixin,
 )
-from galax.potential._src.jax import vectorize_method
 from galax.potential._src.kernels import (
     cartesian_gradient,
     cartesian_hessian,
@@ -206,7 +205,7 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
     """`TimeSymmetry.NONE`: the bar angle reads ``t`` directly (``Omega t``)."""
 
     @ft.partial(jax.jit)
-    @vectorize_method(signature="(3),()->()")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->()")
     def _potential(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
         xyz = ustrip_float(self.units["length"], xyz)
@@ -216,7 +215,7 @@ class MonariEtAl2016BarPotential(LaplacianFromDensityMixin, AbstractSinglePotent
         return potential(params, xyz, t)  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit)
-    @vectorize_method(signature="(3),()->()")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->()")
     def _density(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
         xyz = ustrip_float(self.units["length"], xyz)

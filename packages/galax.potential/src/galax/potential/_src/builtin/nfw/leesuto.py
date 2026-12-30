@@ -32,7 +32,6 @@ import galax.potential.custom_types as gt
 from .base import potential as nfw_potential
 from galax.potential._src.base import default_constants
 from galax.potential._src.base_single import AbstractSinglePotential
-from galax.potential._src.jax import vectorize_method
 from galax.potential._src.kernels import (
     cartesian_gradient,
     cartesian_hessian,
@@ -256,7 +255,7 @@ class LeeSutoTriaxialNFWPotential(AbstractSinglePotential):
         return potential(params, xyz)  # type: ignore[no-any-return]
 
     @ft.partial(jax.jit)
-    @vectorize_method(signature="(3),()->()")
+    @ft.partial(jnp.vectorize, excluded=(0,), signature="(3),()->()")
     def _density(self, xyz: gt.QuSz3 | gt.Sz3, t: gt.QuSz0 | gt.Sz0) -> gt.Sz0:
         # Parse inputs
         xyz = ustrip_float(self.units["length"], xyz)

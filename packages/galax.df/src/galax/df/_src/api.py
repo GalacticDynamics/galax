@@ -10,9 +10,11 @@ __all__ = [
     "density",
     "distribution_function",
     "log_jeans_factor",
+    "mean_velocity",
     "projected_velocity_dispersion",
     "radial_velocity_dispersion",
     "tangential_velocity_dispersion",
+    "velocity_dispersion_tensor",
 ]
 
 from typing import TYPE_CHECKING, Any
@@ -510,5 +512,181 @@ def aperture_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     ...     pot, stars, u.Q(3, "kpc"), u.Q(0, "Gyr")
     ... ).uconvert("km/s")
     Q(163.31657441, 'km / s')
+
+    """
+
+
+@df_dispatch.abstract
+def mean_velocity(*args: Any, **kwargs: Any) -> Any:
+    r"""Return the mean velocity of a flattened population at a point.
+
+    `mean_velocity(potential, stars, q, t, /, *, order=96)`
+
+    The stars turn about the $z$ axis, with
+
+    $$
+    \langle v_\phi \rangle = \kappa
+        \sqrt{\langle v_\phi^2 \rangle - \langle v_R^2 \rangle} ,
+    $$
+
+    where the two moments come from the axisymmetric Jeans equations given in
+    `galax.df.velocity_dispersion_tensor`, and $\kappa$ is the field `kappa` of
+    the tracer. Where the difference under the root is negative the mean velocity
+    is 0, whatever $\kappa$ is. That is normal: a constant $\beta_z > 0$ makes it
+    negative somewhere in every self-consistent Miyamoto-Nagai disc (De Deo,
+    Ciotti & Pellegrini 2024), and a tracer rounder than the potential has it
+    negative at $\beta_z = 0$.
+
+    The gradient grows without limit close to the place where the rotation
+    switches off. Gradients in $\kappa$ are not affected.
+
+    Parameters
+    ----------
+    potential
+        The potential $\Phi$, symmetric about the $z$ axis and the plane $z = 0$.
+    stars
+        The tracer, a `galax.df.AxisymmetricTracer`. Its density must be positive
+        at `q`.
+    q
+        The position from the centre, with $z$ the symmetry axis: a coordinax
+        vector, or a Quantity or an array in the units of `potential` of shape
+        `(..., 3)`.
+    t
+        The time, a Quantity or an array in the units of `potential`. It
+        broadcasts against the batch shape of `q`.
+    order
+        The order of the Gauss-Legendre rule. At the default, 96, the tests hold
+        the mean velocity in a Miyamoto-Nagai disc with $b / a$ of 1, 0.1 and
+        0.01 and $\beta_z = 0$ to a relative error below $10^{-5}$, for $R$ from
+        $0.01 a$ to $10 a$ and $|z|$ up to $3 a$.
+
+    Returns
+    -------
+    v
+        The Cartesian mean velocity, of shape `(..., 3)`: a Quantity in the
+        velocity unit of `potential` if `q` has units, otherwise an array in it.
+        It is 0 on the $z$ axis and NaN at the centre.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.df as gdf
+    >>> import galax.potential as gp
+
+    >>> disc = gp.MiyamotoNagaiPotential(m_tot=u.Q(5e10, "Msun"), a=u.Q(3, "kpc"),
+    ...                                  b=u.Q(0.3, "kpc"), units="galactic")
+    >>> halo = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20, "kpc"),
+    ...                        units="galactic")
+    >>> pot = gp.CompositePotential(disc=disc, halo=halo)
+    >>> stars = gdf.AxisymmetricTracer(disc, beta_z=0.2, kappa=1.0)
+    >>> q, t = u.Q([8.0, 0, 0], "kpc"), u.Q(0, "Gyr")
+    >>> gdf.mean_velocity(pot, stars, q, t)[1].uconvert("km/s").round(3)
+    Q(217.311, 'km / s')
+
+    """
+
+
+@df_dispatch.abstract
+def velocity_dispersion_tensor(*args: Any, **kwargs: Any) -> Any:
+    r"""Return the velocity dispersion tensor of a flattened population at a point.
+
+    `velocity_dispersion_tensor(potential, stars, q, t, /, *, order=96)`
+
+    The tensor is $\langle v_i v_j \rangle - \langle v_i \rangle \langle v_j
+    \rangle$ in Cartesian components. Along $R$, $\phi$ and $z$ it is diagonal,
+    and the axisymmetric Jeans equations (Cappellari 2008) give
+
+    $$
+    \nu \langle v_z^2 \rangle =
+        \int_z^\infty \nu \frac{\partial\Phi}{\partial z'} \, dz' ,
+    \qquad
+    \langle v_R^2 \rangle = b \langle v_z^2 \rangle ,
+    \qquad
+    b = \frac{1}{1 - \beta_z} ,
+    $$
+
+    $$
+    \nu \frac{\langle v_\phi^2 \rangle - \langle v_R^2 \rangle}{R} =
+        b \int_z^\infty \left(
+            \frac{\partial\nu}{\partial R} \frac{\partial\Phi}{\partial z'} -
+            \frac{\partial\nu}{\partial z'} \frac{\partial\Phi}{\partial R}
+        \right) dz'
+        + (1 - b) \, \nu \frac{\partial\Phi}{\partial R} .
+    $$
+
+    The second form is that of De Deo, Ciotti & Pellegrini (2024). The spread in
+    $v_\phi$ is $\langle v_\phi^2 \rangle - \langle v_\phi \rangle^2$, with the
+    mean from `galax.df.mean_velocity`.
+
+    This assumes a steady state, symmetry about the $z$ axis and about the plane
+    $z = 0$, and a velocity ellipsoid that lines up with $R$ and $z$ and has the
+    same $\beta_z$ everywhere. With $\beta_z = 0$, no rotation and a spherical
+    density in a spherical potential, it is $\sigma_r^2$ times the unit matrix.
+
+    The equations can ask for a negative variance along $\phi$, and the tensor
+    then holds it. That happens for $|\kappa| > 1$ and for large $\beta_z$: above
+    1/6 there is such a place in every self-consistent Miyamoto-Nagai disc (De
+    Deo et al. 2024). A line of sight can hide it, so before you trust
+    `galax.df.projected_velocity_dispersion` check that every eigenvalue of this
+    tensor is positive over the region of interest. This is necessary and not
+    sufficient: positive variances don't prove that a distribution function
+    exists.
+
+    Parameters
+    ----------
+    potential
+        The potential $\Phi$, symmetric about the $z$ axis and the plane $z = 0$.
+    stars
+        The tracer, a `galax.df.AxisymmetricTracer`. Its density must be positive
+        at `q`.
+    q
+        The position from the centre, with $z$ the symmetry axis: a coordinax
+        vector, or a Quantity or an array in the units of `potential` of shape
+        `(..., 3)`.
+    t
+        The time, a Quantity or an array in the units of `potential`. It
+        broadcasts against the batch shape of `q`.
+    order
+        The order of the Gauss-Legendre rule. At the default, 96, the tests hold
+        the tensor in a Miyamoto-Nagai disc with $b / a$ of 1, 0.1 and 0.01 and
+        $\beta_z$ of $-0.3$, 0 and 0.2 to $10^{-5}$ of the larger of
+        $\langle v_z^2 \rangle$ and $\langle v_\phi^2 \rangle$, for $R$ from
+        $0.01 a$ to $10 a$ and $|z|$ up to $3 a$.
+
+    Returns
+    -------
+    tensor
+        The Cartesian tensor, of shape `(..., 3, 3)`: a Quantity in the velocity
+        unit of `potential` squared if `q` has units, otherwise an array in it.
+        It is NaN at the centre.
+
+    Examples
+    --------
+    >>> import jax.numpy as jnp
+    >>> import unxt as u
+    >>> import galax.df as gdf
+    >>> import galax.potential as gp
+
+    >>> disc = gp.MiyamotoNagaiPotential(m_tot=u.Q(5e10, "Msun"), a=u.Q(3, "kpc"),
+    ...                                  b=u.Q(0.3, "kpc"), units="galactic")
+    >>> halo = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20, "kpc"),
+    ...                        units="galactic")
+    >>> pot = gp.CompositePotential(disc=disc, halo=halo)
+    >>> stars = gdf.AxisymmetricTracer(disc, beta_z=0.2, kappa=1.0)
+
+    On the $x$ axis the components along $x$, $y$ and $z$ are those along $R$,
+    $\phi$ and $z$. With `kappa=1` the first two are equal:
+
+    >>> q, t = u.Q([8.0, 0, 0], "kpc"), u.Q(0, "Gyr")
+    >>> tensor = gdf.velocity_dispersion_tensor(pot, stars, q, t)
+    >>> tensor.uconvert("km2/s2").round(1)
+    Q([[264.7,   0. ,   0. ],
+       [  0. , 264.7,   0. ],
+       [  0. ,   0. , 211.8]], 'km2 / s2')
+
+    Every variance is positive there:
+
+    >>> bool((jnp.linalg.eigvalsh(tensor.ustrip("km2/s2")) > 0).all())
+    True
 
     """

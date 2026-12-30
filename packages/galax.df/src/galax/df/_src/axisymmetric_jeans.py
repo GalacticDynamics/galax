@@ -15,7 +15,7 @@ import quaxed.numpy as jnp
 import galax.potential as gp
 from .api import df_dispatch as dispatch
 from .df import _with_unit, cartesian_position
-from .spherical_jeans import tracer_density
+from .spherical_jeans import _expand, _sqrt_velocity, tracer_density
 from .tracer import AxisymmetricTracer
 from galax.potential.utils import ustrip_float
 
@@ -30,6 +30,15 @@ def _tail(order: int, dtype: Any) -> tuple[Any, Any]:
     s, w = (s + 1) / 2, w / 2
     v = 1 - s**3
     x, dx = v**-2 - 1, 6 * s**2 * v**-3 * w
+    return jnp.asarray(x, dtype=dtype), jnp.asarray(dx, dtype=dtype)
+
+
+def _ramp(order: int, dtype: Any) -> tuple[Any, Any]:
+    """Nodes on $[0, 1]$ that gather at both ends, and their weights."""
+    s, w = np.polynomial.legendre.leggauss(order)
+    s, w = (s + 1) / 2, w / 2
+    total = s**3 + (1 - s) ** 3
+    x, dx = s**3 / total, 3 * (s * (1 - s)) ** 2 / total**2 * w
     return jnp.asarray(x, dtype=dtype), jnp.asarray(dx, dtype=dtype)
 
 
@@ -167,3 +176,90 @@ def velocity_dispersion_tensor(
     outer = e_phi_R[..., :, None] * e_phi_R[..., None, :]
     tensor = meridional + azimuthal[..., None, None] * outer
     return _with_unit(tensor, potential.units["speed"] ** 2, q)
+
+
+def _projected(
+    potential: Any,
+    stars: AxisymmetricTracer,
+    xy: Any,
+    t: Any,
+    inclination: Any,
+    order: int,
+) -> tuple[Any, Any]:
+    r"""Return $\langle v_{\rm los}^2 \rangle$ and $\langle v_{\rm los} \rangle$."""
+    usys = potential.units
+    xy_, t_ = ustrip_float(usys["length"], xy), ustrip_float(usys["time"], t)
+    i_ = ustrip_float(usys["angle"], inclination)
+    if xy_.shape[-1:] != (2,):
+        msg = f"xy must have shape (..., 2), got {xy_.shape}"
+        raise ValueError(msg)
+    dtype = jnp.result_type(xy_, t_, i_)
+    x, y, t_, i_ = jnp.broadcast_arrays(
+        *(a.astype(dtype) for a in (xy_[..., 0], xy_[..., 1], t_, i_))
+    )
+    cos, sin = jnp.cos(i_), jnp.sin(i_)
+    d = jnp.hypot(x, y)
+
+    # The line of sight, with l = 0 at the point nearest to the centre, in three
+    # pieces: from there to the plane z = 0, at l0, and outwards from both. A thin
+    # disc needs nodes at l0. The integral does not depend on where it is split,
+    # so l0 carries no gradient.
+    l0 = -y * sin / jnp.where(jnp.abs(cos) < 1e-6, 1e-6, cos)
+    l0 = jax.lax.stop_gradient(jnp.clip(l0, -100 * d, 100 * d))
+    away = jnp.where(l0 < 0, -d, d)
+    reach = _reach(dtype)
+    far, w_far = (_expand(a, d) for a in _tail(order, dtype))
+    on = far < reach
+    far, w_far = jnp.where(on, far, 0.0), w_far * on
+    near, w_near = (_expand(a, d) for a in _ramp(order, dtype))
+    los = jnp.concat([l0 * near, l0 + away * far, -away * far])
+    w = jnp.concat([jnp.abs(l0) * w_near, d * w_far, d * w_far])
+
+    Y, z = sin * los - cos * y, sin * y + cos * los
+    R = jnp.hypot(x, Y)
+    nu = tracer_density(potential, stars, t_)
+    # The density over its peak, or a light tracer underflows in float32
+    peak = nu(jnp.stack([R, jnp.zeros_like(R), z], axis=-1)).max(axis=0)
+    peak = jax.lax.stop_gradient(peak)
+    nu_0, nu_vz2, nu_D_over_R = _moments(
+        potential, lambda q: nu(q) / peak, R, z, t_, stars.beta_z, order, reach * d
+    )
+
+    b = 1 / (1 - stars.beta_z)
+    nu_v2 = nu_vz2 * cos**2 + (b * nu_vz2 + nu_D_over_R * x**2 / R) * sin**2
+    # Not divided by nu, which can be 0 at the outer nodes
+    nu_v = stars.kappa * x * sin * _sqrt_positive(nu_0 * nu_D_over_R / R)
+    light = jnp.sum(w * nu_0, axis=0)
+    return jnp.sum(w * nu_v2, axis=0) / light, jnp.sum(w * nu_v, axis=0) / light
+
+
+@dispatch
+@ft.partial(jax.jit, static_argnames=("order",))
+def projected_velocity_dispersion(
+    potential: gp.AbstractPotential,
+    stars: AxisymmetricTracer,
+    xy: Any,
+    t: Any,
+    /,
+    *,
+    inclination: Any,
+    order: int = 96,
+) -> Any:
+    v2, v = _projected(potential, stars, xy, t, inclination, order)
+    return _sqrt_velocity(potential, xy, v2 - v**2)
+
+
+@dispatch
+@ft.partial(jax.jit, static_argnames=("order",))
+def projected_mean_velocity(
+    potential: gp.AbstractPotential,
+    stars: AxisymmetricTracer,
+    xy: Any,
+    t: Any,
+    /,
+    *,
+    inclination: Any,
+    order: int = 96,
+) -> Any:
+    _, v = _projected(potential, stars, xy, t, inclination, order)
+    return _with_unit(v, potential.units["speed"], xy)

@@ -11,6 +11,7 @@ __all__ = [
     "distribution_function",
     "log_jeans_factor",
     "mean_velocity",
+    "projected_mean_velocity",
     "projected_velocity_dispersion",
     "radial_velocity_dispersion",
     "tangential_velocity_dispersion",
@@ -342,13 +343,21 @@ def tangential_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
 
 @df_dispatch.abstract
 def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
-    r"""Return the velocity dispersion along the line of sight at a projected radius.
+    r"""Return the velocity dispersion along the line of sight.
 
-    `projected_velocity_dispersion(potential, stars, R, t, /, *, order=96)`
+    Overloads:
 
-    The observer is far away, so the lines of sight are parallel, and $R$ is the
-    distance from the centre to one of them. The system is assumed to be
-    spherical, so $\sigma_{\rm los}(R)$ is the same from every direction.
+    - `projected_velocity_dispersion(potential, stars, R, t, /, *, order=96)`: for
+      a `galax.df.SphericalTracer`, at the projected radius `R`
+    - `projected_velocity_dispersion(potential, stars, xy, t, /, *, inclination,
+      order=96)`: for a `galax.df.AxisymmetricTracer`, at the position `xy` on the
+      sky
+
+    The observer is far away, so the lines of sight are parallel.
+
+    **For a spherical tracer** $R$ is the distance from the centre to a line of
+    sight. The system is assumed to be spherical, so $\sigma_{\rm los}(R)$ is the
+    same from every direction.
 
     For a tracer of density $\nu$ with anisotropy $\beta(r)$ and radial
     dispersion $\sigma_r$, seen at projected radius $R$ (Binney & Mamon 1982),
@@ -380,34 +389,85 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     other conditions, and the behaviour at radii far inside the scale radius and
     in float32, are those of `galax.df.radial_velocity_dispersion`.
 
+    **For an axisymmetric tracer** the result is the spread about the mean,
+    $\sigma_{\rm los}^2 = \langle v_{\rm los}^2 \rangle - \langle v_{\rm los}
+    \rangle^2$, with the mean from `galax.df.projected_mean_velocity`. With
+    $\cos\phi = x / R$, $i$ the inclination and $l$ the distance along the line of
+    sight (Cappellari 2008),
+
+    $$
+    \Sigma \, \langle v_{\rm los}^2 \rangle = \int \nu \left[
+        \langle v_z^2 \rangle \cos^2 i +
+        \left( \langle v_R^2 \rangle \sin^2\phi +
+               \langle v_\phi^2 \rangle \cos^2\phi \right) \sin^2 i
+        \right] dl ,
+    \qquad
+    \Sigma = \int \nu \, dl .
+    $$
+
+    The moments are those of `galax.df.velocity_dispersion_tensor`, with the same
+    assumptions, and the axes on the sky are described in
+    `galax.df.projected_mean_velocity`. With `kappa = 0` the result is
+    $V_{\rm rms} = \langle v_{\rm los}^2 \rangle^{1/2}$, which does not depend on
+    how fast the stars rotate.
+
+    A line of sight can hide a place where the equations ask for a negative
+    variance: such a place enters the integral as it is. The result is NaN only
+    where the whole $\sigma_{\rm los}^2$ is negative. So check the eigenvalues of
+    `galax.df.velocity_dispersion_tensor` over the region of interest.
+
+    For $\beta_z > 0$, gradients of the mean velocity, and of the dispersion of a
+    rotating tracer, can be wrong, and a higher `order` does not cure it. Fit
+    $V_{\rm rms}$, which is the dispersion at `kappa = 0`, for the mass, the
+    inclination and $\beta_z$. Then fit `kappa` to the mean velocity.
+
     Parameters
     ----------
     potential
         The potential $\Phi$.
     stars
-        The tracer, a `galax.df.SphericalTracer`. The normalization of its
-        density does not matter, unless $\nu$ is so small that it underflows in
-        float32, but $\Sigma(R)$ must not be zero.
+        The tracer, a `galax.df.SphericalTracer` or a
+        `galax.df.AxisymmetricTracer`. The normalization of its density does not
+        matter, unless $\nu$ of a spherical tracer is so small that it underflows
+        in float32, but $\Sigma$ must not be zero.
     R
-        The projected radius, $R > 0$, a Quantity or an array in the units of
-        `potential`. Any shape.
+        The projected radius for a spherical tracer, $R > 0$, a Quantity or an
+        array in the units of `potential`. Any shape.
+    xy
+        The position on the sky for an axisymmetric tracer, a Quantity or an array
+        in the units of `potential` of shape `(..., 2)`.
     t
         The time, a Quantity or an array in the units of `potential`. It
-        broadcasts against `R`.
+        broadcasts against `R`, or against the batch shape of `xy`.
+    inclination
+        The angle between the line of sight and the symmetry axis, a Quantity or
+        an array in the angle unit of `potential`: 0 is face-on and 90 degrees is
+        edge-on. It broadcasts against the batch shape of `xy`. An axisymmetric
+        tracer needs it, and a spherical one doesn't take it.
     order
-        The order of both Gauss-Legendre rules. At the default, 96, the tests
-        hold $\sigma_{\rm los}$ for an isotropic Plummer model to a relative
-        error below $10^{-10}$ for $R$ from $10^{-3}$ to $10^3$ scale radii,
-        and do the same for constant $\beta$ of $-0.4$, $0.3$, $0.9$ and $1$
-        and for `OsipkovMerritt(a)`, with $a$ the scale radius, at three radii
-        from $10^{-2} a$ to $30 a$. A sharp transition in $\beta$ far outside
-        $R$ needs a higher `order` than it does for $\sigma_r$.
+        The order of the Gauss-Legendre rules. For a spherical tracer at the
+        default, 96, the tests hold $\sigma_{\rm los}$ for an isotropic Plummer
+        model to a relative error below $10^{-10}$ for $R$ from $10^{-3}$ to
+        $10^3$ scale radii, and do the same for constant $\beta$ of $-0.4$,
+        $0.3$, $0.9$ and $1$ and for `OsipkovMerritt(a)`, with $a$ the scale
+        radius, at three radii from $10^{-2} a$ to $30 a$. A sharp transition in
+        $\beta$ far outside $R$ needs a higher `order` than it does for
+        $\sigma_r$.
+
+        For an axisymmetric tracer the tests hold $V_{\rm rms}$ in a
+        Miyamoto-Nagai disc with $b / a$ of 1, 0.1 and 0.01, $\beta_z$ of $-0.3$,
+        0 and 0.2, and four inclinations to a relative error below $10^{-5}$, at
+        distances from $0.003 a$ to $10 a$ from the centre. For `kappa = 1` the
+        error of $\sigma_{\rm los}$ is below $10^{-5}$ of $V_{\rm rms}$ for
+        $\beta_z \leq 0$, and below $10^{-3}$ for $\beta_z = 0.2$. The memory
+        grows with `order` times the number of positions.
 
     Returns
     -------
     sigma_los
         The line-of-sight velocity dispersion, a Quantity in the velocity unit
-        of `potential` if `R` is a Quantity, otherwise an array in it.
+        of `potential` if `R` or `xy` is a Quantity, otherwise an array in it. For
+        an axisymmetric tracer it is NaN at `xy = (0, 0)`.
 
     Examples
     --------
@@ -425,6 +485,23 @@ def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     ...     pot, stars, u.Q([1, 5], "kpc"), u.Q(0, "Gyr")
     ... ).uconvert("km/s")
     Q([197.82531435, 149.44989652], 'km / s')
+
+    A disc in this halo, seen 60 degrees from face-on. The dispersion with
+    `kappa=0` is $V_{\rm rms}$:
+
+    >>> disc = gp.MiyamotoNagaiPotential(m_tot=u.Q(5e10, "Msun"), a=u.Q(3, "kpc"),
+    ...                                  b=u.Q(0.3, "kpc"), units="galactic")
+    >>> both = gp.CompositePotential(disc=disc, halo=pot)
+    >>> xy, t = u.Q([[2.0, 0.5], [6, 1]], "kpc"), u.Q(0, "Gyr")
+    >>> def sigma(kappa):
+    ...     stars = gdf.AxisymmetricTracer(disc, beta_z=0.2, kappa=kappa)
+    ...     return gdf.projected_velocity_dispersion(
+    ...         both, stars, xy, t, inclination=u.Q(60, "deg")
+    ...     ).uconvert("km/s").round(2)
+    >>> sigma(1.0)
+    Q([68.28, 38.35], 'km / s')
+    >>> sigma(0.0)
+    Q([215.07, 285.48], 'km / s')
 
     """
 
@@ -688,5 +765,97 @@ def velocity_dispersion_tensor(*args: Any, **kwargs: Any) -> Any:
 
     >>> bool((jnp.linalg.eigvalsh(tensor.ustrip("km2/s2")) > 0).all())
     True
+
+    """
+
+
+@df_dispatch.abstract
+def projected_mean_velocity(*args: Any, **kwargs: Any) -> Any:
+    r"""Return the mean velocity of a flattened population along the line of sight.
+
+    `projected_mean_velocity(potential, stars, xy, t, /, *, inclination, order=96)`
+
+    With $\cos\phi = x / R$, $i$ the inclination and $l$ the distance along the
+    line of sight (Cappellari 2008),
+
+    $$
+    \Sigma \, \langle v_{\rm los} \rangle =
+        \sin i \int \nu \, \langle v_\phi \rangle \cos\phi \, dl ,
+    \qquad
+    \Sigma = \int \nu \, dl ,
+    $$
+
+    with $\langle v_\phi \rangle$ from `galax.df.mean_velocity`. A positive result
+    recedes from the observer.
+
+    On the sky $x$ runs along the major axis and $y$ along the projected symmetry
+    axis. With $x$ to the right and $y$ up, the line of sight points away from the
+    observer, and between 0 and 90 degrees the $+z$ axis points up and away. So a
+    positive `kappa` recedes at positive $x$. Face-on, the observer is on the $-z$
+    side and sees a positive `kappa` turn clockwise.
+
+    Where $\langle v_\phi^2 \rangle < \langle v_R^2 \rangle$ the mean velocity is
+    0, and such places on the line of sight add nothing to the integral. So check
+    the eigenvalues of `galax.df.velocity_dispersion_tensor` over the region of
+    interest before you trust the result.
+
+    For $\beta_z > 0$, gradients of the mean velocity, and of the dispersion of a
+    rotating tracer, can be wrong, and a higher `order` does not cure it. The
+    gradient in `kappa` is not affected. Fit $V_{\rm rms}$, which is
+    `galax.df.projected_velocity_dispersion` at `kappa = 0`, for the mass, the
+    inclination and $\beta_z$. Then fit `kappa` to the mean velocity.
+
+    Parameters
+    ----------
+    potential
+        The potential $\Phi$, symmetric about the $z$ axis and the plane $z = 0$.
+    stars
+        The tracer, a `galax.df.AxisymmetricTracer`. The normalization of its
+        density does not matter, but $\Sigma$ must not be zero.
+    xy
+        The position on the sky, a Quantity or an array in the units of
+        `potential` of shape `(..., 2)`.
+    t
+        The time, a Quantity or an array in the units of `potential`. It
+        broadcasts against the batch shape of `xy`.
+    inclination
+        The angle between the line of sight and the symmetry axis, a Quantity or
+        an array in the angle unit of `potential`: 0 is face-on and 90 degrees is
+        edge-on. It broadcasts against the batch shape of `xy`.
+    order
+        The order of the Gauss-Legendre rules. At the default, 96, the tests hold
+        the mean velocity for `kappa = 1` in a Miyamoto-Nagai disc with $b / a$ of
+        1, 0.1 and 0.01, at four inclinations and at distances from $0.003 a$ to
+        $10 a$ from the centre. The error is below $10^{-5}$ of $V_{\rm rms}$ for
+        $\beta_z$ of $-0.3$ and 0, and below $10^{-3}$ for 0.2. The memory grows
+        with `order` times the number of positions.
+
+    Returns
+    -------
+    v_los
+        The mean velocity along the line of sight, a Quantity in the velocity unit
+        of `potential` if `xy` is a Quantity, otherwise an array in it. It is NaN
+        at `xy = (0, 0)`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.df as gdf
+    >>> import galax.potential as gp
+
+    >>> disc = gp.MiyamotoNagaiPotential(m_tot=u.Q(5e10, "Msun"), a=u.Q(3, "kpc"),
+    ...                                  b=u.Q(0.3, "kpc"), units="galactic")
+    >>> halo = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20, "kpc"),
+    ...                        units="galactic")
+    >>> pot = gp.CompositePotential(disc=disc, halo=halo)
+    >>> stars = gdf.AxisymmetricTracer(disc, beta_z=0.2, kappa=1.0)
+
+    The two sides of the disc, seen 60 degrees from face-on:
+
+    >>> xy, t = u.Q([[-6.0, 1], [6, 1]], "kpc"), u.Q(0, "Gyr")
+    >>> gdf.projected_mean_velocity(
+    ...     pot, stars, xy, t, inclination=u.Q(60, "deg")
+    ... ).uconvert("km/s").round(2)
+    Q([-170.36,  170.36], 'km / s')
 
     """

@@ -24,6 +24,7 @@ def test_all() -> None:
         "density",
         "distribution_function",
         "mean_velocity",
+        "projected_mean_velocity",
         "projected_velocity_dispersion",
         "radial_velocity_dispersion",
         "solve",

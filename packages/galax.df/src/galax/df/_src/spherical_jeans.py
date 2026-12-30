@@ -16,7 +16,7 @@ from unxt.quantity import AllowValue
 import galax.potential as gp
 from .anisotropy import AbstractAnisotropy
 from .api import beta as beta_at, df_dispatch as dispatch, log_jeans_factor
-from .tracer import SphericalTracer
+from .tracer import AxisymmetricTracer, SphericalTracer
 from galax.potential.utils import gauss_legendre, ustrip_float
 
 _POWER: Final = 4.0
@@ -54,6 +54,24 @@ def radial_gradient(pot: Any, t: Any, /) -> Any:
     return dphi_dr
 
 
+def tracer_density(
+    potential: Any, stars: SphericalTracer | AxisymmetricTracer, t: Any, /
+) -> Callable[[Any], Any]:
+    r"""Return $\nu$ as a function of Cartesian positions that broadcast with `t`.
+
+    `t` and the positions are bare arrays in the units of `potential`.
+    """
+    model = potential if stars.density is None else stars.density
+    # Positions and times for the tracer, in its own unit system.
+    k_q = u.ustrip(model.units["length"], u.Q(1.0, potential.units["length"]))
+    k_t = u.ustrip(model.units["time"], u.Q(1.0, potential.units["time"]))
+
+    def nu(q: Any) -> Any:
+        return gp.density(model, q * k_q, t * k_t)
+
+    return nu
+
+
 def _prepare(potential: Any, stars: SphericalTracer, r: Any, t: Any) -> _Inputs:
     usys = potential.units
     # The model's radii as bare arrays in the potential's length unit.
@@ -62,21 +80,16 @@ def _prepare(potential: Any, stars: SphericalTracer, r: Any, t: Any) -> _Inputs:
         stars.beta,
         is_leaf=u.quantity.is_any_quantity,
     )
-    nu_model = potential if stars.density is None else stars.density
-    # Positions and times for the tracer, in its own unit system.
-    k_r = u.ustrip(nu_model.units["length"], u.Q(1.0, usys["length"]))
-    k_t = u.ustrip(nu_model.units["time"], u.Q(1.0, usys["time"]))
-
     r_, t_ = ustrip_float(usys["length"], r), ustrip_float(usys["time"], t)
     # Promote before broadcasting, which keeps each dtype: a float32 r with a
     # float64 t would otherwise put the tracer's radii in float32.
     dtype = jnp.result_type(r_, t_)
     r_, t_ = jnp.broadcast_arrays(r_.astype(dtype), t_.astype(dtype))
 
-    def nu(x: Any) -> Any:
-        return gp.density(nu_model, _on_x_axis(x * k_r), t_ * k_t)
-
-    return _Inputs(beta, r_, nu, radial_gradient(potential, t_))
+    nu = tracer_density(potential, stars, t_)
+    return _Inputs(
+        beta, r_, lambda x: nu(_on_x_axis(x)), radial_gradient(potential, t_)
+    )
 
 
 def _one_minus_tanh(w: Any) -> Any:

@@ -14,6 +14,7 @@ def test_all() -> None:
     assert gdf.__all__ == [
         "AbstractDF",
         "AbstractSphericalDF",
+        "AxisymmetricTracer",
         "CuddefordProblem",
         "Eddington",
         "SphericalDF",

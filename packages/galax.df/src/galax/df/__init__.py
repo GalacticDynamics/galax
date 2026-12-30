@@ -10,6 +10,7 @@ in `galax.df.anisotropy`.
 __all__ = [
     "AbstractDF",
     "AbstractSphericalDF",
+    "AxisymmetricTracer",
     "CuddefordProblem",
     "Eddington",
     "SphericalDF",
@@ -35,4 +36,4 @@ from ._src.api import (
 )
 from ._src.df import AbstractDF, AbstractSphericalDF, SphericalDF
 from ._src.eddington import CuddefordProblem, Eddington, check_potential, solve
-from ._src.tracer import SphericalTracer
+from ._src.tracer import AxisymmetricTracer, SphericalTracer

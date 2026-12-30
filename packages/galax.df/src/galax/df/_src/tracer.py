@@ -1,6 +1,6 @@
 """The stars whose dynamics `galax.df` describes."""
 
-__all__ = ["SphericalTracer"]
+__all__ = ["AxisymmetricTracer", "SphericalTracer"]
 
 from dataclasses import KW_ONLY
 
@@ -9,11 +9,17 @@ from typing import Any
 import equinox as eqx
 
 import galax.potential as gp
-from .anisotropy import AbstractAnisotropy, Constant
+from .anisotropy import AbstractAnisotropy, Constant, _check, _number
 
 
 def _as_model(beta: Any) -> AbstractAnisotropy:
     return beta if isinstance(beta, AbstractAnisotropy) else Constant(beta)
+
+
+def _check_density(density: Any) -> None:
+    if not isinstance(density, gp.AbstractMassModel | None):
+        msg = f"density must be a potential or a density, got {density!r}"
+        raise TypeError(msg)
 
 
 class SphericalTracer(eqx.Module):
@@ -70,6 +76,73 @@ class SphericalTracer(eqx.Module):
     """
 
     def __check_init__(self) -> None:
-        if not isinstance(self.density, gp.AbstractMassModel | None):
-            msg = f"density must be a potential or a density, got {self.density!r}"  # type: ignore[unreachable]
-            raise TypeError(msg)
+        _check_density(self.density)
+
+
+class AxisymmetricTracer(eqx.Module):
+    r"""A flattened population of stars, which may rotate: its density and motions.
+
+    `galax.df.mean_velocity` and `galax.df.velocity_dispersion_tensor` take it
+    after the potential it moves in, and give its motions at a point.
+    `galax.df.projected_mean_velocity` and
+    `galax.df.projected_velocity_dispersion` give what an observer sees. All of
+    them use the axisymmetric Jeans equations (Cappellari 2008).
+
+    The $z$ axis is the symmetry axis, and the plane $z = 0$ is a plane of
+    symmetry. The density and the potential are evaluated in the $x$-$z$ plane,
+    and their symmetry is not checked. The normalization of the density does not
+    change a result.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.df as gdf
+    >>> import galax.potential as gp
+
+    A disc of stars that rotates in its own gravity and that of a halo:
+
+    >>> disc = gp.MiyamotoNagaiPotential(m_tot=u.Q(5e10, "Msun"), a=u.Q(3, "kpc"),
+    ...                                  b=u.Q(0.3, "kpc"), units="galactic")
+    >>> halo = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20, "kpc"),
+    ...                        units="galactic")
+    >>> pot = gp.CompositePotential(disc=disc, halo=halo)
+    >>> stars = gdf.AxisymmetricTracer(disc, beta_z=0.2, kappa=1.0)
+    >>> stars.beta_z
+    Array(0.2, dtype=float64, weak_type=True)
+
+    """
+
+    density: gp.AbstractMassModel | None = None
+    r"""The density $\nu$, a potential or a density, in any unit system.
+
+    `None` is the density of the potential that the stars move in.
+    """
+
+    _: KW_ONLY
+
+    beta_z: Any = eqx.field(default=0.0, converter=_number)
+    r"""The vertical anisotropy, a number below 1.
+
+    $\beta_z = 1 - \langle v_z^2 \rangle / \langle v_R^2 \rangle$ is the same
+    everywhere. The velocity ellipsoid lines up with $R$ and $z$. Use `jax.vmap`
+    for a batch of values.
+    """
+
+    kappa: Any = eqx.field(default=0.0, converter=_number)
+    r"""The rotation, a number.
+
+    The mean velocity is $\langle v_\phi \rangle = \kappa
+    \sqrt{\langle v_\phi^2 \rangle - \langle v_R^2 \rangle}$. With 0 there is no
+    rotation. With 1 the spread in $v_\phi$ equals the spread in $v_R$, wherever
+    the square root exists. Where it does not, the mean velocity is 0. A positive
+    value turns from $+x$ to $+y$. Use `jax.vmap` for a batch of values.
+
+    For $\beta_z > 0$, gradients of the mean velocity, and of the dispersion of a
+    rotating tracer, can be wrong, and a higher `order` does not cure it. Fit
+    $V_{\rm rms}$, which is the dispersion at $\kappa = 0$, for the mass, the
+    inclination and $\beta_z$. Then fit $\kappa$ to the mean velocity.
+    """
+
+    def __check_init__(self) -> None:
+        _check_density(self.density)
+        _check(self.beta_z < 1, "AxisymmetricTracer needs beta_z < 1")

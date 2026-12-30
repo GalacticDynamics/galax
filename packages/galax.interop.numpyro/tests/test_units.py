@@ -94,3 +94,11 @@ def test_to_leaf(dtype: type) -> None:
     bare = to_leaf(jnp.asarray(4.0), jnp.asarray(1.0, dtype), None)
     assert bare == 4.0
     assert bare.dtype == dtype
+
+
+def test_unit_for_unnamed_dimension() -> None:
+    # Mass per time has no named physical type, so the unit is built from the
+    # unit system's base units.
+    m = gp.params.Linear(slope=u.Q(1e9, "Msun/Gyr"), point_value=u.Q(1e12, "Msun"))
+    pot = gp.KeplerPotential(m_tot=m, units="galactic")
+    assert bare_unit(pot, "m_tot.slope", None) == u.unit("Msun/Myr")

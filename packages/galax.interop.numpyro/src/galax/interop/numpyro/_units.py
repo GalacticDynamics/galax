@@ -2,6 +2,7 @@
 
 __all__: tuple[str, ...] = ()
 
+import math
 import sys
 
 from typing import Any
@@ -42,16 +43,26 @@ def leaf_dimension(leaf: Any) -> u.AbstractDimension | None:
     return u.dimension_of(q) if isinstance(q, u.AbstractQuantity) else None
 
 
+def _unit_in(usys: u.AbstractUnitSystem, q: Any) -> u.AbstractUnit:
+    """Return the unit of `usys` for the dimension of quantity `q`."""
+    try:
+        return usys[u.dimension_of(q)]
+    except KeyError:  # a dimension with no name, such as mass per time
+        d = q.unit.decompose(bases=list(usys.base_units))
+        return math.prod(b**p for b, p in zip(d.bases, d.powers, strict=True))
+
+
 def bare_unit(
     tree: Any, path: str, units: u.AbstractUnitSystem | str | None
 ) -> u.AbstractUnit | None:
     """Return the unit a bare prior on `path` is read in, `None` for a bare leaf."""
-    dim = leaf_dimension(chain(tree, path)[-1])
-    if dim is None:
+    q = _quantity(chain(tree, path)[-1])
+    if not isinstance(q, u.AbstractQuantity):
         return None
+    dim = u.dimension_of(q)
     usys = path_unitsystem(tree, path, units)
     if usys is not None:
-        return usys[dim]
+        return _unit_in(usys, q)
     if dim == u.dimension("dimensionless"):
         return u.unit("")
     msg = (

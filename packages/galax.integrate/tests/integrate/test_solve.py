@@ -337,3 +337,151 @@ def test_integrate_field_leaves_a_failed_solve_alone():
 def test_problem_units():
     assert u.unitsystem_of(gi.IVP(Decay(), 1.0, 0.0, 1.0)) == galactic
     assert u.unitsystem_of(gi.IVP(Decay(units=None), 1.0, 0.0, 1.0)) == dimensionless
+
+
+# ===================================================================
+# Fixed steps
+
+STEPS = {
+    "forward": (jax.jacfwd, dfx.ForwardMode()),
+    "reverse": (jax.jacrev, dfx.RecursiveCheckpointAdjoint()),
+}
+
+
+class Swing(gi.AbstractField):
+    """``dy/dt = y cos(t)``, NaN outside ``[lo, hi]``."""
+
+    lo: float = -jnp.inf
+    hi: float = jnp.inf
+    units: u.AbstractUnitSystem | None = eqx.field(default=dimensionless, static=True)
+
+    def __call__(self, t, y, _args=None, /):
+        inside = (self.lo <= t) & (t <= self.hi)
+        return jnp.where(inside, y * jnp.cos(t), jnp.nan)
+
+
+def test_n_steps_takes_equal_steps():
+    problem = gi.IVP(Decay(), 1.0, 0.0, 1000.0)
+    grid = dfx.StepTo(jnp.linspace(0.0, 1000.0, 101))
+    got = gi.solve(problem, dfx.Heun(), n_steps=100)
+    want = gi.solve(
+        problem, replace(gi.default_solver, solver=dfx.Heun(), stepsize_controller=grid)
+    )
+    assert got.stats["num_steps"] == 100
+    assert jnp.allclose(got.ys, want.ys, rtol=1e-14)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_n_steps_saves_at_both_ends(sign):
+    """3 times the rounded step falls short of the end, which is still inside."""
+
+    @jax.jit
+    def end(t0, dt):
+        problem = gi.IVP(Swing(), 1.0, t0, t0 + dt)
+        saveat = jnp.stack([t0, t0 + dt])
+        return gi.solve(problem, dfx.Heun(), n_steps=3, saveat=saveat).ts, t0 + dt
+
+    ts, t1 = end(0.3, sign * 0.7)
+    assert ts[0] == 0.3
+    assert ts[-1] == t1
+
+
+@pytest.mark.parametrize("n_steps", [0, -3, 2.5, True, "10"])
+def test_n_steps_is_a_positive_int(n_steps):
+    with pytest.raises(ValueError, match="n_steps must be a positive int"):
+        gi.solve(gi.IVP(Decay(), 1.0, 0.0, 1.0), n_steps=n_steps)
+
+
+@pytest.mark.parametrize("call", ["solve", "integrate_field"])
+def test_n_steps_conflicts(call):
+    def run(solver=None, **kw):
+        if call == "solve":
+            return gi.solve(gi.IVP(Decay(), 1.0, 0.0, 1.0), solver, n_steps=4, **kw)
+        return gi.integrate_field(
+            Decay(), 1.0, 0.0, 1.0, solver=solver, n_steps=4, **kw
+        )
+
+    with pytest.raises(ValueError, match="n_steps and dt0"):
+        run(dt0=0.1)
+    with pytest.raises(ValueError, match="n_steps.*PIDController"):
+        run(gi.default_solver)
+    constant = dfxtra.DiffEqSolver(
+        dfx.Heun(), stepsize_controller=dfx.ConstantStepSize()
+    )
+    for solver in (None, dfx.Heun(), constant):
+        assert run(solver).stats["num_steps"] == 4
+
+
+def test_n_steps_needs_one_pair_of_times():
+    problem = gi.IVP(Decay(), 1.0, jnp.zeros(2), jnp.ones(2))
+    with pytest.raises(ValueError, match="jax.vmap"):
+        gi.solve(problem, n_steps=4)
+
+
+@pytest.mark.parametrize("mode", STEPS)
+@pytest.mark.parametrize("dtype", [jnp.float64, jnp.float32])
+def test_n_steps_over_zero_time(mode, dtype):
+    """The start comes back, with the derivatives of the exact solution.
+
+    The field is NaN anywhere else, and in float32 the next number after this
+    time is about 1e-3 away.
+    """
+    jac, adjoint = STEPS[mode]
+    t = jnp.asarray(13_800.0, dtype)
+
+    @jax.jit
+    def end(y0, t0, t1):
+        problem = gi.IVP(Swing(lo=t, hi=t), y0, t0, t1)
+        soln = gi.solve(problem, dfx.Heun(), n_steps=8, adjoint=adjoint)
+        return soln.ys[0]
+
+    y0 = jnp.asarray(2.0, dtype)
+    assert end(y0, t, t) == 2.0
+    d_y0, d_t0, d_t1 = jac(end, argnums=(0, 1, 2))(y0, t, t)
+    assert jnp.allclose(d_y0, 1.0)
+    assert jnp.allclose(d_t0, -2 * jnp.cos(t), rtol=1e-5)
+    assert jnp.allclose(d_t1, 2 * jnp.cos(t), rtol=1e-5)
+
+
+def test_n_steps_reverse_matches_forward():
+    """Over enough steps for several checkpoints, with saves on step ends."""
+
+    def saved(adjoint):
+        def f(y0, t0, t1):
+            problem = gi.IVP(Swing(), y0, t0, t1)
+            ts = jnp.linspace(t0, t1, 11)
+            return gi.solve(
+                problem, dfx.Heun(), n_steps=400, saveat=ts, adjoint=adjoint
+            ).ys
+
+        return f
+
+    args = (2.0, 0.1, 7.3)
+    fwd = jax.jacfwd(saved(dfx.ForwardMode()), argnums=(0, 1, 2))(*args)
+    for adjoint in (dfx.RecursiveCheckpointAdjoint(), None, dfxtra.ScanAdjoint()):
+        rev = jax.jacrev(saved(adjoint), argnums=(0, 1, 2))(*args)
+        for a, b in zip(rev, fwd, strict=True):
+            assert jnp.allclose(a, b, rtol=1e-8, atol=1e-10)
+
+
+def test_n_steps_dense_over_zero_time():
+    problem = gi.IVP(Swing(lo=30.0, hi=30.0), 2.0, 30.0, 30.0)
+    saveat = [30.0, 30.0]
+    soln = gi.solve(problem, dfx.Heun(), n_steps=4, saveat=saveat, dense=True)
+    assert jnp.array_equal(soln.ts, jnp.array(saveat))
+    assert jnp.array_equal(soln.ys, jnp.array([2.0, 2.0]))
+    assert (soln.t0, soln.t1) == (30.0, 30.0)
+    assert soln.evaluate(30.0) == 2.0
+
+
+@pytest.mark.parametrize("mode", STEPS)
+def test_n_steps_vmap_with_a_zero_length_solve(mode):
+    jac, adjoint = STEPS[mode]
+
+    def end(t1):
+        problem = gi.IVP(Swing(), 2.0, 0.5, t1)
+        return gi.solve(problem, dfx.Heun(), n_steps=200, adjoint=adjoint).ys[0]
+
+    t1s = jnp.array([0.5, 1.5])
+    want = 2 * jnp.exp(jnp.sin(t1s) - jnp.sin(0.5)) * jnp.cos(t1s)
+    assert jnp.allclose(jax.vmap(jac(end))(t1s), want, rtol=1e-4)

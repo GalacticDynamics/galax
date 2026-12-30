@@ -1,6 +1,6 @@
 """Run an N-Body simulation on a fixed step grid."""
 
-__all__ = ["check_timestep", "evolve"]
+__all__ = ["check_float64", "check_timestep", "evolve"]
 
 import warnings
 
@@ -19,6 +19,17 @@ from unxt.quantity import AllowValue
 import galax.integrate as gi
 import galax.potential as gp
 from .field import NBodyField
+
+
+def check_float64() -> None:
+    """Raise `ValueError` unless ``jax_enable_x64`` is on."""
+    if not jax.config.read("jax_enable_x64"):  # type: ignore[no-untyped-call]
+        msg = (
+            "galax.nbody needs float64, but jax_enable_x64 is off. Turn it on "
+            'with jax.config.update("jax_enable_x64", True) at the start of '
+            "the program, or set JAX_ENABLE_X64=1."
+        )
+        raise ValueError(msg)
 
 
 def check_timestep(
@@ -165,13 +176,7 @@ def evolve(
     >>> sol.ys[0].shape
     (5, 2, 3)
     """
-    if not jax.config.read("jax_enable_x64"):  # type: ignore[no-untyped-call]
-        msg = (
-            "galax.nbody needs float64, but jax_enable_x64 is off. Turn it on "
-            'with jax.config.update("jax_enable_x64", True) at the start of '
-            "the program, or set JAX_ENABLE_X64=1."
-        )
-        raise ValueError(msg)
+    check_float64()
     save_every = n_steps if save_every is None else save_every
     counts: tuple[tuple[str, Any], ...] = (
         ("n_steps", n_steps),

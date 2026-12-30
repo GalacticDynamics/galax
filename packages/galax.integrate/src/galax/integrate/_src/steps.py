@@ -1,0 +1,138 @@
+"""Solves in equal steps.
+
+This is private API.
+
+"""
+
+__all__ = ["solve_in_equal_steps"]
+
+from dataclasses import replace
+
+from jaxtyping import Array, PyTree
+from typing import Any, final
+
+import diffrax as dfx
+import equinox as eqx
+import jax
+import numpy as np
+
+import diffraxtra as dfxtra
+import quaxed.numpy as jnp
+
+
+@final
+class _HeldTime(dfx.AbstractTerm):  # type: ignore[misc]
+    """``term``, with every time replaced by ``t0`` where ``still``."""
+
+    term: dfx.AbstractTerm
+    t0: Array
+    still: Array
+
+    def _time(self, t: Array) -> Array:
+        return jnp.where(self.still, self.t0, t)  # type: ignore[no-any-return]
+
+    def vf(self, t: Array, y: Any, args: Any) -> Any:
+        return self.term.vf(self._time(t), y, args)
+
+    def contr(self, t0: Array, t1: Array, **kw: Any) -> Any:
+        return self.term.contr(self._time(t0), self._time(t1), **kw)
+
+    def prod(self, vf: Any, control: Any) -> Any:
+        return self.term.prod(vf, control)
+
+
+def _check(solver: dfxtra.AbstractDiffEqSolver, n: Any, t0: Any, t1: Any) -> None:
+    if isinstance(n, bool) or not isinstance(n, int | np.integer) or n < 1:
+        msg = f"n_steps must be a positive int, got {n!r}"
+        raise ValueError(msg)
+    controller = solver.stepsize_controller
+    if not isinstance(controller, dfx.ConstantStepSize):
+        msg = (
+            f"n_steps sets the steps, and so does this solver's "
+            f"{type(controller).__name__}. Pass one or the other; a scheme such "
+            "as diffrax.Dopri8() has no controller of its own."
+        )
+        raise ValueError(msg)  # noqa: TRY004
+    if jnp.ndim(t0) or jnp.ndim(t1):
+        msg = (
+            f"n_steps needs scalar t0 and t1, got shapes {jnp.shape(t0)} and "
+            f"{jnp.shape(t1)}. Use jax.vmap for more than one stretch of time."
+        )
+        raise ValueError(msg)
+
+
+def solve_in_equal_steps(
+    solver: dfxtra.AbstractDiffEqSolver,
+    terms: PyTree[dfx.AbstractTerm],
+    t0: Any,
+    t1: Any,
+    y0: PyTree,
+    args: PyTree,
+    /,
+    *,
+    n_steps: int,
+    saveat: dfx.SaveAt,
+    **kwargs: Any,
+) -> dfx.Solution:
+    """Call ``solver`` with ``n_steps`` equal steps from ``t0`` to ``t1``.
+
+    The steps are a `diffrax.StepTo` grid, since reverse-mode gradients can be
+    wrong with `diffrax.ConstantStepSize` (diffrax#788).
+
+    `diffrax.StepTo` refuses equal times. So a solve with ``t0 == t1`` takes its
+    steps on a made-up grid, while the terms see only ``t0``: the state stays.
+    """
+    _check(solver, n_steps, t0, t1)
+    n = int(n_steps)
+    dtype = jnp.result_type(t0, t1, float)
+    t0, t1 = jnp.asarray(t0, dtype=dtype), jnp.asarray(t1, dtype=dtype)
+    still = t0 == t1
+    index = jnp.arange(n + 1, dtype=dtype)
+    grid = jnp.concat([t0 + (t1 - t0) * (index[:-1] / n), t1[None]])
+    # The barrier makes XLA compute the grid once. Rounded differently in the
+    # backward pass, a save on a step's end would get a wrong gradient.
+    grid = jax.lax.optimization_barrier(jnp.where(still, index, grid))  # type: ignore[no-untyped-call]
+
+    subs = jax.tree.map(
+        lambda s: s if s.ts is None else replace(s, ts=jnp.where(still, 0, s.ts)),
+        saveat.subs,
+        is_leaf=lambda x: isinstance(x, dfx.SubSaveAt),
+    )
+    # shortcut: with `t0 == t1` an event sees the made-up times. The state is
+    # right all the same; map them if a time-based event ever needs it.
+    solve = replace(solver, stepsize_controller=dfx.StepTo(grid))
+    soln = solve(
+        jax.tree.map(
+            lambda term: _HeldTime(term, t0, still),
+            terms,
+            is_leaf=lambda x: isinstance(x, dfx.AbstractTerm),
+        ),
+        grid[0],
+        grid[-1],
+        None,
+        y0,
+        args,
+        saveat=replace(saveat, subs=subs),
+        max_steps=n,
+        **kwargs,
+    )
+
+    def real(t: Any) -> Any:
+        return jnp.where(still & jnp.isfinite(t), t0, t)
+
+    soln = eqx.tree_at(
+        lambda s: (s.t0, s.t1, s.ts),
+        soln,
+        (real(soln.t0), real(soln.t1), jax.tree.map(real, soln.ts)),
+        is_leaf=lambda x: x is None,
+    )
+    if not saveat.dense:
+        return soln
+    # As diffrax marks an interpolation without steps, which has only `y0` at `t0`.
+    dense = soln.interpolation
+    dense = replace(
+        dense,
+        ts_size=jnp.where(still, 1, dense.ts_size),
+        t0_if_trivial=real(dense.t0_if_trivial),
+    )
+    return replace(soln, interpolation=dense)

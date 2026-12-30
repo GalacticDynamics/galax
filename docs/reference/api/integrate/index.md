@@ -15,8 +15,10 @@ stretch of time, and `solve` solves it.
 The solver is the second argument of `solve`. It is a `diffraxtra.DiffEqSolver`,
 or a diffrax scheme such as `diffrax.Tsit5()`, which runs with the other
 settings of `default_solver`. That default is `diffrax.Dopri8` with adaptive
-steps and a tolerance of 1e-8. `Leapfrog` works with fields that have separate
-terms for positions and velocities, such as `HamiltonianField`.
+steps and a tolerance of 1e-8. `n_steps=1000` takes that many equal steps
+instead. An N-body field from `galax.nbody` needs it, or a solver that picks its
+own steps. `Leapfrog` works with fields that have separate terms for positions
+and velocities, such as `HamiltonianField`.
 
 `integrate_field` is the low-level call under `solve`. Use it inside your own
 compiled code, or to go on from a saved solver state.
@@ -39,6 +41,7 @@ what it does:
 | --------------------------------------------------------- | --------------------------------------------------------------------------- |
 | [`galax.integrate.IVP`][galax.integrate.IVP]              | A `diffrax.Solution`. A cluster's mass-loss rate stops where the mass is 0. |
 | [`galax.orbits.OrbitProblem`](../orbits/orbit-problem.md) | The orbit through a phase-space point, a `galax.orbits.Orbit`.              |
+| [`galax.potential.PhiBVP`](../potential/PhiBVP.md)        | The potential of a mass density under a force law, by default Newton's.     |
 | [`galax.df.CuddefordProblem`](../df/CuddefordProblem.md)  | The distribution function of a tracer, a `galax.df.SphericalDF`.            |
 
 ## Reference

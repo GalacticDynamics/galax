@@ -110,6 +110,7 @@ def integrate_field(
     saveat: Any = dfx.SaveAt(t1=True),  # noqa: B008
     dense: bool | None = None,
     dt0: Any = None,
+    n_steps: int | None = None,
     args: PyTree = None,
     adjoint: dfx.AbstractAdjoint | None = None,
     **diffeqsolve_kw: Any,
@@ -140,6 +141,9 @@ def integrate_field(
         Whether to return an interpolation too.
     dt0
         The size of the first step, or of every step with constant steps.
+    n_steps : int, optional
+        Take this many equal steps from ``t0`` to ``t1``. See
+        `galax.integrate.solve`.
     args : PyTree[Any]
         Passed on to the field.
     adjoint
@@ -199,7 +203,7 @@ def integrate_field(
     """
     y0, t0, t1, dt0 = _numbers_to_arrays((y0, t0, t1, dt0))
     _, y0 = field.parse_inputs(t0, y0, ustrip=True)
-    solver = resolve_solver(solver, default_solver)
+    solver = resolve_solver(solver, default_solver, n_steps=n_steps)
     if adjoint is not None:
         solver = replace(solver, adjoint=adjoint)
     # The solver converts the times to the field's time unit.
@@ -208,6 +212,7 @@ def integrate_field(
         t0=t0,
         t1=t1,
         dt0=dt0,
+        n_steps=n_steps,
         y0=y0,
         args=args,
         saveat=parse_saveat(field.units, saveat, dense=dense),
@@ -252,8 +257,8 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
         scheme such as `diffrax.Tsit5`, which runs with the default's other
         settings; or `None`, for the default of that kind of field.
     options
-        ``saveat``, ``dense``, ``dt0``, ``args``, ``adjoint`` and the other
-        keywords of `galax.integrate.integrate_field`. A solve that fails, for
+        ``saveat``, ``dense``, ``dt0``, ``n_steps``, ``args``, ``adjoint`` and the
+        other keywords of `galax.integrate.integrate_field`. A solve that fails, for
         example because it needs too many steps, raises an error. With
         ``throw=False`` its states are NaN instead, and in a batch the other
         solves keep theirs.
@@ -272,6 +277,12 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
 
     An ``adjoint`` that you pass, or that your own solver has, is used as it is.
 
+    By default the step size follows the error. ``n_steps=2000`` takes 2000 equal
+    steps instead, whose size `jax.grad` and `jax.jacfwd` differentiate too. It is
+    a plain int, for one ``t0`` and one ``t1`` (which can be traced), and goes with
+    a scheme or no solver, not with ``dt0`` or a solver that controls its own
+    steps.
+
     Examples
     --------
     >>> import diffrax as dfx
@@ -283,6 +294,11 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
     >>> problem = gi.IVP(field, 1.0, 0.0, 1_000.0)
     >>> gi.solve(problem, dfx.Tsit5(), saveat=u.Q([0.5, 1.0], "Gyr")).ys.round(4)
     Array([0.2231, 0.0498], dtype=float64)
+
+    A hundred equal steps:
+
+    >>> gi.solve(problem, dfx.Heun(), n_steps=100).stats["num_steps"]
+    Array(100, dtype=...)
 
     The derivative of the end in the start:
 

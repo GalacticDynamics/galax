@@ -30,8 +30,12 @@ def resolve_solver(
     solver: dfxtra.AbstractDiffEqSolver | dfx.AbstractSolver | None,
     default: dfxtra.DiffEqSolver,
     /,
+    *,
+    n_steps: int | None = None,
 ) -> dfxtra.AbstractDiffEqSolver:
     """Return the solver to use: the one given, or ``default`` where it is open.
+
+    With ``n_steps`` the default's own step-size control is left out.
 
     Examples
     --------
@@ -48,6 +52,8 @@ def resolve_solver(
     1e-08
 
     """
+    if n_steps is not None:
+        default = replace(default, stepsize_controller=dfx.ConstantStepSize())
     if solver is None:
         return default
     if isinstance(solver, dfx.AbstractSolver):

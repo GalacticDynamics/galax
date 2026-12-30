@@ -109,7 +109,8 @@ def solve_field(
     Array([100.], dtype=float64)
 
     """
-    solver = resolve_solver(solver, default_solver)
+    n_steps = options.get("n_steps")
+    solver = resolve_solver(solver, default_solver, n_steps=n_steps)
     if event is dataclasses.MISSING:
         event = default_event if solver.event is None else solver.event
     y0 = u.ustrip(AllowValue, field.units["mass"], problem.y0)

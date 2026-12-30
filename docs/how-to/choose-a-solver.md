@@ -25,7 +25,6 @@ The examples turn on 64-bit floats, which
 >>> import jax
 >>> jax.config.update("jax_enable_x64", True)
 >>> import diffrax as dfx
->>> import diffraxtra as dfxtra
 >>> import quaxed.numpy as jnp
 >>> import unxt as u
 >>> import coordinax as cx
@@ -258,14 +257,13 @@ replace its controller:
 A diffrax scheme, such as `solver=dfx.Tsit5()`, keeps the default's other
 settings, so its steps are adaptive.
 
-For fixed steps, give the whole grid of steps to `diffrax.StepTo`. Its times are
-in the field's time unit, and the first and last have to be the start and the
-end:
+For fixed steps, pass a scheme and `n_steps`, the number of equal steps from the
+start to the end. Here they are 1 Myr long:
 
 ```pycon
->>> grid = jnp.linspace(0.0, 1_000.0, 1_001)  # steps of 1 Myr
->>> solver = dfxtra.DiffEqSolver(gi.Leapfrog(), stepsize_controller=dfx.StepTo(ts=grid))
->>> soln = gi.integrate_field(field, y0, ts[0], ts[-1], saveat=ts, solver=solver)
+>>> soln = gi.integrate_field(
+...     field, y0, ts[0], ts[-1], saveat=ts, solver=gi.Leapfrog(), n_steps=1_000
+... )
 >>> bool(jnp.allclose(soln.ys[0][:, 0], orbit_1.q.x.ustrip("kpc")))
 True
 ```
@@ -275,12 +273,12 @@ fields and their units.
 
 ## Fix a solver error
 
-| Message                                                                              | What to do                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                                                                                                 |
-| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, use `diffrax.StepTo`. For adaptive steps with `gi.Leapfrog`, pass `error_estimate=True`. |
-| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, pass `dt0` too, or use `diffrax.PIDController` for an adaptive solver.                                                                                                                |
-| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use the default solver, or give yours `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                                        |
+| Message                                                                              | What to do                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                                                                                           |
+| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, pass `n_steps`. For adaptive steps with `gi.Leapfrog`, pass `error_estimate=True`. |
+| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, pass `n_steps`, or use `diffrax.PIDController` for an adaptive solver.                                                                                                          |
+| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use the default solver, or give yours `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                                  |
 
 ## Compare with gala
 

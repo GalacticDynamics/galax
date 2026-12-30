@@ -62,7 +62,8 @@ def solve_field(
 ) -> dfx.Solution:
     """Solve for one orbit or a batch of them."""
     t0, t1 = problem.t0, problem.t1
-    solver = resolve_solver(solver, gi.default_solver)
+    n_steps = options.get("n_steps")
+    solver = resolve_solver(solver, gi.default_solver, n_steps=n_steps)
     solver = for_field(solver, field, t0, t1, options.get("dt0"))
     return gi.integrate_field(
         field, problem.y0, t0, t1, solver=solver, y0_core_ndim=1, **options
@@ -184,6 +185,7 @@ def solve(
     saveat: Any = dfx.SaveAt(t1=True),  # noqa: B008
     dense: bool = False,
     dt0: Any = None,
+    n_steps: int | None = None,
     adjoint: dfx.AbstractAdjoint | None = None,
     throw: bool = True,
 ) -> Orbit:
@@ -191,13 +193,20 @@ def solve(
     options = {"dt0": dt0, "adjoint": adjoint, "throw": throw}
     pot, t0 = problem.pot, problem.t0
     field = pot if isinstance(pot, HamiltonianField) else HamiltonianField(pot)  # type: ignore[call-arg]
-    solver = resolve_solver(solver, gi.default_solver)
+    solver = resolve_solver(solver, gi.default_solver, n_steps=n_steps)
     w0 = _as_coordinate(problem.w0, field.units)
     y0 = (w0.q, w0.p)
 
     # `w0` with its own time: go from there to `t0` first.
     earlier: tuple[Any, ...] = ()
     if isinstance(w0, gc.AbstractPhaseSpaceCoordinate):
+        if n_steps is not None:
+            msg = (
+                "n_steps counts the steps from t0 to t1, but this w0 has its own "
+                "time, from which the orbit goes to t0 first. Solve for that part "
+                "on its own, and pass its end as (q, p)."
+            )
+            raise ValueError(msg)
         leg = solve_field(field, gi.IVP(field, y0, w0.t, t0), solver, **options)
         y0, earlier = squeeze_time(leg).ys, (leg.result,)
 
@@ -207,6 +216,7 @@ def solve(
         solver,
         saveat=saveat,
         dense=dense,
+        n_steps=n_steps,
         **options,
     )
     if not throw:

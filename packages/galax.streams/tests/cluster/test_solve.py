@@ -54,6 +54,13 @@ def test_stops_when_the_mass_runs_out(solver):
     assert jnp.allclose(soln.ys[-1], 0.0, atol=1.0)
 
 
+def test_stops_with_equal_steps():
+    soln = gi.solve(PROBLEM, n_steps=7)
+    assert soln.result == dfx.RESULTS.event_occurred
+    assert jnp.allclose(soln.ts[-1], 500.0, rtol=1e-4)  # Myr
+    assert soln.stats["num_steps"] == 4
+
+
 def test_event_order():
     """The keyword, then the solver's own event, then the default one."""
     root = optx.Newton(1e-5, 1e-5, optx.rms_norm)

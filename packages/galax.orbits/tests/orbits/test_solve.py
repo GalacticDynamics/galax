@@ -234,3 +234,29 @@ def test_orbit_problem_units():
     for pot in (POT, FIELD):
         problem = go.OrbitProblem(pot, (Q, P), 0.0, 1.0)
         assert u.unitsystem_of(problem) == POT.units
+
+
+# ===================================================================
+# Fixed steps
+
+
+@pytest.mark.parametrize("leapfrog", [True, False])
+def test_n_steps_batch(leapfrog):
+    """A batch takes the same steps as each of its orbits alone."""
+    solver = gi.Leapfrog() if leapfrog else dfx.Heun()
+    solve = lambda q, p: go.solve(
+        go.OrbitProblem(POT, (q, p), 0.0, 1000.0), solver, n_steps=500, saveat=GRID
+    )
+    got = solve(Q, P)
+    for i in range(2):
+        want = solve(Q[i], P[i])
+        assert jnp.allclose(
+            got.q.x[i].ustrip("kpc"), want.q.x.ustrip("kpc"), rtol=1e-11
+        )
+
+
+def test_n_steps_needs_the_start_time():
+    """The count says nothing about the way from the orbit's own time to t0."""
+    w0 = coordinate(u.Q(0.0, "Myr"))
+    with pytest.raises(ValueError, match="own time"):
+        go.solve(go.OrbitProblem(POT, w0, 0.0, 1000.0), dfx.Heun(), n_steps=100)

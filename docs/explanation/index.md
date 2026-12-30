@@ -8,6 +8,9 @@ These pages explain how `galax` works and why it is built the way it is. For
 steps to follow, see the [how-to guides](../how-to/index.md); for the API, see
 the [reference](../reference/index.md).
 
+- [How a potential is built](how-a-potential-is-built.md): the class, its
+  parameters and its kernel module of plain functions, and why every method
+  takes arrays, quantities and coordinates.
 - [Parameters as callables of time](parameters-as-callables.md): why every
   potential parameter is an object called at a time, what a value becomes when
   it is passed to a potential, and what that means for units, JAX transforms and

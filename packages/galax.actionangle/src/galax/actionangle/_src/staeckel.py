@@ -168,9 +168,10 @@ class StaeckelFudge(eqx.Module):
     - Tested bounds. Kuzmin-Kutuzov at its own Δ: J_R, J_z and Ω match a
       30-digit mpmath evaluation of the same integrals to rtol 1e-8, and the
       angles along an integrated orbit advance as Ω t to 1e-6 rad. Isochrone
-      with Δ = 0, on orbits with pericentre at least 0.15 of the apocentre:
-      actions and frequencies match the exact transform to 1e-6 of their
-      largest component, angles to 1e-6 rad.
+      with Δ = 0, on orbits with pericentre at least 0.15 of the apocentre
+      and |L_z| zero or at least 0.45 of L: actions and frequencies match
+      the exact transform to 1e-6 of their largest component, angles to
+      1e-6 rad.
     - gala's and agama's fudge at the same Δ (Miyamoto-Nagai and
       `~galax.potential.MilkyWayPotential2022`) agree to 1e-4 of each
       action's and 1e-5 of each frequency's largest value over the tested
@@ -178,10 +179,12 @@ class StaeckelFudge(eqx.Module):
       orbit; this method always uses 32.
       galpy's ``actionAngleStaeckel`` agrees on Kuzmin-Kutuzov; in other
       potentials its fudge holds a different coordinate fixed, and differs.
-    - In other potentials the actions are approximate. Along the tested
-      disk orbits, with Δ the orbit's median `staeckel_fudge_delta`, J_R
-      varies by under 10% (Miyamoto-Nagai) and 3% (MilkyWayPotential2022)
-      and J_z by under 1%.
+    - In other potentials the actions are approximate. Over 2 Gyr of the
+      one tested disk orbit per potential (from R = 8 kpc, z = 0.3-0.5 kpc,
+      v_R and v_z of about 20-30 km/s, v_φ about 200 km/s), with Δ the
+      orbit's median
+      `staeckel_fudge_delta`, J_R varies by under 10% (Miyamoto-Nagai) and
+      3% (MilkyWayPotential2022) and J_z by under 1%.
     - XLA drops the angle quadrature when only the actions are used.
     - An orbit that does not reach the plane (I₃ < 0) covers [ν_min, ν_max]
       once per z period, so its J_z is (1/π) ∫ p dν over that range, where
@@ -200,26 +203,18 @@ class StaeckelFudge(eqx.Module):
       family: with Δ = 0 that is an isochrone orbit with pericentre inside
       1e-4 r. Where |L_z| is so small that ν_max rounds to Δ², Ω_φ is that
       of L_z = 0, and θ_φ can differ by π from its value at L_z = 0, which
-      adds the ascending node. An orbit held on
-      the z axis inside the foci (R = 0 and v_R = 0) keeps λ = Δ², and its
-      frequencies are undefined in these coordinates.
-    - Orbits whose pericentre is small against their apocentre lose
-      accuracy, at any Δ. There λ_min comes within a small fraction of the
-      λ range of Δ², and 32 Gauss-Legendre points in θ do not resolve the
-      integrand next to that turning point. J_R, Ω_φ and θ_φ are affected,
-      and when Δ is small against the orbit (Δ ≤ 0, or a near-spherical
-      potential) Ω_z and θ_z too. The error broadly grows as the pericentre
-      shrinks, though not monotonically. On the tested Kuzmin-Kutuzov
-      orbits with |L_z| = 0.01 kpc² Myr⁻¹, J_R is within 3e-5 and Ω_φ
-      within 1e-3 of mpmath. On the tested isochrone orbit at Δ = 0 with
-      pericentre at 0.023 of its apocentre, the actions are within 1e-5,
-      the frequencies within 1e-4 and the angles within 1e-4 rad of the
-      exact transform. More eccentric orbits, such as halo orbits with a
-      pericentre of a kpc or less and an apocentre of tens of kpc, can do
-      worse than these bounds. On orbits near the z axis ν_max
-      comes close to Δ² instead, and J_z loses accuracy the same way: on
-      the tested orbit through R = 0.3 kpc, z = 4 kpc with
-      |L_z| = 1e-3 kpc² Myr⁻¹, J_z and Ω_φ are within 1e-5 of mpmath.
+      adds the ascending node. An orbit held on the z axis inside the foci
+      (R = 0 and v_R = 0) keeps λ = Δ², and its frequencies are undefined
+      in these coordinates.
+    - Accuracy drops for near-radial and near-polar orbits, at any Δ.
+      Tested bounds there: on the three tested Kuzmin-Kutuzov orbits with
+      |L_z| = 0.01 kpc² Myr⁻¹, J_R within 3e-5 and Ω_φ within 1e-3 of
+      mpmath; on the tested Kuzmin-Kutuzov orbit through R = 0.3 kpc,
+      z = 4 kpc with |L_z| = 1e-3 kpc² Myr⁻¹, J_z and Ω_φ within 1e-5 of
+      mpmath; on the tested isochrone orbit at Δ = 0 with pericentre at
+      0.023 of the apocentre, actions within 1e-5, frequencies within 1e-4
+      and angles within 1e-4 rad of the exact transform. Other orbits in
+      these regimes can be far outside these bounds.
     - jit and vmap work. Pass one flat batch rather than an outer `jax.vmap`:
       the near-shell, near-planar and ν_min passes are computed on the
       lanes that need them, which an outer vmap undoes.

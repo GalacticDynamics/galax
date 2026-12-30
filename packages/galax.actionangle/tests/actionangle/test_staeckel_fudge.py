@@ -255,8 +255,8 @@ def test_time_reversal():
     np.testing.assert_allclose(angle_diff(ta[-2:, ::2], [np.pi, 0.0]), 0, atol=1e-12)
 
 
-# Isochrone lanes, kpc and kpc/Myr. Near-radial orbits are left out: see
-# `test_isochrone_near_radial` and `StaeckelFudge`'s notes.
+# Isochrone lanes, kpc and kpc/Myr. Near-radial orbits and small nonzero |L_z| are
+# left out: see `test_isochrone_near_radial` and `StaeckelFudge`'s notes.
 ISO_LANES = {
     "generic": [8.0, 0.5, 1.2, 0.03, 0.18, 0.05],
     "inner": [3.0, -1.0, -2.0, -0.1, 0.12, 0.2],
@@ -285,7 +285,7 @@ def _iso_batch():
 def test_isochrone_fallback(i):
     """Delta = 0 (the 1e-4 r fallback) against the exact isochrone.
 
-    Actions and frequencies to rtol 1e-6 (of the largest action), angles to
+    Actions and frequencies to 1e-6 of their largest component, angles to
     1e-6 rad, with the isochrone's conventions on its undefined angles:
     theta_z by its psi = pi/2 rule on planar orbits, and theta_phi the
     ascending node's longitude at L_z = 0. The bound is set by the
@@ -305,7 +305,7 @@ def test_isochrone_near_radial():
 
     Pericentre at 0.023 of the apocentre, so lambda_min nears Delta^2: each
     action to rtol 1e-5, each frequency to 1e-4, each angle to 1e-4 rad of
-    the exact isochrone (the phi and z columns are the ones that drift).
+    the exact isochrone.
     """
     q, p = np.array([4.0, 0.0, 0.0]), np.array([0.15, 0.01, 0.01]) / [1, 2**0.5, 2**0.5]
     got = ga.actions_angles_freqs(ISO, q, p, 0.0, ga.StaeckelFudge(0.0))

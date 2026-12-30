@@ -168,9 +168,9 @@ class StaeckelFudge(eqx.Module):
     - Tested bounds. Kuzmin-Kutuzov at its own Δ: J_R, J_z and Ω match a
       30-digit mpmath evaluation of the same integrals to rtol 1e-8, and the
       angles along an integrated orbit advance as Ω t to 1e-6 rad. Isochrone
-      with Δ = 0, on orbits that are not near-radial: actions and
-      frequencies match the exact transform to 1e-6 of their largest
-      component, angles to 1e-6 rad.
+      with Δ = 0, on orbits with pericentre at least 0.15 of the apocentre:
+      actions and frequencies match the exact transform to 1e-6 of their
+      largest component, angles to 1e-6 rad.
     - gala's and agama's fudge at the same Δ (Miyamoto-Nagai and
       `~galax.potential.MilkyWayPotential2022`) agree to 1e-4 of each
       action's and 1e-5 of each frequency's largest value over the tested
@@ -198,23 +198,25 @@ class StaeckelFudge(eqx.Module):
     - An orbit that passes within Δ of the centre is described as one
       crossing the focal segment, and its J_z and Ω_z are those of that
       family: with Δ = 0 that is an isochrone orbit with pericentre inside
-      1e-4 r. Where |L_z| is so small that ν_max
-      rounds to Δ², Ω_φ is that of L_z = 0, and θ_φ can differ by π from
-      its value at L_z = 0, which adds the ascending node. An orbit held on
+      1e-4 r. Where |L_z| is so small that ν_max rounds to Δ², Ω_φ is that
+      of L_z = 0, and θ_φ can differ by π from its value at L_z = 0, which
+      adds the ascending node. An orbit held on
       the z axis inside the foci (R = 0 and v_R = 0) keeps λ = Δ², and its
       frequencies are undefined in these coordinates.
-    - J_R, Ω_φ and θ_φ lose accuracy as |L_z| → 0 on orbits that pass close
-      to the focal segment. There λ_min comes within a small fraction of
-      the λ range of Δ², and 32 Gauss-Legendre points in θ do not resolve
-      the integrand next to that turning point. On the tested
-      Kuzmin-Kutuzov orbits with |L_z| = 0.01 kpc² Myr⁻¹, J_R is within
-      3e-5 and Ω_φ within 1e-3 of mpmath. When Δ is small against the orbit
-      (Δ ≤ 0, or a near-spherical potential), every near-radial orbit is in
-      this regime, whatever its L_z, and Ω_z and θ_z lose accuracy too: on
-      the tested isochrone orbit at Δ = 0 with pericentre at 0.023 of its
-      apocentre, the actions are within 1e-5, the frequencies within 1e-4
-      and the angles within 1e-4 rad of the exact transform, and the error
-      grows as the pericentre shrinks. On orbits near the z axis ν_max
+    - Orbits whose pericentre is small against their apocentre lose
+      accuracy, at any Δ. There λ_min comes within a small fraction of the
+      λ range of Δ², and 32 Gauss-Legendre points in θ do not resolve the
+      integrand next to that turning point. J_R, Ω_φ and θ_φ are affected,
+      and when Δ is small against the orbit (Δ ≤ 0, or a near-spherical
+      potential) Ω_z and θ_z too. The error broadly grows as the pericentre
+      shrinks, though not monotonically. On the tested Kuzmin-Kutuzov
+      orbits with |L_z| = 0.01 kpc² Myr⁻¹, J_R is within 3e-5 and Ω_φ
+      within 1e-3 of mpmath. On the tested isochrone orbit at Δ = 0 with
+      pericentre at 0.023 of its apocentre, the actions are within 1e-5,
+      the frequencies within 1e-4 and the angles within 1e-4 rad of the
+      exact transform. More eccentric orbits, such as halo orbits with a
+      pericentre of a kpc or less and an apocentre of tens of kpc, can do
+      worse than these bounds. On orbits near the z axis ν_max
       comes close to Δ² instead, and J_z loses accuracy the same way: on
       the tested orbit through R = 0.3 kpc, z = 4 kpc with
       |L_z| = 1e-3 kpc² Myr⁻¹, J_z and Ω_φ are within 1e-5 of mpmath.

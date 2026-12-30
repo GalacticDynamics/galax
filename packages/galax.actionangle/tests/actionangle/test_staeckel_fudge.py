@@ -303,15 +303,15 @@ def test_isochrone_fallback(i):
 def test_isochrone_near_radial():
     """A near-radial orbit at Delta = 0 meets looser bounds than the other lanes.
 
-    Pericentre at 0.023 of the apocentre, so lambda_min nears Delta^2: actions
-    to rtol 1e-5, frequencies to 1e-4 (Omega_phi and Omega_z), angles to
-    1e-4 rad (theta_phi and theta_z) of the exact isochrone.
+    Pericentre at 0.023 of the apocentre, so lambda_min nears Delta^2: each
+    action to rtol 1e-5, each frequency to 1e-4, each angle to 1e-4 rad of
+    the exact isochrone (the phi and z columns are the ones that drift).
     """
     q, p = np.array([4.0, 0.0, 0.0]), np.array([0.15, 0.01, 0.01]) / [1, 2**0.5, 2**0.5]
     got = ga.actions_angles_freqs(ISO, q, p, 0.0, ga.StaeckelFudge(0.0))
     ex = ga.actions_angles_freqs(ISO, q, p, 0.0)
-    assert_cols_close(got.actions[None], ex.actions[None], 1e-5)
-    assert_cols_close(got.freqs[None], ex.freqs[None], 1e-4)
+    np.testing.assert_allclose(got.actions, ex.actions, rtol=1e-5)
+    np.testing.assert_allclose(got.freqs, ex.freqs, rtol=1e-4)
     np.testing.assert_array_less(np.abs(angle_diff(got.angles, ex.angles)), 1e-4)
 
 
@@ -434,7 +434,10 @@ def test_nonfinite_t_keeps_parameter_gradients(bad):
 
 
 def test_nonpositive_delta_is_the_fallback():
-    """Delta <= 0 is exactly Delta = 1e-4 r (gala's near-spherical fallback)."""
+    """Delta <= 0 is exactly Delta = 1e-4 r (gala's near-spherical fallback).
+
+    At the origin that is Delta = 0, which gives NaN for all but J_phi = 0.
+    """
     w = np.asarray(KK_LANES["generic"])
     r = np.linalg.norm(w[:3])
     a = ga.actions_angles_freqs(
@@ -443,6 +446,9 @@ def test_nonpositive_delta_is_the_fallback():
     for x in (a.actions, a.angles, a.freqs):
         np.testing.assert_array_equal(x[0], x[2])
         np.testing.assert_array_equal(x[1], x[2])
+    o = ga.actions_angles_freqs(KK, np.zeros(3), w[3:], 0.0, ga.StaeckelFudge(0.0))
+    assert np.isnan(np.concat([o.actions[::2], o.angles, o.freqs])).all()
+    assert o.actions[1] == 0
 
 
 def test_z_mirror():

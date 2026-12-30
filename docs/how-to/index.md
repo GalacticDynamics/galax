@@ -28,6 +28,9 @@ function or class, look in the [reference](../reference/index.md).
 - [How to define your own potential](define-a-potential.md): subclass
   `AbstractSinglePotential`, write `_potential`, and check the autodiff density
   and gradient against a closed form.
+- [How to plot the contours of a potential](plot-potential-contours.md):
+  equipotential and density contours in a plane, filled or as lines, on your own
+  axes, with a log norm or at a given time.
 - [How to add a tidal field](add-a-tidal-field.md): expand a host about a
   satellite, choose the frame and degrees, and tabulate the tide.
 - [How to choose the quadrature order of a Gaussian potential](choose-a-quadrature-order.md):

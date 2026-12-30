@@ -32,7 +32,7 @@ def _kepler() -> gp.KeplerPotential:
 def test_user_parameter_as_a_translation() -> None:
     """The potential is the base's at the point shifted by the parameter."""
     base = _kepler()
-    pot = gp.TranslatedPotential(base, translation=_drift())
+    pot = gp.translate(base, translation=_drift())
 
     got = pot.potential(XYZ, T)
     want = base.potential(XYZ - _drift()(T), T)
@@ -42,7 +42,7 @@ def test_user_parameter_as_a_translation() -> None:
 
 def test_user_parameter_as_a_tidal_centre() -> None:
     """The expansion is evaluated about the parameter's value at the time."""
-    source = gp.TranslatedPotential(_kepler(), translation=u.Q([0.0, 0.0, 50.0], "kpc"))
+    source = gp.translate(_kepler(), translation=u.Q([0.0, 0.0, 50.0], "kpc"))
     got = gp.ops.TidalExpansion(source, center=_drift(), l_max=2, l_min=2).potential(
         XYZ, T
     )

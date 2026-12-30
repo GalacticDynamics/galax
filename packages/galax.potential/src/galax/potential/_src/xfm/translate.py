@@ -1,8 +1,7 @@
-"""Triaxial transformation on a potential."""
+"""A translation that follows a path in time."""
 
-__all__ = ["TranslatedPotential", "TimeDependentTranslationParameter"]
+__all__ = ["TimeDependentTranslationParameter"]
 
-import functools as ft
 from dataclasses import KW_ONLY
 
 from collections.abc import Callable
@@ -11,121 +10,19 @@ from typing import Any, final
 
 import equinox as eqx
 import interpax
-import jax
 from plum import dispatch
 
 import unxt as u
 from unxt.quantity import AllowValue
 
 import galax.potential.custom_types as gt
-from .base import AbstractTransformedPotential
-from galax.potential._src.base import AbstractPotential, _all_constant
 from galax.potential._src.params.base import AbstractParameter
-from galax.potential._src.params.field import ParameterField
-from galax.potential._src.symmetry import TimeSymmetry
-from galax.potential._src.utils import cond_reverse, ustrip_float
-
-
-@final
-class TranslatedPotential(AbstractTransformedPotential):
-    r"""Translate a potential along the x, y, and z axes.
-
-    See Also
-    --------
-    galax.potential.TransformedPotential : use a
-        `coordinax.ops.AbstractOperator` to perform an arbitrary transformation.
-
-    Examples
-    --------
-    >>> import quaxed.numpy as jnp
-    >>> import unxt as u
-    >>> import galax.potential as gp
-
-    The base potential is a Kepler potential:
-
-    >>> pot = gp.KeplerPotential(m_tot=1e12, units="galactic")
-
-    We will compare the potential at a specific position before and after
-    translation.
-
-    >>> xyz = u.Q([10.0, 0.0, 0.0], "kpc")
-    >>> t = 0.0
-
-    For reference, the potential at the specific position is:
-
-    >>> pot.potential(xyz, t)
-    Q(-0.44985022, 'kpc2 / Myr2')
-
-    Now we will translate the potential by 1 kpc in the y-direction:
-
-    >>> delta = u.Q([0.0, 1.0, 0.0], "kpc")
-    >>> pot_delta = gp.TranslatedPotential(pot, translation=delta)
-    >>> pot_delta.potential(xyz, t)
-    Q(-0.44761769, 'kpc2 / Myr2')
-
-    To show that the translation is along the y-axis, we can translate the
-    position by the same amount:
-
-    >>> pot.potential(xyz - delta, t)
-    Q(-0.44761769, 'kpc2 / Myr2')
-
-    We can make a time-dependent translation. This one is very simple, but of
-    course it could be more complicated, like the trajectory of an orbit.
-
-    >>> path_t = u.Q(jnp.linspace(0, 1, 200), "Gyr")
-    >>> trajectory = u.Q(
-    ...     jnp.stack([path_t.ustrip("Myr"),
-    ...                jnp.zeros(path_t.shape),
-    ...                jnp.zeros(path_t.shape)], axis=-1),
-    ...     "kpc")
-
-    >>> delta = gp.params.TimeDependentTranslationParameter.from_(
-    ...     path_t, trajectory, units=pot.units)
-    >>> pot_tdelta = gp.TranslatedPotential(base_potential=pot,
-    ...                                     translation=delta)
-
-    >>> pot_tdelta.potential(xyz, t)
-    Q(-0.44985022, 'kpc2 / Myr2')
-
-    >>> pot_tdelta.potential(xyz, u.Q(100, "Myr"))
-    Q(-0.04998336, 'kpc2 / Myr2')
-
-    """
-
-    #: the original potential
-    base_potential: AbstractPotential
-
-    translation: AbstractParameter = ParameterField(dimensions="length")  # type: ignore[assignment]
-
-    @property
-    def time_symmetry(self) -> TimeSymmetry:
-        """`TimeSymmetry.STATIC` for a static base and a constant translation.
-
-        Anything else is `TimeSymmetry.NONE`. A fixed translation moves the
-        axis a rotating base turns about, so a rotating base is not kept.
-        """
-        static = _all_constant(self) and (
-            self.base_potential.time_symmetry is TimeSymmetry.STATIC
-        )
-        return TimeSymmetry.STATIC if static else TimeSymmetry.NONE
-
-    @ft.partial(jax.jit)
-    def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
-        xyz = ustrip_float(self.units["length"], xyz)
-
-        # Translate the position.
-        xyz = xyz - self.params(t)["translation"]
-
-        # Evaluate the potential energy at the transformed position, time.
-        return self.base_potential._potential(xyz, t)  # noqa: SLF001
-
-
-# ============================================================================
+from galax.potential._src.utils import cond_reverse
 
 
 @final
 class TimeDependentTranslationParameter(AbstractParameter):
-    r"""Translate a potential along the x, y, and z axes.
+    """A translation given by its values at some times, interpolated by a cubic spline.
 
     Examples
     --------
@@ -160,8 +57,7 @@ class TimeDependentTranslationParameter(AbstractParameter):
 
     >>> delta = gp.params.TimeDependentTranslationParameter.from_(
     ...     path_t, trajectory, units=pot.units)
-    >>> pot_tdelta = gp.TranslatedPotential(base_potential=pot,
-    ...                                     translation=delta)
+    >>> pot_tdelta = gp.translate(pot, translation=delta)
 
     >>> pot_tdelta.potential(xyz, t)
     Q(-0.44985022, 'kpc2 / Myr2')

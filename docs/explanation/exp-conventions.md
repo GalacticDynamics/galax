@@ -205,7 +205,7 @@ an end snapshot gives the slope of the end interval, not NaN.
 Each snapshot records the expansion centre, and EXP evaluates the expansion at
 $x$ minus that centre. When any centre is non-zero, the loader wraps the
 `SphericalBasisPotential` or `CylindricalBasisPotential` in a
-`TranslatedPotential` whose translation is the centre, linear in time like the
+`TransformedPotential` that moves it to the centre, linear in time like the
 coefficients. When every centre is zero it returns the potential alone. A
 missing centre is taken as zero, as in EXP.
 

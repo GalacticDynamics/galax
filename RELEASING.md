@@ -265,6 +265,33 @@ can signpost them:
   coordinate does not: the old operator left it as it was, and `ZRotation` turns
   it and adds the motion of the turning frame.
 
+- **`TranslatedPotential`, `FlattenedInThePotential` and
+  `TriaxialInThePotential` were removed.**
+  `galax.potential.TransformedPotential` does the work of all three, with a
+  coordinate operator that says how the base is moved. `gp.translate` and
+  `gp.flatten` build it, and take densities too:
+
+  ```python
+  # before
+  gp.TranslatedPotential(pot, translation=delta)
+  gp.FlattenedInThePotential(pot, q_z=0.8)
+  gp.TriaxialInThePotential(pot, y_over_x=0.9, z_over_x=0.8)
+
+  # now
+  gp.translate(pot, translation=delta)
+  gp.flatten(pot, q_z=0.8)
+  gp.TransformedPotential(pot, gp.ops.Stretch(y_over_x=0.9, z_over_x=0.8))
+  ```
+
+  `translate` and `flatten` take the base by position, not as `base_potential=`.
+  The EXP loaders, `FarField.expansion` and `TidalExpansion.to_multipole` now
+  give a `TransformedPotential` too, so change any `isinstance` check. The
+  parameters are on the operator: `pot.q_z` is now `pot.xop.q_z`, and
+  `pot.params(t)` no longer has them. A function used as a translation, or as
+  the center of a `gp.ops.TidalExpansion` that you call `to_multipole` on, must
+  return a quantity, such as `u.Q([1, 0, 0], "kpc")`, where bare numbers used to
+  be read in the potential's units.
+
 ## Version floors
 
 Distributions pin each other with floors only (`galax>0.0.3`), no upper bounds.

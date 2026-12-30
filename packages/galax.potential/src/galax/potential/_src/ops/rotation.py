@@ -2,6 +2,7 @@
 
 __all__ = ["ZRotation"]
 
+import functools as ft
 from dataclasses import replace
 
 from jaxtyping import Array
@@ -30,12 +31,12 @@ from galax.potential._src.xfm.xop import (
 )
 
 
-def _as_angle(value: Any, /) -> AbstractParameter:
-    """Convert to an angle parameter. A bare number is refused: it has no unit."""
+def _as_parameter(value: Any, /, *, dimension: str, needs: str) -> AbstractParameter:
+    """Convert to a parameter. A bare number is refused: it has no unit."""
     q = value.value if isinstance(value, Constant) else value
     # Parameters are callable, and are checked when they are evaluated.
-    if not callable(q) and u.dimension_of(q) != u.dimension("angle"):
-        msg = f"ZRotation needs an angle such as u.Q(90, 'deg'), not {q!r}."
+    if not callable(q) and u.dimension_of(q) != u.dimension(dimension):
+        msg = f"{needs}, not {q!r}."
         raise ValueError(msg)
     return converter_parameter(value)
 
@@ -136,7 +137,13 @@ class ZRotation(cxo.AbstractOperator):  # type: ignore[misc]
 
     """
 
-    angle: AbstractParameter = eqx.field(converter=_as_angle)
+    angle: AbstractParameter = eqx.field(
+        converter=ft.partial(
+            _as_parameter,
+            dimension="angle",
+            needs="ZRotation needs an angle such as u.Q(90, 'deg')",
+        )
+    )
     """The angle, counter-clockwise as seen from $+z$, as a parameter."""
 
     @property

@@ -339,13 +339,13 @@ def make_mw_lmc_potential(
     ...      sigma_func=sigma_fn, b_coulomb_min=u.Q(1, "kpc"),
     ...      t_interp=u.Q(jnp.linspace(-0, -14, 1_000), "Gyr"))
     >>> mw_lmc_pot
-    CompositePotential({'mw': TranslatedPotential(
+    CompositePotential({'mw': TransformedPotential(
             base_potential=MilkyWayPotential( ... ),
-            translation=TimeDependentTranslationParameter( ... )
+            xop=Translate( ... )
         ),
-        'lmc': TranslatedPotential(
+        'lmc': TransformedPotential(
             base_potential=NFWPotential( ... ),
-            translation=TimeDependentTranslationParameter( ... )
+            xop=Translate( ... )
         )})
 
     """
@@ -372,13 +372,13 @@ def make_mw_lmc_potential(
 
     soln = integrate_field(mw_lmc_field, y0, t_interp, **(solver_kwargs or {}))
 
-    mw_moving = gp.TranslatedPotential(
+    mw_moving = gp.translate(
         mw_pot,
         gp.params.TimeDependentTranslationParameter.from_(
             soln.ts, soln.ys[0][0], units=units
         ),
     )
-    lmc_moving = gp.TranslatedPotential(
+    lmc_moving = gp.translate(
         lmc_pot,
         gp.params.TimeDependentTranslationParameter.from_(
             soln.ts, soln.ys[1][0], units=units

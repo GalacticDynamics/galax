@@ -289,6 +289,10 @@ def _gala_origin_R(
             b = rot @ b
         elif isinstance(op, cx.ops.GalileanSpatialTranslation):
             b = b + np.asarray(u.ustrip(AllowValue, "kpc", convert(op.delta_q, u.Q)))
+        elif isinstance(op, gp.ops.Translate) and isinstance(
+            op.translation, gp.params.Constant
+        ):
+            b = b + np.asarray(u.ustrip("kpc", op.translation.value))
         else:
             msg = (
                 "Gala potentials can only be translated (`origin`) and rotated "

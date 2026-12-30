@@ -56,7 +56,7 @@ centre on the source, as a bare array in the source's units, a quantity or a
 coordinax position:
 
 ```pycon
->>> moved = gp.TranslatedPotential(bar, translation=u.Q([50.0, 0, 0], "kpc"))
+>>> moved = gp.translate(bar, translation=u.Q([50.0, 0, 0], "kpc"))
 ```
 
 === "Arrays"
@@ -184,7 +184,7 @@ kpc from the bar.
 stores its field near the origin as an inner multipole expansion:
 
 ```pycon
->>> sat = gp.TranslatedPotential(
+>>> sat = gp.translate(
 ...     gp.PlummerPotential(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(2.0, "kpc"), units="galactic"),
 ...     translation=u.Q([60.0, 0, 0], "kpc"),
 ... )
@@ -223,7 +223,7 @@ t = u.Q(0.0, "Myr")
 bar = gp.TriaxialGaussianPotential(
     m_tot=u.Q(1e10, "Msun"), r_s=u.Q(2.0, "kpc"), q1=0.6, q2=0.3, units="galactic"
 )
-sat = gp.TranslatedPotential(
+sat = gp.translate(
     gp.PlummerPotential(m_tot=u.Q(1e11, "Msun"), r_s=u.Q(2.0, "kpc"), units="galactic"),
     translation=u.Q([60.0, 0, 0], "kpc"),
 )

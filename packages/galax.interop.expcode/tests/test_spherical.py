@@ -419,7 +419,8 @@ def test_moving_centre(make_run, random_coefs) -> None:
     values = np.repeat(random_coefs(2, 3, 1), 3, axis=0)
     run = make_run(times=TIMES, values=values, centers=CENTERS)
     pot = run.load(units=USYS)
-    assert isinstance(pot, gp.TranslatedPotential)
+    assert isinstance(pot, gp.TransformedPotential)
+    assert isinstance(pot.xop, gp.ops.Translate)
     expected = gp.potential(scf_reference(values[0], 2), XS, 0.0)
     for t, c in ((5.0, [0.5, 1.0, 0]), (20.0, [2.0, 2.0, -0.5])):
         assert rel_err(gp.potential(pot, XS + jnp.asarray(c), t), expected) < POT_TOL

@@ -106,14 +106,14 @@ Pass the three files by keyword, here from a dictionary:
 >>> files = dict(cache=d / "cache.h5", model=d / "model.txt", coefs=d / "coefs.h5")
 >>> pot = load_spherical(**files)
 >>> type(pot).__name__
-'TranslatedPotential'
+'TransformedPotential'
 >>> type(pot.base_potential).__name__
 'SphericalBasisPotential'
 ```
 
 The expansion is a `galax.potential.SphericalBasisPotential`. Here the centre
 moves, so it is wrapped in a
-[`galax.potential.TranslatedPotential`][galax.potential.TranslatedPotential]
+[`galax.potential.TransformedPotential`][galax.potential.TransformedPotential]
 that follows the centre. When the centre stays at the origin you get the
 `SphericalBasisPotential` itself.
 

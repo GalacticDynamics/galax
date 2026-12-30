@@ -313,7 +313,7 @@ def test_under_jax() -> None:
 
     def phi(m, c):
         nfw = gp.NFWPotential(m=u.Q(m, "Msun"), r_s=u.Q(20.0, "kpc"), units=UNITS)
-        src = gp.TranslatedPotential(nfw, translation=u.Q(c, "kpc"))
+        src = gp.translate(nfw, translation=u.Q(c, "kpc"))
         far = gp.ops.FarField(src, l_max=2, r_max=rmax, center=u.Q(c, "kpc"))
         return far.potential(x, T0)
 

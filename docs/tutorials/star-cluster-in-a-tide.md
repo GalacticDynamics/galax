@@ -131,10 +131,10 @@ def run_offset(pot):
 
 def in_cluster_frame(l_max):
     tide = gp.ops.TidalExpansion(host, center=center, l_max=l_max, l_min=2)
-    return cluster + gp.TranslatedPotential(tide, translation=minus_center)
+    return cluster + gp.translate(tide, translation=minus_center)
 
 
-full = host + gp.TranslatedPotential(cluster, translation=center)
+full = host + gp.translate(cluster, translation=center)
 orbit_full = gd.evaluate_orbit(full, star_host.w(units=host.units), t=ts, solver=solver)
 d_full = (convert(orbit_full.q, u.Q) - path).ustrip("pc")
 d = {
@@ -261,7 +261,7 @@ centre. Shifting the tide by $-c(t)$ makes it a function of $d$:
 >>> minus_center = gp.params.TimeDependentTranslationParameter.from_(
 ...     ts, -path, units=host.units
 ... )
->>> in_cluster_frame = cluster + gp.TranslatedPotential(tide, translation=minus_center)
+>>> in_cluster_frame = cluster + gp.translate(tide, translation=minus_center)
 ```
 
 Put a star 20 pc from the centre, on the circular velocity of the Plummer sphere
@@ -298,7 +298,7 @@ along $c(t)$. The star starts at the centre's position plus its offset, with the
 centre's velocity plus its own:
 
 ```pycon
->>> full = host + gp.TranslatedPotential(cluster, translation=center)
+>>> full = host + gp.translate(cluster, translation=center)
 >>> star_host = gc.PhaseSpacePosition(
 ...     q=u.Q([R + r, 0, 0], "kpc"), p=u.Q([0, v_c + v_s, 0], "kpc/Myr")
 ... )
@@ -356,7 +356,7 @@ over the orbit's radius, 20 pc over 10 kpc here. Keeping degree 3 as well:
 
 ```pycon
 >>> tide3 = gp.ops.TidalExpansion(host, center=center, l_max=3, l_min=2)
->>> frame3 = cluster + gp.TranslatedPotential(tide3, translation=minus_center)
+>>> frame3 = cluster + gp.translate(tide3, translation=minus_center)
 >>> orbit3 = gd.evaluate_orbit(frame3, star.w(units=host.units), t=ts, solver=solver)
 >>> largest_gap(offset(orbit3), d_full) < 0.005
 True
@@ -390,7 +390,7 @@ It returns the tide in the host's frame, so we shift it in the same way:
 
 ```pycon
 >>> table = tide.to_multipole(ts)
->>> frame_table = cluster + gp.TranslatedPotential(table, translation=minus_center)
+>>> frame_table = cluster + gp.translate(table, translation=minus_center)
 >>> orbit_table = gd.evaluate_orbit(
 ...     frame_table, star.w(units=host.units), t=ts, solver=solver
 ... )

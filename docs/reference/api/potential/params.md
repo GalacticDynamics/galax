@@ -19,7 +19,7 @@ potential's parameter fields.
 | `galax.potential.params.LogisticRamp` | |
 | `galax.potential.params.PiecewiseConstant` | |
 | [`params.Custom`][galax.potential.params.Custom] | User-defined Parameter. |
-| [`params.TimeDependentTranslationParameter`][galax.potential.params.TimeDependentTranslationParameter] | Translate a potential along the x, y, and z axes. |
+| [`params.TimeDependentTranslationParameter`][galax.potential.params.TimeDependentTranslationParameter] | A translation given by its values at some times, interpolated by a cubic spline. |
 | `galax.potential.params.AbstractParamObjsAttribute` | |
 | `galax.potential.params.ParamObjsAttribute` | |
 | `galax.potential.params.CompositeParamObjsAttribute` | |

@@ -19,6 +19,7 @@ from unxt.quantity import AllowValue
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
+from .translate import Translate
 from galax.potential._src.base import AbstractPotential
 from galax.potential._src.builtin.multipole_profile.interp import (
     time_interpolated_parameter,
@@ -28,7 +29,7 @@ from galax.potential._src.harmonic.project import angular_grid
 from galax.potential._src.harmonic.ylm import iter_Ylm
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.field import ParameterField
-from galax.potential._src.xfm import TranslatedPotential
+from galax.potential._src.xfm import TransformedPotential
 
 
 def taylor_terms(
@@ -137,7 +138,7 @@ class TidalExpansion(AbstractPotential):
       source as ``l_max`` grows.
 
     For a fixed centre, the centre's own frame, where positions are
-    $d$, is ``TranslatedPotential(TidalExpansion(...), translation=-center)``.
+    $d$, is ``translate(TidalExpansion(...), translation=-center)``.
 
     It is computed lazily on every call, at about $2^{l_\max}$
     evaluations of the source per position.
@@ -159,7 +160,7 @@ class TidalExpansion(AbstractPotential):
     >>> import unxt as u
     >>> import galax.potential as gp
 
-    >>> mass = gp.TranslatedPotential(
+    >>> mass = gp.translate(
     ...     gp.KeplerPotential(m_tot=u.Q(1e11, "Msun"), units="galactic"),
     ...     translation=u.Q([0, 0, 50], "kpc"))
     >>> tide = gp.ops.TidalExpansion(mass, center=u.Q([0, 0, 0], "kpc"),
@@ -218,10 +219,10 @@ class TidalExpansion(AbstractPotential):
             terms[k] / math.factorial(k) for k in range(self.l_min, self.l_max + 1)
         )
 
-    def to_multipole(self, t: gt.BBtQorVSz0, /) -> TranslatedPotential:
+    def to_multipole(self, t: gt.BBtQorVSz0, /) -> TransformedPotential:
         r"""Project onto the inner multipole coefficients, at a time or tabulated.
 
-        Returns ``TranslatedPotential(MultipoleInnerPotential(...),
+        Returns ``translate(MultipoleInnerPotential(...),
         translation=center)``, with ``m_tot`` and ``r_s`` equal to 1 in the unit
         system. For a scalar ``t`` the coefficients are constants at $c(t)$,
         while the translation still follows the centre at other times.
@@ -269,4 +270,4 @@ class TidalExpansion(AbstractPotential):
             units=self.units,
             constants=self.constants,
         )
-        return TranslatedPotential(inner, translation=self.center)
+        return TransformedPotential(inner, Translate(self.center))

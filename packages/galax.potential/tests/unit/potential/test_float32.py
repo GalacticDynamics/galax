@@ -32,12 +32,12 @@ def _pots() -> list[gp.AbstractPotential]:
             m_tot=M, h_R=u.Q(3, "kpc"), h_z=u.Q(0.3, "kpc"), units="galactic"
         ),
         gp.MilkyWayPotential2022(),
-        gp.TranslatedPotential(_hernquist(), translation=u.Q([1, 0, 0], "kpc")),
+        gp.translate(_hernquist(), translation=u.Q([1, 0, 0], "kpc")),
         gp.HardCutoffNFWPotential(
             m=M, r_s=u.Q(5, "kpc"), r_t=u.Q(67, "kpc"), units="galactic"
         ),
-        gp.FlattenedInThePotential(_hernquist(), q_z=2.0),
-        gp.TriaxialInThePotential(_hernquist(), y_over_x=2.0),
+        gp.flatten(_hernquist(), q_z=2.0),
+        gp.TransformedPotential(_hernquist(), gp.ops.Stretch(y_over_x=2.0)),
     ]
 
 
@@ -123,13 +123,15 @@ STRONG = {
     "zhao": lambda: gp.ZhaoPotential(
         **_MKPC, alpha=1.0, beta=_F64(3.0), gamma=_F64(1.0), units="galactic"
     ),
-    "translated": lambda: gp.TranslatedPotential(
+    "translated": lambda: gp.translate(
         _hernquist(), translation=u.Q([1.5, 0, 0], "kpc")
     ),
-    "flattened": lambda: gp.FlattenedInThePotential(_hernquist(), q_z=_F64(2.0)),
-    "triaxial-y": lambda: gp.TriaxialInThePotential(_hernquist(), y_over_x=_F64(2.0)),
-    "triaxial-z": lambda: gp.TriaxialInThePotential(
-        _hernquist(), y_over_x=1.5, z_over_x=_F64(2.0)
+    "flattened": lambda: gp.flatten(_hernquist(), q_z=_F64(2.0)),
+    "triaxial-y": lambda: gp.TransformedPotential(
+        _hernquist(), gp.ops.Stretch(y_over_x=_F64(2.0))
+    ),
+    "triaxial-z": lambda: gp.TransformedPotential(
+        _hernquist(), gp.ops.Stretch(y_over_x=1.5, z_over_x=_F64(2.0))
     ),
     "hardcutoff": lambda: gp.HardCutoffNFWPotential(
         m=M, r_s=u.Q(_F64(5.0), "kpc"), r_t=u.Q(_F64(67.0), "kpc"), units="galactic"
@@ -177,8 +179,8 @@ def test_float64_time_with_time_dependent_parameter() -> None:
 def test_callable_parameter_returning_float64(name: str) -> None:
     """A callable parameter's float64 value is cast, as the scatter would warn."""
     param = gp.params.Custom(func=lambda t, **_: u.Q(_F64(1.5), ""))  # noqa: ARG005
-    cls = {"q_z": gp.FlattenedInThePotential, "y_over_x": gp.TriaxialInThePotential}
-    pot = cls[name](_hernquist(), **{name: param})
+    cls = {"q_z": gp.ops.ZStretch, "y_over_x": gp.ops.Stretch}
+    pot = gp.TransformedPotential(_hernquist(), cls[name](**{name: param}))
     xyz = u.Q(jnp.asarray([8.0, 1.0, 0.5], dtype=jnp.float32), "kpc")
     assert gp.potential(pot, xyz, u.Q(jnp.float32(0), "Myr")).dtype == jnp.float32
 

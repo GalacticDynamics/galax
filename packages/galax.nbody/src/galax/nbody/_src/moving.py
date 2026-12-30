@@ -149,7 +149,7 @@ def moving_potential(
         components[name] = (
             body
             if name == frame
-            else gp.TranslatedPotential(
+            else gp.translate(
                 body,
                 translation=gp.params.TimeDependentTranslationParameter(
                     spline(q[:, i] - origin), units=units

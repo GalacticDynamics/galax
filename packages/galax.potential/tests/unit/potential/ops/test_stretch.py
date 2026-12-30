@@ -41,27 +41,35 @@ def test_inertial_only_when_constant() -> None:
     assert not gp.ops.ZStretch(ratio).is_inertial
 
 
-def test_stretched_potential_is_the_old_wrapper() -> None:
-    """`TransformedPotential` with a stretch is `TriaxialInThePotential`.
+def test_flatten_is_the_base_at_the_point_moved_back() -> None:
+    """A stretched potential at (x, y, z) is the base's at (x, y / a, z / b).
 
-    The base is evaluated at (x, y / a, z / b), so the potential stretches
-    with the points. Not bitwise: one multiplies by 1 / a, the other divides.
+    Not bitwise: the operator multiplies by 1 / a.
     """
     xyz = u.Q(jax.random.normal(jax.random.key(0), (20, 3)), "kpc") * 4
-    new = gp.TransformedPotential(_HERNQUIST, gp.ops.Stretch(0.8, 0.6))
-    old = gp.TriaxialInThePotential(_HERNQUIST, y_over_x=0.8, z_over_x=0.6)
-    np.testing.assert_allclose(
-        u.ustrip("kpc2/Myr2", new.potential(xyz, T0)),
-        u.ustrip("kpc2/Myr2", old.potential(xyz, T0)),
-        rtol=1e-15,
-    )
-    new = gp.TransformedPotential(_HERNQUIST, gp.ops.ZStretch(0.6))
-    old = gp.FlattenedInThePotential(_HERNQUIST, q_z=0.6)
-    np.testing.assert_allclose(
-        u.ustrip("kpc2/Myr2", new.potential(xyz, T0)),
-        u.ustrip("kpc2/Myr2", old.potential(xyz, T0)),
-        rtol=1e-15,
-    )
+    for got, back in (
+        (gp.TransformedPotential(_HERNQUIST, gp.ops.Stretch(0.8, 0.6)), [1, 0.8, 0.6]),
+        (gp.flatten(_HERNQUIST, q_z=0.6), [1, 1, 0.6]),
+    ):
+        np.testing.assert_allclose(
+            u.ustrip("kpc2/Myr2", got.potential(xyz, T0)),
+            u.ustrip("kpc2/Myr2", _HERNQUIST.potential(xyz / jnp.asarray(back), T0)),
+            rtol=1e-14,
+        )
+
+
+def test_flatten_a_density_or_a_potential() -> None:
+    """The result is the kind of the base, unchanged at the default ratio."""
+    rho = gp.density_of(_HERNQUIST)
+    xyz = u.Q([1.0, 2.0, 3.0], "kpc")
+    flat = gp.flatten(rho, q_z=0.5)
+    assert isinstance(flat, gp.TransformedDensity)
+    want = rho.density(u.Q([1.0, 2.0, 6.0], "kpc"), T0)
+    assert jnp.allclose(flat.density(xyz, T0).ustrip(want.unit), want.value, rtol=1e-14)
+
+    same = gp.flatten(_HERNQUIST)
+    assert isinstance(same, gp.TransformedPotential)
+    assert same.potential(xyz, T0) == _HERNQUIST.potential(xyz, T0)
 
 
 def test_time_dependent_ratio_with_a_batch_of_times() -> None:

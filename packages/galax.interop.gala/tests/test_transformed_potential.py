@@ -93,6 +93,11 @@ GALAX_OPS = {
         ORIGIN,
         None,
     ),
+    "translate": (
+        gp.ops.Translate(u.Q([1000.0, -2000.0, 500.0], "pc")),
+        ORIGIN,
+        None,
+    ),
 }
 
 
@@ -134,8 +139,9 @@ def test_nested_and_composite_transformations() -> None:
         cx.ops.GalileanBoost.from_([0, 200, 0], "km/s"),
         cx.ops.GalileanTranslation.from_([1_000, 0, 0, 0], "kpc"),
         _ROT | cx.ops.GalileanBoost.from_([0, 200, 0], "km/s"),
+        gp.ops.Translate(lambda t: u.Q([1.0, 0, 0], "kpc/Myr") * t),
     ],
-    ids=["boost", "time_translation", "pipe_with_boost"],
+    ids=["boost", "time_translation", "pipe_with_boost", "moving"],
 )
 def test_unsupported_transformation_raises(op: cx.ops.AbstractOperator) -> None:
     """Operators gala cannot express raise rather than convert silently."""

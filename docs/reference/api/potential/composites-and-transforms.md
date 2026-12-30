@@ -14,10 +14,9 @@ that accelerates, such as a frame centred on a moving body.
 | [`AbstractTransformedPotential`][galax.potential.AbstractTransformedPotential] | ABC for transformations of a potential. |
 | [`TransformedPotential`][galax.potential.TransformedPotential] | A potential moved by a coordinate operator. |
 | [`TransformedDensity`][galax.potential.TransformedDensity] | A density moved by a coordinate operator. |
-| [`TranslatedPotential`][galax.potential.TranslatedPotential] | Translate a potential along the x, y, and z axes. |
+| [`translate`][galax.potential.translate] | Translate a potential or a density by a vector that may depend on time. |
 | [`UniformAccelerationPotential`][galax.potential.UniformAccelerationPotential] | A spatially uniform acceleration. |
 | [`ScaledPotential`][galax.potential.ScaledPotential] | A potential multiplied by a dimensionless function of time. |
-| [`FlattenedInThePotential`][galax.potential.FlattenedInThePotential] | Flattening in the Potential (not density). |
-| [`TriaxialInThePotential`][galax.potential.TriaxialInThePotential] | Triaxiality in the Potential (not density). |
+| [`flatten`][galax.potential.flatten] | Flatten a potential or a density along the $z$ axis. |
 <!-- prettier-ignore-end -->
 <!-- api-table:end -->

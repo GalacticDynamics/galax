@@ -87,7 +87,7 @@ BUILTINS = [
     gp.BovyMWPotential2014(),
     gp.BurkertPotential(m=M, r_s=RS, units=G),
     gp.CompositePotential(halo=_HERNQUIST, disk=_MN),
-    gp.FlattenedInThePotential(base_potential=_HERNQUIST, q_z=0.7),
+    gp.flatten(_HERNQUIST, q_z=0.7),
     gp.GaussianPotential(m_tot=M, r_s=RS, units=G),
     gp.HardCutoffNFWPotential(m=M, r_s=RS, r_t=u.Q(20, "kpc"), units=G),
     # `omega` may be a 3-vector, so the class is not spherical in general.
@@ -181,10 +181,10 @@ BUILTINS = [
     gp.TransformedPotential(_HERNQUIST, cx.ops.GalileanSpatialTranslation(_SHIFT)),
     gp.TransformedPotential(_BAR, _TURN),
     gp.TransformedPotential(_HERNQUIST, _ROTATION),
-    gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
+    gp.translate(_HERNQUIST, translation=_SHIFT),
     gp.TriaxialGaussianPotential(m_tot=M, r_s=RS, q1=0.8, q2=0.6, units=G),
     _TRIAXIAL,
-    gp.TriaxialInThePotential(base_potential=_HERNQUIST, y_over_x=0.8, z_over_x=0.6),
+    gp.TransformedPotential(_HERNQUIST, gp.ops.Stretch(y_over_x=0.8, z_over_x=0.6)),
     gp.TriaxialNFWPotential(m=M, r_s=RS, q1=0.8, q2=0.6, units=G),
     gp.UniformAccelerationPotential(a=u.Q([1e-3, -2e-3, 5e-4], "kpc/Myr2"), units=G),
     gp.ZhaoPotential(m=M, r_s=RS, alpha=0.5, beta=4.0, gamma=1.0, units=G),
@@ -385,25 +385,12 @@ def test_no_stronger_symmetry_than_declared(
         ),
         (gp.CompositePotential(halo=_HERNQUIST, bar=_BAR), "zreflection"),
         (gp.CompositePotential(disk=_MN, bar=_BAR), "zreflection"),
-        (gp.FlattenedInThePotential(base_potential=_BAR, q_z=0.7), "zreflection"),
         (
-            gp.TriaxialInThePotential(base_potential=_BAR, y_over_x=0.8, z_over_x=0.6),
-            "zreflection",
-        ),
-        (
-            gp.FlattenedInThePotential(base_potential=_HERNQUIST, q_z=0.7),
+            gp.flatten(_MN, q_z=0.7),
             "zrotation_zreflection",
         ),
         (
-            gp.FlattenedInThePotential(base_potential=_MN, q_z=0.7),
-            "zrotation_zreflection",
-        ),
-        (
-            gp.TriaxialInThePotential(base_potential=_MN, y_over_x=0.8, z_over_x=0.6),
-            "plane_reflection",
-        ),
-        (
-            gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
+            gp.translate(_HERNQUIST, translation=_SHIFT),
             "none",
         ),
         # The shared transform rules, for potentials and densities alike.
@@ -651,27 +638,11 @@ _PATH = gp.params.TimeDependentTranslationParameter.from_(
             "none",
         ),
         (
-            gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_SHIFT),
+            gp.translate(_HERNQUIST, translation=_SHIFT),
             "static",
         ),
-        (gp.TranslatedPotential(base_potential=_HERNQUIST, translation=_PATH), "none"),
-        (gp.TranslatedPotential(base_potential=_ROT, translation=_SHIFT), "none"),
-        (gp.TriaxialInThePotential(base_potential=_ROT, y_over_x=0.8), "none"),
-        (
-            gp.TriaxialInThePotential(
-                base_potential=_HERNQUIST,
-                y_over_x=gp.params.Custom(lambda t: 0.8 + 0 * t),
-            ),
-            "none",
-        ),
-        # Scaling z commutes with a rotation about z.
-        (gp.FlattenedInThePotential(base_potential=_ROT, q_z=0.7), "zrotating"),
-        (
-            gp.FlattenedInThePotential(
-                base_potential=_ROT, q_z=gp.params.Custom(lambda t: 0.7 + 0 * t)
-            ),
-            "none",
-        ),
+        (gp.translate(_HERNQUIST, translation=_PATH), "none"),
+        (gp.translate(_ROT, translation=_SHIFT), "none"),
         (gp.DensityOf(_ROT), "zrotating"),
         # A stretch in y does not commute with a rotation about z; one in z does.
         (gp.TransformedPotential(_HERNQUIST, gp.ops.Stretch(0.8, 0.6)), "static"),

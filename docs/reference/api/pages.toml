@@ -343,3 +343,10 @@ members = [
   "galax.interop.expcode.load_cylindrical",
   "galax.interop.expcode.exp_units",
 ]
+
+[package."galax.interop.numpyro"]
+docs_dir = "reference/api/interop/numpyro"
+modules = ["galax.interop.numpyro"]
+
+[package."galax.interop.numpyro".areas.index]
+members = ["galax.interop.numpyro.sample", "galax.interop.numpyro.from_draws"]

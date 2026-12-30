@@ -45,6 +45,8 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 
 - [`galax.interop.expcode`](api/interop/expcode/index.md): load the
   basis-function expansions of the EXP N-body code.
+- [`galax.interop.numpyro`](api/interop/numpyro/index.md): put numpyro priors on
+  any parameter, and turn posterior draws back into galax objects.
 
 ## Potentials
 

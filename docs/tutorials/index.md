@@ -46,6 +46,9 @@ function or class, look in the [reference](../reference/index.md).
     them with the orbits of 100 nearby stars.
 13. [A potential from tables on an (R, z) grid](tabulate-a-potential.md):
     tabulate a disk, check it against the closed form, and add a bar.
+14. [Fit a potential with numpyro](fit-a-potential-with-numpyro.md): fit the
+    mass and scale radius of a halo to the orbits of two stars, and draw orbits
+    from the posterior.
 
 ## Not yet written
 

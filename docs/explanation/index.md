@@ -45,6 +45,9 @@ the [reference](../reference/index.md).
 - [EXP expansions in galax](exp-conventions.md): how `galax.interop.expcode`
   maps EXP's spherical and disk expansions onto galax potentials, and how
   closely the result matches EXP.
+- [Priors beside the model](priors-beside-the-model.md): why numpyro priors sit
+  in a mapping next to a potential, and how `galax.interop.numpyro` chooses the
+  units a prior is read in.
 
 ## Not yet written
 

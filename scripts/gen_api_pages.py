@@ -11,7 +11,8 @@ exist. Until then its area table lists it as plain code.
 
 Usage, with `--check` to report and write nothing:
 
-    uv run --extra interop-expcode python scripts/gen_api_pages.py [--check]
+    uv run --extra interop-expcode --extra interop-numpyro \
+        python scripts/gen_api_pages.py [--check]
 """
 
 import argparse

@@ -308,20 +308,20 @@ each area page, from the map in `docs/reference/api/pages.toml`. When you add a
 public name, add it to its area in that file, run
 
 ```bash
-uv run --extra interop-expcode python scripts/gen_api_pages.py
+uv run --extra interop-expcode --extra interop-numpyro python scripts/gen_api_pages.py
 ```
 
 and commit the pages it writes. `tests/repo/test_api_pages.py` fails if a public
-name is in no area or a page is out of date; without the `interop-expcode` extra
-it skips that check. An object gets its page once its docstrings have no reST
-left and every object it links to has a page; until then its area table lists it
-as code. Write each area page's introduction by hand, above the table markers;
-the script only rewrites the table. Object pages and kernel-module pages are not
-in `nav`; area pages and the hub are, so add a new area page to `nav` in
-`zensical.toml`. A public submodule whose objects should each get a page, like
-`galax.potential.params`, goes in the package's `modules` list in
-`docs/reference/api/pages.toml`; any other public submodule is a kernel module
-and gets one page.
+name is in no area or a page is out of date; without the `interop-expcode` and
+`interop-numpyro` extras it skips that check. An object gets its page once its
+docstrings have no reST left and every object it links to has a page; until then
+its area table lists it as code. Write each area page's introduction by hand,
+above the table markers; the script only rewrites the table. Object pages and
+kernel-module pages are not in `nav`; area pages and the hub are, so add a new
+area page to `nav` in `zensical.toml`. A public submodule whose objects should
+each get a page, like `galax.potential.params`, goes in the package's `modules`
+list in `docs/reference/api/pages.toml`; any other public submodule is a kernel
+module and gets one page.
 
 A new function in `galax.potential.papers` also gets a row in
 [Potentials from papers](../docs/reference/potential/papers.md). A new kernel

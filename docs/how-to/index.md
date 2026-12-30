@@ -89,6 +89,12 @@ function or class, look in the [reference](../reference/index.md).
 - [How to convert potentials to and from gala and galpy](convert-potentials.md):
   pass a galax potential to gala or galpy and back with
   `gp.io.convert_potential`, check it at a point, and see what does not convert.
+- [How to put a prior on any parameter](put-a-prior-on-any-parameter.md):
+  numpyro priors on parameters of a potential, its time-dependent parts, its
+  constants, a transformed potential, or a potential inside another object.
+- [How to use an orbit in a likelihood](use-an-orbit-in-a-likelihood.md):
+  correct gradients, rejecting failed solves, fixed steps, and running several
+  chains.
 
 ## Not yet written
 

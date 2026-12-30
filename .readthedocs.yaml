@@ -39,4 +39,5 @@ python:
         - docs
       extras:
         - interop-expcode
+        - interop-numpyro
         - plot-matplotlib

@@ -37,32 +37,36 @@ Build an NFW halo with a mass scale of $10^{12}\,M_\odot$ and a scale radius of
 
 ## The dispersion at one radius
 
-[`radial_velocity_dispersion`](../reference/api/df/spherical_jeans/radial_velocity_dispersion.md)
-takes a potential, a radius and a time. Give the radius and time as bare numbers
-in the units of the potential, here kpc and Myr, or as Quantities:
+[`radial_velocity_dispersion`](../reference/api/df/radial_velocity_dispersion.md)
+takes a potential, the particles that move in it, a radius and a time. A
+[`SphericalTracer`](../reference/api/df/SphericalTracer.md) describes the
+particles. With no arguments it is the halo's own, on isotropic orbits:
 
 ```pycon
->>> sigma_r = gdf.spherical_jeans.radial_velocity_dispersion
+>>> own = gdf.SphericalTracer()
+>>> sigma_r = gdf.radial_velocity_dispersion
 ```
+
+Give the radius and time as bare numbers in the units of the potential, here kpc
+and Myr, or as Quantities:
 
 === "Arrays"
 
     ```pycon
-    >>> sigma_r(halo, 8.0, 0.0)
+    >>> sigma_r(halo, own, 8.0, 0.0)
     Array(0.14198628, dtype=float64)
     ```
 
 === "Quantities"
 
     ```pycon
-    >>> sigma_r(halo, u.Q(8.0, "kpc"), u.Q(0.0, "Gyr")).uconvert("km/s")
+    >>> sigma_r(halo, own, u.Q(8.0, "kpc"), u.Q(0.0, "Gyr")).uconvert("km/s")
     Q(138.83308406, 'km / s')
     ```
 
 With bare numbers the answer is a bare number too, in kpc/Myr. Both say that the
 halo's particles at 8 kpc move in and out at about 140 km/s, as a
-root-mean-square speed. We gave no tracer density and no anisotropy, so this is
-the halo's own particles on isotropic orbits.
+root-mean-square speed.
 
 ## The dispersion at many radii
 
@@ -71,7 +75,7 @@ Pass an array of radii to get them all in one call:
 ```pycon
 >>> r = u.Q([1.0, 8.0, 50.0], "kpc")
 >>> t = u.Q(0.0, "Gyr")
->>> sigma_r(halo, r, t).uconvert("km/s")
+>>> sigma_r(halo, own, r, t).uconvert("km/s")
 Q([ 95.02807035, 138.83308406, 130.66808079], 'km / s')
 ```
 
@@ -103,13 +107,13 @@ with jax.enable_x64(True):
         plt.close(fig)
 
     halo = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20, "kpc"), units="galactic")
-    sigma_r = gdf.spherical_jeans.radial_velocity_dispersion
+    sigma_r = gdf.radial_velocity_dispersion
     r = u.Q(np.geomspace(0.1, 300, 150), "kpc")
     t = u.Q(0.0, "Gyr")
     r_kpc = u.ustrip("kpc", r)
 
     fig, ax = plt.subplots(figsize=(5, 3.5), layout="constrained")
-    sigma_halo = u.ustrip("km/s", sigma_r(halo, r, t))
+    sigma_halo = u.ustrip("km/s", sigma_r(halo, gdf.SphericalTracer(), r, t))
     ax.plot(r_kpc, sigma_halo, color="k")
     ax.axvline(20, color="0.7", ls=":")
     ax.set_xscale("log")
@@ -123,13 +127,14 @@ The dotted line marks the scale radius.
 ## Add a population of stars
 
 The stars in a galaxy do not follow the halo's density. Give them a Hernquist
-profile with a scale radius of 3 kpc, and pass it as `density`:
+profile with a scale radius of 3 kpc, and make a tracer with that density:
 
 ```pycon
->>> stars = gp.HernquistDensity(
+>>> density = gp.HernquistDensity(
 ...     m_tot=u.Q(5e10, "Msun"), r_s=u.Q(3, "kpc"), units="galactic"
 ... )
->>> sigma_r(halo, r, t, density=stars).uconvert("km/s")
+>>> stars = gdf.SphericalTracer(density)
+>>> sigma_r(halo, stars, r, t).uconvert("km/s")
 Q([ 62.72944784,  97.93204906, 107.66155651], 'km / s')
 ```
 
@@ -146,10 +151,11 @@ explains.
 
 So far every orbit has been isotropic. Stars that move mostly in and out have an
 anisotropy $\beta$ near 1, and stars on nearly circular orbits have a negative
-$\beta$. The `beta` argument takes a number for a constant anisotropy:
+$\beta$. The `beta` of a tracer takes a number for a constant anisotropy:
 
 ```pycon
->>> sigma_r(halo, r, t, beta=-0.5, density=stars).uconvert("km/s")
+>>> tangential = gdf.SphericalTracer(density, beta=-0.5)
+>>> sigma_r(halo, tangential, r, t).uconvert("km/s")
 Q([48.73956798, 84.89252851, 96.47748758], 'km / s')
 ```
 
@@ -159,7 +165,8 @@ radius and radial orbits well outside it:
 
 ```pycon
 >>> om = gdf.anisotropy.OsipkovMerritt(u.Q(3.0, "kpc"))
->>> sigma_r(halo, r, t, beta=om, density=stars).uconvert("km/s")
+>>> radial = gdf.SphericalTracer(density, beta=om)
+>>> sigma_r(halo, radial, r, t).uconvert("km/s")
 Q([ 81.3324564 , 150.64564481, 149.27060182], 'km / s')
 ```
 
@@ -170,7 +177,7 @@ import jax
 
 # The doctests run with 64-bit floats; so do the figures.
 with jax.enable_x64(True):
-    stars = gp.HernquistDensity(
+    density = gp.HernquistDensity(
         m_tot=u.Q(5e10, "Msun"), r_s=u.Q(3, "kpc"), units="galactic"
     )
     fig, ax = plt.subplots(figsize=(8, 3.5), layout="constrained")
@@ -183,7 +190,7 @@ with jax.enable_x64(True):
             gdf.anisotropy.OsipkovMerritt(u.Q(3.0, "kpc")),
         ),
     ]:
-        sigma = sigma_r(halo, r, t, beta=beta, density=stars)
+        sigma = sigma_r(halo, gdf.SphericalTracer(density, beta=beta), r, t)
         ax.plot(r_kpc, u.ustrip("km/s", sigma), label=label)
     ax.set_xscale("log")
     ax.set_xlabel("r [kpc]")
@@ -210,9 +217,9 @@ both sides at 8 kpc. Work with bare numbers in kpc and Myr:
 
 ```pycon
 >>> def nu(x):
-...     return gp.density(stars, jnp.array([x, 0.0, 0.0]), 0.0)
+...     return gp.density(density, jnp.array([x, 0.0, 0.0]), 0.0)
 ...
->>> lhs = jax.grad(lambda x: nu(x) * sigma_r(halo, x, 0.0, density=stars) ** 2)(8.0)
+>>> lhs = jax.grad(lambda x: nu(x) * sigma_r(halo, stars, x, 0.0) ** 2)(8.0)
 >>> rhs = -nu(8.0) * gp.gradient(halo, jnp.array([8.0, 0.0, 0.0]), 0.0)[0]
 >>> bool(jnp.isclose(lhs, rhs, rtol=1e-10))
 True
@@ -225,16 +232,16 @@ The two sides agree to better than one part in $10^{10}$.
 For a distant galaxy we can't measure $\sigma_r$. A spectrum gives the
 velocities along our line of sight, for all the stars at one projected distance
 $R$ from the centre.
-[`line_of_sight_velocity_dispersion`](../reference/api/df/spherical_jeans/line_of_sight_velocity_dispersion.md)
+[`projected_velocity_dispersion`](../reference/api/df/projected_velocity_dispersion.md)
 takes the same arguments as `radial_velocity_dispersion`, with $R$ in place of
 $r$:
 
 ```pycon
->>> sigma_los = gdf.spherical_jeans.line_of_sight_velocity_dispersion
+>>> sigma_los = gdf.projected_velocity_dispersion
 >>> R = u.Q([1.0, 8.0, 50.0], "kpc")
->>> sigma_los(halo, R, t, density=stars).uconvert("km/s")
+>>> sigma_los(halo, stars, R, t).uconvert("km/s")
 Q([ 70.48240803, 101.16684206, 105.22972467], 'km / s')
->>> sigma_los(halo, R, t, beta=om, density=stars).uconvert("km/s")
+>>> sigma_los(halo, radial, R, t).uconvert("km/s")
 Q([95.50910798, 93.25156967, 71.0000081 ], 'km / s')
 ```
 
@@ -245,16 +252,16 @@ across most of them.
 
 A spectrum taken through a round aperture mixes the stars at all the projected
 radii inside it.
-[`aperture_velocity_dispersion`](../reference/api/df/spherical_jeans/aperture_velocity_dispersion.md)
+[`aperture_velocity_dispersion`](../reference/api/df/aperture_velocity_dispersion.md)
 takes the radius of the aperture. Compare one of 3 kpc with one of 1000 kpc,
 which holds nearly all the stars:
 
 ```pycon
->>> sigma_ap = gdf.spherical_jeans.aperture_velocity_dispersion
+>>> sigma_ap = gdf.aperture_velocity_dispersion
 >>> R_ap = u.Q([3.0, 1000.0], "kpc")
->>> sigma_ap(halo, R_ap, t, density=stars).uconvert("km/s")
+>>> sigma_ap(halo, stars, R_ap, t).uconvert("km/s")
 Q([74.20327794, 92.0153772 ], 'km / s')
->>> sigma_ap(halo, R_ap, t, beta=om, density=stars).uconvert("km/s")
+>>> sigma_ap(halo, radial, R_ap, t).uconvert("km/s")
 Q([97.95770758, 92.03785506], 'km / s')
 ```
 
@@ -271,15 +278,15 @@ import jax
 with jax.enable_x64(True):
     fig, axes = plt.subplots(1, 2, figsize=(8, 3.5), layout="constrained", sharey=True)
     for ax, func, xlabel in [
-        (axes[0], gdf.spherical_jeans.line_of_sight_velocity_dispersion, "R [kpc]"),
-        (axes[1], gdf.spherical_jeans.aperture_velocity_dispersion, r"$R_{ap}$ [kpc]"),
+        (axes[0], gdf.projected_velocity_dispersion, "R [kpc]"),
+        (axes[1], gdf.aperture_velocity_dispersion, r"$R_{ap}$ [kpc]"),
     ]:
         for label, beta in [
             (r"$\beta = 0$", 0.0),
             (r"$\beta = -0.5$", -0.5),
             ("Osipkov-Merritt", gdf.anisotropy.OsipkovMerritt(u.Q(3.0, "kpc"))),
         ]:
-            sigma = func(halo, r, t, beta=beta, density=stars)
+            sigma = func(halo, gdf.SphericalTracer(density, beta=beta), r, t)
             ax.plot(r_kpc, u.ustrip("km/s", sigma), label=label)
         ax.set_xscale("log")
         ax.set_xlabel(xlabel)

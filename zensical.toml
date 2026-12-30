@@ -68,8 +68,9 @@ nav = [
     "reference/index.md",
     { "Distribution functions" = [
       "reference/api/df/index.md",
-      "reference/api/df/spherical-jeans.md",
-      "reference/api/df/eddington.md",
+      "reference/api/df/SphericalTracer.md",
+      "reference/api/df/CuddefordProblem.md",
+      "reference/api/df/Eddington.md",
       "reference/api/df/anisotropy.md",
     ] },
     "reference/api/orbits/summaries.md",

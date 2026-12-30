@@ -3,8 +3,8 @@
 `CASES` are the halo, tracer and anisotropy combinations that
 `tests/integration/galpy/test_spherical_jeans_vs_galpy.py` compares with galpy.
 The tests here diff galax's own dispersions for them, and the inversion's $f_Q$
-for those that `invert` takes, against the files in `reference/`, so a change in
-the output shows up on every PR, galpy or not.
+for those that `CuddefordProblem` takes, against the files in `reference/`, so a
+change in the output shows up on every PR, galpy or not.
 
 To regenerate the reference files, from the repository root (`-o
 filterwarnings=` because generating skips the test, which raises a warning
@@ -53,10 +53,9 @@ R = u.Q(np.array([0.5, 2.0, 8.0, 30.0]), "kpc")
 
 
 def dispersion(func: str, halo: str, tracer: str, beta: str) -> np.ndarray:
-    """Return a `spherical_jeans` function in km/s at `R` for one case."""
-    sigma = getattr(gdf.spherical_jeans, func)(
-        HALOS[halo], R, u.Q(0.0, "Gyr"), beta=BETAS[beta], density=TRACERS[tracer]
-    )
+    """Return a dispersion of the tracer in km/s at `R` for one case."""
+    stars = gdf.SphericalTracer(TRACERS[tracer], beta=BETAS[beta])
+    sigma = getattr(gdf, func)(HALOS[halo], stars, R, u.Q(0.0, "Gyr"))
     return np.asarray(u.ustrip("km/s", sigma))
 
 
@@ -75,7 +74,7 @@ def test_sigma_r_reference():
 @array_compare
 def test_sigma_los_reference():
     """sigma_los (km/s) at `R`, one row per case in `CASES`."""
-    func = "line_of_sight_velocity_dispersion"
+    func = "projected_velocity_dispersion"
     return np.stack([dispersion(func, *c) for c in CASES])
 
 
@@ -88,20 +87,11 @@ def test_sigma_ap_reference():
 @array_compare
 def test_eddington_reference():
     """f_Q at 4 radii from 0.5 to 30 kpc, one row per case but BaesVanHese."""
-    return np.stack(
-        [
-            np.asarray(
-                gdf.eddington.invert(
-                    HALOS[halo],
-                    u.Q(0.0, "Gyr"),
-                    density=TRACERS[tracer],
-                    beta=BETAS[beta],
-                    r_min=R[0],
-                    r_max=R[-1],
-                    n_grid=4,
-                ).f
-            )
-            for halo, tracer, beta in CASES
-            if beta != "BaesVanHese"
-        ]
-    )
+    method = gdf.Eddington(r_min=R[0], r_max=R[-1], n_grid=4)
+
+    def f(halo, tracer, beta):
+        stars = gdf.SphericalTracer(TRACERS[tracer], beta=BETAS[beta])
+        problem = gdf.CuddefordProblem(HALOS[halo], stars, u.Q(0.0, "Gyr"))
+        return np.asarray(gdf.solve(problem, method).f)
+
+    return np.stack([f(*c) for c in CASES if c[2] != "BaesVanHese"])

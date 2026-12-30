@@ -8,13 +8,18 @@ description:
 # Jeans models and distribution functions
 
 `galax.df` has two ways to model a tracer population in equilibrium in a
-spherical potential.
-[`galax.df.spherical_jeans`](../reference/api/df/spherical-jeans.md) solves the
-Jeans equation for the velocity dispersions.
-[`galax.df.eddington`](../reference/api/df/eddington.md) finds a distribution
-function, the density $f$ of the tracer in positions and velocities. Both start
-from the same three things: a potential $\Phi(r)$, a tracer density $\nu(r)$ and
-a velocity anisotropy $\beta(r)$.
+spherical potential. One solves the Jeans equation for the velocity dispersions.
+The other finds a distribution function, the density $f$ of the tracer in
+positions and velocities. Both start from the same three things: a potential
+$\Phi(r)$, and a tracer density $\nu(r)$ and velocity anisotropy $\beta(r)$,
+which a [`SphericalTracer`](../reference/api/df/SphericalTracer.md) holds.
+
+Given the potential and the tracer, the velocity dispersions solve the Jeans
+equation. For a distribution function you put the two in a
+[`CuddefordProblem`](../reference/api/df/CuddefordProblem.md), and
+[`galax.df.solve`](../reference/api/df/solve.md) solves it with
+[`Eddington`](../reference/api/df/Eddington.md). The radial and tangential
+dispersions also take the result in place of the tracer.
 
 ## What each one gives
 
@@ -24,12 +29,10 @@ says nothing about the shape of the velocity distribution.
 
 A distribution function gives the whole velocity distribution at every point.
 Its integrals over velocity are the density and the dispersions, so it contains
-what the Jeans equation gives. For the same potential, tracer and anisotropy,
+what the Jeans equation gives. In the same potential,
 [`galax.df.radial_velocity_dispersion`](../reference/api/df/radial_velocity_dispersion.md)
-and
-[`galax.df.spherical_jeans.radial_velocity_dispersion`](../reference/api/df/spherical_jeans/radial_velocity_dispersion.md)
-return the same $\sigma_r$, up to the error of the table that holds the
-distribution function.
+returns the same $\sigma_r$ for a tracer and for a distribution function of it,
+up to the error of the table that holds the distribution function.
 
 By Jeans' theorem the distribution function of a steady state depends on
 position and velocity only through integrals of motion (Binney & Tremaine 2008).
@@ -46,16 +49,16 @@ if the tracer has no preferred direction.
 | A potential with infinite depth, such as logarithmic | the Jeans equation        |
 | Float32                                              | the Jeans equation        |
 | The value of $f$ for a star's position and velocity  | the distribution function |
-| To test that a model can exist                       | the distribution function |
+| To show that a model can exist                       | the distribution function |
 
 The Jeans equation is cheaper and takes any $\beta(r)$. Its weakness is that it
 gives an answer for models that can't exist.
 
 ## How the inversion works
 
-For isotropic orbits $f$ depends only on $E$, and the density determines it.
-Write $\Psi(r) = \Phi(\infty) - \Phi(r)$ for the depth of the potential. The
-density is an integral of $f(E)$ over velocity, which is an Abel integral in
+If $f$ depends only on $E$, the orbits are isotropic and the density determines
+$f$. Write $\Psi(r) = \Phi(\infty) - \Phi(r)$ for the depth of the potential.
+The density is an integral of $f(E)$ over velocity, which is an Abel integral in
 $\Psi$, and Eddington (1916) inverted it: $f$ is an integral of
 $d^2\nu/d\Psi^2$.
 
@@ -70,11 +73,14 @@ f(E, L) = L^{-2\beta_0} f_Q(Q) , \qquad
 $$
 
 The constant anisotropies are the limit of infinite $r_a$, so `galax` uses this
-one formula for every case. `BaesVanHese` has an outer anisotropy that these
-models can't have, and `invert` rejects it.
+one formula for every case. `BaesVanHese` can have an outer anisotropy that
+these models can't, so a `CuddefordProblem` rejects it.
 
-The inversion assumes the form $L^{-2\beta_0} f_Q(Q)$. Other distribution
-functions can have the same density and the same $\beta(r)$.
+The form $L^{-2\beta_0} f_Q(Q)$ is a choice, and it is part of the problem. A
+density and $\beta(r)$ don't determine $f(E, L)$: in a given potential they fix
+the second moments of the velocity at each radius, and many distribution
+functions share those. With this form, and $f = 0$ at $Q \leq 0$, there is at
+most one.
 
 ## When a distribution function exists
 
@@ -89,9 +95,8 @@ this test.
 The figure shows $f_Q$ for two isotropic tracers with a scale radius of 2 kpc in
 a Hernquist halo with a scale radius of 10 kpc. The Hernquist tracer has a cusp
 and its $f_Q$ is positive everywhere. The Plummer tracer has a core, and its
-$f_Q$ goes negative for the most bound stars, so it can't be in equilibrium in
-that halo with isotropic orbits. The Jeans equation still gives a $\sigma_r$ for
-it.
+$f_Q$ goes negative for the most bound stars, so no $f(E)$ gives that tracer in
+that halo. The Jeans equation still gives a $\sigma_r$ for it.
 
 ```python exec="on" html="on" session="explanation-jeans-and-df"
 import jax
@@ -115,18 +120,15 @@ with jax.enable_x64(True):
         m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"), units="galactic"
     )
     r_s = u.Q(2, "kpc")
+    method = gdf.Eddington(r_min=u.Q(0.1, "kpc"), r_max=u.Q(1e3, "kpc"))
     fig, ax = plt.subplots(figsize=(5, 3.5), layout="constrained")
-    for label, tracer in [
+    for label, density in [
         ("Hernquist tracer", gp.HernquistDensity(1e9, r_s, units="galactic")),
         ("Plummer tracer", gp.PlummerDensity(1e9, r_s, units="galactic")),
     ]:
-        df = gdf.eddington.invert(
-            pot,
-            u.Q(0.0, "Gyr"),
-            density=tracer,
-            r_min=u.Q(0.1, "kpc"),
-            r_max=u.Q(1e3, "kpc"),
-        )
+        stars = gdf.SphericalTracer(density)
+        problem = gdf.CuddefordProblem(pot, stars, u.Q(0.0, "Gyr"))
+        df = gdf.solve(problem, method)
         ax.plot(df.psi / df.psi[0], df.f / np.interp(5, df.r, df.f), label=label)
     ax.axhline(0, color="0.7", lw=0.8)
     ax.set_xlim(0.3, 1)
@@ -148,11 +150,10 @@ gives the condition. In an Osipkov-Merritt model the centre is isotropic, and a
 small $r_a$ can make $f_Q$ negative at intermediate radii instead. A positive
 $f_Q$ says nothing about whether the model is stable.
 
-The density and anisotropy fix $f$ only together with the potential, so a
-distribution function made for one potential is wrong in another. A
-`SphericalDF` does not store its potential, and the functions that use it can't
-detect a mismatch while they run under `jax.jit`.
-[`check_potential`](../reference/api/df/eddington/check_potential.md) compares
+$f$ also depends on the potential, so a distribution function made for one
+potential is wrong in another. A `SphericalDF` does not store its potential, and
+the functions that use it can't detect a mismatch while they run under
+`jax.jit`. [`check_potential`](../reference/api/df/check_potential.md) compares
 the two outside `jax.jit`.
 
 ## Why the integrals use fixed grids
@@ -180,10 +181,9 @@ $-1/2$ to below 1, and $f$ is differentiable with respect to $\beta_0$.
 The second derivatives of the density come from automatic differentiation, so
 there is no step size to choose.
 
-[`invert`](../reference/api/df/eddington/invert.md) does this once for each node
-of a table that is evenly spaced in $\ln r$, and later calls interpolate the
-table. Its reference gives the accuracy that the tests hold. Three choices are
-yours:
+[`Eddington`](../reference/api/df/Eddington.md) does this once for each node of
+a table that is evenly spaced in $\ln r$, and later calls interpolate the table.
+Its reference gives the accuracy that the tests hold. Three choices are yours:
 
 - `r_min` and `r_max` set the range of the table. Beyond it $f_Q$ continues as a
   power law in $Q$. Far outside a galaxy that is close to the truth for a tracer
@@ -200,9 +200,9 @@ yours:
   is false, check that a higher `order` agrees.
 
 The inversion needs float64. The density and its derivatives at the last nodes
-leave the range of float32, and `invert` raises an error if `jax_enable_x64` is
-off. Turn it on with `jax.config.update("jax_enable_x64", True)` before you make
-any arrays.
+leave the range of float32, and `galax.df.solve` raises an error if
+`jax_enable_x64` is off. Turn it on with
+`jax.config.update("jax_enable_x64", True)` before you make any arrays.
 
 ## References
 

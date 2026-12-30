@@ -1,14 +1,16 @@
 """The abstract functions of `galax.df`, with their docstrings.
 
-The models and the distribution functions register their methods in their own
-modules. The reference pages show the docstrings here.
+The methods are in the modules of the anisotropy models, the Jeans equation and
+the distribution functions. The reference pages show the docstrings here.
 """
 
 __all__ = [
+    "aperture_velocity_dispersion",
     "beta",
     "density",
     "distribution_function",
     "log_jeans_factor",
+    "projected_velocity_dispersion",
     "radial_velocity_dispersion",
     "tangential_velocity_dispersion",
 ]
@@ -21,7 +23,8 @@ if TYPE_CHECKING:
     from .anisotropy import AbstractAnisotropy
 
 # Not plum's shared dispatcher, which merges functions by name: `density` would
-# become `galax.potential.density`.
+# become `galax.potential.density`, whose methods take a call that leaves out the
+# time and raise an error that doesn't name this one.
 df_dispatch = Dispatcher(warn_redefinition=True)
 
 
@@ -108,8 +111,9 @@ def distribution_function(*args: Any, **kwargs: Any) -> Any:
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
     ...                             units="galactic")
     >>> t = u.Q(0, "Gyr")
-    >>> df = gdf.eddington.invert(pot, t, r_min=u.Q(0.01, "kpc"),
-    ...                           r_max=u.Q(1e4, "kpc"))
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
+    >>> problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), t)
+    >>> df = gdf.solve(problem, method)
 
     >>> q = u.Q([8.0, 0, 0], "kpc")
     >>> p = u.Q([[0, 220.0, 0], [0, 900.0, 0]], "km/s")
@@ -135,11 +139,11 @@ def density(*args: Any, **kwargs: Any) -> Any:
     array in the units of `potential` of shape `(..., 3)`. The result is a mass
     density, a Quantity if `q` has units, and NaN at the centre itself.
 
-    The potential must be the one that `df` was made for. The result is then
-    the tracer density that went into `galax.df.eddington.invert`, to the
-    accuracy of the table and of the Gauss-Legendre rules of `order` nodes used
-    here. Below $10^{-4}$ scale radii raise `order`: at the default the result can
-    be inaccurate or NaN there, even with an accurate table.
+    The potential must be the one that `df` was made for. The result is then the
+    density of the tracer in its `galax.df.CuddefordProblem`, to the accuracy of
+    the table and of the Gauss-Legendre rules of `order` nodes used here. Below
+    $10^{-4}$ scale radii raise `order`: at the default the result can be
+    inaccurate or NaN there, even with an accurate table.
 
     Examples
     --------
@@ -150,8 +154,9 @@ def density(*args: Any, **kwargs: Any) -> Any:
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
     ...                             units="galactic")
     >>> t = u.Q(0, "Gyr")
-    >>> df = gdf.eddington.invert(pot, t, r_min=u.Q(0.01, "kpc"),
-    ...                           r_max=u.Q(1e4, "kpc"))
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
+    >>> problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), t)
+    >>> df = gdf.solve(problem, method)
     >>> q = u.Q([8.0, 0, 0], "kpc")
     >>> gdf.density(pot, df, q, t).round(-1)
     Q(34112430., 'solMass / kpc3')
@@ -163,16 +168,97 @@ def density(*args: Any, **kwargs: Any) -> Any:
 
 @df_dispatch.abstract
 def radial_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
-    r"""Return $\sigma_r$ of a spherical distribution function.
+    r"""Return the radial velocity dispersion $\sigma_r$ of a spherical population.
 
-    `radial_velocity_dispersion(potential, df, r, t, /, *, order=192)`
+    Overloads:
 
-    `r` is the radius, a Quantity or an array in the units of `potential`, of
-    any shape. The result is a Quantity if `r` is one. Raise `order` for small
-    radii, as for `density`.
+    - `radial_velocity_dispersion(potential, stars, r, t, /, *, order=96)`: for a
+      `galax.df.SphericalTracer`, from the Jeans equation
+    - `radial_velocity_dispersion(potential, df, r, t, /, *, order=192)`: for a
+      `galax.df.SphericalDF`, from its integrals over velocity
 
-    `galax.df.spherical_jeans.radial_velocity_dispersion` gives the same
-    dispersion from the Jeans equation, for the same tracer and anisotropy.
+    The two agree for the same tracer in the same potential, up to the error of
+    the table that holds the distribution function. For a DF raise `order` at
+    small radii, as for `galax.df.density`. The equation, limits and accuracy
+    below are for a tracer.
+
+    For a tracer of density $\nu$ with anisotropy $\beta(r)$ in the potential
+    $\Phi$, the Jeans equation gives
+
+    $$
+    \sigma_r^2(r) = \frac{1}{g(r) \nu(r)}
+        \int_r^\infty g(r') \nu(r') \frac{d\Phi}{dr'} \, dr' ,
+    $$
+
+    with the integrating factor $g(r) = \exp \int 2 \beta(r) / r \, dr$ from
+    `galax.df.anisotropy.log_jeans_factor`. For a constant $\beta$,
+    $g(r) = r^{2\beta}$.
+
+    This assumes spherical symmetry: $\nu$ and $d\Phi/dr$ are evaluated along
+    the positive $x$ axis.
+
+    The integral is computed by Gauss-Legendre quadrature of fixed `order` after
+    the substitution $r' = r (1 - s)^{-4}$, which maps $[r, \infty)$ to
+    $s \in [0, 1)$. The map scales with $r$, so at radii far inside the scale
+    radius the nodes that resolve the scale radius are few and the error grows.
+    It also grows at every radius when the integrand falls off slowly. For a
+    tracer $\nu \propto r^{-\gamma}$ in a potential with a flat rotation curve
+    the integrand falls off as $r'^{2\beta - \gamma - 1}$, so the integral
+    converges only for $\beta < \gamma / 2$, with $\beta$ the anisotropy at
+    large radii. Near that limit, for example $\gamma = 2$ with $\beta$ near 1,
+    the default order is not accurate, and a higher `order` brings the error
+    back down in float64 only slowly. At and beyond the limit $\sigma_r$ is
+    infinite, and the result grows with `order` instead of converging. For a
+    model whose $\beta$ nears its outer value only far outside $r$ that growth
+    can be too small to see, so check $\beta < \gamma / 2$ at large radii
+    directly.
+
+    The result has the precision of `r` and `t`, unless the potential, the
+    density or the anisotropy model holds a float64 array. The quadrature nodes
+    are in the dtype of `r` and `t`, so such a float64 result from float32
+    inputs is accurate to float32. In float32 use the default order. Its last
+    node is at $r' \approx 2 \times 10^{15} r$, so the density and gradient must
+    stay finite that far out. The densities of `MiyamotoNagaiPotential` and
+    `SatohPotential` do not, so these, and `MilkyWayPotential` through its
+    disks, can give NaN in float32 with their own density; give the tracer
+    another density or use float64. `NFWPotential` gives NaN beyond about $10^4$
+    in the potential's length unit, which matters in parsecs. A higher order
+    moves the last node further out and can overflow at any radius. Take
+    gradients in float64: in float32 they can be NaN, or finite and wrong, even
+    where $\sigma_r$ itself is accurate, for common models such as Hernquist,
+    Plummer and Jaffe.
+
+    Parameters
+    ----------
+    potential
+        The potential $\Phi$.
+    stars, df
+        The tracer or the distribution function. The tracer's density must be
+        positive at `r`. For a constant anisotropy below $\beta \approx -100$ the
+        default `order` loses accuracy, so raise it.
+    r
+        The radius, $r > 0$, a Quantity or an array in the units of
+        `potential`. Any shape.
+    t
+        The time, a Quantity or an array in the units of `potential`. It
+        broadcasts against `r`.
+    order
+        The order of the Gauss-Legendre rules. At the default for a tracer, 96,
+        the tests hold $\sigma_r$ for a Hernquist model with $\beta = 0$ and a Plummer
+        model with $\beta$ of $-0.5$, $0$, $0.5$, $0.9$ and $1$ to a relative
+        error below $10^{-10}$ for $r$ from $10^{-3}$ to $10^3$ scale radii.
+        They do the same for a Plummer model with `OsipkovMerritt(a)`,
+        `Cuddeford(-0.5, 2a)` and `BaesVanHese(-0.3, 0.5, a, 0.75)`, with $a$
+        the scale radius. A sharp transition (large $\delta$) far outside $r$
+        needs a higher `order`: `BaesVanHese(-0.3, 0.5, a, 5)` has an error
+        below $10^{-4}$ at $r = 10^{-3} a$ at the default, and needs 256 for
+        $10^{-10}$.
+
+    Returns
+    -------
+    sigma_r
+        The radial velocity dispersion, a Quantity in the velocity unit of
+        `potential` if `r` is a Quantity, otherwise an array in it.
 
     Examples
     --------
@@ -180,26 +266,146 @@ def radial_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     >>> import galax.df as gdf
     >>> import galax.potential as gp
 
+    The particles of a halo, on isotropic orbits:
+
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
     ...                             units="galactic")
     >>> t = u.Q(0, "Gyr")
-    >>> df = gdf.eddington.invert(pot, t, r_min=u.Q(0.01, "kpc"),
-    ...                           r_max=u.Q(1e4, "kpc"))
-    >>> gdf.radial_velocity_dispersion(pot, df, u.Q(10, "kpc"), t).uconvert(
-    ...     "km/s").round(3)
-    Q(193.264, 'km / s')
+    >>> gdf.radial_velocity_dispersion(
+    ...     pot, gdf.SphericalTracer(), u.Q(10, "kpc"), t
+    ... ).uconvert("km/s")
+    Q(193.26389664, 'km / s')
+
+    A tracer with its own density and a constant, tangentially biased anisotropy:
+
+    >>> density = gp.HernquistDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"),
+    ...                               units="galactic")
+    >>> stars = gdf.SphericalTracer(density, beta=-0.5)
+    >>> r = u.Q([1, 5], "kpc")
+    >>> gdf.radial_velocity_dispersion(pot, stars, r, t).uconvert("km/s")
+    Q([118.94867941, 153.64411022], 'km / s')
+
+    The same from a distribution function:
+
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e4, "kpc"))
+    >>> df = gdf.solve(gdf.CuddefordProblem(pot, stars, t), method)
+    >>> gdf.radial_velocity_dispersion(pot, df, r, t).uconvert("km/s").round(3)
+    Q([118.949, 153.644], 'km / s')
+
+    The same density with nearly isotropic orbits well inside 2 kpc and radial
+    orbits well outside:
+
+    >>> om = gdf.anisotropy.OsipkovMerritt(u.Q(2, "kpc"))
+    >>> stars = gdf.SphericalTracer(density, beta=om)
+    >>> gdf.radial_velocity_dispersion(pot, stars, r, t).uconvert("km/s")
+    Q([193.67281107, 254.45591366], 'km / s')
 
     """
 
 
 @df_dispatch.abstract
 def tangential_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
-    r"""Return $\sigma_\theta = \sigma_\phi$ of a spherical distribution function.
+    r"""Return $\sigma_\theta = \sigma_\phi$ of a spherical population.
 
-    `tangential_velocity_dispersion(potential, df, r, t, /, *, order=192)`
+    Overloads:
 
-    This is the dispersion of one tangential component. The arguments are those
-    of `radial_velocity_dispersion`.
+    - `tangential_velocity_dispersion(potential, stars, r, t, /, *, order=96)`
+    - `tangential_velocity_dispersion(potential, df, r, t, /, *, order=192)`
+
+    This is the dispersion of one tangential component,
+    $\sigma_r \sqrt{1 - \beta(r)}$. The arguments, the result and its limits are
+    those of `galax.df.radial_velocity_dispersion`. Where $\beta$ is close to 1 the
+    subtraction loses digits, and in float32 the result can be inaccurate there.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.df as gdf
+    >>> import galax.potential as gp
+
+    At the anisotropy radius of an Osipkov-Merritt model $\beta = 1/2$:
+
+    >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                             units="galactic")
+    >>> om = gdf.anisotropy.OsipkovMerritt(u.Q(10, "kpc"))
+    >>> stars = gdf.SphericalTracer(beta=om)
+    >>> r, t = u.Q(10, "kpc"), u.Q(0, "Gyr")
+    >>> gdf.radial_velocity_dispersion(pot, stars, r, t).uconvert("km/s").round(3)
+    Q(251.946, 'km / s')
+    >>> gdf.tangential_velocity_dispersion(pot, stars, r, t).uconvert("km/s").round(3)
+    Q(178.153, 'km / s')
+
+    """
+
+
+@df_dispatch.abstract
+def projected_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
+    r"""Return the velocity dispersion along the line of sight at a projected radius.
+
+    `projected_velocity_dispersion(potential, stars, R, t, /, *, order=96)`
+
+    The observer is far away, so the lines of sight are parallel, and $R$ is the
+    distance from the centre to one of them. The system is assumed to be
+    spherical, so $\sigma_{\rm los}(R)$ is the same from every direction.
+
+    For a tracer of density $\nu$ with anisotropy $\beta(r)$ and radial
+    dispersion $\sigma_r$, seen at projected radius $R$ (Binney & Mamon 1982),
+
+    $$
+    \Sigma(R) \, \sigma_{\rm los}^2(R) = 2 \int_R^\infty
+        \left( 1 - \beta(r) \frac{R^2}{r^2} \right)
+        \frac{\nu(r) \, \sigma_r^2(r) \, r}{\sqrt{r^2 - R^2}} \, dr ,
+    \qquad
+    \Sigma(R) = 2 \int_R^\infty \frac{\nu(r) \, r}{\sqrt{r^2 - R^2}} \, dr .
+    $$
+
+    $\sigma_r$ is the one that `galax.df.radial_velocity_dispersion` gives for
+    the same `potential` and `stars` from the Jeans equation, with the same
+    assumption of spherical symmetry.
+
+    Putting the Jeans solution for $\sigma_r^2$ into the first integral and
+    swapping the order of integration leaves one integral of
+    $\nu \, d\Phi/dr$ times a kernel, as in Mamon & Lokas (2005). The kernel is
+    itself an integral of the anisotropy model, computed by quadrature, so any
+    model works. Both rules have the fixed `order`: the density and the
+    potential's gradient are evaluated `order` times for each `R`, and the
+    anisotropy model about `order`$^2$ times.
+
+    $\Sigma$ is finite only if $\nu$ falls off faster than $1/r$. If the rotation
+    curve rises far out, $\nu \, r \, d\Phi/dr$ must do so too, or
+    $\sigma_{\rm los}$ is infinite. Where $\Sigma$ is infinite the result can
+    still look converged as `order` rises, so check that condition directly. The
+    other conditions, and the behaviour at radii far inside the scale radius and
+    in float32, are those of `galax.df.radial_velocity_dispersion`.
+
+    Parameters
+    ----------
+    potential
+        The potential $\Phi$.
+    stars
+        The tracer, a `galax.df.SphericalTracer`. The normalization of its
+        density does not matter, unless $\nu$ is so small that it underflows in
+        float32, but $\Sigma(R)$ must not be zero.
+    R
+        The projected radius, $R > 0$, a Quantity or an array in the units of
+        `potential`. Any shape.
+    t
+        The time, a Quantity or an array in the units of `potential`. It
+        broadcasts against `R`.
+    order
+        The order of both Gauss-Legendre rules. At the default, 96, the tests
+        hold $\sigma_{\rm los}$ for an isotropic Plummer model to a relative
+        error below $10^{-10}$ for $R$ from $10^{-3}$ to $10^3$ scale radii,
+        and do the same for constant $\beta$ of $-0.4$, $0.3$, $0.9$ and $1$
+        and for `OsipkovMerritt(a)`, with $a$ the scale radius, at three radii
+        from $10^{-2} a$ to $30 a$. A sharp transition in $\beta$ far outside
+        $R$ needs a higher `order` than it does for $\sigma_r$.
+
+    Returns
+    -------
+    sigma_los
+        The line-of-sight velocity dispersion, a Quantity in the velocity unit
+        of `potential` if `R` is a Quantity, otherwise an array in it.
 
     Examples
     --------
@@ -209,14 +415,100 @@ def tangential_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
 
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
     ...                             units="galactic")
-    >>> t = u.Q(0, "Gyr")
-    >>> om = gdf.anisotropy.OsipkovMerritt(u.Q(10, "kpc"))
-    >>> df = gdf.eddington.invert(pot, t, beta=om, r_min=u.Q(0.01, "kpc"),
-    ...                           r_max=u.Q(1e4, "kpc"))
-    >>> r = u.Q(10, "kpc")
-    >>> gdf.radial_velocity_dispersion(pot, df, r, t).uconvert("km/s").round(3)
-    Q(251.946, 'km / s')
-    >>> gdf.tangential_velocity_dispersion(pot, df, r, t).uconvert("km/s").round(3)
-    Q(178.153, 'km / s')
+    >>> density = gp.HernquistDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"),
+    ...                               units="galactic")
+    >>> om = gdf.anisotropy.OsipkovMerritt(u.Q(2, "kpc"))
+    >>> stars = gdf.SphericalTracer(density, beta=om)
+    >>> gdf.projected_velocity_dispersion(
+    ...     pot, stars, u.Q([1, 5], "kpc"), u.Q(0, "Gyr")
+    ... ).uconvert("km/s")
+    Q([197.82531435, 149.44989652], 'km / s')
+
+    """
+
+
+@df_dispatch.abstract
+def aperture_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
+    r"""Return the velocity dispersion of a spherical tracer in a circular aperture.
+
+    `aperture_velocity_dispersion(potential, stars, R_ap, t, /, *, order=96)`
+
+    This is the line-of-sight velocity dispersion of all the tracer inside
+    projected radius $R_{\rm ap}$, as a spectrum of the whole aperture measures
+    it:
+
+    $$
+    \sigma_{\rm ap}^2(R_{\rm ap}) =
+        \frac{\int_0^{R_{\rm ap}} \Sigma \, \sigma_{\rm los}^2 \, R \, dR}
+             {\int_0^{R_{\rm ap}} \Sigma \, R \, dR} ,
+    $$
+
+    with $\Sigma$ and $\sigma_{\rm los}$ as in
+    `galax.df.projected_velocity_dispersion`. For a tracer whose density
+    falls off faster than $r^{-3}$, in a potential whose rotation curve is flat or
+    falling far out, it tends in a very large aperture to the virial value, which
+    does not depend on $\beta$.
+
+    The integral over $R$ is done in closed form. The rest is computed as in
+    `galax.df.projected_velocity_dispersion`, with separate rules inside and
+    outside the sphere of radius $R_{\rm ap}$: the density and the potential's
+    gradient are evaluated `2 * order` times for each `R_ap`, and the anisotropy
+    model about `order`$^2$ times.
+
+    The conditions and limits of `galax.df.projected_velocity_dispersion`
+    apply. An aperture also contains the centre, where $\nu$ must be shallower than
+    $r^{-3}$ and $\nu \, d\Phi/dr$ shallower than $r^{-4}$. Around a point mass
+    the second condition needs $\nu$ shallower than $r^{-2}$. Near these limits
+    the default order is not accurate, and a higher `order` brings the error
+    down only slowly. At and beyond them the result has no meaning, even where
+    it looks converged as `order` rises, so check the conditions directly.
+
+    The first node is at $r \approx 4 \times 10^{-12} R_{\rm ap}$. In float32
+    the density and gradient must stay finite that far in, which a point mass
+    or a steep cusp can break in a small aperture.
+
+    Parameters
+    ----------
+    potential
+        The potential $\Phi$.
+    stars
+        The tracer, a `galax.df.SphericalTracer`. The normalization of its
+        density does not matter, unless $\nu$ is so small that it underflows in
+        float32. It can be zero at `R_ap`, for an aperture larger than the
+        tracer.
+    R_ap
+        The radius of the aperture, $R_{\rm ap} > 0$, a Quantity or an array in
+        the units of `potential`. Any shape.
+    t
+        The time, a Quantity or an array in the units of `potential`. It
+        broadcasts against `R_ap`.
+    order
+        The order of the Gauss-Legendre rules. At the default, 96, the tests
+        hold $\sigma_{\rm ap}$ for an isotropic Plummer model to a relative
+        error below $10^{-10}$ for $R_{\rm ap}$ from $10^{-3}$ to $10^3$ scale
+        radii. In a larger aperture the error grows: at $10^4$ scale radii it is
+        below $10^{-6}$ at the default, and 256 brings it below $10^{-10}$.
+
+    Returns
+    -------
+    sigma_ap
+        The velocity dispersion in the aperture, a Quantity in the velocity unit
+        of `potential` if `R_ap` is a Quantity, otherwise an array in it.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.df as gdf
+    >>> import galax.potential as gp
+
+    >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"),
+    ...                             units="galactic")
+    >>> density = gp.HernquistDensity(m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"),
+    ...                               units="galactic")
+    >>> stars = gdf.SphericalTracer(density, beta=0.3)
+    >>> gdf.aperture_velocity_dispersion(
+    ...     pot, stars, u.Q(3, "kpc"), u.Q(0, "Gyr")
+    ... ).uconvert("km/s")
+    Q(163.31657441, 'km / s')
 
     """

@@ -1,4 +1,4 @@
-r"""The projected dispersions of `galax.df.spherical_jeans`.
+r"""The projected dispersions of a `galax.df.SphericalTracer`.
 
 In units of $G M / a$, with $x = R/a$, the references for a Plummer model are:
 
@@ -29,10 +29,9 @@ import galax.potential as gp
 from .test_spherical_jeans import ANISOTROPIC, A, M, X, unit_speed
 
 RTOL = 1e-10
-sj = gdf.spherical_jeans
 an = gdf.anisotropy
 PLUMMER = gp.PlummerPotential(m_tot=M, r_s=A, units="galactic")
-FUNCS = [sj.line_of_sight_velocity_dispersion, sj.aperture_velocity_dispersion]
+FUNCS = [gdf.projected_velocity_dispersion, gdf.aperture_velocity_dispersion]
 # A Gauss-Legendre rule on [0, 1], for the defining integrals.
 NODES, WEIGHTS = np.polynomial.legendre.leggauss(200)
 NODES, WEIGHTS = (NODES + 1) / 2, WEIGHTS / 2
@@ -47,7 +46,9 @@ def test_plummer_isotropic() -> None:
     ap = v * np.sqrt(np.pi / 32 * ratio)
     for func, want in zip(FUNCS, (los, ap), strict=True):
         np.testing.assert_allclose(
-            func(PLUMMER, jnp.asarray(X * A), 0.0), want, rtol=RTOL
+            func(PLUMMER, gdf.SphericalTracer(), jnp.asarray(X * A), 0.0),
+            want,
+            rtol=RTOL,
         )
 
 
@@ -94,8 +95,8 @@ def test_line_of_sight_mamon_lokas(beta: float | str) -> None:
         model = beta
         kernel = lambda z, _: kernel_constant(z, beta)
     x = np.array([1e-2, 1.0, 30.0])
-    got = sj.line_of_sight_velocity_dispersion(
-        PLUMMER, jnp.asarray(x * A), 0.0, beta=model
+    got = gdf.projected_velocity_dispersion(
+        PLUMMER, gdf.SphericalTracer(beta=model), jnp.asarray(x * A), 0.0
     )
     want = unit_speed(PLUMMER) * np.array([mamon_lokas_ref(y, kernel) for y in x])
     np.testing.assert_allclose(got, want, rtol=RTOL)
@@ -134,14 +135,14 @@ def test_line_of_sight_definition(beta: object, order: int) -> None:
     r = R[:, None] * np.cosh(w)
     model = beta if isinstance(beta, an.AbstractAnisotropy) else an.Constant(beta)
     nu = gp.density(TRACER, jnp.stack([r, 0 * r, 0 * r], axis=-1), 0.0)
-    sigma_r = sj.radial_velocity_dispersion(
-        HALO, jnp.asarray(r), 0.0, beta=beta, density=TRACER, order=order
+    sigma_r = gdf.radial_velocity_dispersion(
+        HALO, gdf.SphericalTracer(TRACER, beta=beta), jnp.asarray(r), 0.0, order=order
     )
     projected = 1 - an.beta(model, jnp.asarray(r)) / np.cosh(w) ** 2
     integrand = 4 * wt / (1 - s) * r * nu * projected * sigma_r**2
     want = np.sqrt(integrand.sum(-1) / surface_density(R))
-    got = sj.line_of_sight_velocity_dispersion(
-        HALO, jnp.asarray(R), 0.0, beta=beta, density=TRACER, order=order
+    got = gdf.projected_velocity_dispersion(
+        HALO, gdf.SphericalTracer(TRACER, beta=beta), jnp.asarray(R), 0.0, order=order
     )
     np.testing.assert_allclose(got, want, rtol=RTOL)
 
@@ -153,12 +154,16 @@ def test_aperture_definition(beta: object, order: int) -> None:
     s, wt = NODES, WEIGHTS
     R = R_ap[:, None] * s**4
     light = wt * s**3 * R * surface_density(R)
-    los = sj.line_of_sight_velocity_dispersion(
-        HALO, jnp.asarray(R), 0.0, beta=beta, density=TRACER, order=order
+    los = gdf.projected_velocity_dispersion(
+        HALO, gdf.SphericalTracer(TRACER, beta=beta), jnp.asarray(R), 0.0, order=order
     )
     want = np.sqrt((light * los**2).sum(-1) / light.sum(-1))
-    got = sj.aperture_velocity_dispersion(
-        HALO, jnp.asarray(R_ap), 0.0, beta=beta, density=TRACER, order=order
+    got = gdf.aperture_velocity_dispersion(
+        HALO,
+        gdf.SphericalTracer(TRACER, beta=beta),
+        jnp.asarray(R_ap),
+        0.0,
+        order=order,
     )
     np.testing.assert_allclose(got, want, rtol=RTOL)
 
@@ -167,7 +172,9 @@ def test_aperture_definition(beta: object, order: int) -> None:
 def test_aperture_virial(beta: object) -> None:
     """An aperture around the whole model gives the virial value for any beta."""
     x = 1e3
-    got = sj.aperture_velocity_dispersion(PLUMMER, jnp.asarray(x * A), 0.0, beta=beta)
+    got = gdf.aperture_velocity_dispersion(
+        PLUMMER, gdf.SphericalTracer(beta=beta), jnp.asarray(x * A), 0.0
+    )
     # All of nu sigma_los^2 up to O(x^-3), over the light inside, x^2 / (1 + x^2).
     want = unit_speed(PLUMMER) * np.sqrt(np.pi / 32 * (1 + 1 / x**2))
     np.testing.assert_allclose(got, want, rtol=1e-8)
@@ -180,7 +187,9 @@ def test_aperture_larger_than_tracer(dtype: type) -> None:
     R_ap = jnp.asarray(100 * A, dtype=dtype)
     zero = jnp.zeros((), dtype=dtype)
     assert gp.density(tracer, jnp.stack([R_ap, zero, zero]), zero) == 0
-    got = sj.aperture_velocity_dispersion(HALO, R_ap, zero, beta=0.5, density=tracer)
+    got = gdf.aperture_velocity_dispersion(
+        HALO, gdf.SphericalTracer(tracer, beta=0.5), R_ap, zero
+    )
     r = 10 * A * NODES
     xyz = jnp.stack([r, 0 * r, 0 * r], axis=-1)
     light = WEIGHTS * r**2 * gp.density(tracer, xyz, 0.0)
@@ -199,7 +208,7 @@ def test_aperture_larger_than_tracer(dtype: type) -> None:
 def test_order(func, x: float, want2: float, error: float) -> None:
     """Far from the scale radius the default order misses RTOL; 256 meets it."""
     want = unit_speed(PLUMMER) * np.sqrt(want2)
-    f = ft.partial(func, PLUMMER, jnp.asarray(x * A), 0.0)
+    f = ft.partial(func, PLUMMER, gdf.SphericalTracer(), jnp.asarray(x * A), 0.0)
     assert RTOL < abs(f() / want - 1) < error
     np.testing.assert_allclose(f(order=256), want, rtol=RTOL)
 
@@ -212,12 +221,18 @@ def test_units_and_time(func) -> None:
     tracer = gp.PlummerDensity(m_tot=u.Q(M, "Msun"), r_s=r_s, units=usys)
     om = an.OsipkovMerritt(u.Q(A, "kpc"))
     got = func(
-        PLUMMER, u.Q([1000.0, 5000.0], "pc"), u.Q(2, "Gyr"), beta=om, density=tracer
+        PLUMMER,
+        gdf.SphericalTracer(tracer, beta=om),
+        u.Q([1000.0, 5000.0], "pc"),
+        u.Q(2, "Gyr"),
     )
     assert got.unit == PLUMMER.units["velocity"]
     frozen = gp.PlummerDensity(m_tot=M, r_s=4.0, units="galactic")
     want = func(
-        PLUMMER, jnp.asarray([1.0, 5.0]), 0.0, beta=an.OsipkovMerritt(A), density=frozen
+        PLUMMER,
+        gdf.SphericalTracer(frozen, beta=an.OsipkovMerritt(A)),
+        jnp.asarray([1.0, 5.0]),
+        0.0,
     )
     assert not u.quantity.is_any_quantity(want)
     np.testing.assert_allclose(u.ustrip(got.unit, got), want, rtol=1e-12)
@@ -226,7 +241,7 @@ def test_units_and_time(func) -> None:
 @both
 def test_jit_vmap_and_broadcasting(func) -> None:
     R = jnp.asarray([1.0, 2.0, 4.0])
-    f = ft.partial(func, PLUMMER, beta=an.OsipkovMerritt(A))
+    f = ft.partial(func, PLUMMER, gdf.SphericalTracer(beta=an.OsipkovMerritt(A)))
     want = f(R, 0.0)
     np.testing.assert_allclose(jax.jit(f)(R, 0.0), want, rtol=1e-14)
     np.testing.assert_allclose(jax.vmap(f, (0, None))(R, 0.0), want, rtol=1e-14)
@@ -243,7 +258,7 @@ def test_gradients(func) -> None:
         pot = gp.HernquistPotential(m_tot=p[0] * M, r_s=p[1], units="galactic")
         nu = gp.PlummerDensity(m_tot=M, r_s=p[2], units="galactic")
         beta = an.BaesVanHese(beta_0=p[3], beta_inf=p[4], r_a=p[5], delta=p[6])
-        return func(pot, p[7], 0.0, beta=beta, density=nu)
+        return func(pot, gdf.SphericalTracer(nu, beta=beta), p[7], 0.0)
 
     p = jnp.asarray([1.0, A, 2.0, -0.3, 0.5, A, 0.75, 4.0])
     h = 1e-5 * jnp.abs(p)
@@ -264,17 +279,23 @@ def test_gradients(func) -> None:
 def test_float32(func, pot, beta: object) -> None:
     """Float32 inputs give a float32 result, to float32 precision."""
     R = jnp.asarray(X * A)
-    got = func(pot, R.astype(jnp.float32), jnp.float32(0), beta=beta)
+    got = func(
+        pot, gdf.SphericalTracer(beta=beta), R.astype(jnp.float32), jnp.float32(0)
+    )
     assert got.dtype == jnp.float32
-    np.testing.assert_allclose(got, func(pot, R, 0.0, beta=beta), rtol=2e-6)
+    np.testing.assert_allclose(
+        got, func(pot, gdf.SphericalTracer(beta=beta), R, 0.0), rtol=2e-6
+    )
 
 
 def test_float32_aperture_in_a_cusp() -> None:
     """The nodes near the centre of a steep cusp don't overflow in float32."""
     pot = gp.JaffePotential(m_tot=1e10, r_s=2.0, units="galactic")
     R_ap = jnp.asarray([1e-3, 0.03])
-    got = sj.aperture_velocity_dispersion(pot, R_ap.astype(jnp.float32), jnp.float32(0))
-    want = sj.aperture_velocity_dispersion(pot, R_ap, 0.0)
+    got = gdf.aperture_velocity_dispersion(
+        pot, gdf.SphericalTracer(), R_ap.astype(jnp.float32), jnp.float32(0)
+    )
+    want = gdf.aperture_velocity_dispersion(pot, gdf.SphericalTracer(), R_ap, 0.0)
     np.testing.assert_allclose(got, want, rtol=2e-6)
 
 
@@ -285,5 +306,7 @@ def test_float32_light_tracer(func) -> None:
     pot = gp.HernquistPotential(m_tot=1e11, r_s=3e3, units=usys)
     tracer = gp.HernquistDensity(m_tot=1.0, r_s=3e3, units=usys)
     R = jnp.asarray([3e3, 3e5, 3e6])
-    got = func(pot, R.astype(jnp.float32), jnp.float32(0), density=tracer)
-    np.testing.assert_allclose(got, func(pot, R, 0.0, density=tracer), rtol=2e-6)
+    got = func(pot, gdf.SphericalTracer(tracer), R.astype(jnp.float32), jnp.float32(0))
+    np.testing.assert_allclose(
+        got, func(pot, gdf.SphericalTracer(tracer), R, 0.0), rtol=2e-6
+    )

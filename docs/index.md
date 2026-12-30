@@ -225,8 +225,8 @@ your own JAX code. Every potential also gives its mass
 - Rigid galaxies such as the Milky Way and the LMC moving under each other's
   gravity with dynamical friction, in `galax.nbody`
   ([How to evolve rigid bodies with dynamical friction](how-to/evolve-rigid-bodies-with-dynamical-friction.md)).
-- Radial, line-of-sight and aperture velocity dispersions from the spherical
-  Jeans equation, with constant or radially varying anisotropy, in
+- Radial, tangential, line-of-sight and aperture velocity dispersions from the
+  spherical Jeans equation, with constant or radially varying anisotropy, in
   [`galax.df`](reference/api/df/index.md)
   ([The velocity dispersion of a tracer in a halo](tutorials/velocity-dispersion-of-a-tracer.md)).
 - Distribution functions of spherical tracers by Eddington inversion, with

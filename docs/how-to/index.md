@@ -87,6 +87,4 @@ function or class, look in the [reference](../reference/index.md).
   are written.
 - How to follow clusters in a moving Milky Way.
 - How to compute actions and angles.
-- How to use a tracer density that differs from the potential's own in the Jeans
-  equation.
 - How to fit Jeans model parameters with gradients.

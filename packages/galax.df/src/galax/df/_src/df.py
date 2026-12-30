@@ -61,24 +61,14 @@ class AbstractSphericalDF(AbstractDF):
 class SphericalDF(AbstractSphericalDF):
     r"""A tabulated distribution function of the Cuddeford (1991) form.
 
-    $$
-    f(E, L) = L^{-2\beta_0} f_Q(Q) , \qquad
-    Q = -E - \frac{L^2}{2 r_a^2} ,
-    $$
+    `galax.df.solve` makes one from a `galax.df.CuddefordProblem`, whose
+    reference defines $f_Q$ and $Q$. Between the nodes $\ln f_Q$ is a cubic in
+    $\ln Q$ with the exact derivative at each node, and beyond the first and last
+    node it is linear in $\ln Q$. That is wrong at the centre, so $f$ and its
+    moments can't be used inside the first node.
 
-    with $f = 0$ at $Q \leq 0$. Its anisotropy is
-    `galax.df.anisotropy.Cuddeford(beta_0, r_a)`. `OsipkovMerritt` is the case
-    $\beta_0 = 0$, `Constant` the case $r_a \to \infty$, and `Constant(0)` the
-    isotropic $f(E)$.
-
-    `galax.df.eddington.invert` makes one. Between the nodes $\ln f_Q$ is a
-    cubic in $\ln Q$ with the exact derivative at each node, and beyond the
-    first and last node it is linear in $\ln Q$. That is wrong at the centre, so
-    $f$ and its moments can't be used inside the first node.
-
-    If $f_Q$ is negative at a node, no distribution function of this form
-    has that tracer density in that potential. `is_physical` is then false, and
-    $f$ and its moments are NaN where they need the table around that node.
+    If $f_Q$ is negative or NaN at a node, `is_physical` is false, and $f$ and its
+    moments are NaN where they need the table around that node.
 
     Examples
     --------
@@ -88,8 +78,9 @@ class SphericalDF(AbstractSphericalDF):
 
     >>> pot = gp.PlummerPotential(m_tot=u.Q(1e5, "Msun"), r_s=u.Q(5, "pc"),
     ...                           units="galactic")
-    >>> df = gdf.eddington.invert(pot, u.Q(0, "Gyr"), r_min=u.Q(0.01, "pc"),
-    ...                           r_max=u.Q(1, "kpc"))
+    >>> method = gdf.Eddington(r_min=u.Q(0.01, "pc"), r_max=u.Q(1, "kpc"))
+    >>> problem = gdf.CuddefordProblem(pot, gdf.SphericalTracer(), u.Q(0, "Gyr"))
+    >>> df = gdf.solve(problem, method)
     >>> df.is_physical
     Array(True, dtype=bool)
 
@@ -141,6 +132,12 @@ class SphericalDF(AbstractSphericalDF):
 
 def cuddeford_parameters(model: Any, /) -> tuple[Any, Any]:
     r"""Return $\beta_0$ and $1/r_a$ of a model of the Cuddeford family."""
+    if not isinstance(model, Constant | OsipkovMerritt | Cuddeford):
+        msg = (
+            "the Cuddeford (1991) form needs a Constant, OsipkovMerritt or Cuddeford "
+            f"anisotropy, got {type(model).__name__}"
+        )
+        raise TypeError(msg)
     if isinstance(model, Constant):
         return model.beta, 0.0
     return model.beta_0, 1 / model.r_a

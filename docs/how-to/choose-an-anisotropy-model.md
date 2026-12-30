@@ -6,12 +6,14 @@ description:
 
 # How to choose an anisotropy model
 
-This guide shows how to pass a velocity anisotropy to
-[`galax.df.spherical_jeans.radial_velocity_dispersion`](../reference/api/df/spherical_jeans/radial_velocity_dispersion.md),
-which of the models in `galax.df.anisotropy` fits which orbit structure, and how
-to write a model of your own. The other functions of
-[`galax.df.spherical_jeans`](../reference/api/df/spherical-jeans.md) take the
-same `beta`.
+This guide shows how to give a
+[`galax.df.SphericalTracer`](../reference/api/df/SphericalTracer.md) a velocity
+anisotropy, which of the models in `galax.df.anisotropy` fits which orbit
+structure, and how to write a model of your own. The examples compute
+[`galax.df.radial_velocity_dispersion`](../reference/api/df/radial_velocity_dispersion.md).
+The other
+[velocity dispersions](../reference/api/df/index.md#velocity-dispersions) take
+the same tracer.
 
 The anisotropy is
 
@@ -35,18 +37,18 @@ The examples turn on 64-bit floats, which
 >>> import galax.potential as gp
 ```
 
-The examples use a tracer with a Hernquist profile in a Hernquist halo:
+The examples use stars with a Hernquist profile in a Hernquist halo:
 
 ```pycon
 >>> pot = gp.HernquistPotential(
 ...     m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"), units="galactic"
 ... )
->>> tracer = gp.HernquistDensity(
+>>> density = gp.HernquistDensity(
 ...     m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"), units="galactic"
 ... )
 >>> r = u.Q([1.0, 5.0], "kpc")
 >>> t = u.Q(0.0, "Gyr")
->>> sigma_r = gdf.spherical_jeans.radial_velocity_dispersion
+>>> sigma_r = gdf.radial_velocity_dispersion
 ```
 
 ## The models
@@ -67,7 +69,8 @@ that has the freedom you need.
 A number gives a constant anisotropy. Here the orbits are tangentially biased:
 
 ```pycon
->>> sigma_r(pot, r, t, beta=-0.5, density=tracer).uconvert("km/s")
+>>> stars = gdf.SphericalTracer(density, beta=-0.5)
+>>> sigma_r(pot, stars, r, t).uconvert("km/s")
 Q([118.94867941, 153.64411022], 'km / s')
 ```
 
@@ -76,7 +79,7 @@ Q([118.94867941, 153.64411022], 'km / s')
 The default is `beta=0.0`, isotropic orbits:
 
 ```pycon
->>> sigma_r(pot, r, t, density=tracer).uconvert("km/s")
+>>> sigma_r(pot, gdf.SphericalTracer(density), r, t).uconvert("km/s")
 Q([146.73445604, 175.328317  ], 'km / s')
 ```
 
@@ -98,7 +101,7 @@ in the units of the potential:
     ```
 
 ```pycon
->>> sigma_r(pot, r, t, beta=om, density=tracer).uconvert("km/s")
+>>> sigma_r(pot, gdf.SphericalTracer(density, beta=om), r, t).uconvert("km/s")
 Q([193.67281107, 254.45591366], 'km / s')
 ```
 
@@ -146,7 +149,7 @@ with jax.enable_x64(True):
     pot = gp.HernquistPotential(
         m_tot=u.Q(1e12, "Msun"), r_s=u.Q(10, "kpc"), units="galactic"
     )
-    tracer = gp.HernquistDensity(
+    density = gp.HernquistDensity(
         m_tot=u.Q(1e9, "Msun"), r_s=u.Q(2, "kpc"), units="galactic"
     )
     r_a = u.Q(2.0, "kpc")
@@ -161,9 +164,8 @@ with jax.enable_x64(True):
     r = u.Q(np.geomspace(0.1, 50, 100), "kpc")
     fig, ax = plt.subplots(figsize=(5, 3.5), layout="constrained")
     for name, model in models.items():
-        sigma = gdf.spherical_jeans.radial_velocity_dispersion(
-            pot, r, u.Q(0.0, "Gyr"), beta=model, density=tracer
-        )
+        stars = gdf.SphericalTracer(density, beta=model)
+        sigma = gdf.radial_velocity_dispersion(pot, stars, r, u.Q(0.0, "Gyr"))
         ax.plot(u.ustrip("kpc", r), u.ustrip("km/s", sigma), label=name)
     ax.axvline(u.ustrip("kpc", r_a), color="0.7", ls=":")
     ax.set_xscale("log")
@@ -196,22 +198,19 @@ explains both limits. For the examples here they mean:
   `OsipkovMerritt` and `Cuddeford`, which are radial at large radii, give an
   infinite $\sigma_r$ for it. Use `BaesVanHese` with a smaller `beta_inf` there.
 
-A constant, Osipkov-Merritt or Cuddeford model with a central anisotropy from
-$-1/2$ to below 1 has a standard distribution function, which
-`galax.df.eddington.invert` finds. Read `is_physical` to see whether it is
+For a constant, Osipkov-Merritt or Cuddeford model you can test the distribution
+function of Cuddeford (1991). A
+[`CuddefordProblem`](../reference/api/df/CuddefordProblem.md) asks for it, and
+[`galax.df.solve`](../reference/api/df/solve.md) finds it for a central
+anisotropy from $-1/2$ to below 1. Read `is_physical` to see whether it is
 non-negative:
 
 ```pycon
+>>> method = gdf.Eddington(r_min=u.Q(0.01, "kpc"), r_max=u.Q(1e3, "kpc"))
 >>> def is_physical(beta):
-...     df = gdf.eddington.invert(
-...         pot,
-...         u.Q(0.0, "Gyr"),
-...         density=tracer,
-...         beta=beta,
-...         r_min=u.Q(0.01, "kpc"),
-...         r_max=u.Q(1e3, "kpc"),
-...     )
-...     return bool(df.is_physical)
+...     stars = gdf.SphericalTracer(density, beta=beta)
+...     problem = gdf.CuddefordProblem(pot, stars, t)
+...     return bool(gdf.solve(problem, method).is_physical)
 ...
 >>> is_physical(0.5), is_physical(0.8)
 (True, False)
@@ -233,8 +232,8 @@ potential, kpc/Myr here:
 
 ```pycon
 >>> def sigma_at_5kpc(r_a):
-...     model = gdf.anisotropy.OsipkovMerritt(r_a)
-...     return sigma_r(pot, 5.0, 0.0, beta=model, density=tracer)
+...     stars = gdf.SphericalTracer(density, beta=gdf.anisotropy.OsipkovMerritt(r_a))
+...     return sigma_r(pot, stars, 5.0, 0.0)
 ...
 >>> jax.vmap(sigma_at_5kpc)(jnp.array([1.0, 2.0, 4.0]))
 Array([0.26800482, 0.26023516, 0.23939835], dtype=float64)
@@ -272,14 +271,14 @@ register both functions for the new class:
 ...
 ```
 
-The functions of `galax.df.spherical_jeans` convert the length Quantities (the
-radii) in any model to bare numbers in the units of the potential before they
-call `beta` and `log_jeans_factor`, so those only see bare arrays there. Give
-other parameters as numbers:
+The velocity dispersions convert the length Quantities (the radii) in any model
+to bare numbers in the units of the potential before they call `beta` and
+`log_jeans_factor`, so those only see bare arrays there. Give other parameters
+as numbers:
 
 ```pycon
 >>> ramp = Ramp(beta_inf=0.5, r_a=u.Q(2.0, "kpc"))
->>> sigma_r(pot, r, t, beta=ramp, density=tracer).uconvert("km/s")
+>>> sigma_r(pot, gdf.SphericalTracer(density, beta=ramp), r, t).uconvert("km/s")
 Q([165.88039247, 199.41236782], 'km / s')
 ```
 

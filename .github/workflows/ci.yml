@@ -126,6 +126,7 @@ jobs:
         # with galax.interop.expcode.
         run:
           uv sync --group docs --extra plot-matplotlib --extra interop-expcode
+          --extra interop-numpyro
       - name: Build the docs
         run: uv run zensical build --strict
       - name: Check the figure blocks ran

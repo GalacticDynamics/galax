@@ -40,6 +40,7 @@ from ._o2gf_toy import (
 from ._parse import parse_qpt, parse_w, wrap_result
 from ._utils import G_in_units, fill_masked, finite_rows, mod_2pi, safe_div
 from .result import ActionsAnglesFrequencies
+from .staeckel import StaeckelFudge
 
 # An orbit with more masked (non-finite) toy samples than this is flagged. gala
 # drops the NaN samples and allows one.
@@ -593,8 +594,8 @@ def actions_angles_freqs(
 
 def _no_method(pot: Any, after: str) -> TypeError:
     return TypeError(
-        f"{type(pot).__name__} has no exact rule; pass a method after {after}, "
-        "e.g. ga.O2GF(6)"
+        f"{type(pot).__name__} has no exact rule; pass a method after {after}: "
+        "ga.O2GF(n_max) for orbits or ga.StaeckelFudge(delta)"
     )
 
 
@@ -603,7 +604,7 @@ def actions_angles_freqs(
     pot: gp.AbstractPotential, _q: Any, _p: Any, _t: Any, /
 ) -> Any:
     """Raise: this potential has no exact rule, so it needs a method."""
-    if isinstance(_t, O2GF):
+    if isinstance(_t, O2GF | StaeckelFudge):
         msg = "t is missing: call actions_angles_freqs(pot, q, p, t, method)"
         raise TypeError(msg)
     raise _no_method(pot, "t")

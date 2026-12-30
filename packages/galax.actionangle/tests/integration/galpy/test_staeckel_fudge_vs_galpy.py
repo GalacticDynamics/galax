@@ -1,4 +1,4 @@
-"""`staeckel_fudge` against galpy's ``actionAngleStaeckel`` on Kuzmin-Kutuzov.
+"""`StaeckelFudge` against galpy's ``actionAngleStaeckel`` on Kuzmin-Kutuzov.
 
 galpy's fudge holds a different coordinate fixed than Sanders's (gala, agama
 and galax), so in a non-Staeckel potential the two methods differ.
@@ -52,7 +52,7 @@ def test_matches_galpy_on_kuzmin_kutuzov():
     )
 
     q, p = disk_points()
-    res = ga.staeckel_fudge(pot, q, p, 0.0, delta)
+    res = ga.actions_angles_freqs(pot, q, p, 0.0, ga.StaeckelFudge(delta))
 
     R, phi = np.hypot(q[:, 0], q[:, 1]), np.arctan2(q[:, 1], q[:, 0])
     c, s = q[:, 0] / R, q[:, 1] / R

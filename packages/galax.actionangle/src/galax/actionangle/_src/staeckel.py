@@ -7,13 +7,14 @@ The focal distance follows gala's ``get_staeckel_fudge_delta``
 `_staeckel_aaf` (the quadrature: actions, frequencies and angles).
 """
 
-__all__: list[str] = []
+__all__ = ["StaeckelFudge"]
 
 import functools as ft
 
 from jaxtyping import Array
 from typing import Any
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 from plum import dispatch
@@ -128,6 +129,121 @@ def staeckel_fudge_delta(
     return u.Q(_delta(pot, q, t), pot.units["length"])
 
 
+class StaeckelFudge(eqx.Module):
+    """Actions, angles and frequencies by the Staeckel fudge.
+
+    The Staeckel fudge (Binney 2012), for `actions_angles_freqs`, treats the
+    potential as if it were separable in prolate spheroidal coordinates with
+    focal distance Δ, and evaluates the action integrals of Sanders (2012),
+    eqs. A1 and A3-A12, by Gauss-Legendre quadrature, following gala. For a
+    potential that is Staeckel in those coordinates (Kuzmin-Kutuzov with
+    Δ² = a² - c²) the results are its exact actions, angles and frequencies.
+
+    It works point by point: ``q``, ``p`` of shape (..., 3) with ``t``
+    broadcast against the batch shape, or a phase-space coordinate or orbit
+    ``w``. A non-finite ``t`` gives NaN for all but J_φ. ``pot`` must be
+    axisymmetric about the z axis and even in z: one that declares a symmetry
+    without rotation about z raises `ValueError`, and one that declares none
+    is assumed axisymmetric.
+
+    Parameters
+    ----------
+    delta : Quantity[length] or Array, shape (...)
+        The focal distance Δ, broadcast against the batch shape, e.g. from
+        `staeckel_fudge_delta` per point, or its median over an orbit (see
+        there). A bare array is in ``pot.units``. Δ ≤ 0 uses gala's
+        near-spherical fallback, Δ = 1e-4 r. A non-finite Δ gives NaN for
+        all but J_φ. Traced, so a new Δ does not recompile.
+
+    Notes
+    -----
+    The result has actions (J_R, J_φ = L_z, J_z), angles (θ_R, θ_φ, θ_z) in
+    [0, 2π) and frequencies (Ω_R, Ω_φ, Ω_z), each of shape (..., 3), and
+    ``info`` None. They are Quantities if any input is one, ``delta``
+    included, and always for ``w``. Unbound and invalid points, and orbits
+    held on the z axis inside the foci, give NaN for all but J_φ.
+
+    - Tested bounds. Kuzmin-Kutuzov at its own Δ: J_R, J_z and Ω match a
+      30-digit mpmath evaluation of the same integrals to rtol 1e-8, and the
+      angles along an integrated orbit advance as Ω t to 1e-6 rad. Isochrone
+      with Δ = 0: actions and frequencies match the exact transform to 1e-6
+      of their largest component, angles to 1e-6 rad.
+    - gala's and agama's fudge at the same Δ (Miyamoto-Nagai and
+      `~galax.potential.MilkyWayPotential2022`) agree to 1e-4 of each
+      action's and 1e-5 of each frequency's largest value over the tested
+      orbits, and to 3e-5 rad. Both pick their Gauss-Legendre order per
+      orbit; this method always uses 32.
+      galpy's ``actionAngleStaeckel`` agrees on Kuzmin-Kutuzov; in other
+      potentials its fudge holds a different coordinate fixed, and differs.
+    - In other potentials the actions are approximate. Along the tested
+      disk orbits, with Δ the orbit's median `staeckel_fudge_delta`, J_R
+      varies by under 10% (Miyamoto-Nagai) and 3% (MilkyWayPotential2022)
+      and J_z by under 1%.
+    - XLA drops the angle quadrature when only the actions are used.
+    - An orbit that does not reach the plane (I₃ < 0) covers [ν_min, ν_max]
+      once per z period, so its J_z is (1/π) ∫ p dν over that range, where
+      an orbit that crosses the plane has (2/π) ∫ p dν from 0. J_z so jumps
+      by a factor of 2 across I₃ = 0, a separatrix.
+    - Undefined angles follow the isochrone rule of `actions_angles_freqs`,
+      gradients included: θ_R = 0 on a circular orbit, with zero gradient; θ_z by its
+      ψ = π/2 rule on a planar orbit, whose gradient follows the in-plane
+      phase and is zero out of the plane. At L_z = 0, θ_φ is the longitude
+      of the ascending node.
+      Ω_z on a planar orbit is its limit as J_z → 0 (gala gives 0).
+    - The ν integrals are taken at z ≥ 0, so Φ is assumed even in z, as in
+      gala.
+    - An orbit that passes within Δ of the centre is described as one
+      crossing the focal segment, and its J_z and Ω_z are those of that
+      family: with Δ = 0 a near-radial isochrone orbit with pericentre
+      inside 1e-4 r is not reproduced. Where |L_z| is so small that ν_max
+      rounds to Δ², Ω_φ is that of L_z = 0, and θ_φ can differ by π from
+      its value at L_z = 0, which adds the ascending node. An orbit held on
+      the z axis inside the foci (R = 0 and v_R = 0) keeps λ = Δ², and its
+      frequencies are undefined in these coordinates: it gives NaN.
+    - J_R, Ω_φ and θ_φ lose accuracy as |L_z| → 0 on orbits that pass close
+      to the focal segment. There λ_min comes within a small fraction of
+      the λ range of Δ², and 32 Gauss-Legendre points in θ do not resolve
+      the integrand next to that turning point. On the tested
+      Kuzmin-Kutuzov orbits with |L_z| = 0.01 kpc² Myr⁻¹, J_R is within
+      3e-5 and Ω_φ within 1e-3 of mpmath. On orbits near the z axis ν_max
+      comes close to Δ² instead, and J_z loses accuracy the same way: on
+      the tested orbit through R = 0.3 kpc, z = 4 kpc with
+      |L_z| = 1e-3 kpc² Myr⁻¹, J_z and Ω_φ are within 1e-5 of mpmath.
+    - jit and vmap work. Pass one flat batch rather than an outer `jax.vmap`:
+      the near-shell, near-planar and ν_min passes are computed on the
+      lanes that need them, which an outer vmap undoes.
+    - First derivatives (forward and reverse) are supported, with respect
+      to ``q``, ``p``, ``delta`` and the potential's parameters. Second
+      derivatives (`jax.hessian`, a jvp of a grad) are wrong: the turning
+      points are solved on frozen inputs and only their first-order
+      tangents are reattached.
+    - float64 only: enable ``jax_enable_x64``. Other dtypes raise
+      `TypeError`.
+
+    References
+    ----------
+    Binney J., 2012, MNRAS, 426, 1324.
+    Sanders J. L., 2012, MNRAS, 426, 128.
+    gala's ``find_actions_staeckel_fudge``
+    (https://github.com/adrn/gala/pull/649).
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+    >>> import galax.actionangle as ga
+    >>> pot = gp.KuzminKutuzovPotential(m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"),
+    ...                                 c=u.Q(1.0, "kpc"), units="galactic")
+    >>> res = ga.actions_angles_freqs(pot, u.Q([8.0, 0, 1.0], "kpc"),
+    ...                               u.Q([10.0, 180, 30], "km/s"), u.Q(0.0, "Myr"),
+    ...                               ga.StaeckelFudge(u.Q(8.0**0.5, "kpc")))
+    >>> res.actions.shape, str(res.actions.unit), str(res.freqs.unit), res.info
+    ((3,), 'kpc2 / Myr', 'rad / Myr', None)
+    """  # noqa: RUF002
+
+    delta: Any
+
+
 # Declared symmetries with rotation about z; NONE (undeclared) runs too.
 _AXISYMMETRIC = frozenset(
     {
@@ -140,9 +256,7 @@ _AXISYMMETRIC = frozenset(
 
 
 @jax.jit
-def _flat(
-    pot: Any, w6: Array, delta: Array, t: Array, phi_inf: Array | None
-) -> tuple[Array, Array, Array]:
+def _flat(pot: Any, w6: Array, delta: Array, t: Array) -> tuple[Array, Array, Array]:
     """`staeckel_aaf` of a flat batch, with Delta <= 0 sent to 1e-4 r."""
     r = safe_sqrt(jnp.sum(w6[:, :3] ** 2, axis=-1))
     fallback = jnp.isfinite(delta) & (delta <= 0)  # NaN and +-inf stay: NaN out
@@ -152,11 +266,11 @@ def _flat(
     ok_t = jnp.isfinite(t)
     t, delta = jnp.where(ok_t, t, 0.0), jnp.where(ok_t, delta, jnp.nan)
     phiz = phi_rz(jax.tree.map(jax.lax.stop_gradient, pot))
-    return staeckel_aaf(phi_rz(pot), phiz, w6, delta * delta, t, phi_inf)
+    return staeckel_aaf(phi_rz(pot), phiz, w6, delta * delta, t)
 
 
 def _aaf(
-    pot: AbstractPotential, q: Array, p: Array, t: Array, delta: Any, phi_inf: Any
+    pot: AbstractPotential, q: Array, p: Array, t: Array, delta: Any
 ) -> tuple[Array, Array, Array]:
     """Batched `_flat` on bare arrays in ``pot.units``; ``q``, ``p`` (..., 3)."""
     if pot.spatial_symmetry not in _AXISYMMETRIC:  # static
@@ -165,46 +279,28 @@ def _aaf(
             f" {type(pot).__name__} declares {pot.spatial_symmetry!r}"
         )
         raise ValueError(msg)
-    usys = pot.units
-    delta = _ustrip(usys, "length", delta)
-    if phi_inf is not None:
-        phi_inf = _ustrip(usys, "specific energy", phi_inf)
+    delta = _ustrip(pot.units, "length", delta)
     batch = jnp.broadcast_shapes(t.shape, delta.shape)
     w6 = jnp.broadcast_to(jnp.concat([q, p], axis=-1), (*batch, 6)).reshape(-1, 6)
     flat = [jnp.broadcast_to(x, batch).reshape(-1) for x in (delta, t)]
-    pinf = None if phi_inf is None else jnp.broadcast_to(phi_inf, batch).reshape(-1)
-    out = _flat(pot, w6, *flat, pinf)
+    out = _flat(pot, w6, *flat)
     return tuple(x.reshape(*batch, 3) for x in out)
 
 
 @dispatch
-def staeckel_fudge(
-    pot: AbstractPotential,
-    q: Any,
-    p: Any,
-    t: Any,
-    delta: Any,
-    /,
-    *,
-    phi_inf: Any = None,
+def actions_angles_freqs(
+    pot: AbstractPotential, q: Any, p: Any, t: Any, method: StaeckelFudge, /
 ) -> ActionsAnglesFrequencies:
-    """Actions, angles and frequencies from positions, velocities and time."""
+    """By the Staeckel fudge, from positions, velocities and time."""
     q, p, t, as_quantity = parse_qpt(pot, q, p, t)
-    as_quantity = as_quantity or any(
-        isinstance(x, u.AbstractQuantity) for x in (delta, phi_inf)
-    )
-    return wrap_result(*_aaf(pot, q, p, t, delta, phi_inf), pot, as_quantity)
+    as_quantity = as_quantity or isinstance(method.delta, u.AbstractQuantity)
+    return wrap_result(*_aaf(pot, q, p, t, method.delta), pot, as_quantity)
 
 
 @dispatch
-def staeckel_fudge(
-    pot: AbstractPotential,
-    w: gc.AbstractPhaseSpaceCoordinate,
-    delta: Any,
-    /,
-    *,
-    phi_inf: Any = None,
+def actions_angles_freqs(
+    pot: AbstractPotential, w: gc.AbstractPhaseSpaceCoordinate, method: StaeckelFudge, /
 ) -> ActionsAnglesFrequencies:
-    """Actions, angles and frequencies of a phase-space coordinate or orbit."""
+    """By the Staeckel fudge, of a phase-space coordinate or orbit."""
     q, p, t = parse_w(pot, w)
-    return wrap_result(*_aaf(pot, q, p, t, delta, phi_inf), pot, as_quantity=True)
+    return wrap_result(*_aaf(pot, q, p, t, method.delta), pot, as_quantity=True)

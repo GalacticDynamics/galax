@@ -268,7 +268,7 @@ def _lane(
     mer = jnp.where(ax, z * (vx * vx + vy * vy), z * (x * vx + y * vy) - R2 * vz)
     node = jnp.where((Lz == 0) & (mer > 0), jnp.pi, 0.0)
     th = dSdE * Om + dSdI3 * dI3dJ + jnp.stack([0.0, dSdLz + node, add_z])
-    # Undefined angles follow `isochrone_actions_angles_freqs`: theta_R = 0
+    # Undefined angles follow the exact isochrone rule: theta_R = 0
     # on a shell (zero gradient), theta_z by its psi = pi/2 rule (in-plane
     # gradient of the phase, zero out of the plane).
     th = th.at[0].set(jnp.where(shell, 0.0, th[0]))
@@ -304,12 +304,12 @@ def _limits(
     w6: Array,
     D2: Array,
     t: Array,
-    phi_inf: Array | None,
 ) -> tuple[Any, Array, Array]:
     """One lane's limits (simple-root tangents), and F(0), its roundoff."""
     phz, iomz, F, Fz = _fsets(phi, phiz, w6, D2, t)
-    pinf = default_phi_inf(phz, iomz) if phi_inf is None else phi_inf
-    lim = attach_tangents(find_limits(Fz, iomz, pinf), F, Fz, shell=False)
+    lim = attach_tangents(
+        find_limits(Fz, iomz, default_phi_inf(phz, iomz)), F, Fz, shell=False
+    )
     F0, n0 = (sg(x) for x in Fz.F_noise(jnp.zeros_like(D2)))
     return lim, F0, n0
 
@@ -355,17 +355,16 @@ def staeckel_aaf(
     w6: Array,
     D2: Array,
     t: Array,
-    phi_inf: Array | None = None,
 ) -> tuple[Array, Array, Array]:
     """(J, theta, Omega) of a flat (N,) batch, each (N, 3) in (R, phi, z) order.
 
     ``phi(R, z, t)`` is the live potential and ``phiz`` the same with its
     parameters stop-gradiented (`phi_rz` of the potential and of
-    ``jax.tree.map(stop_gradient, pot)``). ``w6`` (N, 6) and ``D2``, ``t``,
-    ``phi_inf`` (N,) are bare arrays, ``phi_inf`` None for `default_phi_inf`.
+    ``jax.tree.map(stop_gradient, pot)``). ``w6`` (N, 6) and ``D2``, ``t``
+    (N,) are bare arrays.
     Invalid and unbound lanes give NaN for all but J_phi.
     """
-    lim, F0, n0 = jax.vmap(ft.partial(_limits, phi, phiz))(w6, D2, t, phi_inf)
+    lim, F0, n0 = jax.vmap(ft.partial(_limits, phi, phiz))(w6, D2, t)
     tay = taylor_coeffs_batch(phi, w6, D2, lim, shell=True, t=t)  # noqa: S604
 
     # nu_min where the orbit does not reach the plane: F(0) = D2 I3 < 0,

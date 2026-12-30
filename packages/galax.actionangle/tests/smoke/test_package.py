@@ -11,8 +11,8 @@ def test_all() -> None:
     assert set(actionangle.__all__) == {
         "O2GF",
         "ActionsAnglesFrequencies",
+        "StaeckelFudge",
         "actions_angles_freqs",
-        "staeckel_fudge",
         "staeckel_fudge_delta",
     }
     assert all(hasattr(actionangle, name) for name in actionangle.__all__)

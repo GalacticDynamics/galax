@@ -1,4 +1,4 @@
-"""`staeckel_fudge` against gala's ``find_actions_staeckel_fudge`` (gala >= 1.13).
+"""`StaeckelFudge` against gala's ``find_actions_staeckel_fudge`` (gala >= 1.13).
 
 Both follow the same formulas (Sanders 2012, with agama's near-focus term) at
 the same Delta and differ by their quadratures: gala picks 9 to 32
@@ -47,7 +47,7 @@ def test_matches_gala(name, delta):
 
     pot, gpot = _pots(name)
     q, p = disk_points()
-    res = ga.staeckel_fudge(pot, q, p, 0.0, delta)
+    res = ga.actions_angles_freqs(pot, q, p, 0.0, ga.StaeckelFudge(delta))
     w = gala_dyn.PhaseSpacePosition(pos=q.T * au.kpc, vel=p.T * au.kpc / au.Myr)
     ref = find_actions_staeckel_fudge(gpot, w, delta=delta * au.kpc)
 

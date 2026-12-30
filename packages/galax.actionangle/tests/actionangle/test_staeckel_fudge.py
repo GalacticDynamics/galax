@@ -1,4 +1,4 @@
-"""Tests for `galax.actionangle.staeckel_fudge` and its quadrature."""
+"""Tests for `galax.actionangle.StaeckelFudge` and its quadrature."""
 
 import functools as ft
 
@@ -62,9 +62,11 @@ KK_LANES = {
 
 @ft.cache
 def _kk_res():
-    """`staeckel_fudge` on all KK lanes in one call (bare arrays)."""
+    """`StaeckelFudge` on all KK lanes in one call (bare arrays)."""
     w = np.asarray(list(KK_LANES.values()))
-    return ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA)
+    return ga.actions_angles_freqs(
+        KK, w[:, :3], w[:, 3:], 0.0, ga.StaeckelFudge(KK_DELTA)
+    )
 
 
 @pytest.mark.parametrize("lane", list(KK_LANES))
@@ -106,7 +108,7 @@ def test_kk_small_lz(lane, lz, tol):
     """
     R, z, vR, vz = SMALL_LZ_LANES[lane]
     w6 = np.array([R, 0.0, z, vR, lz / R, vz])
-    res = ga.staeckel_fudge(KK, w6[:3], w6[3:], 0.0, KK_DELTA)
+    res = ga.actions_angles_freqs(KK, w6[:3], w6[3:], 0.0, ga.StaeckelFudge(KK_DELTA))
     got = np.array([res.actions[0], res.actions[2], *res.freqs], float)
     ref = fudge_mp(_kk_mp_phi(), w6, KK_DELTA**2)
     np.testing.assert_array_less(np.abs(got / ref - 1), np.array(tol))
@@ -208,7 +210,7 @@ def test_nu_min_gradients():
     """On the nu_min lanes, jacfwd = jacrev = finite differences.
 
     In w6, and in a mass scale m on the potential, passed as its time
-    argument: `staeckel_aaf` freezes t in ``phiz``, as `staeckel_fudge`
+    argument: `staeckel_aaf` freezes t in ``phiz``, as `StaeckelFudge`
     freezes the potential's parameters, so m takes the same path. J, (cos,
     sin) of the angles and Omega. The five-point differences step 1e-3 of
     |q|, |v| or m and match to 3e-6 of each output's largest entry. Shorter
@@ -256,7 +258,7 @@ def test_time_reversal():
 
 
 # Isochrone lanes, kpc and kpc/Myr. Radial orbits (pericentre inside the
-# fallback Delta) are left out: see `staeckel_fudge`'s notes.
+# fallback Delta) are left out: see `StaeckelFudge`'s notes.
 ISO_LANES = {
     "generic": [8.0, 0.5, 1.2, 0.03, 0.18, 0.05],
     "inner": [3.0, -1.0, -2.0, -0.1, 0.12, 0.2],
@@ -276,8 +278,8 @@ def _iso_batch():
     w = np.asarray(list(ISO_LANES.values()))
     q, p = u.Q(w[:, :3], "kpc"), u.Q(w[:, 3:], "kpc/Myr")
     t = u.Q(0.0, "Myr")
-    return ga.staeckel_fudge(ISO, q, p, t, u.Q(0.0, "kpc")), (
-        ga.isochrone_actions_angles_freqs(ISO, q, p, t)
+    return ga.actions_angles_freqs(ISO, q, p, t, ga.StaeckelFudge(u.Q(0.0, "kpc"))), (
+        ga.actions_angles_freqs(ISO, q, p, t)
     )
 
 
@@ -315,10 +317,10 @@ def test_isochrone_circular_theta_r():
         return fn(p).angles[0]
 
     def fudge(p):
-        return ga.staeckel_fudge(ISO, q, p, 0.0, 0.0)
+        return ga.actions_angles_freqs(ISO, q, p, 0.0, ga.StaeckelFudge(0.0))
 
     def exact(p):
-        return ga.isochrone_actions_angles_freqs(ISO, q, p, 0.0)
+        return ga.actions_angles_freqs(ISO, q, p, 0.0)
 
     p = jnp.asarray([0.0, vc, 0.02])
     assert float(th_r(p, fudge)) == 0.0
@@ -340,10 +342,12 @@ def test_isochrone_planar_theta_z_gradient(lane):
     w0 = jnp.asarray(ISO_LANES[lane])
 
     def fudge(w):
-        return ga.staeckel_fudge(ISO, w[:3], w[3:], 0.0, 0.0).angles[2]
+        return ga.actions_angles_freqs(
+            ISO, w[:3], w[3:], 0.0, ga.StaeckelFudge(0.0)
+        ).angles[2]
 
     def exact(w):
-        return ga.isochrone_actions_angles_freqs(ISO, w[:3], w[3:], 0.0).angles[2]
+        return ga.actions_angles_freqs(ISO, w[:3], w[3:], 0.0).angles[2]
 
     want = jax.jacfwd(exact)(w0)
     assert np.abs(want).max() > 1  # the in-plane gradient is not 0
@@ -355,7 +359,7 @@ def test_kk_angles_along_orbit():
     """theta(t) - theta(0) - Omega t stays within 1e-6 rad along a KK orbit."""
     w = np.asarray(KK_LANES["generic"])
     q, p, t = integrate(KK, w[:3], w[3:], 2000.0, n=50)
-    res = ga.staeckel_fudge(KK, q, p, t, KK_DELTA)
+    res = ga.actions_angles_freqs(KK, q, p, t, ga.StaeckelFudge(KK_DELTA))
     th, Om = np.asarray(res.angles), np.asarray(res.freqs)
     np.testing.assert_allclose(Om, np.broadcast_to(Om[0], Om.shape), rtol=1e-9)
     drift = angle_diff(th, th[:1] + Om[:1] * t[:, None])
@@ -364,7 +368,9 @@ def test_kk_angles_along_orbit():
 
 def test_empty_batch():
     """An empty batch gives empty (0, 3) outputs."""
-    res = ga.staeckel_fudge(KK, np.zeros((0, 3)), np.zeros((0, 3)), 0.0, KK_DELTA)
+    res = ga.actions_angles_freqs(
+        KK, np.zeros((0, 3)), np.zeros((0, 3)), 0.0, ga.StaeckelFudge(KK_DELTA)
+    )
     assert all(x.shape == (0, 3) for x in (res.actions, res.angles, res.freqs))
 
 
@@ -372,7 +378,7 @@ def test_empty_batch():
 def test_nonfinite_delta_gives_nan(bad):
     """A non-finite Delta gives NaN for everything but J_phi = L_z."""
     w = np.asarray(KK_LANES["generic"])
-    res = ga.staeckel_fudge(KK, w[:3], w[3:], 0.0, bad)
+    res = ga.actions_angles_freqs(KK, w[:3], w[3:], 0.0, ga.StaeckelFudge(bad))
     J = np.asarray(res.actions)
     assert np.isnan(J[[0, 2]]).all()
     assert J[1] == pytest.approx(w[0] * w[4] - w[1] * w[3])
@@ -394,7 +400,7 @@ def test_nonfinite_t_keeps_parameter_gradients():
         pot = gp.KuzminKutuzovPotential(
             m_tot=m, a=u.Q(3.0, "kpc"), c=u.Q(1.0, "kpc"), units="galactic"
         )
-        return _rows(ga.staeckel_fudge(pot, q, p, t, KK_DELTA))
+        return _rows(ga.actions_angles_freqs(pot, q, p, t, ga.StaeckelFudge(KK_DELTA)))
 
     val = np.asarray(f(1e6))
     assert np.isfinite(val[0]).all()
@@ -407,7 +413,9 @@ def test_nonpositive_delta_is_the_fallback():
     """Delta <= 0 is exactly Delta = 1e-4 r (gala's near-spherical fallback)."""
     w = np.asarray(KK_LANES["generic"])
     r = np.linalg.norm(w[:3])
-    a = ga.staeckel_fudge(KK, w[:3], w[3:], 0.0, jnp.asarray([0.0, -1.0, 1e-4 * r]))
+    a = ga.actions_angles_freqs(
+        KK, w[:3], w[3:], 0.0, ga.StaeckelFudge(jnp.asarray([0.0, -1.0, 1e-4 * r]))
+    )
     for x in (a.actions, a.angles, a.freqs):
         np.testing.assert_array_equal(x[0], x[2])
         np.testing.assert_array_equal(x[1], x[2])
@@ -423,8 +431,8 @@ def test_z_mirror():
         + [[5.0, 0.0, 1.0, 0.0, 0.2, 0.0]]
     )
     m = w * np.array([1, 1, -1, 1, 1, -1])
-    a = ga.staeckel_fudge(KK, w[:, :3], w[:, 3:], 0.0, KK_DELTA)
-    b = ga.staeckel_fudge(KK, m[:, :3], m[:, 3:], 0.0, KK_DELTA)
+    a = ga.actions_angles_freqs(KK, w[:, :3], w[:, 3:], 0.0, ga.StaeckelFudge(KK_DELTA))
+    b = ga.actions_angles_freqs(KK, m[:, :3], m[:, 3:], 0.0, ga.StaeckelFudge(KK_DELTA))
     for f in ("actions", "freqs"):
         np.testing.assert_allclose(getattr(b, f), getattr(a, f), rtol=1e-12)
     th_a, th_b = np.asarray(a.angles), np.asarray(b.angles)
@@ -434,24 +442,6 @@ def test_z_mirror():
     )
 
 
-def test_phi_inf():
-    """A bound lane ignores phi_inf, and a Quantity phi_inf gives Quantities.
-
-    phi_inf only moves orbits that reach the lambda_max guard; KK's true
-    value is 0.
-    """
-    w = np.asarray(KK_LANES["generic"])
-    a = ga.staeckel_fudge(KK, w[:3], w[3:], 0.0, KK_DELTA)
-    b = ga.staeckel_fudge(KK, w[:3], w[3:], 0.0, KK_DELTA, phi_inf=0.0)
-    for f in ("actions", "angles", "freqs"):
-        np.testing.assert_array_equal(getattr(b, f), getattr(a, f))
-    c = ga.staeckel_fudge(
-        KK, w[:3], w[3:], 0.0, KK_DELTA, phi_inf=u.Q(0.0, "kpc2/Myr2")
-    )
-    assert str(c.actions.unit) == "kpc2 / Myr"
-    np.testing.assert_array_equal(u.ustrip("kpc2/Myr", c.actions), a.actions)
-
-
 def test_non_axisymmetric_symmetry_raises():
     """A potential declaring a symmetry without z-rotation raises ValueError."""
     pot = gp.TriaxialHernquistPotential(
@@ -459,7 +449,9 @@ def test_non_axisymmetric_symmetry_raises():
     )
     assert pot.spatial_symmetry == gp.SpatialSymmetry.PLANE_REFLECTION
     with pytest.raises(ValueError, match="rotation about z"):
-        ga.staeckel_fudge(pot, jnp.ones(3), jnp.ones(3), 0.0, 1.0)
+        ga.actions_angles_freqs(
+            pot, jnp.ones(3), jnp.ones(3), 0.0, ga.StaeckelFudge(1.0)
+        )
 
 
 def test_quantities_and_w_overload():
@@ -469,8 +461,10 @@ def test_quantities_and_w_overload():
     w = np.asarray(KK_LANES["generic"])
     q, p = u.Q(w[:3], "kpc"), u.Q(w[3:], "kpc/Myr")
     t, d = u.Q(0.0, "Myr"), u.Q(KK_DELTA, "kpc")
-    a = ga.staeckel_fudge(KK, q, p, t, d)
-    b = ga.staeckel_fudge(KK, gc.PhaseSpaceCoordinate(q=q, p=p, t=t), d)
+    a = ga.actions_angles_freqs(KK, q, p, t, ga.StaeckelFudge(d))
+    b = ga.actions_angles_freqs(
+        KK, gc.PhaseSpaceCoordinate(q=q, p=p, t=t), ga.StaeckelFudge(d)
+    )
     assert str(a.actions.unit) == "kpc2 / Myr"
     assert str(a.angles.unit) == "rad"
     for f in ("actions", "angles", "freqs"):
@@ -479,9 +473,38 @@ def test_quantities_and_w_overload():
         np.testing.assert_array_equal(u.ustrip(x.unit, x), u.ustrip(y.unit, y))
 
 
+def test_method_object():
+    """`StaeckelFudge` under jit, a Quantity delta alone, and a forgotten t.
+
+    delta is traced, so a new value reuses the compiled call; a Quantity delta
+    with bare q, p, t gives Quantities.
+    """
+    w = np.asarray(KK_LANES["generic"])
+    q, p = w[:3], w[3:]
+    want = ga.actions_angles_freqs(KK, q, p, 0.0, ga.StaeckelFudge(KK_DELTA)).actions
+    f = jax.jit(lambda m: ga.actions_angles_freqs(KK, q, p, 0.0, m).actions)
+    np.testing.assert_allclose(
+        f(ga.StaeckelFudge(jnp.asarray(KK_DELTA))), want, rtol=1e-13
+    )
+    f(ga.StaeckelFudge(jnp.asarray(1.1 * KK_DELTA)))
+    if not hasattr(f, "_cache_size"):  # private JAX API
+        pytest.skip("jax.jit has no _cache_size to count compiles")
+    assert f._cache_size() == 1
+
+    res = ga.actions_angles_freqs(KK, q, p, 0.0, ga.StaeckelFudge(u.Q(KK_DELTA, "kpc")))
+    assert str(res.actions.unit) == "kpc2 / Myr"
+    np.testing.assert_array_equal(u.ustrip("kpc2/Myr", res.actions), want)
+    with pytest.raises(TypeError, match="t is missing"):
+        ga.actions_angles_freqs(KK, q, p, ga.StaeckelFudge(KK_DELTA))
+
+
 def _aaf_rows(pot, w6s, delta):
-    """`_rows` of `staeckel_fudge` on one point or a batch."""
-    return _rows(ga.staeckel_fudge(pot, w6s[..., :3], w6s[..., 3:], 0.0, delta))
+    """`_rows` of `StaeckelFudge` on one point or a batch."""
+    return _rows(
+        ga.actions_angles_freqs(
+            pot, w6s[..., :3], w6s[..., 3:], 0.0, ga.StaeckelFudge(delta)
+        )
+    )
 
 
 GRAD_LANES = ["generic", "inner", "near_planar", "near_circular", "near_axis"]
@@ -614,18 +637,22 @@ def test_drift_reference():
     """
     kk = _kk_res()
     q, p = disk_points(8, seed=11)
-    mw = ga.staeckel_fudge(gp.MilkyWayPotential2022(), q, p, 0.0, 1.5)
+    mw = ga.actions_angles_freqs(
+        gp.MilkyWayPotential2022(), q, p, 0.0, ga.StaeckelFudge(1.5)
+    )
     return np.asarray(jnp.concat([_rows(r) for r in (kk, mw)]))
 
 
 def _fudge_flops(consume, n=4):
-    """XLA flops per point of the jitted value-and-gradient of `staeckel_fudge`."""
+    """XLA flops per point of the jitted value-and-gradient of `StaeckelFudge`."""
     pot = _mn()
     q, p = disk_points(n, seed=2)
     w6s = jnp.asarray(np.concat([q, p], axis=1))
 
     def f(w6s):
-        res = ga.staeckel_fudge(pot, w6s[:, :3], w6s[:, 3:], 0.0, 2.0)
+        res = ga.actions_angles_freqs(
+            pot, w6s[:, :3], w6s[:, 3:], 0.0, ga.StaeckelFudge(2.0)
+        )
         return jnp.nansum(consume(res))
 
     return flops(f, w6s) / n
@@ -673,12 +700,12 @@ def test_independent_of_units(units):
     pot = gp.KuzminKutuzovPotential(
         m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"), c=u.Q(1.0, "kpc"), units=units
     )
-    res = ga.staeckel_fudge(
+    res = ga.actions_angles_freqs(
         pot,
         u.Q(w[:, :3], "kpc"),
         u.Q(w[:, 3:], "kpc/Myr"),
         u.Q(0.0, "Myr"),
-        u.Q(KK_DELTA, "kpc"),
+        ga.StaeckelFudge(u.Q(KK_DELTA, "kpc")),
     )
     out = _rows3(
         u.ustrip("kpc2/Myr", res.actions),
@@ -705,7 +732,9 @@ def test_actions_conserved_along_orbit(name, w0, jr_tol, jz_tol):
     pot = _mn() if name == "MN" else gp.MilkyWayPotential2022()
     q, p, t = integrate(pot, np.asarray(w0[:3]), np.asarray(w0[3:]), 2000.0, n=400)
     delta = np.nanmedian(np.asarray(ga.staeckel_fudge_delta(pot, q, t)))
-    J = np.asarray(ga.staeckel_fudge(pot, q, p, t, delta).actions)
+    J = np.asarray(
+        ga.actions_angles_freqs(pot, q, p, t, ga.StaeckelFudge(delta)).actions
+    )
     spread = (J.max(axis=0) - J.min(axis=0)) / np.abs(J.mean(axis=0))
     assert spread[0] < jr_tol, spread
     assert spread[2] < jz_tol, spread

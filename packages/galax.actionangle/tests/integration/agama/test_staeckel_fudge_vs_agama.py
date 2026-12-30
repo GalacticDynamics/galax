@@ -1,4 +1,4 @@
-"""`staeckel_fudge` against agama's standalone ``agama.actions(pot, xv, fd=Delta)``.
+"""`StaeckelFudge` against agama's standalone ``agama.actions(pot, xv, fd=Delta)``.
 
 ``agama.ActionFinder`` interpolates its own Delta, so only the standalone
 call runs at a given one. It sends spherical and isochrone potentials to
@@ -51,7 +51,7 @@ def _pots(agama: ModuleType, name: str) -> tuple:
 def test_matches_agama(agama: ModuleType, name: str, delta: float) -> None:
     pot, apot = _pots(agama, name)
     q, p = disk_points()
-    res = ga.staeckel_fudge(pot, q, p, 0.0, delta)
+    res = ga.actions_angles_freqs(pot, q, p, 0.0, ga.StaeckelFudge(delta))
     aJ, aT, aO = (
         a[:, _GALAX_ORDER]
         for a in agama.actions(apot, np.concat([q, p / KMS], 1), fd=delta, angles=True)

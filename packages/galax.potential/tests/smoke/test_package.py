@@ -53,7 +53,7 @@ expected_all = [
     "TransformedDensity",
     # solvers
     "AbstractSolvedPotential",
-    "PotentialProblem",
+    "PhiBVP",
     "SolvedPotential",
     "solve",
     # symmetry

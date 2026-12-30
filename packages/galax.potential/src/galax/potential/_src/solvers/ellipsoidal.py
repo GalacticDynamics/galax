@@ -65,7 +65,7 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
 
     with $w(s) = s^2 [x^2 + y^2 / (1 + (q_1^2 - 1) s^2) + z^2 / (1 + (q_2^2 - 1)
     s^2)]$. It holds for Newtonian gravity only, so it solves only a
-    `galax.potential.PotentialProblem` with the law
+    `galax.potential.PhiBVP` with the law
     `galax.potential.solvers.Newtonian`.
 
     $\Psi$ comes from `galax.potential.solvers.ellipsoidal_psi`, by the base's
@@ -148,7 +148,7 @@ class EllipsoidalQuadrature(AbstractPotentialSolver):
     >>> rho = gp.NFWDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(15, "kpc"),
     ...                     units="galactic")
     >>> src = gp.TransformedDensity(rho, gp.ops.Stretch(0.8, 0.6))
-    >>> pot = gp.solve(gp.PotentialProblem(src), gp.solvers.EllipsoidalQuadrature())
+    >>> pot = gp.solve(gp.PhiBVP(src), gp.solvers.EllipsoidalQuadrature())
 
     It is `galax.potential.TriaxialNFWPotential`:
 

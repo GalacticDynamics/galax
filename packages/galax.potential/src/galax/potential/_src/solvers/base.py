@@ -3,7 +3,7 @@
 __all__ = [
     "AbstractPotentialSolver",
     "AbstractSolvedPotential",
-    "PotentialProblem",
+    "PhiBVP",
     "SolvedPotential",
     "is_poisson_solution",
     "solve",
@@ -42,12 +42,12 @@ from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry
 class AbstractPotentialSolver(eqx.Module):
     """A numerical method that turns a density into a potential.
 
-    `galax.potential.solve` takes a `galax.potential.PotentialProblem`, which
+    `galax.potential.solve` takes a `galax.potential.PhiBVP`, which
     holds the density and the force law
     (`galax.potential.solvers.AbstractForceLaw`), and a method. A method solves
     the problems it has a kernel for, and `galax.potential.solve` raises for
     the rest. A new method registers a `galax.potential.solve` rule for a
-    `galax.potential.PotentialProblem` and its own type. That rule gets every
+    `galax.potential.PhiBVP` and its own type. That rule gets every
     problem, known solutions included, so it solves them itself instead of
     returning their closed-form potentials.
     """
@@ -90,7 +90,7 @@ def _G_value(usys: u.AbstractUnitSystem, G: Any, /) -> Any:
 class SolvedPotential(AbstractSolvedPotential):
     r"""The potential of a density, ``source``, by a method, ``solver``, for a ``law``.
 
-    `galax.potential.solve` builds it from a `galax.potential.PotentialProblem`
+    `galax.potential.solve` builds it from a `galax.potential.PhiBVP`
     after checking that the method supports the source and the law. The units
     are the source's and $G$ is in ``constants``. The potential runs the
     method's kernel at every call, and the gradient and Hessian are automatic
@@ -107,7 +107,7 @@ class SolvedPotential(AbstractSolvedPotential):
     >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                           units="galactic")
     >>> src = gp.TransformedDensity(rho, gp.ops.ZStretch(q_z=0.6))
-    >>> pot = gp.solve(gp.PotentialProblem(src), gp.solvers.EllipsoidalQuadrature())
+    >>> pot = gp.solve(gp.PhiBVP(src), gp.solvers.EllipsoidalQuadrature())
     >>> pot
     SolvedPotential(
       source=TransformedDensity( ... ), solver=EllipsoidalQuadrature(...),
@@ -222,8 +222,8 @@ def is_poisson_solution(pot: CompositePotential, /) -> bool:
 # ---------------------------------------------------------------------------
 
 
-class PotentialProblem(eqx.Module):
-    r"""The problem of finding the potential of a density under a force law.
+class PhiBVP(eqx.Module):
+    r"""The boundary value problem for the potential of a density under a force law.
 
     `galax.potential.solve` solves it. The unknown is the potential $\Phi$, and
     the data are the density $\rho$, the force law and its constants. Under the
@@ -247,7 +247,7 @@ class PotentialProblem(eqx.Module):
     >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                           units="galactic")
     >>> src = gp.TransformedDensity(rho, gp.ops.ZStretch(0.6))
-    >>> problem = gp.PotentialProblem(src)
+    >>> problem = gp.PhiBVP(src)
     >>> problem.law
     Newtonian()
     >>> pot = gp.solve(problem, gp.solvers.EllipsoidalQuadrature())
@@ -273,17 +273,15 @@ class PotentialProblem(eqx.Module):
 
 
 @dispatch
-def solve(
-    problem: PotentialProblem, solver: AbstractPotentialSolver, /
-) -> AbstractPotential:
-    r"""Solve a `galax.potential.PotentialProblem` with a numerical method.
+def solve(problem: PhiBVP, solver: AbstractPotentialSolver, /) -> AbstractPotential:
+    r"""Solve a `galax.potential.PhiBVP` with a numerical method.
 
     The problem states the question, and the solver sets only how accurately
     and at what cost it is answered.
 
     Parameters
     ----------
-    problem : `galax.potential.PotentialProblem`
+    problem : `galax.potential.PhiBVP`
         The density, the force law and its constants.
     solver : `galax.potential.solvers.AbstractPotentialSolver`
         The method.
@@ -317,12 +315,12 @@ def solve(
     >>> pot = gp.HernquistPotential(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                             units="galactic")
     >>> solver = gp.solvers.EllipsoidalQuadrature()
-    >>> type(gp.solve(gp.PotentialProblem(gp.DensityOf(pot)), solver)).__name__
+    >>> type(gp.solve(gp.PhiBVP(gp.DensityOf(pot)), solver)).__name__
     'HernquistPotential'
 
     >>> rho = gp.HernquistDensity(m_tot=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"),
     ...                           units="galactic")
-    >>> type(gp.solve(gp.PotentialProblem(rho), solver)).__name__
+    >>> type(gp.solve(gp.PhiBVP(rho), solver)).__name__
     'HernquistPotential'
 
     A density with no rule raises. `galax.potential.ZhaoDensity` is not paired
@@ -332,7 +330,7 @@ def solve(
     >>> rho = gp.ZhaoDensity(m=u.Q(1e12, "Msun"), r_s=u.Q(5, "kpc"), alpha=1,
     ...                      beta=3, gamma=1, units="galactic")
     >>> try:
-    ...     gp.solve(gp.PotentialProblem(rho), solver)
+    ...     gp.solve(gp.PhiBVP(rho), solver)
     ... except NotImplementedError as e:
     ...     print(e)
     No rule solves a ZhaoDensity with EllipsoidalQuadrature under Newtonian().
@@ -343,11 +341,11 @@ def solve(
 
 
 # Each method's rules pick on the density's type, which plum does not see
-# inside a `PotentialProblem`, so they dispatch here, until beartype/plum#311
-# allows a rule on `PotentialProblem[SomeDensity]`.
+# inside a `PhiBVP`, so they dispatch here, until beartype/plum#311
+# allows a rule on `PhiBVP[SomeDensity]`.
 @dispatch
 def _solve_density(
-    source: Any,  # not checked by `PotentialProblem`: raise the same error
+    source: Any,  # not checked by `PhiBVP`: raise the same error
     solver: AbstractPotentialSolver,
     law: Any,
     /,

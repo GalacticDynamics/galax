@@ -13,34 +13,38 @@ function or class, look in the [reference](../reference/index.md).
 
 1. [Your first orbit](first-orbit.md): build a Milky Way potential and integrate
    the orbit of a star near the Sun.
-2. [Orbits in an NFW halo](orbits-in-an-nfw-halo.md): build a dark-matter halo,
+2. [A Milky Way model from a disk, a bulge and a halo](a-first-potential.md):
+   build a galaxy model from three potentials, evaluate it at the Sun, and plot
+   its rotation curve and density.
+3. [Orbits in an NFW halo](orbits-in-an-nfw-halo.md): build a dark-matter halo,
    integrate an orbit in it, then a thousand orbits in one call.
-3. [An orbit in a rotating bar](an-orbit-in-a-rotating-bar.md): give a Milky Way
+4. [An orbit in a rotating bar](an-orbit-in-a-rotating-bar.md): give a Milky Way
    model a rotating bar and follow a star that goes around with it.
-4. [Integrating fields](integrate-a-field.md): integrate any vector field
+5. [Integrating fields](integrate-a-field.md): integrate any vector field
    $dy/dt = f(t, y)$, from exponential decay to an orbit.
-5. [The density of a Milky Way model](density-of-a-potential.md): take the mass
+6. [The density of a Milky Way model](density-of-a-potential.md): take the mass
    density of a potential and evaluate it near the Sun.
-6. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
+7. [A star cluster in its host's tide](star-cluster-in-a-tide.md): run a star in
    a cluster's own frame under its host's tide, and check it against the full
    calculation.
-7. [Orbits around a flattened galaxy, with its far field](orbits-with-a-far-field.md):
+8. [Orbits around a flattened galaxy, with its far field](orbits-with-a-far-field.md):
    replace a galaxy's stars by their far field, see where it works, and
    integrate orbits in it.
-8. [Build your own parameter](build-your-own-parameter.md): give a halo a mass
+9. [Build your own parameter](build-your-own-parameter.md): give a halo a mass
    that grows, first with a function and then with a class of your own, and
    watch a star's orbit shrink in it.
-9. [The orbit of Draco](the-orbit-of-draco.md): integrate the orbit of a Milky
-   Way satellite galaxy from its measured position and velocity, and see how its
-   measurement errors spread the orbit's pericenter, apocenter and eccentricity.
-10. [The velocity dispersion of a tracer in a halo](velocity-dispersion-of-a-tracer.md):
+10. [The orbit of Draco](the-orbit-of-draco.md): integrate the orbit of a Milky
+    Way satellite galaxy from its measured position and velocity, and see how
+    its measurement errors spread the orbit's pericenter, apocenter and
+    eccentricity.
+11. [The velocity dispersion of a tracer in a halo](velocity-dispersion-of-a-tracer.md):
     compute the radial velocity dispersion of a halo and of the stars in it with
     the spherical Jeans equation, and the dispersion of the stars that a
     telescope would measure.
-11. [The orbits of Kepler-444 and the Sun](the-orbits-of-kepler-444-and-the-sun.md):
+12. [The orbits of Kepler-444 and the Sun](the-orbits-of-kepler-444-and-the-sun.md):
     integrate the orbit of a star from Gaia data next to the Sun's, and compare
     them with the orbits of 100 nearby stars.
-12. [A potential from tables on an (R, z) grid](tabulate-a-potential.md):
+13. [A potential from tables on an (R, z) grid](tabulate-a-potential.md):
     tabulate a disk, check it against the closed form, and add a bar.
 
 ## Not yet written

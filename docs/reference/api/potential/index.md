@@ -37,6 +37,7 @@ about potentials.
 
 ## Tutorials
 
+- [A Milky Way model from a disk, a bulge and a halo](../../../tutorials/a-first-potential.md)
 - [The density of a Milky Way model](../../../tutorials/density-of-a-potential.md)
 - [A star cluster in its host's tide](../../../tutorials/star-cluster-in-a-tide.md)
 - [Build your own parameter](../../../tutorials/build-your-own-parameter.md)
@@ -65,8 +66,6 @@ about potentials.
 
 ## Not yet written
 
-- A first tutorial on potentials: build a Milky Way-like model from parts,
-  evaluate it, and plot its rotation curve and contours.
 - A tutorial on a potential from a density.
 - How to define your own potential; how to plot a potential's contours; how to
   convert a potential to or from gala or galpy; how to expand a density in

@@ -6,6 +6,7 @@ import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import optimistix as optx
 import pytest
 
 import coordinax.vecs as cxv
@@ -214,6 +215,29 @@ def test_failed_orbit_is_nan(fails):
         go.solve(problem, few)
 
 
+def test_failed_orbit_leaves_the_others_dense():
+    few = replace(gi.default_solver, max_steps=16)
+    t1 = jnp.array([10.0, 1e5])
+    problem = go.OrbitProblem(POT, (Q, P), 0.0, t1)
+    orbit = go.solve(problem, few, throw=False, dense=True)
+    got = orbit.interpolant(u.Q(5.0, "Myr")).q.x.ustrip("kpc")
+    want = go.solve(go.OrbitProblem(POT, (Q[0], P[0]), 0.0, 5.0)).q.x.ustrip("kpc")
+    assert jnp.allclose(got[0], want, rtol=1e-6)
+    assert jnp.isnan(got[1])
+
+
+def test_event_only_from_t0():
+    """An event stops the orbit after t0, not on its way there from w0."""
+    root = optx.Newton(1e-8, 1e-8)
+    late = lambda end: dfx.Event(lambda t, y, args, **kw: t - end, root)  # noqa: ARG005
+    problem = go.OrbitProblem(POT, coordinate(u.Q(-100.0, "Myr")), 0.0, 100.0)
+    solve = lambda t: go.solve(problem, replace(gi.default_solver, event=late(t)))
+    want = go.solve(replace(problem, t1=jnp.asarray(50.0)))
+    got = solve(50.0)
+    assert jnp.allclose(got.t.ustrip("Myr"), 50.0)
+    assert jnp.allclose(got.q.x.ustrip("kpc"), want.q.x.ustrip("kpc"), rtol=1e-6)
+
+
 @pytest.mark.parametrize("d", [jax.grad, jax.jacfwd])
 def test_orbit_problem_has_both_modes(d):
     """And a given adjoint is used in both solves."""
@@ -253,6 +277,18 @@ def test_n_steps_batch(leapfrog):
         assert jnp.allclose(
             got.q.x[i].ustrip("kpc"), want.q.x.ustrip("kpc"), rtol=1e-11
         )
+
+
+@pytest.mark.parametrize("batch", [True, False])
+@pytest.mark.parametrize("t1", [100.0, 0.0])
+def test_n_steps_dense(batch, t1):
+    """Also at zero length, where the interpolation has only the start."""
+    q, p = (Q, P) if batch else (Q[0], P[0])
+    problem = go.OrbitProblem(POT, (q, p), 0.0, t1)
+    orbit = go.solve(problem, n_steps=200, dense=True)
+    got = orbit.interpolant(u.Q(t1 / 2, "Myr")).q.x.ustrip("kpc")
+    want = go.solve(problem, n_steps=200, saveat=t1 / 2).q.x.ustrip("kpc")
+    assert jnp.allclose(got, want, rtol=1e-10)
 
 
 def test_n_steps_needs_the_start_time():

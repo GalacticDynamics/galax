@@ -4,11 +4,11 @@ Semi-public API: import these from `galax.integrate.utils`.
 
 """
 
-__all__ = ["nan_where_failed", "parse_saveat", "resolve_solver"]
+__all__ = ["nan_where_failed", "numbers_to_arrays", "parse_saveat", "resolve_solver"]
 
 from dataclasses import fields, replace
 
-from jaxtyping import ArrayLike
+from jaxtyping import ArrayLike, PyTree
 from typing import Any
 
 import diffrax as dfx
@@ -66,6 +66,15 @@ def resolve_solver(
 
 
 #####################################################################
+# Parse numbers
+
+
+def numbers_to_arrays(tree: PyTree, /) -> PyTree:
+    """Make plain numbers arrays, so that new values don't compile again."""
+    return jax.tree.map(jnp.asarray, tree)
+
+
+#####################################################################
 # Failed solves
 
 
@@ -73,19 +82,27 @@ def nan_where_failed(soln: dfx.Solution, /, *earlier: dfx.RESULTS) -> dfx.Soluti
     """Set the states of failed solves to NaN, also in the interpolation.
 
     ``earlier`` has the results of solves that ``soln`` started from. A solve
-    that an event stopped has not failed.
+    that an event stopped has not failed. The interpolation of a batch on shared
+    times is one, so it is NaN when any of the solves failed.
     """
     ok = dfx.is_okay(soln.result)
     for result in earlier:
         ok = ok & dfx.is_okay(result)
 
-    def mark(x: Any, /) -> Any:
-        if not eqx.is_inexact_array(x):
-            return x
-        return jnp.where(ok.reshape(ok.shape + (1,) * (x.ndim - ok.ndim)), x, jnp.nan)
+    def mark(tree: Any, ok: Any, /) -> Any:
+        def one(x: Any, /) -> Any:
+            if not eqx.is_inexact_array(x):
+                return x
+            shape = ok.shape + (1,) * (x.ndim - ok.ndim)
+            return jnp.where(ok.reshape(shape), x, jnp.nan)
 
-    ys, interpolation = jax.tree.map(mark, (soln.ys, soln.interpolation))
-    return replace(soln, ys=ys, interpolation=interpolation)
+        return jax.tree.map(one, tree)
+
+    dense, dense_ok = soln.interpolation, ok
+    if isinstance(dense, dfxtra.VectorizedDenseInterpolation):
+        # Its arrays have one axis for the batch, of length 1 for a single system.
+        dense_ok = ok.reshape(-1) if dense.batch_shape else jnp.all(ok)[None]
+    return replace(soln, ys=mark(soln.ys, ok), interpolation=mark(dense, dense_ok))
 
 
 #####################################################################

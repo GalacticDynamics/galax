@@ -54,6 +54,13 @@ def test_reverse_mode_by_default():
         assert jnp.allclose(a, b, rtol=1e-8, atol=1e-10)
 
 
+def test_dense():
+    problem = gi.IVP(FIELD, (Q0, P0), 0.0, T1)
+    soln = gi.solve(problem, n_steps=400, dense=True, saveat=[T1 / 2])
+    q, _ = soln.interpolation.evaluate(T1 / 2)
+    assert jnp.allclose(q, soln.ys[0][:, 0], rtol=1e-12)
+
+
 def test_needs_steps_or_a_solver():
     with pytest.raises(ValueError, match="n_steps"):
         gi.solve(gi.IVP(FIELD, (Q0, P0), 0.0, T1))

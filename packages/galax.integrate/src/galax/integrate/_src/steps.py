@@ -14,7 +14,6 @@ from typing import Any, final
 import diffrax as dfx
 import equinox as eqx
 import jax
-import numpy as np
 
 import diffraxtra as dfxtra
 import quaxed.numpy as jnp
@@ -42,7 +41,7 @@ class _HeldTime(dfx.AbstractTerm):  # type: ignore[misc]
 
 
 def _check(solver: dfxtra.AbstractDiffEqSolver, n: Any, t0: Any, t1: Any) -> None:
-    if isinstance(n, bool) or not isinstance(n, int | np.integer) or n < 1:
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
         msg = f"n_steps must be a positive int, got {n!r}"
         raise ValueError(msg)
     controller = solver.stepsize_controller
@@ -83,12 +82,11 @@ def solve_in_equal_steps(
     steps on a made-up grid, while the terms see only ``t0``: the state stays.
     """
     _check(solver, n_steps, t0, t1)
-    n = int(n_steps)
     dtype = jnp.result_type(t0, t1, float)
     t0, t1 = jnp.asarray(t0, dtype=dtype), jnp.asarray(t1, dtype=dtype)
     still = t0 == t1
-    index = jnp.arange(n + 1, dtype=dtype)
-    grid = jnp.concat([t0 + (t1 - t0) * (index[:-1] / n), t1[None]])
+    index = jnp.arange(n_steps + 1, dtype=dtype)
+    grid = jnp.concat([t0 + (t1 - t0) * (index[:-1] / n_steps), t1[None]])
     # The barrier makes XLA compute the grid once. Rounded differently in the
     # backward pass, a save on a step's end would get a wrong gradient.
     grid = jax.lax.optimization_barrier(jnp.where(still, index, grid))  # type: ignore[no-untyped-call]
@@ -113,7 +111,7 @@ def solve_in_equal_steps(
         y0,
         args,
         saveat=replace(saveat, subs=subs),
-        max_steps=n,
+        max_steps=n_steps,
         **kwargs,
     )
 
@@ -129,10 +127,11 @@ def solve_in_equal_steps(
     if not saveat.dense:
         return soln
     # As diffrax marks an interpolation without steps, which has only `y0` at `t0`.
-    dense = soln.interpolation
-    dense = replace(
-        dense,
-        ts_size=jnp.where(still, 1, dense.ts_size),
-        t0_if_trivial=real(dense.t0_if_trivial),
-    )
-    return replace(soln, interpolation=dense)
+
+    def marks(s: dfx.Solution) -> tuple[Any, Any]:
+        # `diffraxtra` wraps the interpolation of a declared batch.
+        dense = getattr(s.interpolation, "scalar_interpolation", s.interpolation)
+        return dense.ts_size, dense.t0_if_trivial
+
+    ts_size, t0_if_trivial = marks(soln)
+    return eqx.tree_at(marks, soln, (jnp.where(still, 1, ts_size), real(t0_if_trivial)))

@@ -34,6 +34,7 @@ def test_utils_all() -> None:
     """Test the `galax.integrate.utils` API."""
     assert set(giu.__all__) == {
         "nan_where_failed",
+        "numbers_to_arrays",
         "parse_saveat",
         "resolve_solver",
         "solve_field",

@@ -1,5 +1,6 @@
 """Tests for `galax.integrate.solve`, `IVP` and `integrate_field`."""
 
+import logging
 import re
 from dataclasses import replace
 
@@ -7,6 +8,7 @@ import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
 import optimistix as optx
 import plum
 import pytest
@@ -137,21 +139,19 @@ def test_ivp_keeps_quantities_and_makes_arrays():
     ],
     ids=["solve", "integrate_field"],
 )
-def test_new_values_compile_once(call):
-    """New plain numbers don't trace the field again."""
-    traces = []
+def test_new_values_compile_once(call, caplog):
+    """New plain numbers don't compile again."""
+    field = gi.CustomField(lambda _t, y, _args: -0.003 * y)
 
-    def rate(_t, y, _args):
-        traces.append(1)
-        return -0.003 * y
+    def compiled(*args):
+        caplog.clear()
+        with jax.log_compiles(), caplog.at_level(logging.WARNING):
+            call(field, *args)
+        return [r.message for r in caplog.records if "Finished XLA" in r.message]
 
-    field = gi.CustomField(rate)
-    call(field, 1.0, 0.0, 1000.0)
-    n = len(traces)
-    assert n > 0
-    call(field, 2.0, 1.0, 1000.0)
-    call(field, 3.0, 0.0, 500.0)
-    assert len(traces) == n
+    assert compiled(1.0, 0.0, 1000.0)
+    assert not compiled(2.0, 1.0, 1000.0)
+    assert not compiled(3.0, 0.0, 500.0)
 
 
 def test_method_follows_the_field():
@@ -310,6 +310,26 @@ def test_failed_solve_in_a_declared_batch_is_nan():
     assert jnp.all(jnp.isnan(soln.ys[1]))
 
 
+@pytest.mark.parametrize("batch", [(2,), (2, 1)])
+@pytest.mark.parametrize("shared", [True, False])
+def test_failed_solve_in_a_declared_batch_dense(batch, shared):
+    """A batch on shared times is one system, so it fails as a whole."""
+    field = gi.CustomField(lambda t, y, _args: -y * t)
+
+    def solve(*t1):
+        t1 = jnp.array(t1) if not shared else jnp.array(t1[-1:] * 2)
+        problem = gi.IVP(
+            field, jnp.ones(batch), 0.0, t1[0] if shared else t1.reshape(batch)
+        )
+        return gi.solve(problem, FEW, throw=False, dense=True, y0_core_ndim=0)
+
+    good = solve(0.1, 0.1).interpolation.evaluate(0.05)
+    assert good.shape == batch
+    assert jnp.allclose(good, jnp.exp(-(0.05**2) / 2), rtol=1e-7)
+    bad = solve(0.1, 100.0).interpolation.evaluate(0.05)
+    assert jnp.array_equal(jnp.isnan(bad.reshape(2)), jnp.array([shared, True]))
+
+
 @pytest.mark.parametrize("d", [jax.grad, jax.jacfwd])
 def test_gradients_next_to_a_failed_solve(d):
     want = -jnp.exp(-RATES[0])
@@ -386,7 +406,7 @@ def test_n_steps_saves_at_both_ends(sign):
     assert ts[-1] == t1
 
 
-@pytest.mark.parametrize("n_steps", [0, -3, 2.5, True, "10"])
+@pytest.mark.parametrize("n_steps", [0, -3, 2.5, True, "10", np.int64(4)])
 def test_n_steps_is_a_positive_int(n_steps):
     with pytest.raises(ValueError, match="n_steps must be a positive int"):
         gi.solve(gi.IVP(Decay(), 1.0, 0.0, 1.0), n_steps=n_steps)

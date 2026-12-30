@@ -13,17 +13,20 @@ from typing import Any, final
 
 import diffrax as dfx
 import equinox as eqx
-import jax
 import jaxmore.loop_strategies as lstrat
 from plum import dispatch  # the shared one, so every galax `solve` is this one
 
 import diffraxtra as dfxtra
-import quaxed.numpy as jnp
 import unxt as u
 
 from .adjoint import ForwardOrDirect
 from .fields import AbstractField
-from .utils import nan_where_failed, parse_saveat, resolve_solver
+from .utils import (
+    nan_where_failed,
+    numbers_to_arrays,
+    parse_saveat,
+    resolve_solver,
+)
 
 default_solver = dfxtra.DiffEqSolver(
     dfx.Dopri8(),
@@ -32,11 +35,6 @@ default_solver = dfxtra.DiffEqSolver(
     max_steps=2**16,
     loop_strategy=lstrat.Determine,
 )
-
-
-def _numbers_to_arrays(tree: PyTree, /) -> PyTree:
-    """Make plain numbers arrays, so that new values don't compile again."""
-    return jax.tree.map(jnp.asarray, tree)
 
 
 # ===================================================================
@@ -75,9 +73,9 @@ class IVP(eqx.Module):
     """
 
     field: AbstractField
-    y0: PyTree = eqx.field(converter=_numbers_to_arrays)
-    t0: Any = eqx.field(converter=_numbers_to_arrays)
-    t1: Any = eqx.field(converter=_numbers_to_arrays)
+    y0: PyTree = eqx.field(converter=numbers_to_arrays)
+    t0: Any = eqx.field(converter=numbers_to_arrays)
+    t1: Any = eqx.field(converter=numbers_to_arrays)
 
     def __check_init__(self) -> None:
         if not isinstance(self.field, AbstractField):
@@ -201,7 +199,7 @@ def integrate_field(
     Array([0.0498], dtype=float64)
 
     """
-    y0, t0, t1, dt0 = _numbers_to_arrays((y0, t0, t1, dt0))
+    y0, t0, t1, dt0 = numbers_to_arrays((y0, t0, t1, dt0))
     _, y0 = field.parse_inputs(t0, y0, ustrip=True)
     solver = resolve_solver(solver, default_solver, n_steps=n_steps)
     if adjoint is not None:
@@ -260,13 +258,14 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
         ``saveat``, ``dense``, ``dt0``, ``n_steps``, ``args``, ``adjoint`` and the
         other keywords of `galax.integrate.integrate_field`. A solve that fails, for
         example because it needs too many steps, raises an error. With
-        ``throw=False`` its states are NaN instead, and in a batch the other
-        solves keep theirs.
+        ``throw=False`` its states are NaN instead. In a batch the other solves
+        keep theirs, unless the batch shares its times: that is one solve.
 
     Notes
     -----
     `jax.jacfwd` and `jax.grad` both work through a solve with the default
-    solver, or with a scheme. That costs speed, but only for derivatives. If you
+    solver, or with a scheme. (Only an N-body field takes `jax.grad` alone, unless
+    you pass an ``adjoint``.) That costs speed, but only for derivatives. If you
     need one kind only, pass its own ``adjoint``:
 
     - ``adjoint=diffrax.ForwardMode()`` for `jax.jacfwd` and `jax.jvp`. The

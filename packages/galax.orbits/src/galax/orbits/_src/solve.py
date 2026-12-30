@@ -27,7 +27,7 @@ import galax.potential as gp
 from .field_base import AbstractOrbitField
 from .field_hamiltonian import HamiltonianField
 from .orbit import Orbit
-from galax.integrate.utils import nan_where_failed, resolve_solver
+from galax.integrate.utils import nan_where_failed, numbers_to_arrays, resolve_solver
 
 # ===================================================================
 # Orbit fields
@@ -82,11 +82,6 @@ def squeeze_time(soln: dfx.Solution, /) -> dfx.Solution:
 # Orbits in a potential
 
 
-def _to_arrays(tree: Any, /) -> Any:
-    """Make plain numbers arrays, so that new values don't compile again."""
-    return jax.tree.map(jnp.asarray, tree)
-
-
 @final
 class OrbitProblem(eqx.Module):
     r"""The orbit through a phase-space point, over a stretch of time.
@@ -122,7 +117,9 @@ class OrbitProblem(eqx.Module):
     ... )
     >>> problem = go.OrbitProblem(pot, w0, u.Q(0, "Gyr"), u.Q(1, "Gyr"))
 
-    Without `saveat` the orbit has only its end:
+    `solve` takes the options `saveat`, `dense`, `dt0`, `n_steps`, `adjoint` and
+    `throw`. An event of the solver counts from `t0` on. Without `saveat` the
+    orbit has only its end:
 
     >>> go.solve(problem).t
     Q(1000., 'Myr')
@@ -141,9 +138,9 @@ class OrbitProblem(eqx.Module):
     """
 
     pot: gp.AbstractPotential | HamiltonianField
-    w0: Any = eqx.field(converter=_to_arrays)
-    t0: Any = eqx.field(converter=_to_arrays)
-    t1: Any = eqx.field(converter=_to_arrays)
+    w0: Any = eqx.field(converter=numbers_to_arrays)
+    t0: Any = eqx.field(converter=numbers_to_arrays)
+    t1: Any = eqx.field(converter=numbers_to_arrays)
 
     def __check_init__(self) -> None:
         if not isinstance(self.pot, gp.AbstractPotential | HamiltonianField):
@@ -207,7 +204,9 @@ def solve(
                 "on its own, and pass its end as (q, p)."
             )
             raise ValueError(msg)
-        leg = solve_field(field, gi.IVP(field, y0, w0.t, t0), solver, **options)
+        # An event is for the orbit asked for, not for the way there.
+        to_t0 = replace(solver, event=None)
+        leg = solve_field(field, gi.IVP(field, y0, w0.t, t0), to_t0, **options)
         y0, earlier = squeeze_time(leg).ys, (leg.result,)
 
     soln = solve_field(

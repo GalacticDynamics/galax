@@ -124,7 +124,7 @@ nav = [
 ]
 
 [project.theme]
-custom_dir = "overrides"
+custom_dir = "docs/overrides"
 logo = "assets/favicon.svg"
 favicon = "assets/favicon.svg"
 features = [
@@ -164,7 +164,12 @@ pymdownx.superfences = {}
 pymdownx.tabbed = { alternate_style = true }
 
 [project.plugins.exclude]
-glob = ["superpowers/*", "inventories/*"]
+glob = [
+  "superpowers/*",
+  "inventories/*",
+  "overrides/*",
+  "reference/api/pages.toml",
+]
 
 [project.plugins.markdown-exec]
 

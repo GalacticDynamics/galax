@@ -1,7 +1,7 @@
 """The API reference pages match the code.
 
 `scripts/gen_api_pages.py` writes one page per public object and the table of
-each area page from `scripts/api_pages.toml`. If this test fails, add any new
+each area page from `docs/reference/api/pages.toml`. If this test fails, add any new
 public name to its area in that file and run
 
     uv run --extra interop-expcode python scripts/gen_api_pages.py

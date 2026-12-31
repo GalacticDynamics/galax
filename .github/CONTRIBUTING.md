@@ -277,9 +277,9 @@ A PR that adds or changes a public name ships, in the same PR:
   new area or module;
 - an update to every existing page that states behaviour the PR changes.
 
-A PR to a package that is not yet in `scripts/api_pages.toml` skips the API
-page, the area row and the hub line. They come with the PR that adds the package
-to that file.
+A PR to a package that is not yet in `docs/reference/api/pages.toml` skips the
+API page, the area row and the hub line. They come with the PR that adds the
+package to that file.
 
 The tutorial, how-to guide or explanation that the feature needs can come in a
 docs PR after the code PR. The code PR adds that page to the "Not yet written"
@@ -304,8 +304,8 @@ the list, and add the page to `nav` in `zensical.toml`.
 ### API reference pages
 
 `scripts/gen_api_pages.py` writes one page per public object, and the table on
-each area page, from the map in `scripts/api_pages.toml`. When you add a public
-name, add it to its area in that file, run
+each area page, from the map in `docs/reference/api/pages.toml`. When you add a
+public name, add it to its area in that file, run
 
 ```bash
 uv run --extra interop-expcode python scripts/gen_api_pages.py
@@ -320,8 +320,8 @@ the script only rewrites the table. Object pages and kernel-module pages are not
 in `nav`; area pages and the hub are, so add a new area page to `nav` in
 `zensical.toml`. A public submodule whose objects should each get a page, like
 `galax.potential.params`, goes in the package's `modules` list in
-`scripts/api_pages.toml`; any other public submodule is a kernel module and gets
-one page.
+`docs/reference/api/pages.toml`; any other public submodule is a kernel module
+and gets one page.
 
 A new function in `galax.potential.papers` also gets a row in
 [Potentials from papers](../docs/reference/potential/papers.md). A new kernel

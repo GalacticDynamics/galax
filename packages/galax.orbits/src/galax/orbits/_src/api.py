@@ -142,6 +142,9 @@ def compute_orbit(
     >>> orbit.shape
     (4,)
 
+    With a single time and a `w0` that has its own, the solve starts at `w0`'s
+    time, and an event of the solver counts from there.
+
     A constant-step solver needs a step size, given by ``dt0``. A plain number
     is in the field's time unit, and a `unxt.Quantity` is converted. Only its
     size is used; the direction of integration sets its sign, so the same

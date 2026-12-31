@@ -237,6 +237,23 @@ def test_solution_is_body_first():
     np.testing.assert_allclose(soln.ys[0][:, -1], last, rtol=1e-10)
 
 
+def test_mapping_inputs_with_their_own_time():
+    """A body's coordinate may carry a time, which must be the start time."""
+    field = tango()
+    at = lambda t: {
+        n: gc.PhaseSpaceCoordinate(
+            q=u.Q(Q[i], "kpc"), p=u.Q(P[i], "kpc/Myr"), t=u.Q(t, "Gyr")
+        )
+        for i, n in enumerate(field.names)
+    }
+    t0, (q, p) = eqx.filter_jit(field.parse_inputs)(u.Q(-1.0, "Gyr"), at(-1.0))
+    assert t0 == -1000.0
+    np.testing.assert_allclose(q, Q, rtol=1e-14)
+    np.testing.assert_allclose(p, P, rtol=1e-14)
+    with pytest.raises(eqx.EquinoxRuntimeError, match="isn't the start time"):
+        eqx.filter_jit(field.parse_inputs)(u.Q(-1.0, "Gyr"), at(0.0))
+
+
 def test_mapping_inputs_match_stacked():
     field = gn.RigidBodyField({"mw": MW, "lmc": LMC}, forces=(friction(),))
     a = gi.solve(gi.IVP(field, W0, u.Q(0, "Gyr"), u.Q(-1, "Gyr")))

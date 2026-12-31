@@ -381,9 +381,10 @@ def parse_inputs(
     `w0` maps every body's name to its position and velocity, in any form
     `galax.integrate.solve` takes for one orbit without a time: a `(q, p)`
     tuple of Quantities, of plain arrays in the field's units or of
-    `coordinax` vectors, or a `galax.coordinates.PhaseSpacePosition`. Raises
-    `ValueError` if the names differ from the bodies'. The state is always
-    plain arrays, so `ustrip` is ignored.
+    `coordinax` vectors, or a `galax.coordinates.PhaseSpacePosition`. An entry
+    with a time of its own must have the time `t0`. Raises `ValueError` if the
+    names differ from the bodies'. The state is always plain arrays, so `ustrip`
+    is ignored.
 
     >>> import unxt as u
     >>> import galax.nbody as gn
@@ -403,9 +404,10 @@ def parse_inputs(
     if set(w0) != set(self.names):
         msg = f"initial conditions are for {sorted(w0)}, the bodies are {self.names}"
         raise ValueError(msg)
+    t0 = u.ustrip(AllowValue, self.units["time"], t0)
     # Each body's entry is parsed as a single orbit's is.
     qs, ps = zip(
-        *(parse_to_t_y(None, 0.0, w0[n], ustrip=self.units)[1] for n in self.names),
+        *(parse_to_t_y(None, t0, w0[n], ustrip=self.units)[1] for n in self.names),
         strict=True,
     )
-    return u.ustrip(AllowValue, self.units["time"], t0), (jnp.stack(qs), jnp.stack(ps))
+    return t0, (jnp.stack(qs), jnp.stack(ps))

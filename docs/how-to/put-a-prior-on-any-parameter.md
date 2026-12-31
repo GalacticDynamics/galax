@@ -155,24 +155,23 @@ True
 
 ## A transformed potential
 
-Parameters of a transformed potential are reached the same way. A potential
-flattened by `galax.potential.FlattenedInThePotential` has the flattening `q_z`,
-and the potential it wraps under `base_potential`:
+Parameters of a transformed potential are reached the same way.
+`galax.potential.flatten` returns a transformed potential with the flattening
+`q_z` on its operator, under `xop`, and the potential it wraps under
+`base_potential`:
 
 ```pycon
->>> flat = gp.FlattenedInThePotential(
-...     gp.HernquistPotential(1e12, 10.0, units="galactic"), q_z=0.8
-... )
+>>> flat = gp.flatten(gp.HernquistPotential(1e12, 10.0, units="galactic"), q_z=0.8)
 >>> def model():
 ...     prior = {
-...         "q_z": dist.Uniform(0.5, 1.0),
+...         "xop.q_z": dist.Uniform(0.5, 1.0),
 ...         "base_potential.r_s": dist.Normal(10.0, 1.0),
 ...     }
 ...     return gnp.sample("flat", flat, prior)
 ...
 >>> _, sites = run(model)
 >>> sites
-['flat/q_z', 'flat/base_potential.r_s']
+['flat/xop.q_z', 'flat/base_potential.r_s']
 ```
 
 ## A potential inside another object

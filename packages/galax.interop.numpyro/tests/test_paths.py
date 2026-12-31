@@ -42,10 +42,10 @@ def test_leaf_is_the_parameter(mw: gp.MilkyWayPotential2022) -> None:
 
 def test_flattened_potential() -> None:
     hern = gp.HernquistPotential(1e12, 10.0, units="galactic")
-    pot = gp.FlattenedInThePotential(hern, q_z=0.8)
-    assert get_leaf(pot, "q_z") is pot.q_z
+    pot = gp.flatten(hern, q_z=0.8)
+    assert get_leaf(pot, "xop.q_z") is pot.xop.q_z
     assert get_leaf(pot, "base_potential.m_tot") is hern.m_tot
-    assert "q_z" in valid_paths(pot)
+    assert "xop.q_z" in valid_paths(pot)
 
 
 def test_through_linear_part() -> None:

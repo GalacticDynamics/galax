@@ -221,12 +221,13 @@ def radial_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     are in the dtype of `r` and `t`, so such a float64 result from float32
     inputs is accurate to float32. In float32 use the default order. Its last
     node is at $r' \approx 2 \times 10^{15} r$, so the density and gradient must
-    stay finite that far out. In float32 `NFWPotential`, and so
-    `MilkyWayPotential`, gives NaN beyond about $10^4$ in its length unit, which
-    matters in parsecs: use float64 there. A higher order moves the last node
-    further out and can overflow at any radius. Take gradients in float64: in
-    float32 they can be NaN, or finite and wrong, even where $\sigma_r$ itself is
-    accurate, for common models such as Hernquist, Plummer and Jaffe.
+    stay finite that far out. In float32 `NFWPotential`, and so any
+    model with an NFW halo, such as `MilkyWayPotential`, gives NaN beyond about
+    $10^4$ in its length unit, which matters in parsecs: use float64 there. A
+    higher order moves the last node further out and can overflow at any radius.
+    Take gradients in float64: in float32 they can be NaN, or finite and wrong,
+    even where $\sigma_r$ itself is accurate, for common models such as
+    Hernquist, Plummer and Jaffe.
 
     Parameters
     ----------

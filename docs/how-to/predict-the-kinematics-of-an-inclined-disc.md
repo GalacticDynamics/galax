@@ -75,7 +75,8 @@ False
 True
 ```
 
-For a flattened halo or bulge, flatten the density. A model that flattens the
+For a flattened halo or bulge, flatten the density. `gp.flatten` flattens
+whichever you give it, a potential or a density. A model that flattens the
 potential, or that expands the density on a grid, often fails the check:
 
 ```pycon
@@ -89,10 +90,10 @@ True
 ```
 
 The check does not see a jump, such as the edge of `gp.HardCutoffNFWDensity`,
-and the velocities are then wrong. It also passes a density that is 0
-everywhere, such as that of `gp.KeplerPotential`, and the velocities are then
-NaN. The disc of `gp.KuzminPotential` is infinitely thin and has a density of 0
-too, so in a `gp.CompositePotential` its stars are left out.
+and the velocities are then wrong. It also passes a density that is 0 everywhere
+outside the centre, such as that of `gp.KeplerPotential`, and the velocities are
+then NaN. The disc of `gp.KuzminPotential` is infinitely thin and has a density
+of 0 too, so in a `gp.CompositePotential` its stars are left out.
 
 A density of your own can pass the check and give NaN, because its derivative
 must also stay finite far out. For example, write $\operatorname{sech}^2(z / h)$

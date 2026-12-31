@@ -605,9 +605,10 @@ def eval_params(
         One entry per `galax.potential.params.ParameterField` of the
         potential, plus ``"G"`` from the potential's constants when it has
         one. For a composite potential, a dict of these for each component.
-        A wrapper potential (e.g. a translated or flattened one) reports only
-        its own parameters; use ``pot.base_potential.params(t)`` for the
-        wrapped potential's.
+        A wrapper potential (e.g. a scaled one) reports only its own
+        parameters; use ``pot.base_potential.params(t)`` for the wrapped
+        potential's. The parameters of a translation or a stretch are on the
+        operator, ``pot.xop``, and are not reported.
 
     Examples
     --------

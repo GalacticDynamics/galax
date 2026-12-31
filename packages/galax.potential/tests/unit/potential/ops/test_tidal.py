@@ -20,7 +20,7 @@ T0 = jnp.asarray(0.0)
 
 
 def _kepler_at(xyz: list[float], m: float = M) -> gp.AbstractPotential:
-    return gp.TranslatedPotential(
+    return gp.translate(
         gp.KeplerPotential(m_tot=u.Q(m, "Msun"), units=UNITS),
         translation=u.Q(xyz, "kpc"),
     )
@@ -206,7 +206,7 @@ def test_float32_input() -> None:
     """float32 positions give float32 values close to float64 (public API).
 
     The source and centre are given as integers: a float vector parameter is a
-    strong float64 array and promotes, in `TranslatedPotential` as here.
+    strong float64 array and promotes, in `gp.translate` as here.
     """
     src = _kepler_at([0, 0, 50])
     pot = _expansion(src, [0, 0, 0], l_max=2, l_min=1)

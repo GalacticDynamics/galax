@@ -19,6 +19,7 @@ import unxt as u
 from xmmutablemap import ImmutableMap
 
 import galax.potential.custom_types as gt
+from .translate import Translate
 from galax.potential._src.base import (
     AbstractDensity,
     AbstractPotential,
@@ -28,7 +29,7 @@ from galax.potential._src.builtin.multipoleouter import MultipoleOuterPotential
 from galax.potential._src.harmonic.project import angular_grid
 from galax.potential._src.harmonic.ylm import iter_solid_harmonics
 from galax.potential._src.utils import gauss_legendre_nodes, ustrip_float
-from galax.potential._src.xfm import TranslatedPotential
+from galax.potential._src.xfm import TransformedPotential
 
 _R_MIN = 1e-6
 """The inner end of the radial quadrature, as a fraction of `r_max`."""
@@ -48,7 +49,7 @@ def _outer_expansion(
     c: Array,
     units: u.AbstractUnitSystem,
     constants: Any,
-) -> TranslatedPotential:
+) -> TransformedPotential:
     r"""Build the outer expansion of masses `w` at offsets `d` from `c`.
 
     With the moments $A_{lm} = \sum_i w_i\, R_l^m(d_i)$ of the regular solid
@@ -87,7 +88,7 @@ def _outer_expansion(
         units=units,
         constants=constants,
     )
-    return TranslatedPotential(outer, translation=u.Q(c, units["length"]))
+    return TransformedPotential(outer, Translate(u.Q(c, units["length"])))
 
 
 @final
@@ -212,7 +213,7 @@ class FarField(AbstractPotential):
     n_phi: int | None = eqx.field(static=True)
     """The number of azimuthal nodes, or `None` for the default from `l_max`."""
 
-    expansion: TranslatedPotential
+    expansion: TransformedPotential
     """The evaluated outer expansion, about the centre."""
 
     def __init__(
@@ -271,7 +272,7 @@ class FarField(AbstractPotential):
         units: Any,
         center: Any = None,
         constants: Any = default_constants,
-    ) -> TranslatedPotential:
+    ) -> TransformedPotential:
         r"""Build the far field of point masses, about a centre.
 
         The moments are $A_{lm} = \sum_i m_i |x_i - c|^l Y_l^m(\widehat{x_i - c})$.

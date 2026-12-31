@@ -134,11 +134,10 @@ expected_all = [
     # xfm
     "AbstractTransformed",
     "AbstractTransformedPotential",
-    "FlattenedInThePotential",
     "ScaledPotential",
     "TransformedPotential",
-    "TriaxialInThePotential",
-    "TranslatedPotential",
+    "flatten",
+    "translate",
     # funcs
     "potential",
     "gradient",

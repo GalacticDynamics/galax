@@ -371,7 +371,7 @@ _LEFTS = {
     "tidal": gp.ops.TidalExpansion(
         _HERNQUIST, center=u.Q([8, 0, 0], "kpc"), l_max=2, l_min=0
     ),
-    "translated": gp.TranslatedPotential(_HERNQUIST, translation=u.Q([1, 2, 3], "kpc")),
+    "translated": gp.translate(_HERNQUIST, translation=u.Q([1, 2, 3], "kpc")),
 }
 _RIGHTS = {
     "single": _KEPLER,

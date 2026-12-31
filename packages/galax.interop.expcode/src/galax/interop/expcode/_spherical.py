@@ -155,7 +155,7 @@ def load_spherical(
     -------
     galax.potential.AbstractPotential
         A `galax.potential.SphericalBasisPotential` in `units`, wrapped
-        in a `galax.potential.TranslatedPotential` when the expansion centre is
+        in a `galax.potential.TransformedPotential` when the expansion centre is
         not the origin. With more than one snapshot the coefficients and the
         centre are linear in time between the snapshot times and NaN outside
         them. With one snapshot the potential does not depend on time.

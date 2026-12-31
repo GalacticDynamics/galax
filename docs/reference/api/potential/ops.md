@@ -13,7 +13,7 @@ the potential of the mass that is not expanded. The
 [explanation](../../../explanation/tidal-and-far-field-expansions.md) describes
 where each one converges.
 
-`ZRotation`, `Stretch` and `ZStretch` move points. A
+`ZRotation`, `Translate`, `Stretch` and `ZStretch` move points. A
 [`TransformedPotential`][galax.potential.TransformedPotential] or
 [`TransformedDensity`][galax.potential.TransformedDensity] moves a potential or
 a density with them, together with the operators of `coordinax.ops`. `ZRotation`
@@ -29,6 +29,7 @@ the potential of a stretched spherical density.
 | [`ops.FarField`][galax.potential.ops.FarField] | The far field of a mass, as an outer multipole expansion. |
 | [`ops.TidalExpansion`][galax.potential.ops.TidalExpansion] | The Taylor expansion of a potential about a centre. |
 | [`ops.ZRotation`][galax.potential.ops.ZRotation] | Rotate space about the $z$ axis by an angle that may depend on time. |
+| [`ops.Translate`][galax.potential.ops.Translate] | Translate space by a vector that may depend on time. |
 | [`ops.Stretch`][galax.potential.ops.Stretch] | Stretch space along the $y$ and $z$ axes. |
 | [`ops.ZStretch`][galax.potential.ops.ZStretch] | Stretch space along the $z$ axis. |
 <!-- prettier-ignore-end -->

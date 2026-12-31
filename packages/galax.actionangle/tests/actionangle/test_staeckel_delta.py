@@ -168,7 +168,7 @@ def test_delta_matches_gala_triaxial():
     )
     # gala flattens the potential (gp.TriaxialNFWPotential flattens the density).
     nfw = gp.NFWPotential(m=u.Q(1e12, "Msun"), r_s=u.Q(20.0, "kpc"), units="galactic")
-    pot = gp.TriaxialInThePotential(nfw, y_over_x=0.8, z_over_x=0.6)
+    pot = gp.TransformedPotential(nfw, gp.ops.Stretch(y_over_x=0.8, z_over_x=0.6))
     q = _all_phi_pts()
     ours = staeckel_fudge_delta(pot, jnp.asarray(q), jnp.asarray(0.0))
     np.testing.assert_allclose(ours, _gala_delta(gpot, q), rtol=1e-12)
@@ -198,7 +198,7 @@ def test_delta_matches_gala_translated():
     mn = gp.MiyamotoNagaiPotential(
         m_tot=u.Q(1e11, "Msun"), a=u.Q(3.0, "kpc"), b=u.Q(0.5, "kpc"), units="galactic"
     )
-    pot = gp.TranslatedPotential(mn, translation=u.Q(d, "kpc"))
+    pot = gp.translate(mn, translation=u.Q(d, "kpc"))
     q = _all_phi_pts()
     q0 = q * np.array([1.0, 1.0, 0.0])  # the same points on the plane z = 0
     q = np.asarray(jnp.concat([q, q0, jnp.asarray([[8.0, 0, 0], [5.0, 3, 0]])]))

@@ -30,8 +30,8 @@ CASES = {
         {"l_max": 3},
     ),
     "translated": (
-        gp.TranslatedPotential(nfw, translation=u.Q([1, 0, 0], "kpc")),
-        {"translation": u.Q([2, 0, 0], "kpc")},
+        gp.translate(nfw, translation=u.Q([1, 0, 0], "kpc")),
+        {"xop": gp.ops.Translate(u.Q([2, 0, 0], "kpc"))},
     ),
 }
 

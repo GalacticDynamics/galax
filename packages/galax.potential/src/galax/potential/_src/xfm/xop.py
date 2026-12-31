@@ -291,6 +291,7 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
         """The base potential."""
         return self.base_potential
 
+    @ft.partial(jax.jit)
     def _potential(self, xyz: gt.BBtQorVSz3, t: gt.BBtQorVSz0, /) -> gt.BBtSz0:
         """Compute the potential energy at the given position(s).
 
@@ -631,9 +632,11 @@ def time_symmetry_kept(xop: _StaticMap, base: Any, /) -> TimeSymmetry:  # noqa: 
 
 @dispatch
 def time_symmetry_kept(xop: cxo.Pipe, base: Any, /) -> TimeSymmetry:
-    """Return `STATIC` for a static base and a pipe of fixed rotations and translations.
+    """Return `STATIC` for a static base and a pipe of coordinax's fixed maps.
 
-    Anything else is `galax.potential.TimeSymmetry.NONE`.
+    Those are its Galilean rotations and translations and its identity. Anything
+    else is `galax.potential.TimeSymmetry.NONE`, a pipe with a constant
+    `galax.potential.ops.Translate` too.
 
     >>> import unxt as u
     >>> import coordinax as cx

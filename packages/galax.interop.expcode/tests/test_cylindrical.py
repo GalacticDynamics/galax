@@ -193,7 +193,8 @@ def test_time_series_with_a_moving_centre(make_disk) -> None:
         times=TIMES, values=a + b * TIMES[:, None, None] / 10, centers=centers
     )
     pot = run.load(units=USYS)
-    assert isinstance(pot, gp.TranslatedPotential)
+    assert isinstance(pot, gp.TransformedPotential)
+    assert isinstance(pot.xop, gp.ops.Translate)
     phi, c = run.direct_sum(a + 2 * b), jnp.asarray([2.0, 2.0, -0.5])
     check(pot, lambda x: phi(x - c), XS + c, 20.0)
     assert jnp.isnan(gp.potential(pot, XS[0], 30.1))

@@ -81,14 +81,14 @@ $-c(t)$. For a fixed centre, negate the position:
 
 ```pycon
 >>> c = u.Q([20.0, 0, 0], "kpc")
->>> local = gp.TranslatedPotential(tide, translation=-c)
+>>> local = gp.translate(tide, translation=-c)
 ```
 
 For a moving centre, build a second parameter from the negated path:
 
 ```pycon
 >>> minus = gp.params.TimeDependentTranslationParameter.from_(ts, -path, units=host.units)
->>> local_moving = gp.TranslatedPotential(moving, translation=minus)
+>>> local_moving = gp.translate(moving, translation=minus)
 ```
 
 Then add the satellite's own potential, for example `cluster + local_moving`,
@@ -117,7 +117,7 @@ with a cubic, and returns it translated to the centre, in the host's frame:
 
 ```pycon
 >>> table = moving.to_multipole(ts)
->>> local_table = gp.TranslatedPotential(table, translation=minus)
+>>> local_table = gp.translate(table, translation=minus)
 ```
 
 Between the saved times the coefficients are interpolated, so save often enough
@@ -155,7 +155,7 @@ holds the traceless part, so this restores the full Hessian:
 >>> G = host.constants["G"].ustrip("kpc3 / (Msun Myr2)")
 >>> rho = host.density(c, t).ustrip("Msun / kpc3")
 >>> omega = u.Q(jnp.sqrt(4 * jnp.pi * G * rho / 3), "1 / Myr")
->>> sphere = gp.TranslatedPotential(
+>>> sphere = gp.translate(
 ...     gp.HarmonicOscillatorPotential(omega=omega, units="galactic"), translation=c
 ... )
 >>> both = gp.CompositePotential(table=fixed_table, sphere=sphere)

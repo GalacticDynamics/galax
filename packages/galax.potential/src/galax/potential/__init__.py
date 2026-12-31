@@ -151,11 +151,10 @@ __all__ = [
     # xfm
     "AbstractTransformed",
     "AbstractTransformedPotential",
-    "FlattenedInThePotential",
     "ScaledPotential",
     "TransformedPotential",
-    "TriaxialInThePotential",
-    "TranslatedPotential",
+    "flatten",
+    "translate",
     # funcs
     "potential",
     "gradient",
@@ -302,6 +301,8 @@ from ._src.builtin import (
 from ._src.composite import CompositePotential
 from ._src.density import AbstractSingleDensity, DensityOf, density_of
 from ._src.mass_model import AbstractMassModel
+from ._src.ops.stretch import flatten
+from ._src.ops.translate import translate
 from ._src.solvers import (
     AbstractSolvedPotential,
     PhiBVP,
@@ -312,12 +313,9 @@ from ._src.symmetry import SpatialSymmetry, TimeSymmetry
 from ._src.xfm import (
     AbstractTransformed,
     AbstractTransformedPotential,
-    FlattenedInThePotential,
     ScaledPotential,
     TransformedDensity,
     TransformedPotential,
-    TranslatedPotential,
-    TriaxialInThePotential,
 )
 from .setup_package import load_interop_plugins
 

@@ -85,9 +85,10 @@ A sum of potentials is a
 [`AbstractCompositePotential`][galax.potential.AbstractCompositePotential]. It
 is also a mapping from names to potentials, and its potential, gradient, density
 and Hessian are the sums of those of its components. All components must share
-one unit system, which the composite checks when it is built. A transformed
-potential, such as [`TranslatedPotential`][galax.potential.TranslatedPotential],
-wraps another potential and changes the position before it reaches it.
+one unit system, which the composite checks when it is built. A
+[`TransformedPotential`][galax.potential.TransformedPotential], such as the one
+[`gp.translate`][galax.potential.translate] returns, wraps another potential and
+changes the position before it reaches it.
 [How to combine potentials](../how-to/combine-potentials.md) shows composites in
 use, and the
 [composites and transforms](../reference/api/potential/composites-and-transforms.md)

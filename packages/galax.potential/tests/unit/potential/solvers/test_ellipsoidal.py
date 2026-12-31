@@ -384,6 +384,15 @@ def test_errors() -> None:
     shift = cx.ops.GalileanSpatialTranslation.from_([1, 0, 0], "kpc")
     with pytest.raises(TypeError, match="Stretch or ZStretch"):
         gp.solve(gp.PhiBVP(gp.TransformedDensity(rho, shift)), SOLVER)
+    # A translated density is refused, and a translated base is not spherical.
+    d = u.Q([1, 0, 0], "kpc")
+    with pytest.raises(TypeError, match="Stretch or ZStretch"):
+        gp.solve(gp.PhiBVP(gp.translate(rho, d)), SOLVER)
+    moved = gp.translate(gp.HernquistPotential(m_tot=M, r_s=RS, units=G), d)
+    for base in (gp.DensityOf(moved), gp.translate(rho, d)):
+        flat = gp.TransformedDensity(base, gp.ops.ZStretch(0.5))
+        with pytest.raises(ValueError, match="spherical base"):
+            gp.solve(gp.PhiBVP(flat), SOLVER)
 
     # The identity fails for a point mass, alone, in a composite or transformed.
     kepler = gp.KeplerPotential(m_tot=M, units=G)

@@ -1,22 +1,29 @@
 """Stretches of space along the Cartesian axes."""
 
-__all__ = ["Stretch", "ZStretch"]
+__all__ = ["Stretch", "ZStretch", "flatten"]
 
 from typing import Any, final
 
 import equinox as eqx
+from plum import dispatch
 
 import coordinax.ops as cxo
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
 
+from galax.potential._src.base import AbstractDensity, AbstractPotential
 from galax.potential._src.params.base import AbstractParameter
 from galax.potential._src.params.constant import Constant
 from galax.potential._src.params.core import Custom
 from galax.potential._src.params.field import converter_parameter
 from galax.potential._src.symmetry import SpatialSymmetry, TimeSymmetry, invariances
-from galax.potential._src.xfm.xop import invariances_kept, time_symmetry_kept
+from galax.potential._src.xfm.xop import (
+    TransformedDensity,
+    TransformedPotential,
+    invariances_kept,
+    time_symmetry_kept,
+)
 
 
 def _dimensionless(value: Any, /) -> AbstractParameter:
@@ -215,3 +222,59 @@ def time_symmetry_kept(xop: Stretch, base: Any, /) -> TimeSymmetry:
 def time_symmetry_kept(xop: ZStretch, base: Any, /) -> TimeSymmetry:
     """Return the base's time symmetry for a constant ``q_z``, else `NONE`."""
     return base.time_symmetry if xop.is_inertial else TimeSymmetry.NONE
+
+
+# ---------------------------------------------------------------------------
+
+
+@dispatch
+def flatten(
+    base: AbstractPotential | AbstractDensity, q_z: Any = 1.0
+) -> TransformedPotential | TransformedDensity:
+    r"""Flatten a potential or a density along the $z$ axis.
+
+    $\Phi(x, y, z) = \Phi_\mathrm{base}(x, y, z / q_z)$, so the $z$ axis of an
+    equipotential is $q_z$ times as long as the base's. Given a potential, it
+    flattens the potential, not the density. For that, flatten the density and
+    `galax.potential.solve` it.
+
+    Parameters
+    ----------
+    base : `galax.potential.AbstractPotential` | `galax.potential.AbstractDensity`
+        The potential or density that is flattened.
+    q_z : `galax.potential.params.AbstractParameter` | Callable | Any
+        The ratio of the $z$ axis to the $x$ and $y$ axes, dimensionless. It
+        may depend on time.
+
+    Returns
+    -------
+    `galax.potential.TransformedPotential` | `galax.potential.TransformedDensity`
+        The base with the operator `galax.potential.ops.ZStretch`. For ratios
+        in both $y$ and $z$, use `galax.potential.ops.Stretch`.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.potential as gp
+
+    >>> pot = gp.HernquistPotential(1e12, 10.0, units="galactic")
+    >>> flat = gp.flatten(pot, q_z=0.5)
+
+    >>> t = u.Q(0, "Gyr")
+    >>> flat.potential(u.Q([0, 0, 1], "kpc"), t)
+    Q(-0.37487518, 'kpc2 / Myr2')
+    >>> pot.potential(u.Q([0, 0, 2], "kpc"), t)
+    Q(-0.37487518, 'kpc2 / Myr2')
+
+    It stays symmetric about the $z$ axis:
+
+    >>> flat.spatial_symmetry
+    <SpatialSymmetry.ZROTATION_ZREFLECTION: 'zrotation_zreflection'>
+
+    """
+    cls = (
+        TransformedDensity
+        if isinstance(base, AbstractDensity)
+        else TransformedPotential
+    )
+    return cls(base, ZStretch(q_z))

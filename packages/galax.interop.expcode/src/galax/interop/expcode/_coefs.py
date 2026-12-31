@@ -371,12 +371,10 @@ def move_centre(
     """Put the expansion at `centers` `(nt, 3)`; `pot` itself if they are all 0.
 
     EXP evaluates the expansion at x - Center (`computeAccel` of `Spherical`
-    and `Cylindrical` in `expui/BiorthBasis.cc`), and TranslatedPotential
+    and `Cylindrical` in `expui/BiorthBasis.cc`), and `gp.translate`
     evaluates its base at x - translation.
     """
     if not np.any(centers):
         return pot
     centers_q = u.Q(centers, pot.units["length"])
-    return gp.TranslatedPotential(
-        pot, translation=interpolate_in_time(times, centers_q)
-    )
+    return gp.translate(pot, translation=interpolate_in_time(times, centers_q))  # type: ignore[no-any-return]

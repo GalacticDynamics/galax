@@ -181,10 +181,11 @@ class.
 ## Convert a moved or rotated potential to gala
 
 gala gives every potential an `origin` and a rotation matrix `R`. A galax
-`TransformedPotential` built from translations and rotations converts to them (a
-`TranslatedPotential` does not convert; build a `TransformedPotential` with a
-translation instead), and a gala potential with an `origin` or `R` converts back
-to a `TransformedPotential`. Here the halo moves 1 kpc along $x$:
+`TransformedPotential` built from fixed translations and `coordinax` rotations
+converts to them, and so does the potential that `gp.translate` returns for a
+fixed translation. A translation that moves in time raises a `TypeError`. A gala
+potential with an `origin` or `R` converts back to a `TransformedPotential`.
+Here the halo moves 1 kpc along $x$:
 
 ```pycon
 >>> shift = cx.ops.GalileanSpatialTranslation.from_([1.0, 0, 0], "kpc")

@@ -1,0 +1,60 @@
+"""`StaeckelFudge` against gala's ``find_actions_staeckel_fudge`` (gala >= 1.13).
+
+Both follow the same formulas (Sanders 2012, with agama's near-focus term) at
+the same Delta and differ by their quadratures: gala picks 9 to 32
+Gauss-Legendre points per orbit, galax always uses 32. The bounds round up
+the worst cases over 40 disk points with gala 1.13.0.
+
+The lockfile pins gala 1.10.1, which has no ``find_actions_staeckel_fudge``,
+so this test skips in CI until gala is bumped.
+"""
+
+import numpy as np
+import pytest
+
+import galax.actionangle as ga
+import galax.potential as gp
+from ._helpers import _mn, angle_diff, assert_cols_close, disk_points
+from .optional_deps import GALA_STAECKEL
+
+pytestmark = pytest.mark.skipif(
+    not GALA_STAECKEL, reason="requires gala >= 1.13 built with GSL"
+)
+
+ACTIONS_RTOL, FREQS_RTOL, ANGLES_ATOL = 1e-4, 3e-6, 1e-5
+
+
+def _pots(name):
+    import astropy.units as au
+    import gala.potential as galap
+    from gala.units import galactic
+
+    if name == "MN":
+        return (
+            _mn(),
+            galap.MiyamotoNagaiPotential(
+                m=1e11 * au.Msun, a=3 * au.kpc, b=0.3 * au.kpc, units=galactic
+            ),
+        )
+    return gp.MilkyWayPotential2022(), galap.MilkyWayPotential2022()
+
+
+@pytest.mark.parametrize(("name", "delta"), [("MN", 2.0), ("MW2022", 1.5)])
+def test_matches_gala(name, delta):
+    import astropy.units as au
+    import gala.dynamics as gala_dyn
+    from gala.dynamics.actionangle import find_actions_staeckel_fudge
+
+    pot, gpot = _pots(name)
+    q, p = disk_points()
+    res = ga.actions_angles_freqs(pot, q, p, 0.0, ga.StaeckelFudge(delta))
+    w = gala_dyn.PhaseSpacePosition(pos=q.T * au.kpc, vel=p.T * au.kpc / au.Myr)
+    ref = find_actions_staeckel_fudge(gpot, w, delta=delta * au.kpc)
+
+    J, rJ = np.asarray(res.actions), ref["actions"].to_value(au.kpc**2 / au.Myr)
+    O, rO = np.asarray(res.freqs), ref["freqs"].to_value(au.rad / au.Myr)
+    assert np.isfinite(rJ).all()
+    assert_cols_close(J, rJ, ACTIONS_RTOL)
+    assert_cols_close(O, rO, FREQS_RTOL)
+    dth = angle_diff(res.angles, ref["angles"].to_value(au.rad))
+    np.testing.assert_array_less(np.abs(dth), ANGLES_ATOL)

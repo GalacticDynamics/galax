@@ -14,10 +14,14 @@ __all__ = [
     "MYR",
     "ScaledKuzminKutuzovPotential",
     "SeparablePotential",
+    "agama_part",
     "angle_diff",
+    "assert_cols_close",
     "bisect",
     "check_circular_fwd_rev",
     "check_grad_safety",
+    "disk_points",
+    "flops",
     "integrate",
     "kk_delta",
     "kk_lambda_roots_decimal",
@@ -73,7 +77,7 @@ ISO = gp.IsochronePotential(
 HO_OMEGA = np.array([0.7, 1.3, 2.1])
 HO = gp.HarmonicOscillatorPotential(omega=u.Q(HO_OMEGA, "1/Myr"), units="galactic")
 KPC, MYR = u.Q(1.0, "kpc").ustrip("m"), u.Q(1.0, "Myr").ustrip("s")
-KMS = u.Q(1.0, "km/s").ustrip("kpc/Myr")
+KMS = float(u.Q(1.0, "km/s").ustrip("kpc/Myr"))
 # The default integrator tolerance (1e-7) would limit the O2GF tests.
 _TIGHT = gd.OrbitSolver(
     solver=dfx.Dopri8(scan_kind="bounded"),
@@ -147,6 +151,51 @@ def kk_delta(pot: gp.KuzminKutuzovPotential, t: float = 0.0) -> float:
     a = pot.a(t, ustrip=pot.units["length"])
     c = pot.c(t, ustrip=pot.units["length"])
     return float(jnp.sqrt(a**2 - c**2))
+
+
+def assert_cols_close(got: object, ref: object, rtol: float) -> None:
+    """|got - ref| < rtol times the largest |ref| in each column, elementwise."""
+    ref = np.asarray(ref)
+    tol = np.broadcast_to(rtol * np.abs(ref).max(axis=0), ref.shape)
+    np.testing.assert_array_less(np.abs(np.asarray(got) - ref), tol)
+
+
+def flops(f: Callable[[jax.Array], jax.Array], x: jax.Array) -> float:
+    """XLA flops of the jitted value and gradient of ``f`` at ``x``."""
+    cost = jax.jit(jax.value_and_grad(f)).lower(x).compile().cost_analysis()
+    return float((cost[0] if isinstance(cost, list) else cost)["flops"])
+
+
+def disk_points(n: int = 40, seed: int = 5) -> tuple[np.ndarray, np.ndarray]:
+    """Random disk-like phase points, ``q`` in kpc and ``p`` in kpc/Myr, each (n, 3).
+
+    R in [3, 12] kpc, |z| <= 1.5 kpc, v_phi in [0.12, 0.25] kpc/Myr and v_R,
+    v_z ~ N(0, 0.04) kpc/Myr: the live Staeckel-fudge comparisons' points.
+    """
+    rng = np.random.default_rng(seed)
+    R, ph = rng.uniform(3, 12, n), rng.uniform(0, 2 * np.pi, n)
+    z = rng.uniform(-1.5, 1.5, n)
+    vR, vT = rng.normal(0, 0.04, n), rng.uniform(0.12, 0.25, n)
+    vz = rng.normal(0, 0.04, n)
+    c, s = np.cos(ph), np.sin(ph)
+    q = np.stack([R * c, R * s, z], axis=1)
+    p = np.stack([vR * c - vT * s, vR * s + vT * c, vz], axis=1)
+    return q, p
+
+
+def agama_part(kind: str, p: dict[str, float]) -> dict:
+    """Return the agama potential parameters of one `mw2022_parts` part."""
+    if kind == "MiyamotoNagai":
+        return {
+            "type": "MiyamotoNagai",
+            "mass": p["m"],
+            "scaleRadius": p["a"],
+            "scaleHeight": p["b"],
+        }
+    if kind == "NFW":
+        return {"type": "NFW", "mass": p["m"], "scaleRadius": p["r_s"]}
+    # Hernquist is Dehnen with gamma = 1.
+    return {"type": "Dehnen", "gamma": 1, "mass": p["m"], "scaleRadius": p["r_s"]}
 
 
 def mw2022_parts() -> list[tuple[str, dict[str, float]]]:

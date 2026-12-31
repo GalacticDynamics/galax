@@ -11,6 +11,7 @@ def test_all() -> None:
     assert set(actionangle.__all__) == {
         "O2GF",
         "ActionsAnglesFrequencies",
+        "StaeckelFudge",
         "actions_angles_freqs",
         "staeckel_fudge_delta",
     }

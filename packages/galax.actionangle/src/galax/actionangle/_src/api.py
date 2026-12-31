@@ -2,7 +2,6 @@
 
 __all__ = [
     "staeckel_fudge_delta",
-    "staeckel_fudge",
     "actions_angles_freqs",
 ]
 
@@ -115,18 +114,6 @@ def staeckel_fudge_delta(*args: Any, **kwargs: Any) -> Any:
 
 
 @dispatch.abstract
-def staeckel_fudge(*args: Any, **kwargs: Any) -> Any:
-    """Estimate actions, angles and frequencies with the Staeckel fudge.
-
-    Overloads:
-
-    - ``(pot, q, p, t, delta, *, phi_inf=None)``
-    - ``(pot, w, delta, *, phi_inf=None)``
-    """
-    raise NotImplementedError  # pragma: no cover
-
-
-@dispatch.abstract
 def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
     """Compute actions, angles and frequencies.
 
@@ -136,7 +123,7 @@ def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
       exact rule (`galax.potential.IsochronePotential` and
       `galax.potential.HarmonicOscillatorPotential`).
     - ``(pot, q, p, t, method)`` and ``(pot, w, method)``: with a method,
-      e.g. `O2GF`, for any potential.
+      `O2GF` for any potential, `StaeckelFudge` for an axisymmetric one.
 
     The rule is picked from the type of ``pot`` and of ``method``. Any other
     potential without a method raises `TypeError`.
@@ -153,7 +140,7 @@ def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
     w : `galax.coordinates.AbstractPhaseSpaceCoordinate`
         A phase-space coordinate or orbit.
     method : optional, positional-only
-        How to compute them, e.g. `O2GF`, passed last.
+        How to compute them, `O2GF` or `StaeckelFudge`, passed last.
 
     Returns
     -------
@@ -230,6 +217,7 @@ def actions_angles_freqs(*args: Any, **kwargs: Any) -> Any:
     ...     pot, u.Q([8.0, 0, 0], "kpc"), u.Q([0.0, 150, 0], "km/s"), u.Q(0.0, "Myr"))
     Traceback (most recent call last):
     ...
-    TypeError: NFWPotential has no exact rule; pass a method after t, e.g. ga.O2GF(6)
+    TypeError: NFWPotential has no exact rule; pass a method after t:
+    ga.O2GF(n_max) for orbits or ga.StaeckelFudge(delta)
     """
     raise NotImplementedError  # pragma: no cover

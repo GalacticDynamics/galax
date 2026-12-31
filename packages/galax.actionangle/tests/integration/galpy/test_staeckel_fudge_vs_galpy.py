@@ -1,0 +1,71 @@
+"""`StaeckelFudge` against galpy's ``actionAngleStaeckel`` on Kuzmin-Kutuzov.
+
+galpy's fudge holds a different coordinate fixed than Sanders's (gala, agama
+and galax), so in a non-Staeckel potential the two methods differ.
+Kuzmin-Kutuzov is a Staeckel potential with Delta = sqrt(a^2 - c^2), where
+every fudge is exact, so there the codes differ only by their quadratures.
+galpy's actions converge slowly in its Gauss-Legendre order, and its default
+of 10 is too coarse for these bounds, so the test runs at 50. The bounds
+round up the worst cases over 40 disk points with galpy 1.11.
+
+galpy calls pass ``use_physical=False``, since a local galpyrc can turn on
+astropy output.
+"""
+
+import numpy as np
+import pytest
+
+import galax.actionangle as ga
+from ...actionangle._helpers import (
+    KMS,
+    _kk,
+    angle_diff,
+    assert_cols_close,
+    disk_points,
+    kk_delta,
+)
+from ...actionangle.optional_deps import OptDeps
+
+pytestmark = [
+    pytest.mark.skipif(not OptDeps.GALPY.installed, reason="requires galpy"),
+    pytest.mark.filterwarnings(
+        "ignore:libgalpy_actionAngleTorus C extension module not loaded"
+    ),
+]
+
+RO, VO = 8.0, 220.0  # kpc, km/s: galpy's natural units
+ACTIONS_RTOL, FREQS_RTOL, ANGLES_ATOL = 2e-5, 3e-8, 1e-6
+
+
+def test_matches_galpy_on_kuzmin_kutuzov():
+    import astropy.units as au
+    from galpy.actionAngle import actionAngleStaeckel
+    from galpy.potential import KuzminKutuzovStaeckelPotential
+
+    pot = _kk()
+    delta = kk_delta(pot)
+    gpot = KuzminKutuzovStaeckelPotential(
+        amp=1e11 * au.Msun, ac=3.0, Delta=delta * au.kpc, ro=RO, vo=VO
+    )
+    finder = actionAngleStaeckel(
+        pot=gpot, delta=delta / RO, c=True, order=50, ro=RO, vo=VO
+    )
+
+    q, p = disk_points()
+    res = ga.actions_angles_freqs(pot, q, p, 0.0, ga.StaeckelFudge(delta))
+
+    R, phi = np.hypot(q[:, 0], q[:, 1]), np.arctan2(q[:, 1], q[:, 0])
+    c, s = q[:, 0] / R, q[:, 1] / R
+    vR, vT = p[:, 0] * c + p[:, 1] * s, -p[:, 0] * s + p[:, 1] * c
+    x = 1 / (KMS * VO)
+    jr, lz, jz, Or, Op, Oz, tr, tp, tz = finder.actionsFreqsAngles(
+        R / RO, vR * x, vT * x, q[:, 2] / RO, p[:, 2] * x, phi, use_physical=False
+    )
+    gJ = np.stack([jr, lz, jz], axis=1) * RO * VO * KMS
+    gO = np.stack([Or, Op, Oz], axis=1) * VO / RO * KMS
+
+    J, O = np.asarray(res.actions), np.asarray(res.freqs)
+    assert_cols_close(J, gJ, ACTIONS_RTOL)
+    assert_cols_close(O, gO, FREQS_RTOL)
+    dth = angle_diff(res.angles, np.stack([tr, tp, tz], axis=1))
+    np.testing.assert_array_less(np.abs(dth), ANGLES_ATOL)

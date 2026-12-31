@@ -282,7 +282,7 @@ def solve(problem: IVP, solver: Any = None, /, **options: Any) -> Any:
     steps instead, whose size `jax.grad` and `jax.jacfwd` differentiate too. It is
     a plain int, for one ``t0`` and one ``t1`` (which can be traced), and goes with
     a scheme or no solver, not with ``dt0`` or a solver that controls its own
-    steps.
+    steps. An implicit scheme then needs a root finder with its own tolerances.
 
     Examples
     --------

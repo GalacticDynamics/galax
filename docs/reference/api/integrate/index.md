@@ -17,8 +17,8 @@ or a diffrax scheme such as `diffrax.Tsit5()`, which runs with the other
 settings of `default_solver`. That default is `diffrax.Dopri8` with adaptive
 steps and a tolerance of 1e-8. `n_steps=1000` takes that many equal steps
 instead. An N-body field from `galax.nbody` needs it, or a solver that picks its
-own steps. `Leapfrog` works with fields that have separate terms for positions
-and velocities, such as `HamiltonianField`.
+own steps, and it needs `jax_enable_x64` on. `Leapfrog` works with fields that
+have separate terms for positions and velocities, such as `HamiltonianField`.
 
 `integrate_field` is the low-level call under `solve`. Use it inside your own
 compiled code, or to go on from a saved solver state.

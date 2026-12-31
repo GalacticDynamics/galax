@@ -445,11 +445,14 @@ uv run --isolated --no-project \
   python - <<'PY'
 import importlib.util
 
+import jax
 import unxt as u
 
 import galax.nbody as gn
 import galax.orbits as go
 import galax.potential as gp
+
+jax.config.update("jax_enable_x64", True)  # an N-body solve needs float64
 
 field = gn.NBodyField(
     masses=u.Q([1, 1], "Msun"),

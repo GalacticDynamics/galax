@@ -432,6 +432,18 @@ def test_n_steps_conflicts(call):
         assert run(solver).stats["num_steps"] == 4
 
 
+def test_n_steps_goes_on_from_a_solver_state_alone():
+    """A saved `diffrax.StepTo` state would skip steps of the new grid."""
+    states = dfx.SaveAt(t1=True, solver_state=True, controller_state=True)
+    a = gi.solve(gi.IVP(Decay(), 1.0, 0.0, 400.0), n_steps=40, saveat=states)
+    rest = gi.IVP(Decay(), a.ys[-1], 400.0, 1000.0)
+    b = gi.solve(rest, n_steps=60, solver_state=a.solver_state)
+    whole = gi.solve(gi.IVP(Decay(), 1.0, 0.0, 1000.0), n_steps=100)
+    assert jnp.allclose(b.ys, whole.ys, rtol=1e-13)
+    with pytest.raises(ValueError, match="controller_state"):
+        gi.solve(rest, n_steps=60, controller_state=a.controller_state)
+
+
 def test_n_steps_needs_one_pair_of_times():
     problem = gi.IVP(Decay(), 1.0, jnp.zeros(2), jnp.ones(2))
     with pytest.raises(ValueError, match="jax.vmap"):

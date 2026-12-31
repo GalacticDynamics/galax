@@ -103,6 +103,12 @@ def solve_in_equal_steps(
     terms, the events and a custom ``fn`` get ``t0``.
     """
     _check(solver, n_steps, t0, t1)
+    if kwargs.get("controller_state") is not None:
+        msg = (
+            "n_steps makes its own steps, so it can't go on from a saved "
+            "controller_state. Pass the solver_state alone."
+        )
+        raise ValueError(msg)
     dtype = jnp.result_type(t0, t1, float)
     t0, t1 = jnp.asarray(t0, dtype=dtype), jnp.asarray(t1, dtype=dtype)
     still = t0 == t1

@@ -236,6 +236,10 @@ def test_event_only_from_t0():
     got = solve(50.0)
     assert jnp.allclose(got.t.ustrip("Myr"), 50.0)
     assert jnp.allclose(got.q.x.ustrip("kpc"), want.q.x.ustrip("kpc"), rtol=1e-6)
+    on_the_way = solve(-50.0)
+    assert jnp.array_equal(
+        on_the_way.q.x.ustrip("kpc"), go.solve(problem).q.x.ustrip("kpc")
+    )
 
 
 @pytest.mark.parametrize("d", [jax.grad, jax.jacfwd])

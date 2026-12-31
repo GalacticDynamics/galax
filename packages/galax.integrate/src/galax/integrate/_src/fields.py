@@ -11,6 +11,10 @@ from typing import Any
 
 import diffrax as dfx
 import equinox as eqx
+import equinox.internal as eqxi
+import jax
+import jaxmore
+import jaxmore.loop_strategies as lstrat
 from plum import dispatch
 
 import diffraxtra as dfxtra
@@ -138,6 +142,134 @@ def terms(
 
 
 # ==================================================================
+# Solves over zero time
+
+
+# What diffrax saves by default: the state itself.
+_save_y = dfx.SubSaveAt(t1=True).fn
+
+
+@eqx.filter_custom_jvp
+def _shift_in_time(ys: Any, dt: Any, still: Any, rate: Any, t0: Any, y0: Any) -> Any:
+    """Return ``ys``, with the tangent of ``rate(t0, y0) * dt`` added if ``still``.
+
+    ``dt`` and ``still`` have shape ``(*batch, time)``. ``rate`` is evaluated
+    only when ``dt`` has a tangent and a solve is ``still``, and then for the whole
+    batch. Elsewhere it may fail a check of the field's, or not be finite.
+    """
+    del dt, still, rate, t0, y0
+    return ys
+
+
+@_shift_in_time.def_jvp  # type: ignore[misc]
+def _shift_in_time_jvp(primals: Any, tangents: Any) -> Any:
+    ys, _, still, rate, t0, y0 = primals
+    dys, dt, *_ = tangents
+    if dt is None:
+        return ys, dys
+    n = dt.ndim - 1  # the axis of the save times in `ys`
+    f0 = jax.lax.cond(
+        eqxi.unvmap_any(still),  # `jax.vmap` keeps this a choice of one branch
+        lambda: rate(t0, y0),
+        lambda: jax.tree.map(
+            lambda f: jnp.zeros(f.shape, f.dtype), jax.eval_shape(rate, t0, y0)
+        ),
+    )
+
+    def add(y: Any, dy: Any, f: Any) -> Any:
+        shape = dt.shape + (1,) * (y.ndim - dt.ndim)
+        f = jnp.broadcast_to(f, y.shape[:n] + y.shape[n + 1 :])
+        # Another element of the batch may start where the rate is not finite.
+        f = jnp.where(still.reshape(shape), jnp.expand_dims(f, n), 0)
+        shift = f * dt.reshape(shape).astype(y.dtype)
+        return shift if dy is None else dy + shift
+
+    return ys, jax.tree.map(add, ys, dys, f0)
+
+
+def _with_time_derivatives(
+    soln: dfx.Solution,
+    saveat: dfx.SaveAt,
+    solver: dfx.AbstractSolver,
+    terms: PyTree[dfx.AbstractTerm],
+    t0: Any,
+    t1: Any,
+    y0: PyTree[ArrayLike],
+    args: PyTree[Any],
+    /,
+    *,
+    strategy: type[lstrat.AbstractLoopStrategy],
+) -> dfx.Solution:
+    """Give a solve with ``t0 == t1`` the derivatives of its times.
+
+    Such a solve takes no steps, and diffrax returns ``t0`` and ``y0`` for every
+    save: the derivatives in ``t1`` and the save times are lost, and ``y0`` has
+    none in ``t0``. To first order the state moves by ``f(t0, y0) (t - t0)``.
+    This adds that and restores the save times ``t``. A second derivative that
+    involves a time is right only for the time first and then the state or a
+    parameter.
+
+    ``strategy`` is how the solve ran over the batch, and the rate runs the same
+    way, without copying what the batch shares: a field may work only so.
+
+    Left as they are: elements that an event or an error stopped, dense output,
+    a saved ``solver_state``, states saved by ``steps``, a custom ``fn`` or a
+    list of ``subs``, and fields with a term other than `diffrax.ODETerm`.
+    """
+    sub = saveat.subs
+    if not isinstance(sub, dfx.SubSaveAt) or sub.steps or sub.fn is not _save_y:
+        return soln
+    leaves = jax.tree.leaves(terms, is_leaf=lambda x: isinstance(x, dfx.AbstractTerm))
+    if not all(isinstance(x, dfx.ODETerm) for x in leaves):
+        return soln
+    # The field gets floats, also for integer times and states, as in the solve.
+    t0, t1 = (jnp.asarray(t, dtype=soln.ts.dtype) for t in (t0, t1))
+    batch = soln.ts.shape[:-1]
+    if 0 in batch:
+        return soln
+    start, end = (jnp.broadcast_to(t, batch)[..., None] for t in (t0, t1))
+    # The times asked for, in the order diffrax saves them.
+    ts = [start] if sub.t0 else []
+    if sub.ts is not None:
+        save = jnp.asarray(sub.ts, dtype=soln.ts.dtype)
+        ts.append(jnp.broadcast_to(save, (*batch, len(save))))
+    ts = jnp.concat([*ts, end] if sub.t1 else ts, axis=-1)
+
+    # An event that stops a solve at `t0` does so for any end time.
+    ran = (soln.result == dfx.RESULTS.successful)[..., None]
+    still = ran & (start == end) & (soln.ts == ts)
+    dt = jnp.where(still, ts - start, 0)
+
+    n = len(batch)
+    y0 = jax.tree.map(lambda y, y0: jnp.asarray(y0, dtype=y.dtype), soln.ys, y0)
+    # As `diffraxtra` does: one system has the full batch in every leaf.
+    if strategy is lstrat.NoLoop:
+        y0 = jax.tree.map(
+            lambda y, y0: jnp.broadcast_to(y0, y.shape[:n] + y.shape[n + 1 :]),
+            soln.ys,
+            y0,
+        )
+    treedef = jax.tree.structure(y0)
+    cores = (",".join(map(str, y.shape[n + 1 :])) for y in jax.tree.leaves(soln.ys))
+    one = jaxmore.loop(
+        strategy,
+        lambda t, *y: solver.func(terms, t, jax.tree.unflatten(treedef, y), args),
+        signature=",".join(["()", *(f"({core})" for core in cores)]),
+    )
+    rate = lambda t, y: one(t, *jax.tree.leaves(y))
+    # The field may close over traced values, which a `custom_jvp` can't see.
+    rate = eqx.filter_closure_convert(rate, t0, y0)
+    return eqx.tree_at(
+        lambda s: (s.ts, s.ys),
+        soln,
+        (
+            jnp.where(still, ts, soln.ts),
+            _shift_in_time(soln.ys, dt, still, rate, t0, y0),
+        ),
+    )
+
+
+# ==================================================================
 # Compatibility with `diffraxtra.AbstractDiffEqSolver`
 
 
@@ -152,6 +284,8 @@ def call(
     dt0: Any | None,
     y0: PyTree[ArrayLike],
     args: PyTree[Any] = None,
+    *,
+    saveat: dfx.SaveAt = dfx.SaveAt(t1=True),  # noqa: B008
     **kwargs: Any,
 ) -> dfx.Solution:
     """`diffraxtra.AbstractDiffEqSolver` supports `galax.integrate.AbstractField`.
@@ -168,6 +302,22 @@ def call(
     Quantities in ``t0``, ``t1`` and ``dt0`` are converted to the field's time
     unit; plain numbers are taken to be in that unit already.
 
+    When ``t0 == t1`` the first derivatives in ``t0``, ``t1`` and the save times
+    are those of the field. diffrax alone gives zeros, since it takes no steps.
+    They stay as diffrax gives them for dense output (where the one in ``t0`` is
+    NaN in reverse mode), a saved ``solver_state``, ``SaveAt`` with ``steps``,
+    ``fn`` or a list of ``subs``, a field with a term other than
+    `diffrax.ODETerm`, and where an event stops the solve at ``t0``. In reverse
+    mode with constant steps, diffrax gives NaN for a solve of zero length that
+    is vmapped together with one that takes steps.
+
+    A solve of zero length doesn't see an event whose value is exactly zero at
+    ``t0``: the derivatives are the field's, also where that event would stop
+    every longer solve at ``t0``, which makes the true derivatives zero.
+
+    A derivative in the times evaluates the field at ``t0`` if a solve of the
+    batch has zero length. It must then be finite there for the whole batch.
+
     """
     terms = field.terms(self.solver)
     # Only quantities: a field without a time unit still takes plain numbers.
@@ -177,4 +327,21 @@ def call(
     )
     if dt0 is not None:
         dt0 = jnp.where(t1 < t0, -1, 1) * jnp.abs(dt0)
-    return self(terms, t0, t1, dt0, y0, args, **kwargs)
+    soln = self(terms, t0, t1, dt0, y0, args, saveat=saveat, **kwargs)
+
+    # `diffraxtra` solves a batch that shares its times as one system.
+    strategy = self.loop_strategy
+    batched_times = any(jnp.ndim(t) > 0 for t in (t0, t1, dt0) if t is not None)
+    if strategy is lstrat.Determine and not batched_times:
+        strategy = lstrat.NoLoop
+    return _with_time_derivatives(
+        soln,
+        saveat,
+        self.solver,
+        terms,
+        t0,
+        t1,
+        y0,
+        args,
+        strategy=strategy,
+    )

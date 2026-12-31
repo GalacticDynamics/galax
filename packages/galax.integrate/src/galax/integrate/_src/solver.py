@@ -244,12 +244,9 @@ default_solver = dfxtra.DiffEqSolver(
 def _parse_t0_t1(
     ts: gt.SzTime, t0: gt.LikeSz0, t1: gt.LikeSz0, /
 ) -> tuple[gt.Sz0, gt.Sz0]:
-    # t0 == t1 (the default): span `ts`, backwards if `ts` decreases.
-    backwards = ts[-1] < ts[0]
-    start = jnp.where(backwards, ts.max(), ts.min())
-    end = jnp.where(backwards, ts.min(), ts.max())
+    # t0 == t1 (the default): span `ts`, which may decrease.
     same = t0 == t1
-    return jnp.where(same, start, t0), jnp.where(same, end, t1)
+    return jnp.where(same, ts[0], t0), jnp.where(same, ts[-1], t1)
 
 
 @eqx.filter_jit

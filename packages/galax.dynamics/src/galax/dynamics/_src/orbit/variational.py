@@ -29,6 +29,7 @@ from unxt.quantity import AllowValue
 
 import galax.coordinates as gc
 import galax.potential as gp
+from galax.integrate import AbstractField
 from galax.nbody import NBodyField
 from galax.orbits import AbstractOrbitField, HamiltonianField, Orbit, OrbitSolver
 from galax.orbits.utils import parse_to_t_y
@@ -125,8 +126,26 @@ def _tangent_split(term: dfx.ODETerm, /) -> dfx.ODETerm:
 # ===================================================================
 
 
+class _TangentField(AbstractField):
+    """An orbit field with its deviations, which acts on ``((x, dX), (v, dV))``."""
+
+    field: AbstractOrbitField
+
+    @property  # type: ignore[misc]
+    def units(self) -> u.AbstractUnitSystem:
+        return self.field.units
+
+    def __call__(self, t: Any, y: Any, args: Any = None, /) -> Any:
+        return tangent_terms(dfx.ODETerm(self.field)).vf(t, y, args)
+
+
+@AbstractField.terms.dispatch  # type: ignore[attr-defined,misc]
+def terms(self: _TangentField, solver: dfx.AbstractSolver, /) -> Any:
+    return tangent_terms(self.field.terms(solver))
+
+
 def _solve_augmented(
-    terms: Any,
+    field: AbstractOrbitField,
     solver: OrbitSolver,
     t0: Any,
     t1: Any,
@@ -134,16 +153,17 @@ def _solve_augmented(
     saveat: dfx.SaveAt,
     dt0: float | None,
 ) -> Any:
-    """Integrate an augmented state with the solver's settings; return ``ys``.
-
-    ``dt0`` is taken as a magnitude and given the sign of ``t1 - t0``, so one
-    ``dt0`` serves forward, backward, and mixed-direction stages.
-    """
-    if dt0 is not None:
-        dt0 = jnp.where(t1 >= t0, 1, -1) * jnp.abs(dt0)
+    """Integrate an augmented state with the solver's settings; return ``ys``."""
     # One orbit per call (`jax.vmap` maps the batch), so one solve.
     solver = dataclasses.replace(solver, loop_strategy=lstrat.NoLoop)
-    soln = solver(terms, t0=t0, t1=t1, dt0=dt0, y0=y0, saveat=saveat)
+    soln = solver(
+        _TangentField(field),  # type: ignore[call-arg]
+        t0=t0,
+        t1=t1,
+        dt0=dt0,
+        y0=y0,
+        saveat=saveat,
+    )
     return soln.ys
 
 
@@ -253,7 +273,6 @@ def compute_variational(
     if dws.ndim != 2 or dws.shape[0] != 6 or dws.shape[1] < 1:
         msg = f"dw0 must have shape (6, k) with k >= 1, got {dws.shape}."
         raise ValueError(msg)
-    terms = tangent_terms(thefield.terms(solver.solver))
 
     t0, (x0, v0) = parse_to_t_y(None, w0, ustrip=units)
     batch = x0.shape[:-1]
@@ -264,11 +283,13 @@ def compute_variational(
     def single(t0: Any, x0: Any, v0: Any) -> Any:
         y0 = ((x0, dws[:3]), (v0, dws[3:]))
         # Integrate from `w0.t` to `ts[0]`, then save along `ts`.
-        ys = _solve_augmented(terms, solver, t0, ts[0], y0, dfx.SaveAt(ts=ts[:1]), dt0)
+        ys = _solve_augmented(
+            thefield, solver, t0, ts[0], y0, dfx.SaveAt(ts=ts[:1]), dt0
+        )
         if ts.shape != (1,):
             y1 = jtu.map(lambda y: y[0], ys)
             ys = _solve_augmented(
-                terms, solver, ts[0], ts[-1], y1, dfx.SaveAt(ts=ts), dt0
+                thefield, solver, ts[0], ts[-1], y1, dfx.SaveAt(ts=ts), dt0
             )
         return ys
 

@@ -309,3 +309,25 @@ def test_dt0_quantity_uses_the_field_time_unit():
     _, D = compute_variational(pot, w0, ts, solver=LEAPFROG, dt0=0.01)
     _, D_q = compute_variational(pot, w0, ts, solver=LEAPFROG, dt0=u.Q(3.6525, "day"))
     assert jnp.allclose(D_q, D, rtol=1e-12)
+
+
+@pytest.mark.parametrize("which", ["w0.t", "ts[0]", "both"])
+def test_time_derivatives_when_the_orbit_starts_at_the_first_time(which):
+    """``w0.t == ts[0]``: the orbit and the deviations move with each time."""
+    ctrl = dfx.PIDController(rtol=1e-11, atol=1e-11)
+    solver = gd.OrbitSolver(stepsize_controller=ctrl)
+
+    def f(s):
+        t = s if which != "ts[0]" else 0.0
+        first = s if which != "w0.t" else 0.0
+        w0 = gc.PhaseSpaceCoordinate(
+            q=u.Q(X, "kpc"), p=u.Q(V, "kpc/Myr"), t=u.Q(t, "Myr")
+        )
+        ts = jnp.array([1.0, 0.0]) * first + jnp.array([0.0, 50.0])
+        orbit, M = compute_variational(POT, w0, ts, solver=solver)
+        return orbit.q.x.ustrip("kpc"), M
+
+    h = 1e-3
+    want = jax.tree.map(lambda a, b: (a - b) / (2 * h), f(h), f(-h))
+    for a, b in zip(jax.jacfwd(f)(0.0), want, strict=True):
+        assert jnp.allclose(a, b, rtol=1e-5, atol=1e-6)

@@ -221,12 +221,12 @@ def radial_velocity_dispersion(*args: Any, **kwargs: Any) -> Any:
     are in the dtype of `r` and `t`, so such a float64 result from float32
     inputs is accurate to float32. In float32 use the default order. Its last
     node is at $r' \approx 2 \times 10^{15} r$, so the density and gradient must
-    stay finite that far out. In float32 `NFWPotential` gives NaN beyond about
-    $10^4$ in its length unit, which matters in parsecs: use float64 there. A
-    higher order moves the last node further out and can overflow at any radius. Take
-    gradients in float64: in float32 they can be NaN, or finite and wrong, even
-    where $\sigma_r$ itself is accurate, for common models such as Hernquist,
-    Plummer and Jaffe.
+    stay finite that far out. In float32 `NFWPotential`, and so
+    `MilkyWayPotential`, gives NaN beyond about $10^4$ in its length unit, which
+    matters in parsecs: use float64 there. A higher order moves the last node
+    further out and can overflow at any radius. Take gradients in float64: in
+    float32 they can be NaN, or finite and wrong, even where $\sigma_r$ itself is
+    accurate, for common models such as Hernquist, Plummer and Jaffe.
 
     Parameters
     ----------
@@ -706,11 +706,12 @@ def velocity_dispersion_tensor(*args: Any, **kwargs: Any) -> Any:
     The equations can ask for a negative variance along $\phi$, and the tensor
     then holds it. That can happen for $|\kappa| > 1$ and for large $\beta_z$: above
     1/6 there is such a place in every self-consistent Miyamoto-Nagai disc (De
-    Deo et al. 2024). A line of sight can hide it, so before you trust
-    `galax.df.projected_velocity_dispersion` check that every eigenvalue of this
-    tensor is positive over the region of interest. This is necessary and not
-    sufficient: positive variances don't prove that a distribution function
-    exists.
+    Deo et al. 2024). For a tracer much rounder than the potential, such as a
+    small bulge in a disc, it can happen at $\beta_z = 0$ too. A line of sight can
+    hide it, so before you trust `galax.df.projected_velocity_dispersion` check
+    that every eigenvalue of this tensor is positive over the region of interest.
+    This is necessary and not sufficient: positive variances don't prove that a
+    distribution function exists.
 
     Parameters
     ----------

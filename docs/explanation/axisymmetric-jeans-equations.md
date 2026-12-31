@@ -197,7 +197,8 @@ $\langle v_\phi^2 \rangle < \langle v_R^2 \rangle$, and for $\beta_z > 1/6$ it
 has one where $\langle v_\phi^2 \rangle$ itself is negative (De Deo et al.
 2024). A population that is rounder than the potential, such as a spherical
 bulge in a disc, has $\langle v_\phi^2 \rangle < \langle v_R^2 \rangle$ already
-at $\beta_z = 0$, and there it doesn't rotate for any `kappa`.
+at $\beta_z = 0$, and there it doesn't rotate for any `kappa`. If the bulge is
+small, $\langle v_\phi^2 \rangle$ itself can be negative at $\beta_z = 0$.
 
 A projection averages over the line of sight, so it can look normal when part of
 the model is unphysical. To check a model, compute the eigenvalues of
@@ -209,12 +210,13 @@ distribution function exists.
 
 ## The direction of the velocity ellipsoid
 
-This model lines the ellipsoid up with $R$ and $z$. In real galaxies it is
-closer to pointing at the centre, and Cappellari (2008) already says so for the
-fast-rotating early-type galaxies that the method was built for. The choice can
-matter little for the mass: Cappellari (2020) modelled 260 early-type galaxies
-with both alignments, and found statistically indistinguishable slopes of the
-total density.
+This model lines the ellipsoid up with $R$ and $z$. Cappellari (2008) calls that
+accurate near the plane of the disc and near the symmetry axis, and appropriate
+for spiral galaxies. In the fast-rotating early-type galaxies that the paper
+models, the ellipsoid is closer to pointing at the centre. The choice can matter
+little for the mass: Cappellari (2020) modelled 260 early-type galaxies with
+both alignments, and found statistically indistinguishable slopes of the total
+density.
 
 `galax` has only the alignment with $R$ and $z$. It needs one integral for each
 point. The equations for the other alignment are different, so that would be

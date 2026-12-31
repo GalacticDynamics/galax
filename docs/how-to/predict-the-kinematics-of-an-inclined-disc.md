@@ -79,19 +79,20 @@ For a flattened halo or bulge, flatten the density. A model that flattens the
 potential, or that expands the density on a grid, often fails the check:
 
 ```pycon
->>> is_safe(gp.FlattenedInThePotential(halo, q_z=0.8))
+>>> is_safe(gp.flatten(halo, q_z=0.8))
 False
 >>> is_safe(gp.flattened_gnfw_halo(1e12, 20.0, q_in=0.8, q_out=0.8, units="galactic"))
 False
 >>> nfw = gp.NFWDensity(m=1e12, r_s=20.0, units="galactic")
->>> is_safe(gp.TransformedDensity(nfw, gp.ops.ZStretch(q_z=0.8)))
+>>> is_safe(gp.flatten(nfw, q_z=0.8))
 True
 ```
 
 The check does not see a jump, such as the edge of `gp.HardCutoffNFWDensity`,
-and the velocities are then wrong. It also passes the disc of
-`gp.KuzminPotential`, which is infinitely thin and has a density of 0, so in a
-`gp.CompositePotential` its stars are left out.
+and the velocities are then wrong. It also passes a density that is 0
+everywhere, such as that of `gp.KeplerPotential`, and the velocities are then
+NaN. The disc of `gp.KuzminPotential` is infinitely thin and has a density of 0
+too, so in a `gp.CompositePotential` its stars are left out.
 
 A density of your own can pass the check and give NaN, because its derivative
 must also stay finite far out. For example, write $\operatorname{sech}^2(z / h)$

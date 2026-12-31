@@ -170,6 +170,20 @@ def test_negative_moments() -> None:
     np.testing.assert_array_equal(negative(stars), vz2 + (1 - 1.5**2) * D < 0)
 
 
+def test_a_small_bulge_in_a_disc_needs_a_negative_beta_z() -> None:
+    bulge = gp.HernquistPotential(m_tot=1e10, r_s=1.0, units="galactic")
+    pot = gp.CompositePotential(disc=DISC, halo=HALO, bulge=bulge)
+    q = np.outer(np.linspace(0.1, 15, 30), E_R)
+
+    def smallest(beta_z):
+        stars = gdf.AxisymmetricTracer(bulge, beta_z=beta_z)
+        tensor = gdf.velocity_dispersion_tensor(pot, stars, q, 0.0)
+        return jnp.linalg.eigvalsh(tensor).min()
+
+    assert smallest(0.0) < 0
+    assert smallest(-0.5) > 0
+
+
 def test_z_axis() -> None:
     """The mean velocity is 0 on the axis, and nothing is NaN."""
     q = jnp.asarray([0.0, 0.0, 1.0])
@@ -693,6 +707,14 @@ def test_the_stars_of_a_kuzmin_disc_are_left_out() -> None:
     bulge = gdf.AxisymmetricTracer(BULGE)
     want = gdf.projected_velocity_dispersion(HALO, bulge, *args, inclination=1.0)
     np.testing.assert_allclose(got, want, rtol=1e-12)
+
+
+def test_stars_with_no_density_give_nan() -> None:
+    stars = gdf.AxisymmetricTracer(gp.KeplerPotential(m_tot=M, units="galactic"))
+    q = jnp.asarray([2.0, 0.0, 0.5])
+    assert jnp.isnan(gdf.mean_velocity(HALO, stars, q, 0.0)).all()
+    got = gdf.projected_velocity_dispersion(HALO, stars, q[:2], 0.0, inclination=1.0)
+    assert jnp.isnan(got)
 
 
 class Sech2Disc(gp.AbstractDensity):

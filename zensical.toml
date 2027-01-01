@@ -29,6 +29,7 @@ nav = [
     "tutorials/velocity-dispersion-of-a-tracer.md",
     "tutorials/the-orbits-of-kepler-444-and-the-sun.md",
     "tutorials/tabulate-a-potential.md",
+    "tutorials/fit-a-potential-with-numpyro.md",
   ] },
   { "How-to guides" = [
     "how-to/index.md",
@@ -56,6 +57,8 @@ nav = [
     "how-to/choose-an-anisotropy-model.md",
     "how-to/load-an-exp-expansion.md",
     "how-to/convert-potentials.md",
+    "how-to/put-a-prior-on-any-parameter.md",
+    "how-to/use-an-orbit-in-a-likelihood.md",
   ] },
   { "Explanation" = [
     "explanation/index.md",
@@ -71,6 +74,7 @@ nav = [
     "explanation/how-the-milky-way-models-were-fit.md",
     { "Interoperability" = [
       "explanation/exp-conventions.md",
+      "explanation/priors-beside-the-model.md",
     ] },
   ] },
   { "Reference" = [
@@ -90,6 +94,7 @@ nav = [
     ] },
     "reference/api/integrate/index.md",
     "reference/api/interop/expcode/index.md",
+    "reference/api/interop/numpyro/index.md",
     { "galax.potential" = [
       "reference/api/potential/index.md",
       "reference/potential/kernel-contract.md",

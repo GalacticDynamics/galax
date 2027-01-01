@@ -19,6 +19,7 @@ alone — but the usual case is a coordinated release of all of them.
 | `galax.interop.gala`       | `galax-interop-gala-v`       | `packages/galax.interop.gala`       |
 | `galax.interop.galpy`      | `galax-interop-galpy-v`      | `packages/galax.interop.galpy`      |
 | `galax.interop.matplotlib` | `galax-interop-matplotlib-v` | `packages/galax.interop.matplotlib` |
+| `galax.interop.numpyro`    | `galax-interop-numpyro-v`    | `packages/galax.interop.numpyro`    |
 | `galax.nbody`              | `galax-nbody-v`              | `packages/galax.nbody`              |
 | `galax.orbits`             | `galax-orbits-v`             | `packages/galax.orbits`             |
 | `galax.potential`          | `galax-potential-v`          | `packages/galax.potential`          |
@@ -31,7 +32,7 @@ Two branches release independently, and they do **not** share machinery:
 | line     | branch            | distributions | how CD fires                  |
 | -------- | ----------------- | ------------- | ----------------------------- |
 | `v0.1.x` | `versions/v0.1.x` | one (`galax`) | publish a GitHub release      |
-| `v0.2.x` | `main`            | fifteen       | the coordinated fan-out below |
+| `v0.2.x` | `main`            | sixteen       | the coordinated fan-out below |
 
 `versions/v0.1.x` has one package and no per-package CD workflows, no
 `create-package-tags.yml` and no copy of this file. To release from it, tag a
@@ -78,9 +79,9 @@ published release and would try to publish the root `galax`.
 ## What does not work yet
 
 - **The per-package CD workflows build; they do not publish.** Publishing needs
-  thirty trusted publishers (fifteen distributions, each on PyPI and TestPyPI),
-  which only the repository owner can create. That is deliberately out of scope
-  for the split itself.
+  thirty-two trusted publishers (sixteen distributions, each on PyPI and
+  TestPyPI), which only the repository owner can create. That is deliberately
+  out of scope for the split itself.
 - **The coordinator fan-out's dispatch step is untested.** Tags pushed with
   `GITHUB_TOKEN` don't start workflows, so the fan-out starts each CD run with
   `gh workflow run`. The first time, check that every run started.
@@ -99,7 +100,7 @@ published release and would try to publish the root `galax`.
 ## Trusted publishers
 
 **Each distribution needs its own trusted publisher on both PyPI and TestPyPI,
-keyed to its own workflow filename.** Thirty configurations. A publisher
+keyed to its own workflow filename.** Thirty-two configurations. A publisher
 registered against the wrong filename fails with `invalid-publisher` at publish
 time, after the tag exists — so verify one end to end on TestPyPI before tagging
 the rest.
@@ -117,6 +118,7 @@ the rest.
 | `galax.interop.gala`       | `cd-galax-interop-gala.yml`       |
 | `galax.interop.galpy`      | `cd-galax-interop-galpy.yml`      |
 | `galax.interop.matplotlib` | `cd-galax-interop-matplotlib.yml` |
+| `galax.interop.numpyro`    | `cd-galax-interop-numpyro.yml`    |
 | `galax.nbody`              | `cd-galax-nbody.yml`              |
 | `galax.orbits`             | `cd-galax-orbits.yml`             |
 | `galax.potential`          | `cd-galax-potential.yml`          |

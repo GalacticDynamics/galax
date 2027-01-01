@@ -123,9 +123,10 @@ jobs:
           python-version-file: ".python-version"
       - name: Install the docs dependencies
         # The first-orbit figures call `Orbit.plot`; the EXP how-to loads files
-        # with galax.interop.expcode.
+        # with galax.interop.expcode; the numpyro pages use galax.interop.numpyro.
         run:
           uv sync --group docs --extra plot-matplotlib --extra interop-expcode
+          --extra interop-numpyro
       - name: Build the docs
         run: uv run zensical build --strict
       - name: Check the figure blocks ran

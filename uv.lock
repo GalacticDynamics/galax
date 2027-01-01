@@ -21,6 +21,7 @@ members = [
     "galax-interop-gala",
     "galax-interop-galpy",
     "galax-interop-matplotlib",
+    "galax-interop-numpyro",
     "galax-nbody",
     "galax-orbits",
     "galax-potential",
@@ -795,12 +796,14 @@ all = [
     { name = "galax-interop-gala" },
     { name = "galax-interop-galpy" },
     { name = "galax-interop-matplotlib" },
+    { name = "galax-interop-numpyro" },
 ]
 interop-all = [
     { name = "galax-interop-astropy" },
     { name = "galax-interop-expcode" },
     { name = "galax-interop-gala" },
     { name = "galax-interop-galpy" },
+    { name = "galax-interop-numpyro" },
 ]
 interop-astropy = [
     { name = "galax-interop-astropy" },
@@ -813,6 +816,9 @@ interop-gala = [
 ]
 interop-galpy = [
     { name = "galax-interop-galpy" },
+]
+interop-numpyro = [
+    { name = "galax-interop-numpyro" },
 ]
 plot-all = [
     { name = "galax-interop-matplotlib" },
@@ -901,12 +907,15 @@ requires-dist = [
     { name = "galax-interop-matplotlib", marker = "extra == 'all'", editable = "packages/galax.interop.matplotlib" },
     { name = "galax-interop-matplotlib", marker = "extra == 'plot-all'", editable = "packages/galax.interop.matplotlib" },
     { name = "galax-interop-matplotlib", marker = "extra == 'plot-matplotlib'", editable = "packages/galax.interop.matplotlib" },
+    { name = "galax-interop-numpyro", marker = "extra == 'all'", editable = "packages/galax.interop.numpyro" },
+    { name = "galax-interop-numpyro", marker = "extra == 'interop-all'", editable = "packages/galax.interop.numpyro" },
+    { name = "galax-interop-numpyro", marker = "extra == 'interop-numpyro'", editable = "packages/galax.interop.numpyro" },
     { name = "galax-nbody", editable = "packages/galax.nbody" },
     { name = "galax-orbits", editable = "packages/galax.orbits" },
     { name = "galax-potential", editable = "packages/galax.potential" },
     { name = "galax-streams", editable = "packages/galax.streams" },
 ]
-provides-extras = ["all", "interop-all", "interop-astropy", "interop-expcode", "interop-gala", "interop-galpy", "plot-all", "plot-matplotlib"]
+provides-extras = ["all", "interop-all", "interop-astropy", "interop-expcode", "interop-gala", "interop-galpy", "interop-numpyro", "plot-all", "plot-matplotlib"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1493,6 +1502,56 @@ test = [
     { name = "pytest-cov", specifier = ">=5" },
     { name = "pytest-env", specifier = ">=1.1.5" },
     { name = "pytest-mpl", specifier = ">=0.17.0" },
+    { name = "pytest-xdist", specifier = ">=3.6.1" },
+    { name = "sybil", specifier = ">=9.0.0" },
+]
+
+[[package]]
+name = "galax-interop-numpyro"
+source = { editable = "packages/galax.interop.numpyro" }
+dependencies = [
+    { name = "equinox" },
+    { name = "jax" },
+    { name = "numpyro" },
+    { name = "unxt" },
+    { name = "unxts-interop-numpyro" },
+]
+
+[package.dev-dependencies]
+test = [
+    { name = "diffrax" },
+    { name = "galax-orbits" },
+    { name = "galax-potential" },
+    { name = "optional-dependencies" },
+    { name = "plum" },
+    { name = "pytest" },
+    { name = "pytest-arraydiff" },
+    { name = "pytest-cov" },
+    { name = "pytest-env" },
+    { name = "pytest-xdist" },
+    { name = "sybil" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "equinox", specifier = ">=0.13.8" },
+    { name = "jax", specifier = ">=0.7.2" },
+    { name = "numpyro", specifier = ">=0.23" },
+    { name = "unxt", specifier = ">=2.2,<3" },
+    { name = "unxts-interop-numpyro", specifier = ">=2.2,<3" },
+]
+
+[package.metadata.requires-dev]
+test = [
+    { name = "diffrax", specifier = ">=0.7.1" },
+    { name = "galax-orbits", editable = "packages/galax.orbits" },
+    { name = "galax-potential", editable = "packages/galax.potential" },
+    { name = "optional-dependencies", specifier = ">=0.4.0" },
+    { name = "plum", specifier = ">=2.11.0" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-arraydiff", specifier = ">=0.6.1" },
+    { name = "pytest-cov", specifier = ">=5" },
+    { name = "pytest-env", specifier = ">=1.1.5" },
     { name = "pytest-xdist", specifier = ">=3.6.1" },
     { name = "sybil", specifier = ">=9.0.0" },
 ]
@@ -2500,6 +2559,15 @@ wheels = [
 ]
 
 [[package]]
+name = "multipledispatch"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fe/3e/a62c3b824c7dec33c4a1578bcc842e6c30300051033a4e5975ed86cc2536/multipledispatch-1.0.0.tar.gz", hash = "sha256:5c839915465c68206c3e9c473357908216c28383b425361e5d144594bf85a7e0", size = 12385, upload-time = "2023-06-27T16:45:11.074Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/c0/00c9809d8b9346eb238a6bbd5f83e846a4ce4503da94a4c08cb7284c325b/multipledispatch-1.0.0-py3-none-any.whl", hash = "sha256:0c53cd8b077546da4e48869f49b13164bebafd0c2a5afceb6bb6a316e7fb46e4", size = 12818, upload-time = "2023-06-27T16:45:09.418Z" },
+]
+
+[[package]]
 name = "nest-asyncio"
 version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2587,6 +2655,22 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/51/41/851c4b4082402d9ea860c3626db5d5df47164a712cb23b54be028b184c1c/numpy-2.3.5-cp314-cp314t-win32.whl", hash = "sha256:93eebbcf1aafdf7e2ddd44c2923e2672e1010bddc014138b229e49725b4d6be5", size = 6479806, upload-time = "2025-11-16T22:52:14.641Z" },
     { url = "https://files.pythonhosted.org/packages/90/30/d48bde1dfd93332fa557cff1972fbc039e055a52021fbef4c2c4b1eefd17/numpy-2.3.5-cp314-cp314t-win_amd64.whl", hash = "sha256:c8a9958e88b65c3b27e22ca2a076311636850b612d6bbfb76e8d156aacde2aaf", size = 13105760, upload-time = "2025-11-16T22:52:17.975Z" },
     { url = "https://files.pythonhosted.org/packages/2d/fd/4b5eb0b3e888d86aee4d198c23acec7d214baaf17ea93c1adec94c9518b9/numpy-2.3.5-cp314-cp314t-win_arm64.whl", hash = "sha256:6203fdf9f3dc5bdaed7319ad8698e685c7a3be10819f41d32a0723e611733b42", size = 10545459, upload-time = "2025-11-16T22:52:20.55Z" },
+]
+
+[[package]]
+name = "numpyro"
+version = "0.23.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "jax" },
+    { name = "jaxlib" },
+    { name = "multipledispatch" },
+    { name = "numpy" },
+    { name = "tqdm" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/15/29/010de1e52e470f1c1f0136ef7351073967e27ab08089926ff97af45fa1b0/numpyro-0.23.0.tar.gz", hash = "sha256:5feec292d6498b1ee357256116d8a05c0aa43d2bbb1634ef2ff6e4733ac6e7ab", size = 563956, upload-time = "2026-12-22T07:12:44.083Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/01/9a/cfca8dbe096fc80ba191cd6cf339138980f55fdf7666f0f15226e975b2f2/numpyro-0.23.0-py3-none-any.whl", hash = "sha256:52ff012d2e938e44c77ab98ae8bdaf0a44a1d62f2e8139a77846ebe9819022d5", size = 491324, upload-time = "2026-12-22T07:12:42.724Z" },
 ]
 
 [[package]]
@@ -3531,6 +3615,18 @@ wheels = [
 ]
 
 [[package]]
+name = "tqdm"
+version = "4.70.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/68/5d/76f17d96e65e5f163a14e16be5e52e6b86aab549c9fd36a016e731256081/tqdm-4.70.2.tar.gz", hash = "sha256:ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c", size = 167685, upload-time = "2026-12-15T20:49:40.688Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl", hash = "sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e", size = 80326, upload-time = "2026-12-15T20:49:39.306Z" },
+]
+
+[[package]]
 name = "traitlets"
 version = "5.14.3"
 source = { registry = "https://pypi.org/simple" }
@@ -3612,6 +3708,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/37/20/6d46ec3be112961d7838beee531b552f13aa78e4ab672895a4bba44c6c42/unxts_interop_gala-2.2.1.tar.gz", hash = "sha256:4044505acc2d0cac16147a69a3b5fda001101ae54f7a03c842bd4a6e3ba68304", size = 9953, upload-time = "2026-12-15T21:55:47.491Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0f/ae/3313652407136a67590b149038a3e566fc370cd36aa34b3c1e6cc0e1b737/unxts_interop_gala-2.2.1-py3-none-any.whl", hash = "sha256:3f528f62a9937c7fbcc4b8aa07f7ac02ef6cc6a8e210ee0b0003fa790360a2a3", size = 5876, upload-time = "2026-12-15T21:55:46.46Z" },
+]
+
+[[package]]
+name = "unxts-interop-numpyro"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpyro" },
+    { name = "plum-dispatch" },
+    { name = "unxt" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f2/1d/c69e556437e0883601d2ebf2267d8b974c19fb22a8a1c7a4eae9f78ff13e/unxts_interop_numpyro-2.2.0.tar.gz", hash = "sha256:527269ed7716071704e6f8aee44ca7e4ee2fda51120061e1c0e90113ccf6329b", size = 51999, upload-time = "2026-11-18T20:08:31.478Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7a/72/6eb2e9ab6125ed763191039c26a15f168cffb51b2b6d42080686bdaea09d/unxts_interop_numpyro-2.2.0-py3-none-any.whl", hash = "sha256:75889d8f9caf0f84d1d2ccc45e5fd6ddb542e682c3d028bd9ba21ee235af39af", size = 18835, upload-time = "2026-11-18T20:08:30.269Z" },
 ]
 
 [[package]]

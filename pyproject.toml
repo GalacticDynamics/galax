@@ -52,6 +52,7 @@ interop-all = [
   "galax[interop-expcode]",
   "galax[interop-gala]",
   "galax[interop-galpy]",
+  "galax[interop-numpyro]",
 ]
 # `galax.interop.astropy` is a required dependency, so this extra adds
 # nothing. Kept as a no-op alias so `galax[interop-astropy]` does not break.
@@ -59,6 +60,7 @@ interop-astropy = ["galax.interop.astropy>0.0.3"]
 interop-expcode = ["galax.interop.expcode>0.0.3"]
 interop-gala = ["galax.interop.gala>0.0.3"]
 interop-galpy = ["galax.interop.galpy>0.0.3"]
+interop-numpyro = ["galax.interop.numpyro>0.0.3"]
 # No agama extra: it has no wheels and its build is interactive, so it
 # cannot be resolved as a dependency. `.github/CONTRIBUTING.md` has the recipe
 # for building it by hand; the comparison tests run with `--run-agama`.
@@ -89,6 +91,7 @@ members = ["packages/*"]
 "galax.interop.gala" = { workspace = true }
 "galax.interop.galpy" = { workspace = true }
 "galax.interop.matplotlib" = { workspace = true }
+"galax.interop.numpyro" = { workspace = true }
 "galax.nbody" = { workspace = true }
 "galax.orbits" = { workspace = true }
 "galax.potential" = { workspace = true }
@@ -224,6 +227,7 @@ run.source = [
   "packages/galax.interop.gala/src",
   "packages/galax.interop.galpy/src",
   "packages/galax.interop.matplotlib/src",
+  "packages/galax.interop.numpyro/src",
   "packages/galax.nbody/src",
   "packages/galax.orbits/src",
   "packages/galax.potential/src",
@@ -251,6 +255,7 @@ mypy_path = [
   "packages/galax.interop.gala/src",
   "packages/galax.interop.galpy/src",
   "packages/galax.interop.matplotlib/src",
+  "packages/galax.interop.numpyro/src",
   "packages/galax.nbody/src",
   "packages/galax.orbits/src",
   "packages/galax.potential/src",

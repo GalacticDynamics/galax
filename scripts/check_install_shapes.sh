@@ -206,6 +206,8 @@ pot.potential(np.array([8.0, 0.0, 0.0]) * apyu.kpc, 0 * apyu.Myr)
 for absent in ("gala", "galpy", "matplotlib"):
     assert absent not in eps, f"{absent} should not be installed by a bare galax"
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
+for absent in ("numpyro", "galax.interop.numpyro"):
+    assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 
 print("bare install OK")
 PY
@@ -569,7 +571,8 @@ assert abs(usys["time"].to("Myr") - 4.71483) < 1e-4, usys["time"]
 for absent in ("galax.integrate", "galax.orbits", "galax.nbody", "galax.streams",
                "galax.df", "galax.actionangle", "galax.dynamics",
                "galax.interop.astropy", "galax.interop.gala",
-               "galax.interop.galpy", "galax.interop.matplotlib", "gala",
+               "galax.interop.galpy", "galax.interop.matplotlib",
+               "galax.interop.numpyro", "gala",
                "galpy", "matplotlib", "pyEXP"):
     assert importlib.util.find_spec(absent) is None, f"{absent} is importable"
 

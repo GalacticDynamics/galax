@@ -84,6 +84,7 @@ def docs(session: nox.Session) -> None:
         "--group=docs",
         "--extra=plot-matplotlib",
         "--extra=interop-expcode",
+        "--extra=interop-numpyro",
         env={"UV_PROJECT_ENVIRONMENT": session.virtualenv.location},
     )
     if args.serve:

@@ -34,7 +34,7 @@ jobs:
       # "Contents: Read and write" and "Pull requests: Read and write".
       - name: Mint a GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           # `app-id` is deprecated in favour of `client-id`. The action reads both into one value for
           # the JWT issuer, so the secret keeps its name and value.
@@ -45,7 +45,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       # The version is pinned once, in .pre-commit-config.yaml, so this job clusters the graph
       # exactly the way the commit hook does.
@@ -82,7 +82,7 @@ jobs:
 
       - name: Open pull request
         if: steps.drift.outputs.drifted == 'true'
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           token: ${{ steps.app-token.outputs.token }}
           # The default branch requires signed commits and an extra approval for unattributed

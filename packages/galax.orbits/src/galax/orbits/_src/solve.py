@@ -118,8 +118,9 @@ class OrbitProblem(eqx.Module):
     >>> problem = go.OrbitProblem(pot, w0, u.Q(0, "Gyr"), u.Q(1, "Gyr"))
 
     `solve` takes the options `saveat`, `dense`, `dt0`, `n_steps`, `adjoint` and
-    `throw`. An event of the solver counts from `t0` on. Without `saveat` the
-    orbit has only its end:
+    `throw`. An event of the solver counts from `t0` on. In a solve backward in
+    time, diffrax gives the event minus the time. Without `saveat` the orbit has
+    only its end:
 
     >>> go.solve(problem).t
     Q(1000., 'Myr')

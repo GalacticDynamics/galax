@@ -19,9 +19,7 @@ For these examples:
 ```
 
 The default unit system of a `CustomField` is "galactic", so times are in Myr
-and lengths in kpc. The default solver is Dopri8 with a minimum step of 0.05
-Myr, so the examples below use rates and frequencies that are slow on that
-scale.
+and lengths in kpc.
 
 ## Exponential decay
 
@@ -31,7 +29,7 @@ that returns $dy/dt$. Here is $dy/dt = -k y$ with $k = 0.003$ per Myr:
 ```pycon
 >>> field = gi.CustomField(lambda t, y, args: -0.003 * y)
 >>> ts = jnp.linspace(0, 1_000, 5)
->>> soln = gi.integrate_field(field, jnp.array([1.0]), ts)
+>>> soln = gi.integrate_field(field, jnp.array([1.0]), 0, 1_000, saveat=ts)
 >>> soln.ys.round(4)
 Array([[1.    ],
        [0.4724],
@@ -39,6 +37,9 @@ Array([[1.    ],
        [0.1054],
        [0.0498]], dtype=float64)
 ```
+
+After the field and the start come the start time and the end time. `saveat`
+gives the times to save at; without it you get the end only.
 
 The exact solution is $y_0 e^{-kt}$:
 
@@ -58,7 +59,7 @@ below cover five periods:
 >>> osc = gi.CustomField(lambda t, y, args: (y[1], -0.001 * y[0]))
 >>> y0 = (jnp.array(1.0), jnp.array(0.0))
 >>> ts = jnp.linspace(0, 1_000, 11)
->>> soln = gi.integrate_field(osc, y0, ts)
+>>> soln = gi.integrate_field(osc, y0, 0, 1_000, saveat=ts)
 >>> x, v = soln.ys
 >>> x.round(4)
 Array([ 1.    , -0.9998,  0.9991, -0.9981,  0.9966, -0.9947,  0.9923,
@@ -90,7 +91,7 @@ above, taken from the dictionary entry `k`, here 0.004:
 
 ```pycon
 >>> osc = gi.CustomField(lambda t, y, args: (y[1], -args["k"] * y[0]))
->>> soln = gi.integrate_field(osc, y0, ts, args={"k": 0.004})
+>>> soln = gi.integrate_field(osc, y0, 0, 1_000, saveat=ts, args={"k": 0.004})
 >>> soln.ys[0].round(4)
 Array([1.    , 0.9991, 0.9966, 0.9923, 0.9863, 0.9787, 0.9694, 0.9584,
        0.9457, 0.9315, 0.9156], dtype=float64)
@@ -109,7 +110,7 @@ and stripped before the integration:
 >>> field = gi.CustomField(lambda t, y, args: -0.003 * y)
 >>> y0 = u.Q([1.0], "kpc")
 >>> ts = u.Q(jnp.linspace(0, 1, 5), "Gyr")
->>> soln = gi.integrate_field(field, y0, ts)
+>>> soln = gi.integrate_field(field, y0, ts[0], ts[-1], saveat=ts)
 >>> soln.ts
 Array([   0.,  250.,  500.,  750., 1000.], dtype=float64)
 >>> soln.ys.round(4)
@@ -136,7 +137,8 @@ converted to AU and years before the integration:
 ```pycon
 >>> field = gi.CustomField(lambda t, y, args: -0.003 * y, units="solarsystem")
 >>> ts = u.Q(jnp.linspace(0, 1, 5), "kyr")
->>> soln = gi.integrate_field(field, u.Q([1.496e8], "km"), ts)
+>>> y0 = u.Q([1.496e8], "km")
+>>> soln = gi.integrate_field(field, y0, ts[0], ts[-1], saveat=ts)
 >>> soln.ts
 Array([   0.,  250.,  500.,  750., 1000.], dtype=float64)
 >>> soln.ys.round(4)
@@ -152,23 +154,25 @@ numbers above.
 
 ## Choosing the solver
 
-The `solver` keyword takes a `diffraxtra.DiffEqSolver`, which bundles a diffrax
-solver, a step size controller and the other options of
-[`diffrax.diffeqsolve`][diffrax.diffeqsolve]. `integrate_field` has no `dt0`, so
-[`diffrax.ConstantStepSize`][diffrax.ConstantStepSize] raises an error. Here we
-use the adaptive controller [`diffrax.PIDController`][diffrax.PIDController].
+Without a `solver` you get `galax.integrate.default_solver`: Dopri8 with
+adaptive steps and a tolerance of 1e-8. A diffrax scheme such as
+`solver=dfx.Tsit5()` replaces Dopri8 and keeps the other settings.
+
+To set everything yourself, pass a `diffraxtra.DiffEqSolver`, which bundles a
+diffrax solver, a step size controller and the other options of
+[`diffrax.diffeqsolve`][diffrax.diffeqsolve]. It is used exactly as you give it.
 For fixed steps, see
 [How to choose a solver](../how-to/choose-a-solver.md#integrate-a-field). This
 solver is Tsit5 with a tighter tolerance:
 
 ```pycon
 >>> solver = dfxtra.DiffEqSolver(
-...     dfx.Tsit5(), stepsize_controller=dfx.PIDController(rtol=1e-8, atol=1e-8)
+...     dfx.Tsit5(), stepsize_controller=dfx.PIDController(rtol=1e-10, atol=1e-10)
 ... )
 >>> osc = gi.CustomField(lambda t, y, args: (y[1], -0.001 * y[0]))
 >>> y0 = (jnp.array(1.0), jnp.array(0.0))
 >>> ts = jnp.linspace(0, 1_000, 5)
->>> soln = gi.integrate_field(osc, y0, ts, solver=solver)
+>>> soln = gi.integrate_field(osc, y0, 0, 1_000, saveat=ts, solver=solver)
 >>> soln.ys[0].round(4)
 Array([ 1.    , -0.0517, -0.9947,  0.1545,  0.9787], dtype=float64)
 ```
@@ -178,7 +182,7 @@ and last time, which [`diffrax.Solution.evaluate`][diffrax.Solution.evaluate]
 evaluates at any $t$ in between:
 
 ```pycon
->>> soln = gi.integrate_field(osc, y0, ts, solver=solver, dense=True)
+>>> soln = gi.integrate_field(osc, y0, 0, 1_000, solver=solver, dense=True)
 >>> x, v = soln.evaluate(250.0)
 >>> bool(jnp.isclose(x, jnp.cos(jnp.sqrt(0.001) * 250.0), atol=1e-5))
 True
@@ -188,9 +192,8 @@ True
 
 `galax.integrate.parse_time_specification` builds `ts` from a start time, an end
 time and a number of times, or from other combinations that its docstring lists.
-The result is a Quantity, and when its values are floats it goes straight into
-`galax.integrate.integrate_field`. Integer times from a `dt` specification raise
-a `TypeError` in the integration, so this example uses floats throughout:
+The result is a Quantity that goes straight into
+`galax.integrate.integrate_field`:
 
 ```pycon
 >>> ts = gi.parse_time_specification(
@@ -199,7 +202,7 @@ a `TypeError` in the integration, so this example uses floats throughout:
 >>> ts
 Q([  0., 125., 250., 375., 500.], 'Myr')
 >>> field = gi.CustomField(lambda t, y, args: -0.003 * y)
->>> soln = gi.integrate_field(field, u.Q([1.0], "kpc"), ts)
+>>> soln = gi.integrate_field(field, u.Q([1.0], "kpc"), ts[0], ts[-1], saveat=ts)
 >>> soln.ys.round(4)
 Array([[1.    ],
        [0.6873],
@@ -222,7 +225,7 @@ other field. This is an orbit in a Kepler potential:
 >>> field = gd.HamiltonianField(pot)
 >>> y0 = (u.Q([8.0, 0, 0], "kpc"), u.Q([0, 150, 0], "km/s"))
 >>> ts = u.Q(jnp.linspace(0, 1_000, 5), "Myr")
->>> soln = gi.integrate_field(field, y0, ts)
+>>> soln = gi.integrate_field(field, y0, ts[0], ts[-1], saveat=ts)
 >>> q, p = soln.ys
 >>> q.shape, p.shape
 ((5, 3), (5, 3))

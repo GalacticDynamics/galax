@@ -5,6 +5,7 @@ __all__ = [
     "radius",
     "relax_time",
     # Solvers
+    "default_solver",
     "MassSolver",
     # Fields
     "MassVectorField",
@@ -36,6 +37,7 @@ from ._src.cluster import (
     ReleaseTimeSampler,
     TidalPowerLawMassRate,
     ZeroMassRate,
+    default_solver,
     lagrange_points,
     radius,
     relax_time,

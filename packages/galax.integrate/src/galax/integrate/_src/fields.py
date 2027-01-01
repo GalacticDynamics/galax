@@ -21,6 +21,8 @@ import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 import unxt as u
 
+from .steps import save_y, solve_in_equal_steps
+
 
 class AbstractField(eqx.Module):
     """Abstract base class for fields.
@@ -142,11 +144,47 @@ def terms(
 
 
 # ==================================================================
+# Inputs
+
+
+# The default: any method a field has of its own comes first.
+@AbstractField.parse_inputs.dispatch(precedence=-1)  # type: ignore[attr-defined,misc]
+def parse_inputs(
+    self: AbstractField, t: Any, y0: PyTree, /, *, ustrip: bool
+) -> tuple[Any, PyTree]:
+    """Convert each Quantity leaf to the units of its own dimension.
+
+    Array and float leaves pass through. If ``ustrip`` is true the units are
+    stripped.
+
+    Examples
+    --------
+    >>> import unxt as u
+    >>> import galax.integrate as gi
+
+    >>> field = gi.CustomField(lambda t, y, args: y, units="galactic")
+    >>> field.parse_inputs(u.Q(1.0, "Gyr"), (u.Q(1.0, "kpc"), u.Q(1.0, "km/s")),
+    ...                    ustrip=True)
+    (Array(1000., dtype=float64, weak_type=True),
+     (Array(1., dtype=float64, weak_type=True),
+      Array(0.00102271, dtype=float64, weak_type=True)))
+
+    """
+
+    def convert(x: Any) -> Any:
+        if not isinstance(x, u.AbstractQuantity):
+            return x
+        unit = self.units[u.dimension_of(x)]
+        return u.ustrip(unit, x) if ustrip else u.uconvert(unit, x)
+
+    return (
+        jax.tree.map(convert, t, is_leaf=u.quantity.is_any_quantity),
+        jax.tree.map(convert, y0, is_leaf=u.quantity.is_any_quantity),
+    )
+
+
+# ==================================================================
 # Solves over zero time
-
-
-# What diffrax saves by default: the state itself.
-_save_y = dfx.SubSaveAt(t1=True).fn
 
 
 @eqx.filter_custom_jvp
@@ -217,7 +255,7 @@ def _with_time_derivatives(
     list of ``subs``, and fields with a term other than `diffrax.ODETerm`.
     """
     sub = saveat.subs
-    if not isinstance(sub, dfx.SubSaveAt) or sub.steps or sub.fn is not _save_y:
+    if not isinstance(sub, dfx.SubSaveAt) or sub.steps or sub.fn is not save_y:
         return soln
     leaves = jax.tree.leaves(terms, is_leaf=lambda x: isinstance(x, dfx.AbstractTerm))
     if not all(isinstance(x, dfx.ODETerm) for x in leaves):
@@ -286,6 +324,7 @@ def call(
     args: PyTree[Any] = None,
     *,
     saveat: dfx.SaveAt = dfx.SaveAt(t1=True),  # noqa: B008
+    n_steps: int | None = None,
     **kwargs: Any,
 ) -> dfx.Solution:
     """`diffraxtra.AbstractDiffEqSolver` supports `galax.integrate.AbstractField`.
@@ -298,6 +337,9 @@ def call(
     ``t1 - t0``, so without this, one fixed-step solver could not integrate both
     backward and forward, as `galax.dynamics.evaluate_orbit` does when the
     orbit's start time lies inside the requested times.
+
+    ``n_steps`` takes that many equal steps, in place of ``dt0``. It needs scalar
+    ``t0`` and ``t1``, and a solver with `diffrax.ConstantStepSize`.
 
     Quantities in ``t0``, ``t1`` and ``dt0`` are converted to the field's time
     unit; plain numbers are taken to be in that unit already.
@@ -327,7 +369,15 @@ def call(
     )
     if dt0 is not None:
         dt0 = jnp.where(t1 < t0, -1, 1) * jnp.abs(dt0)
-    soln = self(terms, t0, t1, dt0, y0, args, saveat=saveat, **kwargs)
+    if n_steps is None:
+        soln = self(terms, t0, t1, dt0, y0, args, saveat=saveat, **kwargs)
+    elif dt0 is None:
+        soln = solve_in_equal_steps(
+            self, terms, t0, t1, y0, args, n_steps=n_steps, saveat=saveat, **kwargs
+        )
+    else:
+        msg = "n_steps and dt0 both set the size of the steps: pass one of them."
+        raise ValueError(msg)
 
     # `diffraxtra` solves a batch that shares its times as one system.
     strategy = self.loop_strategy

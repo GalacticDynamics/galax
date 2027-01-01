@@ -8,9 +8,11 @@ from pathlib import Path
 
 from typing import Any, Literal
 
+import diffrax as dfx
 import plum
 from plum import dispatch
 
+import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 from unxt.quantity import Quantity as FastQ
 
@@ -18,7 +20,7 @@ import galax.coordinates as gc
 import galax.orbits.custom_types as gt
 import galax.potential as gp
 from .integrator import Integrator
-from galax.orbits import HamiltonianField, Orbit, OrbitSolver, compute_orbit
+from galax.orbits import HamiltonianField, Orbit, compute_orbit
 from galax.orbits._src.solver import DEFAULT_SOLVER
 
 # Frames to skip so the warning points at the caller. plum's `__call__` is a Python
@@ -40,7 +42,7 @@ def evaluate_orbit(
     /,
     *,
     integrator: Integrator | None = None,
-    solver: OrbitSolver | None = None,
+    solver: dfxtra.AbstractDiffEqSolver | dfx.AbstractSolver | None = None,
     dt0: Any = None,
     dense: Literal[True, False] = False,
 ) -> Orbit:
@@ -91,8 +93,10 @@ def evaluate_orbit(
             This is NOT the timesteps to use for integration, which are
             controlled by the `solver`; the default solver is adaptive.
 
-    solver : :class:`~galax.orbits.OrbitSolver`, keyword-only
-        Solver to use. The default (`None`) is a Dopri8 solver with adaptive steps,
+    solver : keyword-only
+        Solver to use: a `diffraxtra.DiffEqSolver` or a diffrax scheme, as for
+        `galax.integrate.solve`. The default (`None`) is a Dopri8 solver with
+        adaptive steps,
         ``rtol=atol=1e-7`` and ``max_steps=2**16`` (lift the limit with
         ``OrbitSolver(max_steps=...)``). It is used twice when `w0`
         has a time: once to integrate from ``w0.t`` to ``t[0]`` and then from
@@ -226,7 +230,7 @@ def _evaluate_orbit(
     /,
     *,
     integrator: Integrator | None,
-    solver: OrbitSolver | None,
+    solver: dfxtra.AbstractDiffEqSolver | dfx.AbstractSolver | None,
     dt0: Any,
     dense: bool,
 ) -> Orbit:

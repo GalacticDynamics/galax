@@ -31,6 +31,22 @@ OptRefFrame: TypeAlias = cxf.AbstractReferenceFrame | None
 UnitSystem: TypeAlias = u.AbstractUnitSystem
 
 
+def _check_time(x: Any, t: Any, tref: Any, unit: Any, /) -> Any:
+    """Return the positions ``x``, or raise if their time ``t`` isn't ``tref``.
+
+    The check is on ``x`` because callers may drop the time, and the compiler
+    would then drop a check on it.
+    """
+    if tref is None:
+        return x
+    return eqx.error_if(
+        x,
+        jnp.any(t != u.ustrip(AllowValue, unit, tref)),
+        "the coordinate's own time isn't the start time t0; "
+        "galax.orbits.OrbitProblem goes from one to the other",
+    )
+
+
 @coord_dispatcher.abstract
 def parse_to_t_y(
     to_frame: OptRefFrame, *args: Any, **kwargs: Any
@@ -256,19 +272,8 @@ def parse_to_t_y(
 ) -> tuple[gt.BBtSz0, gt.BBtQParr]:
     q, p = qp
     t = u.ustrip(AllowValue, ustrip["time"], q.t)
-    t = eqx.error_if(
-        t,
-        tref is not None
-        and u.ustrip(
-            AllowValue,
-            "",
-            jnp.logical_not(
-                jnp.array_equal(t, u.ustrip(AllowValue, ustrip["time"], tref))
-            ),
-        ),
-        "q.t != tref",
-    )
-    return parse_to_t_y(to_frame, t, (q.q, p), ustrip=ustrip)
+    x = _check_time(q.q, t, tref, ustrip["time"])
+    return parse_to_t_y(to_frame, t, (x, p), ustrip=ustrip)
 
 
 @coord_dispatcher
@@ -311,15 +316,7 @@ def parse_to_t_y(
     if u.quantity.is_any_quantity(t):
         t = t / speed_of_light
     t = u.ustrip(AllowValue, ustrip["time"], t)
-    # Compare t with tref
-    if tref is not None:
-        tref = u.ustrip(AllowValue, ustrip["time"], tref)
-        t = eqx.error_if(
-            t,
-            tref is not None
-            and u.ustrip(AllowValue, "", jnp.logical_not(jnp.array_equal(t, tref))),
-            "tx[..., 0] != tref",
-        )
+    x = _check_time(x, t, tref, ustrip["time"])
     return parse_to_t_y(to_frame, t, (x, v), ustrip=ustrip)
 
 
@@ -434,19 +431,8 @@ def parse_to_t_y(
     ustrip: UnitSystem,
 ) -> tuple[gt.BBtSz0, gt.BBtQParr]:
     t = u.ustrip(AllowValue, ustrip["time"], wt.t)
-    t = eqx.error_if(
-        t,
-        tref is not None
-        and u.ustrip(
-            AllowValue,
-            "",
-            jnp.logical_not(
-                jnp.array_equal(t, u.ustrip(AllowValue, ustrip["time"], tref))
-            ),
-        ),
-        "wt.t != tref",
-    )
-    return parse_to_t_y(to_frame, t, (wt.q, wt.p), ustrip=ustrip)
+    q = _check_time(wt.q, t, tref, ustrip["time"])
+    return parse_to_t_y(to_frame, t, (q, wt.p), ustrip=ustrip)
 
 
 @coord_dispatcher

@@ -317,6 +317,9 @@ modules = ["galax.integrate"]
 members = [
   "galax.integrate.AbstractField",
   "galax.integrate.CustomField",
+  "galax.integrate.IVP",
+  "galax.integrate.solve",
+  "galax.integrate.default_solver",
   "galax.integrate.integrate_field",
   "galax.integrate.parse_time_specification",
   "galax.integrate.AbstractSolver",

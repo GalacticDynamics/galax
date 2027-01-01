@@ -134,11 +134,11 @@ class RigidMWandLMCField(AbstractField):
     ...       (u.Q([-0.8, -41.5, -26.8], "kpc"), u.Q([-56, -219, 186], "km/s")))
     >>> ts = u.Q(jnp.linspace(0, -14_000, 100), "Myr")
 
-    >>> soln = gd.integrate_field( field, y0, ts )
+    >>> soln = gd.integrate_field(field, y0, ts[0], ts[-1], saveat=ts)
 
     >>> soln.ys[0][0][:10, 0]
-    Array([ 0.        ,  0.13036419,  1.02986725,  2.63339191,  4.62211495,
-           6.83076014,  9.17829616, 11.62045687, 14.13056816, 16.69127387], dtype=float64)
+    Array([ 0.        ,  0.13036418,  1.02986723,  2.63339188,  4.62211494,
+           6.83076011,  9.17829613, 11.62045681, 14.13056815, 16.69127381], dtype=float64)
 
     """  # noqa: E501
 
@@ -370,7 +370,14 @@ def make_mw_lmc_potential(
     if t_interp is None:
         t_interp = u.Q(jnp.linspace(0, -14, 10_000), "Gyr")
 
-    soln = integrate_field(mw_lmc_field, y0, t_interp, **(solver_kwargs or {}))
+    soln = integrate_field(
+        mw_lmc_field,
+        y0,
+        t_interp[0],
+        t_interp[-1],
+        saveat=t_interp,
+        **(solver_kwargs or {}),
+    )
 
     mw_moving = gp.translate(
         mw_pot,

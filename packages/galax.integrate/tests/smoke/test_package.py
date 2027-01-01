@@ -16,12 +16,15 @@ def test_all() -> None:
         "AbstractField",
         "AbstractSolver",
         "CustomField",
+        "IVP",
         "Leapfrog",
         "Plan",
         "Result",
         "SolveState",
+        "default_solver",
         "integrate_field",
         "parse_time_specification",
+        "solve",
     }
     for name in gi.__all__:
         assert hasattr(gi, name)
@@ -29,7 +32,13 @@ def test_all() -> None:
 
 def test_utils_all() -> None:
     """Test the `galax.integrate.utils` API."""
-    assert set(giu.__all__) == {"parse_saveat"}
+    assert set(giu.__all__) == {
+        "nan_where_failed",
+        "numbers_to_arrays",
+        "parse_saveat",
+        "resolve_solver",
+        "solve_field",
+    }
     for name in giu.__all__:
         assert hasattr(giu, name)
 

@@ -34,6 +34,11 @@ import galax.orbits as go
 solver = go.OrbitSolver(stepsize_controller=diffrax.PIDController(rtol=1e-5, atol=1e-5))
 ```
 
+N-body fields from `galax.nbody` solve in float32 too. With equal steps, mind
+the times: near 13000 Myr, neighbouring float32 numbers are 0.001 Myr apart. So
+steps of 0.01 Myr come out uneven there, and much shorter ones raise an error.
+If the forces do not depend on time, start at zero. If they do, use float64.
+
 Float32 is usually fine in `galax`'s default units (kpc, Myr and Msun). In SI or
 CGS units, masses such as `1e41` kg are outside the range of float32, so the
 potential functions overflow or underflow and return zero or NaN. Use float64

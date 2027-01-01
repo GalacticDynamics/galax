@@ -86,8 +86,8 @@ def test_default_t_interp(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without `t_interp`, the orbits are saved at 10,000 times, 0 to -14 Gyr."""
     seen = {}
 
-    def integrate_field(field, y0, ts, **kwargs):
-        seen["ts"] = ts
+    def integrate_field(field, y0, t0, t1, *, saveat, **kwargs):
+        seen["t0"], seen["t1"], seen["ts"] = t0, t1, saveat
         raise _Stop
 
     # `make_mw_lmc_potential` imports `integrate_field` from `galax.dynamics`
@@ -101,3 +101,5 @@ def test_default_t_interp(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ts.unit == u.unit("Gyr")
     assert ts[0].value == 0
     assert ts[-1].value == -14
+    assert seen["t0"] == ts[0]
+    assert seen["t1"] == ts[-1]

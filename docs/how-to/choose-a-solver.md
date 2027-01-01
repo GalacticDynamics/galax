@@ -21,10 +21,10 @@ The examples turn on 64-bit floats, which
 [Precision](../explanation/precision.md) explains:
 
 ```pycon
+>>> from dataclasses import replace
 >>> import jax
 >>> jax.config.update("jax_enable_x64", True)
 >>> import diffrax as dfx
->>> import diffraxtra as dfxtra
 >>> import quaxed.numpy as jnp
 >>> import unxt as u
 >>> import coordinax as cx
@@ -36,7 +36,7 @@ The examples turn on 64-bit floats, which
 
 ## Start with the default
 
-By default `compute_orbit` uses `galax.orbits.OrbitSolver()`. This is the
+By default `compute_orbit` uses `galax.integrate.default_solver`. This is the
 adaptive solver [`diffrax.Dopri8`][diffrax.Dopri8], which picks its own steps to
 meet an error tolerance. The times you pass set where the orbit starts, ends and
 is saved, but not where the solver steps.
@@ -118,11 +118,10 @@ For float32 the default tolerance is too tight, and
 ## Use another adaptive solver
 
 Pass another adaptive diffrax solver, such as [`diffrax.Tsit5`][diffrax.Tsit5],
-as the first argument of `OrbitSolver`:
+as the `solver`. It runs with the other settings of the default:
 
 ```pycon
->>> tsit5 = go.OrbitSolver(dfx.Tsit5())
->>> orbit_tsit5 = go.compute_orbit(pot, w0, t, solver=tsit5)
+>>> orbit_tsit5 = go.compute_orbit(pot, w0, t, solver=dfx.Tsit5())
 >>> bool(largest_offset(orbit_tsit5, orbit_tight) < 0.1)
 True
 ```
@@ -226,11 +225,14 @@ above.
 
 ## Take a gradient through the orbit
 
-The default `OrbitSolver` works with forward-mode derivatives, such as
-`jax.jacfwd`. For reverse mode, such as `jax.grad`, change the `adjoint`:
+Both `jax.jacfwd` and `jax.grad` work through an orbit with the default solver,
+or with a scheme such as `dfx.Tsit5()`. If you need only one of them, a solver
+made for it is faster: up to 3 times for `jax.jacfwd`, and up to 1.8 times for
+`jax.grad`.
 
 ```pycon
->>> reverse = go.OrbitSolver(adjoint=dfx.RecursiveCheckpointAdjoint())
+>>> forward = replace(gi.default_solver, adjoint=dfx.ForwardMode())
+>>> reverse = replace(gi.default_solver, adjoint=dfx.RecursiveCheckpointAdjoint())
 ```
 
 For second derivatives, see
@@ -238,30 +240,30 @@ For second derivatives, see
 
 ## Integrate a field
 
-`galax.integrate.integrate_field` has its own default: `Dopri8` with a tolerance
-of 1e-7 and a smallest step of 0.05 in the field's time unit. If the tolerance
-asks for a shorter step, the solver takes the smallest step anyway and the error
-can be larger than the tolerance. To change this, pass a
-`diffraxtra.DiffEqSolver` with its own controller:
+`galax.integrate.integrate_field` uses `galax.integrate.default_solver`:
+`Dopri8` with adaptive steps and a tolerance of 1e-8. To change the tolerance,
+replace its controller:
 
 ```pycon
 >>> field = go.HamiltonianField(pot)
 >>> y0 = (jnp.array([8.0, 0, 0]), jnp.array([0, 0.1, 0.05]))  # kpc, kpc/Myr
 >>> ts = jnp.linspace(0.0, 1_000.0, 101)  # Myr
->>> solver = dfxtra.DiffEqSolver(
-...     dfx.Dopri8(), stepsize_controller=dfx.PIDController(rtol=1e-10, atol=1e-10)
+>>> solver = replace(
+...     gi.default_solver, stepsize_controller=dfx.PIDController(rtol=1e-10, atol=1e-10)
 ... )
->>> soln = gi.integrate_field(field, y0, ts, solver=solver)
+>>> soln = gi.integrate_field(field, y0, ts[0], ts[-1], saveat=ts, solver=solver)
 ```
 
-`integrate_field` has no `dt0`, so `diffrax.ConstantStepSize()` raises an error.
-For fixed steps, give the whole grid of steps to `diffrax.StepTo`. Its times are
-in the field's time unit, and the first and last have to be those of `ts`:
+A diffrax scheme, such as `solver=dfx.Tsit5()`, keeps the default's other
+settings, so its steps are adaptive.
+
+For fixed steps, pass a scheme and `n_steps`, the number of equal steps from the
+start to the end. Here they are 1 Myr long:
 
 ```pycon
->>> grid = jnp.linspace(0.0, 1_000.0, 1_001)  # steps of 1 Myr
->>> solver = dfxtra.DiffEqSolver(gi.Leapfrog(), stepsize_controller=dfx.StepTo(ts=grid))
->>> soln = gi.integrate_field(field, y0, ts, solver=solver)
+>>> soln = gi.integrate_field(
+...     field, y0, ts[0], ts[-1], saveat=ts, solver=gi.Leapfrog(), n_steps=1_000
+... )
 >>> bool(jnp.allclose(soln.ys[0][:, 0], orbit_1.q.x.ustrip("kpc")))
 True
 ```
@@ -271,12 +273,12 @@ fields and their units.
 
 ## Fix a solver error
 
-| Message                                                                              | What to do                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                                                                                                 |
-| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, use `diffrax.StepTo`. For adaptive steps with `gi.Leapfrog`, pass `error_estimate=True`. |
-| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, use `diffrax.StepTo`, or `diffrax.PIDController` for an adaptive solver.                                                                                                              |
-| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use `jax.jacfwd`, or give `OrbitSolver` `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                                      |
+| Message                                                                              | What to do                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The maximum number of solver steps was reached"                                     | Raise the solver's `max_steps`, loosen its tolerance, or take a longer step.                                                                                                                                                           |
+| "Cannot use adaptive step sizes with a solver that does not provide error estimates" | For `compute_orbit`, give `OrbitSolver` `stepsize_controller=diffrax.ConstantStepSize()`, and pass `dt0` to `compute_orbit`. For `integrate_field`, pass `n_steps`. For adaptive steps with `gi.Leapfrog`, pass `error_estimate=True`. |
+| "Constant step size solvers cannot select step size automatically"                   | Pass `dt0` to `compute_orbit`. With `integrate_field`, pass `n_steps`, or use `diffrax.PIDController` for an adaptive solver.                                                                                                          |
+| "Reverse-mode differentiation does not work for lax.while_loop"                      | Use the default solver, or give yours `adjoint=diffrax.RecursiveCheckpointAdjoint()`.                                                                                                                                                  |
 
 ## Compare with gala
 

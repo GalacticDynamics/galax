@@ -29,6 +29,7 @@ __all__ = [
     "check_timestep",
 ]
 
+from ._src import solve as _solve  # noqa: F401  # adds to `galax.integrate.solve`
 from ._src.backend import AbstractForceBackend
 from ._src.barnes_hut import BarnesHut
 from ._src.diagnostics import total_energy

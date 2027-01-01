@@ -634,3 +634,15 @@ def test_orbit_solver_batched_times_raise_for_coupled_particles() -> None:
     field, w0 = _binary()
     with pytest.raises(ValueError, match="scalar t0, t1 and dt0"):
         go.OrbitSolver().solve(field, w0, u.Q(0, "yr"), u.Q([1, 2], "yr"))
+
+
+def test_nbody_is_one_system() -> None:
+    """`gi.solve` solves the particles together, or refuses."""
+    field, w0 = _binary()
+    problem = gi.IVP(field, w0, u.Q(0, "yr"), u.Q(1, "yr"))
+    solver = gi.default_solver
+    got = gi.solve(problem, solver)
+    want = gi.solve(problem, dataclasses.replace(solver, loop_strategy=lstrat.NoLoop))
+    assert eqx.tree_equal(got.ys, want.ys)
+    with pytest.raises(ValueError, match="couples the elements"):
+        gi.solve(problem, dataclasses.replace(solver, loop_strategy=lstrat.VMap))

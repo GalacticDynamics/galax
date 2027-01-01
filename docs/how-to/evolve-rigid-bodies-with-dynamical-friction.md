@@ -20,13 +20,14 @@ The friction formula and the Coulomb logarithms are described in the
 For these examples:
 
 ```pycon
+>>> import diffrax as dfx
 >>> import equinox as eqx
 >>> import jax
 >>> import jax.numpy as jnp
 >>> import unxt as u
 >>> import galax.coordinates as gc
+>>> import galax.integrate as gi
 >>> import galax.nbody as gn
->>> import galax.orbits as go
 >>> import galax.orbits.dynamical_friction as df
 >>> import galax.potential as gp
 ```
@@ -80,7 +81,7 @@ last time.
     ```pycon
     >>> q0 = jnp.array([[0.0, 0, 0], [-0.6, -41.3, -27.1]])
     >>> p0 = jnp.array([[0.0, 0, 0], [-0.065351, -0.218656, 0.211292]])
-    >>> soln = go.OrbitSolver().solve(field, (q0, p0), 0.0, -3000.0)
+    >>> soln = gi.solve(gi.IVP(field, (q0, p0), 0.0, -3000.0))
     >>> soln.ys[0][:, -1].round(1)
     Array([[  35.6,   73.3, -148.1],
            [  63. ,  436.1,  -34.5]], dtype=float64)
@@ -95,7 +96,7 @@ last time.
     ...     "mw": (u.Q([0.0, 0, 0], "kpc"), u.Q([0.0, 0, 0], "km/s")),
     ...     "lmc": (u.Q([-0.6, -41.3, -27.1], "kpc"), u.Q([-63.9, -213.8, 206.6], "km/s")),
     ... }
-    >>> soln = go.OrbitSolver().solve(field, w0, u.Q(0, "Gyr"), u.Q(-3, "Gyr"))
+    >>> soln = gi.solve(gi.IVP(field, w0, u.Q(0, "Gyr"), u.Q(-3, "Gyr")))
     >>> soln.ys[0][:, -1].round(1)
     Array([[  35.6,   73.3, -148.1],
            [  63. ,  436.1,  -34.5]], dtype=float64)
@@ -112,7 +113,7 @@ last time.
     ...         q=u.Q([-0.6, -41.3, -27.1], "kpc"), p=u.Q([-63.9, -213.8, 206.6], "km/s")
     ...     ),
     ... }
-    >>> soln = go.OrbitSolver().solve(field, w0, u.Q(0, "Gyr"), u.Q(-3, "Gyr"))
+    >>> soln = gi.solve(gi.IVP(field, w0, u.Q(0, "Gyr"), u.Q(-3, "Gyr")))
     >>> soln.ys[0][:, -1].round(1)
     Array([[  35.6,   73.3, -148.1],
            [  63. ,  436.1,  -34.5]], dtype=float64)
@@ -124,7 +125,7 @@ this frame.
 
 The friction depends on velocity, so the field has no position-velocity split
 and does not run with `galax.integrate.Leapfrog`. Use an ordinary ODE solver,
-such as the default of `galax.orbits.OrbitSolver`.
+such as the default of `galax.integrate.solve`.
 
 ## Choose who feels whom
 
@@ -163,8 +164,8 @@ Here $r_s$ is the satellite's scale radius. Bind $b_\mathrm{min}$ as an array
 with `equinox.Partial`. Then it is a leaf of the field, and
 `equinox.filter_grad` of a function that takes the field gives its derivative. A
 Python float bound there gets no derivative.
-[Take gradients and batch](#take-gradients-and-batch) says which adjoint a
-reverse-mode gradient needs.
+[Take gradients and batch](#take-gradients-and-batch) says which adjoint makes a
+reverse-mode gradient faster.
 
 ```pycon
 >>> lnl = eqx.Partial(df.sqrt_log_ratio, b_min=jnp.asarray(20.0))  # 2 r_s, in kpc
@@ -230,8 +231,8 @@ with jax.enable_x64(True):
 
     import unxt as u
     import galax.df as gdf
+    import galax.integrate as gi
     import galax.nbody as gn
-    import galax.orbits as go
     import galax.orbits.dynamical_friction as df
     import galax.potential as gp
 
@@ -271,7 +272,7 @@ with jax.enable_x64(True):
     fig, ax = plt.subplots(figsize=(6, 3.5))
     for label, fric in frictions.items():
         field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=fric)
-        soln = go.OrbitSolver().solve(field, w0, ts[0], ts[-1], saveat=ts)
+        soln = gi.solve(gi.IVP(field, w0, ts[0], ts[-1]), saveat=ts)
         q = soln.ys[0]
         ax.plot(
             ts.ustrip("Gyr"),
@@ -335,9 +336,9 @@ Array([ 6.53510e-05,  2.18656e-04, -2.11292e-04], dtype=float64)
 
 The field is differentiable with respect to the masses, the parameters bound
 into the Coulomb logarithm and the dispersion, and the initial conditions.
-`galax.orbits.OrbitSolver` uses forward-mode differentiation by default, so use
-`jax.jacfwd`, or pass `adjoint=diffrax.RecursiveCheckpointAdjoint()` to
-`OrbitSolver` for `jax.grad`:
+`jax.jacfwd` and `jax.grad` both work through `galax.integrate.solve`. For
+speed, pass the `adjoint` that is made for one of them: `diffrax.ForwardMode()`
+for `jax.jacfwd`, or `diffrax.RecursiveCheckpointAdjoint()` for `jax.grad`:
 
 ```pycon
 >>> def lmc_distance(m_lmc):
@@ -345,7 +346,8 @@ into the Coulomb logarithm and the dispersion, and the initial conditions.
 ...         "lmc", "mw", mass=m_lmc, coulomb_log=3.0, velocity_dispersion=u.Q(120, "km/s")
 ...     )
 ...     field = gn.RigidBodyField({"mw": mw, "lmc": lmc}, forces=(f,))
-...     q = go.OrbitSolver().solve(field, (q0, p0), 0.0, -3000.0).ys[0][:, -1]
+...     problem = gi.IVP(field, (q0, p0), 0.0, -3000.0)
+...     q = gi.solve(problem, adjoint=dfx.ForwardMode()).ys[0][:, -1]
 ...     return jnp.linalg.vector_norm(q[1] - q[0])
 ...
 >>> (jax.jacfwd(lmc_distance)(1.5e11) * 1e11).round(0)

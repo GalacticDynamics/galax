@@ -143,14 +143,12 @@ def evolve(
     finite (outside a user potential's valid region, or exactly at a singular
     point) makes reverse-mode gradients NaN; forward results are unaffected.
 
-    galax.nbody needs float64, so `evolve` raises `ValueError` unless
-    ``jax_enable_x64`` is on. It also raises `ValueError` if ``n_steps`` is not
-    a positive int, ``save_every`` is not a positive int dividing it, or
-    ``t0`` or ``dt`` is not a scalar. A ``dt`` that is zero or not finite
-    raises at run time, also when traced (`equinox.EquinoxRuntimeError`, or
-    `jax.errors.JaxRuntimeError` under `jax.jit`). A ``dt`` so small that
-    ``t0 + k * dt`` repeats, near large ``|t0|``, fails in diffrax with a
-    "strictly increasing" error.
+    `evolve` raises `ValueError` if ``n_steps`` is not a positive int,
+    ``save_every`` is not a positive int dividing it, or ``t0`` or ``dt`` is
+    not a scalar. A ``dt`` that is zero or not finite raises at run time, also
+    when traced (`equinox.EquinoxRuntimeError`, or `jax.errors.JaxRuntimeError`
+    under `jax.jit`). A ``dt`` so small that ``t0 + k * dt`` repeats, near
+    large ``|t0|``, fails in diffrax with a "strictly increasing" error.
 
     >>> import jax
     >>> jax.config.update("jax_enable_x64", True)
@@ -165,13 +163,6 @@ def evolve(
     >>> sol.ys[0].shape
     (5, 2, 3)
     """
-    if not jax.config.read("jax_enable_x64"):  # type: ignore[no-untyped-call]
-        msg = (
-            "galax.nbody needs float64, but jax_enable_x64 is off. Turn it on "
-            'with jax.config.update("jax_enable_x64", True) at the start of '
-            "the program, or set JAX_ENABLE_X64=1."
-        )
-        raise ValueError(msg)
     save_every = n_steps if save_every is None else save_every
     counts: tuple[tuple[str, Any], ...] = (
         ("n_steps", n_steps),

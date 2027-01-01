@@ -160,8 +160,7 @@ Array([116.3, 206.9, 367.9], dtype=float64)
 
 The derivative also goes through an orbit integration. Here is how the star's
 distance from the Galactic center after 1 Gyr depends on its starting velocity
-in y, `v_y`. The default solver differentiates in forward mode, which is what
-`jax.jacfwd` uses:
+in y, `v_y`, using forward mode (`jax.jacfwd`):
 
 ```pycon
 >>> def final_radius(v_y):
@@ -178,10 +177,9 @@ in y, `v_y`. The default solver differentiates in forward mode, which is what
 
 For small changes, each extra km/s in `v_y` moves the star about 0.14 kpc
 farther out after 1 Gyr. With many parameters, reverse mode (`jax.grad`) is
-cheaper. It needs a solver that keeps checkpoints: `import diffrax` and pass
-`solver=go.OrbitSolver(adjoint=diffrax.RecursiveCheckpointAdjoint())` to
-`compute_orbit`. Derivatives like these are what you need to fit a model to data
-with gradient-based optimizers or Hamiltonian Monte Carlo.
+cheaper, and it works through `compute_orbit` too. Derivatives like these are
+what you need to fit a model to data with gradient-based optimizers or
+Hamiltonian Monte Carlo.
 
 ## Models built from parts
 

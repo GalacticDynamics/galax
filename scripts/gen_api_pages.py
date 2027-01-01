@@ -46,6 +46,18 @@ def load_config(path: Path = CONFIG, /) -> dict:
     return config
 
 
+def _own(obj: object, package: str, /) -> object:
+    """Return the package's own method of a dispatched function that others share.
+
+    `solve` is one function in all galax packages, with the docstring of
+    whichever was imported first.
+    """
+    if (getattr(obj, "__module__", None) or "").startswith(f"{package}."):
+        return obj
+    own = (m.implementation for m in getattr(obj, "methods", ()))
+    return next((f for f in own if f.__module__.startswith(f"{package}.")), obj)
+
+
 def collect(pkg: dict, /) -> dict[str, object]:
     """Map each public object's canonical name to the object.
 
@@ -64,7 +76,7 @@ def collect(pkg: dict, /) -> dict[str, object]:
                     objects[obj.__name__] = obj
             elif id(obj) not in seen:
                 seen.add(id(obj))
-                objects[f"{modname}.{attr}"] = obj
+                objects[f"{modname}.{attr}"] = _own(obj, pkg["name"])
     return objects
 
 

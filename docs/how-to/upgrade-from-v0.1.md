@@ -46,6 +46,7 @@ The table uses `gc`, `gd` and `gp` for `galax.coordinates`, `galax.dynamics` and
 | `gd.cluster`, `gd.lagrange_points`, `gd.tidal_radius` | `galax.streams.cluster` and the functions in it |
 | `gd.MockStream`, `gd.MockStreamArm` | the same names in `galax.streams` |
 | the rest of `gd.mockstream`, such as `MockStreamGenerator` and `FardalStreamDF` | the same names in `galax.streams.legacy` |
+| `gd.integrate_field(field, y0, ts)` | `gd.integrate_field(field, y0, ts[0], ts[-1], saveat=ts)` |
 | `gd.loop_strategies` | `from galax.dynamics import loop_strategies` |
 | `solver.solve(strategy, field, ...)` | `dataclasses.replace(solver, loop_strategy=strategy).solve(field, ...)` |
 | `galax.interop.optional_deps` | `galax.interop.gala.optional_deps`, with `GSL_ENABLED` and `GALA_VERSION`; `OptDeps` is gone |
@@ -71,6 +72,13 @@ A few of these need more than the new name:
   ignored it when the times were scalars and solved the whole batch with shared
   steps. With `VMap`, `Vectorize` or `Scan` each orbit now takes its own steps,
   so the numbers change within the solver's tolerance.
+- **Integrating a field.** `gd.integrate_field` takes the start and the end time
+  by position, and the times to save as `saveat=`. Its default tolerance is now
+  1e-8 instead of 1e-7, so the numbers change within that. A bare diffrax
+  scheme, such as `solver=dfx.Tsit5()`, now takes adaptive steps.
+- **Events of a solver.** `gd.compute_orbit` no longer lets a solver's event act
+  between the coordinate's own time and the first time you ask for. An event
+  there used to stop the orbit early, under the later times.
 - **Release times.** `ReleaseTimeSampler` no longer takes `units`.
 
 `gp.params.ConstantParameter`, `LinearParameter` and `CustomParameter`,

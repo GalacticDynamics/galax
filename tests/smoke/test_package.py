@@ -3,6 +3,10 @@
 from importlib.metadata import version
 
 import galax
+import galax.df as gdf
+import galax.integrate as gi
+import galax.orbits as go
+import galax.potential as gp
 
 
 def test_version() -> None:
@@ -32,3 +36,8 @@ def test_no_package_attributes() -> None:
     """
     for attr in ("__version__", "__version_tuple__", "__all__"):
         assert not hasattr(galax, attr)
+
+
+def test_solve_is_one_function() -> None:
+    """Each package adds its problems to the same `solve`."""
+    assert all(pkg.solve is gi.solve for pkg in (gdf, go, gp))

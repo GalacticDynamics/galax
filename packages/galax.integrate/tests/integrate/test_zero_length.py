@@ -71,7 +71,7 @@ def test_values_do_not_change():
 
 
 def test_quantities_and_integrate_field():
-    """Times with units, and `integrate_field`, whose times are all equal here."""
+    """Times with units, and `integrate_field`."""
     f = lambda t: solve(
         1.0, u.Q(0.0, "Gyr"), u.Q(t, "Gyr"), dfx.SaveAt(t1=True), dfx.ForwardMode()
     ).ys[-1]
@@ -79,8 +79,9 @@ def test_quantities_and_integrate_field():
 
     g = lambda t: gi.integrate_field(
         FIELD,
-        jnp.array(1.0),
-        jnp.array([0.0, t]),
+        1.0,
+        0.0,
+        t,
         solver=dfxtra.DiffEqSolver(
             dfx.Tsit5(), stepsize_controller=PID, adjoint=dfx.ForwardMode()
         ),

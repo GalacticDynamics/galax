@@ -57,15 +57,16 @@ class PhaseSpaceInterpolation(eqx.Module):
 
         # TODO: is there a way to push this into the interpolant?
         tval = u.ustrip(usys["time"], t)
+        # An orbit whose solve failed has NaN bounds, and is NaN at any time.
+        lower = jnp.nanmax(self.t0, initial=-jnp.inf)
+        upper = jnp.nanmin(self.t1, initial=jnp.inf)
         tval = eqx.error_if(
             tval,
             u.ustrip(
                 AllowValue,
                 "",
                 # Each time must be in the bounds of every batch member.
-                jnp.logical_not(
-                    jnp.all(within_bounds(tval, jnp.max(self.t0), jnp.min(self.t1)))
-                ),
+                jnp.logical_not(jnp.all(within_bounds(tval, lower, upper))),
             ),
             "Time out of bounds.",
         )

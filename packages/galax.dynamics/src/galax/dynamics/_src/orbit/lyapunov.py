@@ -15,6 +15,7 @@ import diffrax as dfx
 import equinox as eqx
 import jax
 
+import diffraxtra as dfxtra
 import quaxed.numpy as jnp
 import unxt as u
 from unxt.quantity import AllowValue
@@ -22,7 +23,7 @@ from unxt.quantity import AllowValue
 import galax.coordinates as gc
 import galax.potential as gp
 from .variational import _prepare, _solve_augmented
-from galax.orbits import AbstractOrbitField, OrbitSolver
+from galax.orbits import AbstractOrbitField
 from galax.orbits.utils import parse_to_t_y
 
 
@@ -34,7 +35,7 @@ def compute_lyapunov(
     *,
     n_renorm: int,
     k: int = 1,
-    solver: OrbitSolver | None = None,
+    solver: dfxtra.AbstractDiffEqSolver | dfx.AbstractSolver | None = None,
     dt0: Any = None,
 ) -> tuple[Float[Array, "*batch n_renorm"], Float[Array, "*batch n_renorm k"]]:
     r"""Compute running estimates of the Lyapunov exponents of an orbit.
@@ -77,7 +78,8 @@ def compute_lyapunov(
     k
         The number of exponents, an integer from 1 to 6.
     solver
-        The solver. Defaults to `galax.dynamics.OrbitSolver`.
+        The solver. A diffrax scheme runs with the other settings of
+        `galax.integrate.default_solver`, which is the default.
     dt0
         Initial step size, needed for constant-step solvers. A plain number is
         in the field's time unit, and a `unxt.Quantity` is converted. Only its
@@ -148,7 +150,7 @@ def _compute_lyapunov(
     *,
     n_renorm: int,
     k: int,
-    solver: OrbitSolver | None,
+    solver: dfxtra.AbstractDiffEqSolver | dfx.AbstractSolver | None,
     dt0: Any,
 ) -> tuple[Float[Array, "*batch n_renorm"], Float[Array, "*batch n_renorm k"]]:
     """Run `compute_lyapunov` with checked integer arguments."""

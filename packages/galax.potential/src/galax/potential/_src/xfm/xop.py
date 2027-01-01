@@ -42,7 +42,8 @@ class AbstractTransformed(AbstractMassModel):
     The shared half of `galax.potential.TransformedPotential` and
     `galax.potential.TransformedDensity`. Their spatial and time symmetries
     come from rules written once per operator type, `invariances_kept` and
-    `time_symmetry_kept`, which read the operator's type and never its values.
+    `time_symmetry_kept`, which read the types of the operator and its
+    parameters and never their values.
     """
 
     xop: eqx.AbstractVar[cxo.AbstractOperator]
@@ -73,24 +74,6 @@ class AbstractTransformed(AbstractMassModel):
         """The base's time symmetry, as far as the operator keeps it.
 
         See `time_symmetry_kept` for the rules.
-
-        Examples
-        --------
-        >>> import unxt as u
-        >>> import coordinax as cx
-        >>> import galax.potential as gp
-
-        >>> pot = gp.KeplerPotential(m_tot=u.Q(1e12, "Msun"), units="galactic")
-        >>> op = cx.ops.GalileanSpatialTranslation.from_([3, 0, 0], "kpc")
-        >>> gp.TransformedPotential(pot, op).time_symmetry
-        <TimeSymmetry.STATIC: 'static'>
-
-        A boost moves the potential over time:
-
-        >>> op = cx.ops.GalileanBoost.from_([0, 200, 0], "km/s")
-        >>> gp.TransformedPotential(pot, op).time_symmetry
-        <TimeSymmetry.NONE: 'none'>
-
         """
         return time_symmetry_kept(self.xop, self.base)  # type: ignore[no-any-return]
 
@@ -117,6 +100,18 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
     `coordinax.ops.GalileanRotation`) the gradient, Hessian, Laplacian and
     density are the base's own, turned with it. Under any other operator they
     are derivatives of the moved potential.
+
+    The symmetries follow from the base's own symmetries and from the types of
+    the operator and its parameters, never from their numbers: a translation by
+    zero counts as a translation. The identity keeps both. A
+    `coordinax.ops.GalileanRotation` keeps the spatial symmetry of a spherical
+    base only, and a coordinax translation keeps none; both leave a static base
+    static. A chain of operators, ``op1 | op2``, keeps no spatial symmetry, and
+    leaves a static base static only when every part is the identity or a
+    coordinax rotation or translation. A boost gives
+    `galax.potential.SpatialSymmetry.NONE` and
+    `galax.potential.TimeSymmetry.NONE`, as does any operator with no rule of
+    its own. The operators in `galax.potential.ops` describe theirs.
 
     Examples
     --------
@@ -275,6 +270,14 @@ class TransformedPotential(AbstractTransformed, AbstractTransformedPotential):
     Array(-2.24925108, dtype=float64)
     >>> xpot7.potential(w2).value  # t=10 Myr
     Array(-2.23568166, dtype=float64)
+
+    A static potential stays static when it is translated, but not when it is
+    boosted:
+
+    >>> gp.TransformedPotential(pot2, op1).time_symmetry
+    <TimeSymmetry.STATIC: 'static'>
+    >>> gp.TransformedPotential(pot2, op3).time_symmetry
+    <TimeSymmetry.NONE: 'none'>
 
     """  # noqa: E501
 

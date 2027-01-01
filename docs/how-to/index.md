@@ -14,6 +14,8 @@ function or class, look in the [reference](../reference/index.md).
 ## Setup
 
 - [How to install galax](install.md): with `pip` or from source.
+- [How to upgrade from galax v0.1](upgrade-from-v0.1.md): the names that
+  changed, and the new order of the axes of a batch of orbits.
 
 ## Potentials
 

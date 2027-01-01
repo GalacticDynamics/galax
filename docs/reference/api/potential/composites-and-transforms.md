@@ -10,8 +10,6 @@ that accelerates, such as a frame centred on a moving body.
 | Name | Summary |
 | --- | --- |
 | [`CompositePotential`][galax.potential.CompositePotential] | Composite Potential. |
-| [`AbstractTransformed`][galax.potential.AbstractTransformed] | A mass model moved by a coordinate operator, ``f(x, t) = f_base(F_t^-1(t, x))``. |
-| [`AbstractTransformedPotential`][galax.potential.AbstractTransformedPotential] | ABC for transformations of a potential. |
 | [`TransformedPotential`][galax.potential.TransformedPotential] | A potential moved by a coordinate operator. |
 | [`TransformedDensity`][galax.potential.TransformedDensity] | A density moved by a coordinate operator. |
 | [`translate`][galax.potential.translate] | Translate a potential or a density by a vector that may depend on time. |

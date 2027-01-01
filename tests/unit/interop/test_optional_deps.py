@@ -52,7 +52,7 @@ def test_shared_module_is_gone() -> None:
 
     A signposting stub would itself be a loose module in `galax/interop/` --
     exactly what `tests/repo/test_namespace_hygiene.py` forbids. The signpost
-    for users lives in `RELEASING.md` and the release notes instead.
+    for users is `docs/how-to/upgrade-from-v0.1.md` instead.
     """
     with pytest.raises(ModuleNotFoundError):
         importlib.import_module("galax.interop.optional_deps")

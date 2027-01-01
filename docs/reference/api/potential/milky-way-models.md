@@ -8,7 +8,6 @@ nucleus.
 <!-- prettier-ignore-start -->
 | Name | Summary |
 | --- | --- |
-| [`AbstractPreCompositedPotential`][galax.potential.AbstractPreCompositedPotential] | Base class for pre-defined composite potentials. |
 | `galax.potential.BovyMWPotential2014` | |
 | `galax.potential.LM10Potential` | |
 | `galax.potential.MilkyWayPotential` | |

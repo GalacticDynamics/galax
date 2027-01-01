@@ -28,7 +28,7 @@ density stretched by `galax.potential.ops.Stretch` or
 | [`solve`][galax.potential.solve] | Solve a `galax.potential.PhiBVP` with a numerical method. |
 | [`PhiBVP`][galax.potential.PhiBVP] | The boundary value problem for the potential of a density under a force law. |
 | [`SolvedPotential`][galax.potential.SolvedPotential] | The potential of a density, ``source``, by a method, ``solver``, for a ``law``. |
-| [`AbstractSolvedPotential`][galax.potential.AbstractSolvedPotential] | A potential solved from a density, its ``source``, by a ``solver``. |
+| [`solvers.AbstractSolvedPotential`][galax.potential.solvers.AbstractSolvedPotential] | A potential solved from a density, its ``source``, by a ``solver``. |
 | [`solvers.AbstractPotentialSolver`][galax.potential.solvers.AbstractPotentialSolver] | A numerical method that turns a density into a potential. |
 | [`solvers.EllipsoidalQuadrature`][galax.potential.solvers.EllipsoidalQuadrature] | Newtonian potential of a stretched spherical density, by quadrature. |
 | [`solvers.AbstractForceLaw`][galax.potential.solvers.AbstractForceLaw] | The law that gives the potential of a density. |

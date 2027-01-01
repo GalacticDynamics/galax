@@ -34,18 +34,12 @@ from .monari2016 import *
 # Not `import *`: `multipole.__all__` also carries the function set and
 # `scaled_radius_and_direction`, which are not potentials. They stay reachable
 # through `galax.potential._src.builtin.multipole`.
-from .multipole import (
-    AbstractMultipolePotential as AbstractMultipolePotential,
-    MultipolePotential as MultipolePotential,
-)
+from .multipole import MultipolePotential as MultipolePotential
 
 # Not `import *`: `multipole_profile.__all__` also carries the projection,
 # Poisson, build and evaluation functions, which are not potentials. They stay
 # reachable through the public `galax.potential.multipole_profile`.
-from .multipole_profile import (
-    AbstractMultipoleProfilePotential as AbstractMultipoleProfilePotential,
-    MultipoleProfilePotential as MultipoleProfilePotential,
-)
+from .multipole_profile import MultipoleProfilePotential as MultipoleProfilePotential
 from .multipoleinner import MultipoleInnerPotential as MultipoleInnerPotential
 from .multipoleouter import MultipoleOuterPotential as MultipoleOuterPotential
 from .nfw import *
@@ -58,10 +52,6 @@ from .satoh import *
 # coefficient fitter, which are not potentials. They stay reachable through
 # the public `galax.potential.scf`.
 from .scf import SCFPotential as SCFPotential
-from .sph_expansion import (
-    AbstractRadialBasisExpansionPotential as AbstractRadialBasisExpansionPotential,
-    AbstractSphericalHarmonicExpansionPotential as AbstractSphericalHarmonicExpansionPotential,  # noqa: E501
-)
 from .spherical_basis import *
 from .stoneostriker15 import *
 from .triaxialhernquist import (

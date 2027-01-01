@@ -27,6 +27,13 @@ W0 = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _clear_caches():
+    """JAX keeps every compiled program, which fills the CI runner's memory."""
+    yield
+    jax.clear_caches()
+
+
 def assert_same(a, b):
     assert eqx.tree_equal((a.q, a.p, a.t), (b.q, b.p, b.t))
 

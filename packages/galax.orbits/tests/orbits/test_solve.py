@@ -25,6 +25,13 @@ P = jnp.array([[0.01, 0.22, 0.03], [0.0, 0.25, 0.01]])
 GRID = jnp.linspace(0.0, 1000.0, 5)  # Myr
 
 
+@pytest.fixture(autouse=True)
+def _clear_caches():
+    """JAX keeps every compiled program, over 1 GB in this file."""
+    yield
+    jax.clear_caches()
+
+
 def coordinate(t, q=Q, p=P):
     return gc.PhaseSpaceCoordinate(q=u.Q(q, "kpc"), p=u.Q(p, "kpc/Myr"), t=t)
 

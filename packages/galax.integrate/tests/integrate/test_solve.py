@@ -23,6 +23,13 @@ galactic = u.unitsystem("galactic")
 dimensionless = u.unitsystem("dimensionless")
 
 
+@pytest.fixture(autouse=True)
+def _clear_caches():
+    """JAX keeps every compiled program, over 1 GB in this file."""
+    yield
+    jax.clear_caches()
+
+
 class Decay(gi.AbstractField):
     """A user's own field: no `parse_inputs` of its own."""
 

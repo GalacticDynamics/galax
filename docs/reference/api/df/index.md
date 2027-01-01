@@ -7,31 +7,44 @@ description:
 # galax.df
 
 `galax.df` holds equilibrium models of a population of stars in a potential. A
-[`SphericalTracer`](SphericalTracer.md) describes the stars by their density and
-velocity anisotropy, and each quantity has one function. Among the galax
+[`SphericalTracer`](SphericalTracer.md) or an
+[`AxisymmetricTracer`](AxisymmetricTracer.md) describes the stars by their
+density and their motions, and each quantity has one function. Among the galax
 packages it depends only on `galax.coordinates` and `galax.potential`, and
 `galax.dynamics` installs it without re-exporting its names.
 
 ## The stars
 
-| Name                                    | Description                                                           |
-| --------------------------------------- | --------------------------------------------------------------------- |
-| [`SphericalTracer`](SphericalTracer.md) | A spherical population of stars: its density and velocity anisotropy. |
-| [Anisotropy models](anisotropy.md)      | `galax.df.anisotropy`, models of the velocity anisotropy $\beta(r)$.  |
+| Name                                          | Description                                                           |
+| --------------------------------------------- | --------------------------------------------------------------------- |
+| [`SphericalTracer`](SphericalTracer.md)       | A spherical population of stars: its density and velocity anisotropy. |
+| [`AxisymmetricTracer`](AxisymmetricTracer.md) | A flattened population of stars, which may rotate.                    |
+| [Anisotropy models](anisotropy.md)            | `galax.df.anisotropy`, models of the velocity anisotropy $\beta(r)$.  |
 
 ## Velocity dispersions
 
 These functions take the potential and then the stars. The type of the second
-argument picks the method: a tracer uses the Jeans equation, and a distribution
-function its own integrals over velocity. The table shows which types each
-function takes.
+argument picks the method: a tracer uses the Jeans equations of its symmetry,
+and a distribution function (DF) its own integrals over velocity. The table
+shows which types each function takes.
 
-| Name                                                                  | Description                                    | Tracer | DF  |
-| --------------------------------------------------------------------- | ---------------------------------------------- | ------ | --- |
-| [`radial_velocity_dispersion`](radial_velocity_dispersion.md)         | $\sigma_r$ at a radius.                        | yes    | yes |
-| [`tangential_velocity_dispersion`](tangential_velocity_dispersion.md) | $\sigma_\theta = \sigma_\phi$ at a radius.     | yes    | yes |
-| [`projected_velocity_dispersion`](projected_velocity_dispersion.md)   | $\sigma_{\rm los}$ at a projected radius.      | yes    | no  |
-| [`aperture_velocity_dispersion`](aperture_velocity_dispersion.md)     | $\sigma_{\rm los}$ inside a circular aperture. | yes    | no  |
+| Name                                                                  | Description                                                            | Spherical tracer | Axisymmetric tracer | DF  |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------- | ------------------- | --- |
+| [`radial_velocity_dispersion`](radial_velocity_dispersion.md)         | $\sigma_r$ at a radius.                                                | yes              | no                  | yes |
+| [`tangential_velocity_dispersion`](tangential_velocity_dispersion.md) | $\sigma_\theta = \sigma_\phi$ at a radius.                             | yes              | no                  | yes |
+| [`projected_velocity_dispersion`](projected_velocity_dispersion.md)   | $\sigma_{\rm los}$ at a projected radius, or at a position on the sky. | yes              | yes                 | no  |
+| [`aperture_velocity_dispersion`](aperture_velocity_dispersion.md)     | $\sigma_{\rm los}$ inside a circular aperture.                         | yes              | no                  | no  |
+| [`velocity_dispersion_tensor`](velocity_dispersion_tensor.md)         | The Cartesian tensor at a point.                                       | no               | yes                 | no  |
+
+## Mean velocities
+
+A spherical tracer and the distribution functions here do not rotate, so these
+functions take an axisymmetric tracer only.
+
+| Name                                                    | Description                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`projected_mean_velocity`](projected_mean_velocity.md) | The mean velocity along the line of sight at a position on the sky. |
+| [`mean_velocity`](mean_velocity.md)                     | The Cartesian mean velocity at a point.                             |
 
 ## Distribution functions
 
@@ -63,6 +76,11 @@ two belong together.
   [the spherical Jeans equation](../../../explanation/spherical-jeans-equation.md),
   which anisotropies a tracer can have, its convergence condition and its
   accuracy limits.
+- How-to:
+  [how to predict the kinematics of an inclined disc](../../../how-to/predict-the-kinematics-of-an-inclined-disc.md).
+- Explanation:
+  [the axisymmetric Jeans equations](../../../explanation/axisymmetric-jeans-equations.md),
+  the axes on the sky, when the model breaks down and its accuracy.
 - Explanation:
   [Jeans models and distribution functions](../../../explanation/jeans-models-and-distribution-functions.md),
   when to use which.

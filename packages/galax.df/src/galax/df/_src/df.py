@@ -172,7 +172,11 @@ def _check_units(pot: Any, df: AbstractDF) -> None:
 
 
 def _with_unit(x: Any, unit: Any, like: Any) -> Any:
-    return u.Q(x, unit) if u.quantity.is_any_quantity(like) else x
+    """Return `x` as a Quantity if `like` is one, or a coordinax position."""
+    has_unit = u.quantity.is_any_quantity(like) or isinstance(
+        like, cx.vecs.AbstractPos3D
+    )
+    return u.Q(x, unit) if has_unit else x
 
 
 @dispatch
@@ -239,19 +243,24 @@ def _distribution_function(
     return df._f(jnp.sum(p**2, axis=-1) / 2 - psi, L)  # noqa: SLF001
 
 
-@dispatch
-def density(
-    pot: gp.AbstractPotential, df: SphericalDF, q: Any, t: Any, /, *, order: int = 192
-) -> Any:
-    _check_units(pot, df)
-    usys = pot.units
+def cartesian_position(usys: u.AbstractUnitSystem, q: Any, /) -> Any:
+    """Return `q`, in any of its forms, as a bare Cartesian array in `usys`."""
     if isinstance(q, cx.vecs.AbstractPos3D):
         q = convert(cx.vconvert(cx.CartesianPos3D, q), u.Q)
     q_ = ustrip_float(usys["length"], q)
     if q_.shape[-1:] != (3,):
         msg = f"q must have shape (..., 3), got {q_.shape}"
         raise ValueError(msg)
-    r = jnp.linalg.vector_norm(q_, axis=-1)
+    return q_
+
+
+@dispatch
+def density(
+    pot: gp.AbstractPotential, df: SphericalDF, q: Any, t: Any, /, *, order: int = 192
+) -> Any:
+    _check_units(pot, df)
+    usys = pot.units
+    r = jnp.linalg.vector_norm(cartesian_position(usys, q), axis=-1)
     nu, _ = _moments(pot, df, r, ustrip_float(usys["time"], t), order=order)
     return _with_unit(nu, usys["mass density"], q)
 

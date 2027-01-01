@@ -32,6 +32,9 @@ the [reference](../reference/index.md).
 - [The spherical Jeans equation](spherical-jeans-equation.md): how `galax.df`
   solves it and projects the solution on the sky, which anisotropies a tracer
   can have, when the solution converges, and how accurate it is.
+- [The axisymmetric Jeans equations](axisymmetric-jeans-equations.md): how
+  `galax.df` predicts the motions of a flattened, rotating population, how the
+  sky is oriented, when the model breaks down, and how accurate it is.
 - [Jeans models and distribution functions](jeans-models-and-distribution-functions.md):
   what each one gives, when to use which, when a distribution function exists,
   and why the integrals use fixed grids.

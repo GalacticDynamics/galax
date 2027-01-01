@@ -14,6 +14,7 @@ def test_all() -> None:
     assert gdf.__all__ == [
         "AbstractDF",
         "AbstractSphericalDF",
+        "AxisymmetricTracer",
         "CuddefordProblem",
         "Eddington",
         "SphericalDF",
@@ -22,10 +23,13 @@ def test_all() -> None:
         "check_potential",
         "density",
         "distribution_function",
+        "mean_velocity",
+        "projected_mean_velocity",
         "projected_velocity_dispersion",
         "radial_velocity_dispersion",
         "solve",
         "tangential_velocity_dispersion",
+        "velocity_dispersion_tensor",
     ]
     assert gdf.anisotropy.__all__ == [
         "AbstractAnisotropy",

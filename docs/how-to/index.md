@@ -82,6 +82,9 @@ function or class, look in the [reference](../reference/index.md).
 - [How to choose an anisotropy model](choose-an-anisotropy-model.md): the
   anisotropy models for the spherical Jeans equation, their limits, your own,
   and whether a distribution function exists.
+- [How to predict the kinematics of an inclined disc](predict-the-kinematics-of-an-inclined-disc.md):
+  maps of the mean velocity and dispersion of a rotating disc in a halo, how to
+  prepare a fit to them, and a check that the model is physical.
 
 ## Interoperability
 

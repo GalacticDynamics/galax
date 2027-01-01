@@ -1,5 +1,7 @@
 ---
-description: The line-of-sight velocity dispersion at a projected radius.
+description:
+  The line-of-sight velocity dispersion at a projected radius, or at a position
+  on the sky.
 ---
 
 # galax.df.projected_velocity_dispersion

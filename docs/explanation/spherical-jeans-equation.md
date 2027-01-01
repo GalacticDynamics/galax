@@ -14,7 +14,9 @@ gives the radial velocity dispersion $\sigma_r$, and
 and
 [`aperture_velocity_dispersion`](../reference/api/df/aperture_velocity_dispersion.md)
 give what an observer measures. This page explains the equation they solve, what
-the answer does and does not tell you, and where the quadrature is accurate.
+the answer does and does not tell you, and where the quadrature is accurate. For
+a flattened or rotating population see
+[the axisymmetric Jeans equations](axisymmetric-jeans-equations.md).
 
 ## The equation
 
@@ -189,9 +191,8 @@ $r' \approx 2 \times 10^{15} r$, and about half that for the projections, so the
 density and the potential's gradient must stay finite that far out, and their
 derivatives too for gradients. In float32 some do not. The reference therefore
 recommends the default order in float32, because a higher order moves the last
-node further out, and float64 for gradients. It names some densities that fail,
-and the [precision page](precision.md) explains how `galax` picks the dtype of a
-result.
+node further out, and float64 for gradients. The [precision page](precision.md)
+explains how `galax` picks the dtype of a result.
 
 ## References
 

@@ -12,6 +12,8 @@ It does not teach; for that, see the [tutorials](../tutorials/index.md).
 - [`galax.df`](api/df/index.md): the package hub.
 - [`SphericalTracer`](api/df/SphericalTracer.md): a population of stars, which
   the velocity dispersions take.
+- [`AxisymmetricTracer`](api/df/AxisymmetricTracer.md): a flattened population,
+  which may rotate.
 - [`CuddefordProblem`](api/df/CuddefordProblem.md): states which distribution
   function of a tracer you want, for `galax.df.solve`.
 - [`Eddington`](api/df/Eddington.md): the method that solves it.

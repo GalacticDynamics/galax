@@ -256,16 +256,21 @@ def density(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=9, mas
     :func:`~galax.potential.kuzminkutuzov.potential`.
 
     """
-    a2, c2 = p["a"] ** 2, p["c"] ** 2
-    R2 = xyz[..., 0] ** 2 + xyz[..., 1] ** 2
-    z2 = xyz[..., 2] ** 2
+    # The same formula in the scaled lengths, times inv**3.
+    inv = inverse_length_unit(p["a"] + p["c"], xyz)
+    s = xyz * inv[..., None]
+    a2, c2 = (p["a"] * inv) ** 2, (p["c"] * inv) ** 2
+    R2 = s[..., 0] ** 2 + s[..., 1] ** 2
+    z2 = s[..., 2] ** 2
     lam_plus_nu = R2 + z2 + a2 + c2
     lam_nu = c2 * R2 + a2 * z2 + a2 * c2
     sqrt_lam_nu = jnp.sqrt(lam_nu)
     sum_sqrt = jnp.sqrt(lam_plus_nu + 2 * sqrt_lam_nu)  # sqrt(lam) + sqrt(nu)
     numer = lam_nu + a2 * (lam_plus_nu + 3 * sqrt_lam_nu)
-    denom = lam_nu * sqrt_lam_nu * sum_sqrt**3
-    return p["m_tot"] * c2 / (4 * jnp.pi) * numer / denom  # type: ignore[no-any-return]
+    # Not a quotient: its derivative squares a length**9, which overflows in SI units.
+    # Not lam_nu**-1.5: its second derivative has a length**-14, 0 in CGS units.
+    out = numer * sqrt_lam_nu**-3.0 * sum_sqrt**-3.0
+    return p["m_tot"] * c2 / (4 * jnp.pi) * out * inv**3  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

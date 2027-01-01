@@ -1,6 +1,8 @@
 """Tests for `galax.potential.AbstractDensity` and `galax.potential.DensityOf`."""
 
 import equinox as eqx
+import jax
+import numpy as np
 import pytest
 
 import coordinax as cx
@@ -110,3 +112,47 @@ def test_density_of_takes_the_units_of_the_potential() -> None:
     rho = gp.DensityOf(pot)
     assert rho.units == pot.units
     assert rho(XYZ, T).unit == pot.units["mass density"]
+
+
+_DISC = {"m_tot": u.Q(1e11, "Msun"), "a": u.Q(3.0, "kpc")}
+
+
+@pytest.mark.parametrize("jac", [jax.jacfwd, jax.jacrev])
+@pytest.mark.parametrize(
+    ("cls", "params"),
+    [
+        (gp.MiyamotoNagaiPotential, _DISC | {"b": u.Q(0.3, "kpc")}),
+        (gp.SatohPotential, _DISC | {"b": u.Q(0.3, "kpc")}),
+        (gp.KuzminKutuzovPotential, _DISC | {"c": u.Q(0.5, "kpc")}),
+    ],
+)
+def test_derivatives_of_a_disc_density(cls, params, jac) -> None:
+    """The first two are the same in every unit system, and in float32.
+
+    High powers of a length over- or underflow in them, and the result is then
+    wrong without always being NaN. Gradients of a Jeans model need both.
+    """
+    xyz = np.array([[2, 0, 0.3], [8, 0, 0], [0.01, 0, 1e-3], [1e3, 0, 10], [2, 0, 1e4]])
+
+    def derivatives(units, dtype):
+        pot = cls(**params, units=units)
+        kpc = dtype(u.Q(1.0, "kpc").ustrip(pot.units["length"]))
+
+        def rho(x):
+            return gp.density(pot, x * kpc, dtype(0))
+
+        x = jnp.asarray(xyz, dtype=dtype)
+        value, first, second = (jax.vmap(f)(x) for f in (rho, jac(rho), jac(jac(rho))))
+        return first / value[:, None], second / value[:, None, None]
+
+    want = derivatives("galactic", jnp.float64)
+    pc = u.unitsystem("pc", "Myr", "Msun", "rad")
+    for units, dtype, atol in [
+        ("cgs", jnp.float64, 1e-12),
+        ("galactic", jnp.float32, 1e-5),
+        (pc, jnp.float32, 1e-5),
+    ]:
+        for a, b in zip(derivatives(units, dtype), want, strict=True):
+            assert a.dtype == dtype
+            scale = np.abs(b).max(axis=tuple(range(1, b.ndim)), keepdims=True)
+            np.testing.assert_allclose(a / scale, b / scale, atol=atol)

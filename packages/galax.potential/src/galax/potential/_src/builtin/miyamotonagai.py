@@ -194,9 +194,9 @@ def density(p: gt.Params, xyz: gt.Sz3) -> Annotated[gt.Sz0, Powers(length=8, mas
     R2 = s[..., 0] ** 2 + s[..., 1] ** 2
     zeta = jnp.sqrt(s[..., 2] ** 2 + b**2)
     numer = a * R2 + (a + 3 * zeta) * (a + zeta) ** 2
-    denom = (R2 + (a + zeta) ** 2) ** 2.5 * zeta**3
-    out = b**2 * p["m_tot"] / (4 * jnp.pi) * numer / denom * inv**3
-    return out  # type: ignore[no-any-return]
+    # Not a quotient: its derivative squares a length**8, which overflows in SI units
+    out = numer * (R2 + (a + zeta) ** 2) ** -2.5 * zeta**-3.0
+    return b**2 * p["m_tot"] / (4 * jnp.pi) * out * inv**3  # type: ignore[no-any-return]
 
 
 # Derived quantities, built from the kernels above.

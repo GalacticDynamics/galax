@@ -66,13 +66,29 @@ def test_needs_steps_or_a_solver():
         gi.solve(gi.IVP(FIELD, (Q0, P0), 0.0, T1))
 
 
-def test_needs_float64():
-    problem = gi.IVP(FIELD, (Q0, P0), 0.0, T1)
-    with (
-        jax.enable_x64(False),  # noqa: FBT003
-        pytest.raises(ValueError, match="needs float64"),
-    ):
-        gi.solve(problem, n_steps=10)
+# float32 times near 13000 Myr are 0.001 Myr apart, so the steps of 0.2 are uneven.
+# A float64 solve with those steps is off by as much.
+@pytest.mark.parametrize(("t0", "tol"), [(0.0, 1e-4), (13_000.0, 2e-2)])
+def test_without_float64(t0, tol):
+    """With x64 off, a solve and its gradient are close to float64."""
+
+    def run(dtype):
+        q0, p0, masses = (jnp.asarray(x, dtype) for x in (Q0, P0, FIELD.masses))
+        host = gp.HernquistPotential(m_tot=1e12, r_s=5.0, units="galactic")
+
+        def final(scale):
+            field = gn.NBodyField(scale * masses, 0.1, host)
+            return gi.solve(gi.IVP(field, (q0, p0), t0, t0 + T1), n_steps=100).ys[0]
+
+        one = jnp.asarray(1, dtype)
+        return final(one), jax.grad(lambda s: jnp.sum(final(s) ** 2))(one)
+
+    want = run(jnp.float64)
+    with jax.enable_x64(False):  # noqa: FBT003
+        got = run(jnp.float32)
+    for g, w in zip(got, want, strict=True):
+        assert g.dtype == jnp.float32
+        np.testing.assert_allclose(g, w, rtol=tol, atol=tol)
 
 
 @pytest.mark.parametrize("solver", [dfx.Dopri8(), gi.default_solver])

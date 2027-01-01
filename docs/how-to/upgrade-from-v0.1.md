@@ -76,8 +76,6 @@ A few of these need more than the new name:
   by position, and the times to save as `saveat=`. Its default tolerance is now
   1e-8 instead of 1e-7, so the numbers change within that. A bare diffrax
   scheme, such as `solver=dfx.Tsit5()`, now takes adaptive steps.
-- **N-body fields.** Solving an `NBodyField` needs float64. Turn on
-  `jax_enable_x64` at the start of the program.
 - **Events of a solver.** `gd.compute_orbit` no longer lets a solver's event act
   between the coordinate's own time and the first time you ask for. An event
   there used to stop the orbit early, under the later times.

@@ -179,15 +179,19 @@ def test_bad_step_counts_raise(n_steps, save_every, match) -> None:
         gn.evolve(field, q0, p0, 0.0, 0.01, n_steps, save_every=save_every)
 
 
-def test_requires_x64() -> None:
-    """With x64 off, evolve raises instead of running in float32."""
-    field, q0, p0 = _cluster(n=4)
-    jax.config.update("jax_enable_x64", False)  # noqa: FBT003
-    try:
-        with pytest.raises(ValueError, match="jax_enable_x64"):
-            gn.evolve(field, q0, p0, 0.0, 0.01, 10)
-    finally:
-        jax.config.update("jax_enable_x64", True)  # noqa: FBT003
+def test_without_x64() -> None:
+    """With x64 off, evolve runs in float32, and matches float64 up to rounding."""
+
+    def run(dtype):
+        q0, p0 = (jnp.asarray(x, dtype) for x in _cluster(n=4)[1:])
+        field = gn.NBodyField(jnp.full(4, 1e10, dtype), 0.1, _NULL)
+        return gn.evolve(field, q0, p0, 0.0, 0.1, 100).ys[0]
+
+    want = run(jnp.float64)
+    with jax.enable_x64(False):  # noqa: FBT003
+        got = run(jnp.float32)
+    assert got.dtype == jnp.float32
+    np.testing.assert_allclose(got, want, rtol=1e-4, atol=1e-5)
 
 
 @pytest.mark.slow

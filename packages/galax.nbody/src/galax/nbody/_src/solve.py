@@ -14,7 +14,6 @@ import diffrax as dfx
 from plum import dispatch  # the shared one, so this adds to `galax.integrate`'s
 
 import galax.integrate as gi
-from .evolve import check_float64
 from .field import NBodyField
 from galax.integrate.utils import resolve_solver, solve_field as _solve_field
 from galax.orbits import AbstractOrbitField
@@ -29,7 +28,6 @@ def solve_field(
     field: NBodyField, problem: gi.IVP, solver: Any, /, **options: Any
 ) -> dfx.Solution:
     """Solve for all particles at once, by default with equal leapfrog steps."""
-    check_float64()
     n_steps = options.get("n_steps")
     if solver is None and n_steps is None:
         msg = (

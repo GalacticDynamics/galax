@@ -12,8 +12,7 @@ or a `u.Q([1.5, 0, 0], "kpc")` built from a list of floats), or a float64 time,
 promotes the result to float64, as in JAX. Python numbers are weakly typed and
 do not promote, and neither does a weakly typed array such as `jnp.array(0)`. A
 strongly typed integer array time, such as one from `jnp.arange`, becomes the
-default float type (float64 with `jax_enable_x64` on), so it promotes. Solving
-an N-body field from `galax.nbody` needs `jax_enable_x64` on.
+default float type (float64 with `jax_enable_x64` on), so it promotes.
 
 The default `G` is weakly typed too, so it takes the dtype of what it meets.
 With float64 positions and parameters given as float32 arrays, `G * m` is
@@ -34,6 +33,11 @@ import galax.orbits as go
 
 solver = go.OrbitSolver(stepsize_controller=diffrax.PIDController(rtol=1e-5, atol=1e-5))
 ```
+
+N-body fields from `galax.nbody` solve in float32 too. With equal steps, mind
+the times: near 13000 Myr, neighbouring float32 numbers are 0.001 Myr apart. So
+steps of 0.01 Myr come out uneven there, and much shorter ones raise an error.
+If the forces do not depend on time, start at zero. If they do, use float64.
 
 Float32 is usually fine in `galax`'s default units (kpc, Myr and Msun). In SI or
 CGS units, masses such as `1e41` kg are outside the range of float32, so the

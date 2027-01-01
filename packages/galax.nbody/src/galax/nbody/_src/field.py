@@ -76,10 +76,6 @@ class NBodyField(AbstractOrbitField):
     does the same, because it passes the stored plain arrays back in unchanged.
     To change units, build a new field from Quantities.
 
-    `galax.integrate.solve` needs ``jax_enable_x64`` on for this field, and raises
-    `ValueError` without it. Pass float64 positions, velocities and masses too: the
-    solve keeps the precision of its inputs.
-
     !!! warning
 
         The call method currently returns a `tuple[Array[float, (3,)],
